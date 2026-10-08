@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "source_system": "weact_public",
+  "source_key": "synthetic:animal:one",
+  "source_url": "https://weactkorea.org/__synthetic__/animals/one",
+  "canonical_url": null,
+  "fetched_at": "2026-10-08T12:00:00Z",
+  "page_kind": "animal",
+  "title": "합성 예제 · 실제 수집 자료 아님",
+  "status": "ok",
+  "fields": {
+    "raw_name": "합성 개체", "species_label": "개", "sex_label": null,
+    "neuter_label": null, "birth_label": null, "age_label": null, "weight_label": null,
+    "protection_label": null, "adoption_label": null, "application_label": null,
+    "health_text": null, "personality_text": null, "care_notes": null,
+    "rescue_background_summary": null, "rescue_date_label": null, "rescue_location": null,
+    "rescue_project": null, "status_changed_label": null,
+    "adoption_application_url": null, "foster_application_url": null
+  },
+  "evidence": [{"field": "raw_name", "locator": "synthetic fixture", "quote": "합성 개체"}],
+  "media": [{
+    "source_url": "https://weactkorea.org/__synthetic__/photo.jpg",
+    "kind": "image", "position": 0, "alt": null, "width_px": null, "height_px": null,
+    "byte_size": null, "mime_type": null, "rights_status": "pending", "locator": "synthetic fixture"
+  }],
+  "links": [{"kind": "adoption_application", "url": "https://example.org/synthetic-form", "label": null, "locator": "synthetic fixture"}],
+  "issues": ["모든 값은 합성. 이 URL을 수집하지 말 것."]
+}

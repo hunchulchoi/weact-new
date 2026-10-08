@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:weact:public-collection:v1",
+  "title": "WEACT public observation; not an import-ready entity",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "source_system", "source_key", "source_url", "canonical_url", "fetched_at", "page_kind", "title", "status", "fields", "evidence", "media", "links", "issues"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "source_system": {"const": "weact_public"},
+    "source_key": {"type": "string", "minLength": 1, "maxLength": 191},
+    "source_url": {"$ref": "#/$defs/sourceUrl"},
+    "canonical_url": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/sourceUrl"}]},
+    "fetched_at": {"type": "string", "format": "date-time"},
+    "page_kind": {"enum": ["home", "list", "animal", "content", "page", "unknown"]},
+    "title": {"$ref": "#/$defs/nullableText"},
+    "status": {"enum": ["ok", "blocked", "missing", "error"]},
+    "fields": {"type": "object"},
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["field", "locator", "quote"],
+        "properties": {
+          "field": {"type": "string", "minLength": 1},
+          "locator": {"type": "string", "minLength": 1, "maxLength": 500},
+          "quote": {"type": "string", "maxLength": 160}
+        }
+      }
+    },
+    "media": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["source_url", "kind", "position", "alt", "width_px", "height_px", "byte_size", "mime_type", "rights_status", "locator"],
+        "properties": {
+          "source_url": {"$ref": "#/$defs/httpUrl"},
+          "kind": {"enum": ["image", "video", "attachment"]},
+          "position": {"type": "integer", "minimum": 0},
+          "alt": {"$ref": "#/$defs/nullableText"},
+          "width_px": {"type": ["integer", "null"], "minimum": 1},
+          "height_px": {"type": ["integer", "null"], "minimum": 1},
+          "byte_size": {"type": ["integer", "null"], "minimum": 1},
+          "mime_type": {"type": ["string", "null"]},
+          "rights_status": {"const": "pending"},
+          "locator": {"type": "string", "minLength": 1, "maxLength": 500}
+        }
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["kind", "url", "label", "locator"],
+        "properties": {
+          "kind": {"enum": ["navigation", "pagination", "animal", "content", "adoption_application", "foster_application", "video", "donation", "related", "external"]},
+          "url": {"$ref": "#/$defs/httpUrl"},
+          "label": {"$ref": "#/$defs/nullableText"},
+          "locator": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "issues": {"type": "array", "items": {"type": "string", "minLength": 1}}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "ok"}, "page_kind": {"const": "animal"}}},
+      "then": {"properties": {"fields": {"$ref": "#/$defs/animalFields"}}}
+    },
+    {
+      "if": {"properties": {"status": {"enum": ["blocked", "missing", "error"]}}},
+      "then": {
+        "properties": {
+          "issues": {"minItems": 1}, "fields": {"maxProperties": 0},
+          "media": {"maxItems": 0}, "links": {"maxItems": 0}, "evidence": {"maxItems": 0}
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "nullableText": {"type": ["string", "null"], "maxLength": 2000},
+    "httpUrl": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s]+$"},
+    "sourceUrl": {"type": "string", "format": "uri", "pattern": "^https://(www\\.)?weactkorea\\.org(/|$)"},
+    "animalFields": {
+      "type": "object", "additionalProperties": false,
+      "required": ["raw_name", "species_label", "sex_label", "neuter_label", "birth_label", "age_label", "weight_label", "protection_label", "adoption_label", "application_label", "health_text", "personality_text", "care_notes", "rescue_background_summary", "rescue_date_label", "rescue_location", "rescue_project", "status_changed_label", "adoption_application_url", "foster_application_url"],
+      "properties": {
+        "raw_name": {"$ref": "#/$defs/nullableText"},
+        "species_label": {"$ref": "#/$defs/nullableText"},
+        "sex_label": {"$ref": "#/$defs/nullableText"},
+        "neuter_label": {"$ref": "#/$defs/nullableText"},
+        "birth_label": {"$ref": "#/$defs/nullableText"},
+        "age_label": {"$ref": "#/$defs/nullableText"},
+        "weight_label": {"$ref": "#/$defs/nullableText"},
+        "protection_label": {"$ref": "#/$defs/nullableText"},
+        "adoption_label": {"$ref": "#/$defs/nullableText"},
+        "application_label": {"$ref": "#/$defs/nullableText"},
+        "health_text": {"$ref": "#/$defs/nullableText"},
+        "personality_text": {"$ref": "#/$defs/nullableText"},
+        "care_notes": {"$ref": "#/$defs/nullableText"},
+        "rescue_background_summary": {"type": ["string", "null"], "maxLength": 400},
+        "rescue_date_label": {"$ref": "#/$defs/nullableText"},
+        "rescue_location": {"$ref": "#/$defs/nullableText"},
+        "rescue_project": {"$ref": "#/$defs/nullableText"},
+        "status_changed_label": {"$ref": "#/$defs/nullableText"},
+        "adoption_application_url": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/httpUrl"}]},
+        "foster_application_url": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/httpUrl"}]}
+      }
+    }
+  }
+}
