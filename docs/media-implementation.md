@@ -29,3 +29,5 @@ HTML/JSON/이미지는 현재 no-store, CDN 캐시/철회는 후속 검증 전 �
 - [AWS SigV4 공식 예제](https://docs.aws.amazon.com/AmazonS3/latest/developerguide/sig-v4-header-based-auth.html)
 - [WordPress HTTP 요청](https://developer.wordpress.org/reference/functions/wp_remote_request/)
 - [PHP GD 디코드](https://www.php.net/manual/en/function.imagecreatefromstring.php)
+
+공개 gallery는 detail_width/detail_height/detail_srcset을 실제 파생 이미지 치수로 제공한다. 동일 width descriptor는 제거한다. 상세 canonical/OG는 현재 공개 갤러리의 detail URL만 사용하며 hidden404에서는 개체·사진 메타를 출력하지 않는다. Open Graph 기본/이미지 속성은 https://ogp.me/ 기준이다.

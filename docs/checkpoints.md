@@ -128,3 +128,16 @@
 - 관리자 영상·스크린샷은 Plane #5/#6 첨부. 공개 탭/필터13 Chrome tests 및 HAR/화면 증거 확보.
 - 로컬 DB/MinIO는 계속 중지 상태. stage의 WEACT namespace 밖 자료·정책 변경 없음.
 - 자동worker/GC·명예의 전당 분류·실자료 이전·CDN/부하/배포 검증은 후속 이슈에 남아 있다.
+
+## CP13 · 명예 분류와 공개 상세 이미지 계약
+
+- 도메인/조회/관리자/테마 4건 및 stage DB 1건 RED → schema1.5 strict boolean,
+  네 번째 honorary 탭과 분류 입력 구현. 상태 네 축/권한/신청 정책은 독립적으로 적용.
+- Cursor 합성 fixture 37개만 보정, stage rerun 155skip/변경0. fixture15 GREEN(0.927s).
+- 명예 Chrome3 GREEN(10.251s): URL/reload, 네 탭 UUID 중복0/전체155, 390px overflow0.
+- canonical/OG/detail 치수·srcset 부재 RED → 현재 공개 갤러리 메타 연결.
+  실제 치수로 srcset 중복 제거, hidden 상세404/OG 사진 미노출을 stage에서 확인.
+  원본이나 private preview URL을 공유 메타에 사용하지 않는다.
+- domain9 GREEN(1.702s), stage schema10 GREEN(15.395s), 통합2 GREEN(6.529s).
+- public-detail 15 Chrome 검수는 worker가 보강 중이며 다중 사진 표본은 별도 후속.
+- 사용자 agy pane의 추가 collection 변경은 이 개발 체크포인트에서 제외한다.

@@ -130,3 +130,12 @@ DDL 테스트는 데이터 제약과 인덱스 설계의 실행 가능성을 확
 
 참고: [MariaDB constraints](https://mariadb.com/docs/server/reference/sql-statements/data-definition/constraint),
 [WordPress post type의 공개/REST 설정](https://developer.wordpress.org/reference/functions/register_post_type/).
+
+## 구현 1.5 · 명예의 전당 독립 분류
+
+`animals.is_hall_of_fame`은 NOT NULL boolean, 기본 false, DB CHECK 0/1이다.
+관리자/API 입력은 실제 boolean만 허용하고 DB 저장 경계에서 0/1로 변환한다.
+기존 행에는 false가 적용되며 원 게시판 소속으로 보호·입양·신청 상태를 추정하지 않는다.
+명예 탭 `honorary`는 flag=true, 일반 세 탭은 false로 중복을 제거한다.
+모든 탭에 published/in_care/미삭제 조건을 적용한다. 신청은 기존 명시적 상태 축과
+HTTPS 신청 경로로 판정한다. 합성 명예 37개의 available/closed는 테스트 선택이다.

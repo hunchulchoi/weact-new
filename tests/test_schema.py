@@ -64,6 +64,13 @@ class SchemaTests(unittest.TestCase):
         self.rejected("UPDATE animals SET birth_precision='exact' WHERE id=1", "CONSTRAINT")
         self.ok("UPDATE animals SET birth_date='2020-01-01', birth_precision='year' WHERE id=1")
 
+    def test_honorary_category_is_boolean_and_independent(self):
+        self.assertEqual(self.ok("SELECT is_hall_of_fame FROM animals WHERE id=1"), "0")
+        self.ok("UPDATE animals SET is_hall_of_fame=1 WHERE id=1")
+        self.assertEqual(self.ok("SELECT CONCAT(adoption_status,':',protection_status) FROM animals WHERE id=1"), "available:in_care")
+        self.rejected("UPDATE animals SET is_hall_of_fame=2 WHERE id=1", "CONSTRAINT")
+        self.rejected("UPDATE animals SET is_hall_of_fame=NULL WHERE id=1", "cannot be null")
+
     def test_foreign_keys_and_unique_public_identifiers(self):
         self.rejected("UPDATE animals SET species_id=999 WHERE id=1", "foreign key")
         self.rejected("INSERT INTO animals(public_id,slug,name,species_id) "

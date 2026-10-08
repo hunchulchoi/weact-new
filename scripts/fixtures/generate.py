@@ -42,7 +42,8 @@ TAB_STATUS = {
     "available": ("available", "open"),
     "preparing": ("available", "under_review"),
     "adopted": ("adopted", "closed"),
-    "honorary": ("adopted", "closed"),
+    # synthetic test choice only — not inferred from real honorary board state
+    "honorary": ("available", "closed"),
 }
 
 
@@ -216,6 +217,8 @@ def build_animals(image_ids: list[str]) -> list[dict]:
             "adoption_status": adoption,
             "application_status": application,
             "publication_status": "published",
+            # domain schema 1.5: honorary tab ↔ is_hall_of_fame (independent of axes)
+            "is_hall_of_fame": fixture_tab == "honorary",
             "adoption_application_url": (
                 "https://example.org/synthetic-adopt"
                 if fixture_tab == "available"
@@ -374,6 +377,7 @@ def build_mapping() -> dict:
             "adoption_status": "animals.adoption_status",
             "application_status": "animals.application_status",
             "publication_status": "animals.publication_status",
+            "is_hall_of_fame": "animals.is_hall_of_fame (schema 1.5 strict boolean)",
             "media_public_ids": "animal_media → media_assets.public_id",
         },
         "optional_future_defaults": {
@@ -386,6 +390,10 @@ def build_mapping() -> dict:
             "initial_active": (
                 "true = selected-tab DOM card (historical available tab count 43); "
                 "false = other-tab DOM card (112). Not publication_status."
+            ),
+            "is_hall_of_fame": (
+                "true only for fixture_tab=honorary (37). Independent of "
+                "adoption/protection; honorary uses available+closed as synthetic choice."
             ),
         },
         "media_assets": {
@@ -402,6 +410,8 @@ def build_mapping() -> dict:
         "constraints_checked": [
             "general fixtures: publication_status=published && protection_status=in_care",
             "deceased/hidden only in edge-cases.json",
+            "honorary 37 ⇒ is_hall_of_fame=true; others false",
+            "honorary synthetic axes: adoption=available application=closed (not real board inference)",
             "birth_date NULL ⇔ birth_precision unknown",
             "month ⇒ day=01; year ⇒ MM-DD=01-01",
             "age_observed_months NULL ⇔ age_observed_on NULL",
@@ -441,6 +451,7 @@ def build_samples(animals: list[dict]) -> tuple[dict, list[dict], list[str]]:
                 "adoption_status": animal["adoption_status"],
                 "application_status": animal["application_status"],
                 "publication_status": animal["publication_status"],
+                "is_hall_of_fame": animal["is_hall_of_fame"],
                 "fixture_tab": animal["fixture_tab"],
                 "initial_active": animal["initial_active"],
             },
@@ -456,6 +467,7 @@ def build_samples(animals: list[dict]) -> tuple[dict, list[dict], list[str]]:
                 "weight_kg": animal["weight_kg"] or "",
                 "weight_unit": "kg",
                 "publication_status": animal["publication_status"],
+                "is_hall_of_fame": "true" if animal["is_hall_of_fame"] else "false",
                 "fixture_tab": animal["fixture_tab"],
                 "initial_active": "true" if animal["initial_active"] else "false",
                 "source_url": source_url,
@@ -480,6 +492,7 @@ def write_csv(path: pathlib.Path, rows: list[dict]) -> None:
         "weight_kg",
         "weight_unit",
         "publication_status",
+        "is_hall_of_fame",
         "fixture_tab",
         "initial_active",
         "source_url",
@@ -504,13 +517,16 @@ def main() -> int:
     for animal in animals:
         by_tab[animal["fixture_tab"]] = by_tab.get(animal["fixture_tab"], 0) + 1
 
+    honorary_count = by_tab.get("honorary", 0)
     animals_doc = {
         "schema_version": SCHEMA_VERSION,
         "fixture_origin": FIXTURE_ORIGIN,
+        "domain_schema_compat": "1.5",
         "note": (
-            "Synthetic cards for local seed/tests. "
+            "Synthetic cards for seed/tests. "
             "155/43/112 mirrors historical list tab DOM structure via "
             "fixture_tab + initial_active — not publication_status split. "
+            "is_hall_of_fame marks honorary tab only (37). "
             "Does not claim live inventory size."
         ),
         "counts": {
@@ -518,6 +534,7 @@ def main() -> int:
             "initial_active": INITIAL_ACTIVE_COUNT,
             "inactive": INACTIVE_COUNT,
             "unique_images": IMAGE_COUNT,
+            "honorary": honorary_count,
             "by_tab": by_tab,
         },
         "animals": animals,
@@ -526,6 +543,7 @@ def main() -> int:
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "fixture_origin": FIXTURE_ORIGIN,
+        "domain_schema_compat": "1.5",
         "generation_origin": GENERATION_ORIGIN,
         "generator": "scripts/fixtures/generate.py",
         "fixture_tabs": sorted(TAB_STATUS.keys()),
@@ -534,6 +552,7 @@ def main() -> int:
             "images": IMAGE_COUNT,
             "initial_active": INITIAL_ACTIVE_COUNT,
             "inactive": INACTIVE_COUNT,
+            "honorary": honorary_count,
             "by_tab": by_tab,
         },
         "interpretation": {
@@ -542,6 +561,11 @@ def main() -> int:
                 "NOT publication_status published vs private"
             ),
             "general_cards": "publication_status=published AND protection_status=in_care",
+            "is_hall_of_fame": (
+                "strict boolean; true only for honorary fixture_tab (37). "
+                "API tab=honorary filters this flag; other tabs exclude it. "
+                "Honorary synthetic axes are available+closed (test choice)."
+            ),
             "hide_death": "fixtures/edge-cases.json only",
         },
         "rights": {

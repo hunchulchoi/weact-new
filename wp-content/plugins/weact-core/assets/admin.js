@@ -5,7 +5,7 @@
   const $ = s => root.querySelector(s), form = $('#wa-form');
   const axes = ['protection_status','adoption_status','application_status','publication_status'];
   const labels = {in_care:'보호 중',deceased:'사망',available:'가족 기다리는 중',adopted:'입양 완료',open:'접수 중',under_review:'심사 중',closed:'닫힘',draft:'초안',published:'공개',hidden:'숨김',archived:'보관'};
-  const defaults = {species_code:'dog',sex:'unknown',neuter_status:'unknown',birth_precision:'unknown',protection_status:'in_care',adoption_status:'available',application_status:'closed',publication_status:'draft'};
+  const defaults = {is_hall_of_fame:'0',species_code:'dog',sex:'unknown',neuter_status:'unknown',birth_precision:'unknown',protection_status:'in_care',adoption_status:'available',application_status:'closed',publication_status:'draft'};
   let record = null, photos = [], dirty = false, galleryDirty = false, busy = false, offset = 0, listSequence = 0;
   const objectUrls = new Set();
   function el(tag, text, className) { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; if (className) n.className = className; return n; }
@@ -53,7 +53,7 @@
   function releaseUrls() { for(const u of objectUrls)URL.revokeObjectURL(u);objectUrls.clear(); }
   function editor(data) {
     releaseUrls();record=data;photos=[...(data?.gallery || []),...(data?.pending_uploads || [])];galleryDirty=!!data?.pending_uploads?.length;form.reset();
-    for(const input of form.querySelectorAll('[name]'))input.value=data?.[input.name] ?? defaults[input.name] ?? '';
+    for(const input of form.querySelectorAll('[name]'))input.value=input.name==='is_hall_of_fame' ? (data?.is_hall_of_fame ? '1' : '0') : data?.[input.name] ?? defaults[input.name] ?? '';
     // State changes always follow the first draft save.
     for(const axis of axes)form.elements[axis].disabled=!data;
     $('#wa-editor-title').textContent=data?.name || '새 개체 등록';
@@ -80,6 +80,7 @@
     if(!form.reportValidity())throw new Error('표시된 필수 입력과 형식을 확인해 주세요.');
     const data={};for(const input of form.querySelectorAll('[name]')){
       if(input.name==='reason')continue;const value=input.value.trim();data[input.name]=value || null;
+      if(input.name==='is_hall_of_fame')data[input.name]=value==='1';
       if(input.name==='age_observed_months')data[input.name]=value ? Number(value) : null;
       if(input.name==='weight_kg')data[input.name]=value ? Number(value) : null;
     }

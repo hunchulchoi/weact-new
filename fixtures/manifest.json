@@ -164,10 +164,12 @@
       "honorary": 37,
       "preparing": 38
     },
+    "honorary": 37,
     "images": 139,
     "inactive": 112,
     "initial_active": 43
   },
+  "domain_schema_compat": "1.5",
   "fixture_origin": "synthetic",
   "fixture_tabs": [
     "adopted",
@@ -1989,7 +1991,8 @@
   "interpretation": {
     "general_cards": "publication_status=published AND protection_status=in_care",
     "hide_death": "fixtures/edge-cases.json only",
-    "initial_active_inactive": "selected-tab vs other-tab DOM card counts on public list; NOT publication_status published vs private"
+    "initial_active_inactive": "selected-tab vs other-tab DOM card counts on public list; NOT publication_status published vs private",
+    "is_hall_of_fame": "strict boolean; true only for honorary fixture_tab (37). API tab=honorary filters this flag; other tabs exclude it. Honorary synthetic axes are available+closed (test choice)."
   },
   "rights": {
     "client_photos_rehosted": false,

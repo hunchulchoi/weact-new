@@ -6,6 +6,7 @@
     "application_status": "animals.application_status",
     "birth_date": "animals.birth_date (month→YYYY-MM-01, year→YYYY-01-01)",
     "birth_precision": "animals.birth_precision",
+    "is_hall_of_fame": "animals.is_hall_of_fame (schema 1.5 strict boolean)",
     "media_public_ids": "animal_media → media_assets.public_id",
     "name": "animals.name",
     "protection_status": "animals.protection_status",
@@ -20,6 +21,8 @@
   "constraints_checked": [
     "general fixtures: publication_status=published && protection_status=in_care",
     "deceased/hidden only in edge-cases.json",
+    "honorary 37 ⇒ is_hall_of_fame=true; others false",
+    "honorary synthetic axes: adoption=available application=closed (not real board inference)",
     "birth_date NULL ⇔ birth_precision unknown",
     "month ⇒ day=01; year ⇒ MM-DD=01-01",
     "age_observed_months NULL ⇔ age_observed_on NULL",
@@ -44,7 +47,8 @@
   "schema_version": "1.0",
   "synthetic_meta": {
     "fixture_tab": "available|preparing|adopted|honorary (list structure only)",
-    "initial_active": "true = selected-tab DOM card (historical available tab count 43); false = other-tab DOM card (112). Not publication_status."
+    "initial_active": "true = selected-tab DOM card (historical available tab count 43); false = other-tab DOM card (112). Not publication_status.",
+    "is_hall_of_fame": "true only for fixture_tab=honorary (37). Independent of adoption/protection; honorary uses available+closed as synthetic choice."
   },
   "units": {
     "age": "months",

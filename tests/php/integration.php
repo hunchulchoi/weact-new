@@ -48,12 +48,22 @@ try {
     weact_assert(isset($listing['items']),true,'Frontend API uses items collection');
     weact_assert(isset($listing['items'][0]['version']),false,'Internal version excluded');
     wp_set_current_user($id);
+    $current=$repo->get($uuid);
+    $honorary=$repo->save(['public_id'=>$uuid,'is_hall_of_fame'=>true], 'operator','wp:'.$id,$current['version']);
+    weact_assert($honorary['is_hall_of_fame'],true,'Database hydrates strict boolean');
+    weact_assert($honorary['adoption_status'],'available','Category leaves adoption unchanged');
+    foreach(['available','preparing','adopted','honorary'] as $tab){
+        $listing=$repo->publicList(['tab'=>$tab,'q'=>'합성 수정 테스트']);
+        weact_assert($listing['total'],$tab==='honorary'?1:0,'Honorary excluded from other tabs');
+        if($tab==='honorary')weact_assert($listing['items'][0]['is_hall_of_fame'],true,'Public honorary boolean');
+    }
     $before = $repo->get($uuid);
     try { $repo->save(array_replace($before,['protection_status'=>'deceased']), 'operator','wp:'.$id,$before['version'],'unauthorized'); }
     catch (DomainException $expected) {}
     weact_assert($repo->get($uuid)['protection_status'],'in_care','Unauthorized state unchanged');
     $changed = $repo->save(array_replace($before,['protection_status'=>'deceased']),'admin','stage-test-admin',$before['version'],'사망 테스트');
     weact_assert($changed['publication_status'],'hidden','Death hidden in DB');
+    weact_assert($repo->publicList(['tab'=>'honorary','q'=>'합성 수정 테스트'])['total'],0,'Honorary cannot bypass death privacy');
     weact_assert((int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}weact_animal_state_events WHERE animal_id=%d AND reason=%s",$changed['id'],'사망 테스트')),3,'Death and hide events committed');
     weact_assert($repo->get($uuid)['name'],'합성 수정 테스트','Stale transaction left record intact');
     wp_set_current_user($id);

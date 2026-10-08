@@ -58,6 +58,7 @@ final class Admin
         $html.='<fieldset><legend>04 · 상태 변경 이력</legend><ol id="wa-history" class="wa-history"></ol></fieldset></div><aside class="wa-sidebar"><fieldset><legend>공개와 신청</legend>';
         $protection=['in_care'=>'보호 중'];if($role==='admin')$protection['deceased']='사망 (비공개 전환)';
         $html.=$field('protection_status','보호 상태','select',$protection,'사망 기록은 관리자만 수정할 수 있습니다.');
+        $html.=$field('is_hall_of_fame','명예의 전당 분류','select',['0'=>'일반 분류','1'=>'명예의 전당'], '입양·보호·신청 상태는 각각 별도로 설정합니다.');
         $html.=$field('adoption_status','입양 상태','select',['available'=>'가족 기다리는 중','adopted'=>'입양 완료']);
         $html.=$field('application_status','신청 상태','select',['closed'=>'닫힘','open'=>'접수 중','under_review'=>'심사 중']);
         $html.=$field('publication_status','공개 상태','select',['draft'=>'초안 · 비공개','published'=>'공개','hidden'=>'숨김','archived'=>'보관']);

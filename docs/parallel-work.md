@@ -1,4 +1,4 @@
-# 병렬 개발 분담 · 2026-10-08
+# 병렬 개발 분담 · 2026-10-09
 
 사용자 지정 pane 두 개를 개발 worker로 사용한다. 디자인·어려운 핵심 개발·통합과
 Plane 갱신/최종 체크포인트 커밋은 이 Codex 세션이 맡는다.
@@ -13,7 +13,7 @@ Plane 갱신/최종 체크포인트 커밋은 이 Codex 세션이 맡는다.
 
 먼저 테스트를 작성·실행해 실제 실패를 확인하고 구현·통과 결과를 각각 담당 문서에 기록한다.
 작업 도중 공용 파일/인터페이스 변경이 필요하면 Codex에 요청한다.
-별도 .env/실 DB/S3에 연결하지 않는다. 로컬 설정은 .env.local이며 Git에서 제외한다.
+DB·MinIO는 사용자 지정 stage.devfor.link만 사용한다. 기존 .env와 비밀 없는 .env.runtime은 Git에서 제외한다. 로컬 DB·MinIO를 실행하지 않는다. stage 쓰기는 root와 조율하고 본인 합성 UUID/객체만 수정한다.
 실 계정 조건을 만족하지 않는 외부 연동은 로컬 검증과 구분해 보고한다.
 
 ## 공유 인터페이스
@@ -21,10 +21,10 @@ Plane 갱신/최종 체크포인트 커밋은 이 Codex 세션이 맡는다.
 - 로컬 CMS 스택: WordPress + PHP 8.2 전용 weact-core 플러그인 + weact 가벼운 테마.
 - WordPress는 계정/세션/기본 CMS, 도메인 데이터는 기존 db/schema.sql의 별도 테이블을
   플러그인에서 `{wp_prefix}weact_`로 생성·관리한다. 표시와 도메인 로직을 분리한다.
-- compose 서비스 이름 db/wordpress/nginx/minio/minio-init/wpcli. 외부 계정 없이 localhost만 bind.
+- compose 서비스 이름 wordpress/nginx/wpcli. 웹만 localhost:18080에 bind하며 DB·S3는 stage.devfor.link를 사용한다. 실제 WordPress prefix는 weactnew_, 객체 prefix는 weact-new/.
 - wp-content/plugins/weact-core 및 wp-content/themes/weact는 Codex 소유. worker가 임시 bootstrap 생성하지 않는다.
 - fixtures manifest는 schema_version=1.0, fixture_origin=synthetic, 고정 UUID/합성 이름,
-  155개 카드·139개 고유 PNG·활성43/비활성112의 관찰 구조를 재현한다.
+  155개 카드·139개 고유 PNG. 모든 개체는 합성이며 관찰된 실제 개체 상태/건수와 동일하다고 주장하지 않는다.
 - seed 입력은 fixtures/animals.json, 이미지 fixtures/images/, 수용 기준 fixtures/manifest.json,
   baseline fixtures/baseline.json. 실제 수집 자료의 본문/사진을 seed로 복제하지 않는다.
 
@@ -36,3 +36,15 @@ Plane 갱신/최종 체크포인트 커밋은 이 Codex 세션이 맡는다.
   Media API를 연결한다. ImageProcessor/S3/gateway/디자인은 root 소유다.
 - root: 파일 검증·S3 서명/adapter·처리 lease·갤러리 transaction·이미지 공개/철회와
   관리자 디자인/UI, 각 결과 검수·Git·Plane.
+
+## 이번 체크포인트 분담
+
+- root: schema 1.5 `is_hall_of_fame` boolean, 도메인/API/관리자/테마 네 번째 `honorary` 탭.
+  명예 분류는 보호·입양·신청·공개 네 축과 독립적이다. 세 일반 탭은 명예 분류를 제외하고,
+  명예 탭에도 published/in_care/미삭제 공개 정책을 적용한다.
+- Cursor: fixture 생성기/seed/fixture 테스트/문서만. 합성 honorary 37개의 명시적 boolean을
+  추가하고 기존 합성 UUID만 갱신한다. root migration 완료 통지 전 stage seed 금지.
+- Devin: 새 `tests/test_public_detail_browser.py`와 `docs/public-detail-tests.md`만.
+  상세/필터/모바일/OG acceptance 테스트를 먼저 작성하고 RED를 보고한다. core/테마 수정 금지.
+- agy: 사용자와 진행 중인 추가 자료 수집. collection 변경은 root가 자동 stage/commit하지 않는다.
+- 모든 worker는 비밀 출력, Git 변경, 로컬 DB/MinIO 실행, 공용 설정 재시작을 하지 않는다.

@@ -46,6 +46,7 @@ ANIMAL_SCHEMA_KEYS = {
     "adoption_status",
     "application_status",
     "publication_status",
+    "is_hall_of_fame",
     "media_public_ids",
     "fixture_tab",
     "initial_active",
@@ -63,7 +64,8 @@ TAB_STATUS = {
     "available": ("available", "open"),
     "preparing": ("available", "under_review"),
     "adopted": ("adopted", "closed"),
-    "honorary": ("adopted", "closed"),
+    # synthetic choice only — do not infer real board adoption/protection
+    "honorary": ("available", "closed"),
 }
 
 
@@ -171,11 +173,20 @@ class FixtureAcceptanceTests(unittest.TestCase):
 
         tabs = {a["fixture_tab"] for a in animals}
         self.assertEqual(tabs, FIXTURE_TABS)
+        by_tab = counts.get("by_tab") or {}
+        self.assertEqual(by_tab.get("honorary"), 37)
 
         public_ids = [a["public_id"] for a in animals]
         slugs = [a["slug"] for a in animals]
         self.assertEqual(len(public_ids), len(set(public_ids)))
         self.assertEqual(len(slugs), len(set(slugs)))
+
+        honorary = [a for a in animals if a["fixture_tab"] == "honorary"]
+        non_honorary = [a for a in animals if a["fixture_tab"] != "honorary"]
+        self.assertEqual(len(honorary), 37)
+        self.assertEqual(len(non_honorary), 118)
+        self.assertTrue(all(a["is_hall_of_fame"] is True for a in honorary))
+        self.assertTrue(all(a["is_hall_of_fame"] is False for a in non_honorary))
 
         for animal in animals:
             missing = ANIMAL_SCHEMA_KEYS - set(animal)
@@ -184,12 +195,17 @@ class FixtureAcceptanceTests(unittest.TestCase):
             self.assertIn(animal["sex"], SEX)
             self.assertIn(animal["birth_precision"], BIRTH_PRECISION)
             self.assertIn(animal["fixture_tab"], FIXTURE_TABS)
+            self.assertIsInstance(animal["is_hall_of_fame"], bool)
             # general fixtures stay public+in_care; hide/death only in edge-cases
             self.assertEqual(animal["publication_status"], "published")
             self.assertEqual(animal["protection_status"], "in_care")
             expected_adopt, expected_app = TAB_STATUS[animal["fixture_tab"]]
             self.assertEqual(animal["adoption_status"], expected_adopt)
             self.assertEqual(animal["application_status"], expected_app)
+            self.assertEqual(
+                animal["is_hall_of_fame"],
+                animal["fixture_tab"] == "honorary",
+            )
             self.assertIn(animal["adoption_status"], ADOPTION)
             self.assertIn(animal["application_status"], APPLICATION)
             self.assertIn(animal["publication_status"], PUBLICATION)
@@ -344,6 +360,11 @@ class FixtureAcceptanceTests(unittest.TestCase):
         self.assertEqual(mapping["units"]["weight"], "kg")
         self.assertIn("fixture_tab", mapping["synthetic_meta"])
         self.assertIn("initial_active", mapping["synthetic_meta"])
+        self.assertIn("is_hall_of_fame", mapping["animals"])
+        manifest = _load(self.manifest_path)
+        self.assertEqual(manifest.get("schema_version"), "1.0")
+        self.assertEqual(manifest.get("domain_schema_compat"), "1.5")
+        self.assertEqual(manifest.get("counts", {}).get("honorary"), 37)
 
     def test_seed_rerun_identical_bytes_no_dupes(self):
         before = {}
@@ -440,6 +461,9 @@ class FixtureSeedPhpTests(unittest.TestCase):
         self.assertIn("NO_MEDIA_SEED", out)
         self.assertIn("REASON_synthetic-fixture-seed", out)
         self.assertIn("CREATE_DRAFT_AVAILABLE_CLOSED_IN_CARE", out)
+        self.assertIn("HALL_OF_FAME_OK", out)
+        self.assertIn("hall_of_fame_true=37", out)
+        self.assertIn("hall_of_fame_false=118", out)
         self.assertIn("NO_STRICT_TYPES_DECLARE", out)
         self.assertNotIn("mysqli_connect", out)
         self.assertNotIn("PDO(", out)

@@ -17,12 +17,17 @@
 탭 구조는 합성 메타 `fixture_tab` + `initial_active`로만 표현한다.
 실제 숨김·사망은 `fixtures/edge-cases.json`만.
 
-| fixture_tab | initial_active | adoption | application |
-|---|---|---|---|
-| available | true (43) | available | open |
-| preparing | false | available | under_review |
-| adopted | false | adopted | closed |
-| honorary | false | adopted | closed |
+| fixture_tab | initial_active | adoption | application | is_hall_of_fame |
+|---|---|---|---|---|
+| available | true (43) | available | open | false |
+| preparing | false | available | under_review | false |
+| adopted | false | adopted | closed | false |
+| honorary | false | available | closed | true (37) |
+
+`is_hall_of_fame` = schema 1.5 strict boolean. honorary 37만 `true`, 나머지 118은 `false`.
+명예 합성 축은 **available + closed** (테스트 선택). 실제 게시판 입양/보호 상태 추정 아님.
+API `tab=honorary`는 이 flag=true만; available/preparing/adopted는 flag=false로 서로 제외.
+manifest·animals `domain_schema_compat=1.5`, `counts.honorary=37`. `schema_version` fixture는 `1.0` 유지.
 
 ## birth_date canonicalize
 
@@ -39,9 +44,9 @@
 
 | 경로 | 역할 |
 |---|---|
-| `fixtures/animals.json` | 합성 155카드. counts.initial_active=43 / inactive=112 |
+| `fixtures/animals.json` | 합성 155카드. initial_active=43 / inactive=112 / honorary=37 / domain_schema_compat=1.5 |
 | `fixtures/images/*.png` | stdlib zlib/struct 139 고유 패턴 PNG |
-| `fixtures/manifest.json` | schema_version=1.0, fixture_origin=synthetic, UUID·sha256·self_created, tab 해석 |
+| `fixtures/manifest.json` | schema_version=1.0, domain_schema_compat=1.5, fixture_origin=synthetic, UUID·sha256·self_created, tab·hof 해석 |
 | `fixtures/baseline.json` | historical_observation. selected_tab_cards=43 / other_tab_cards=112 |
 | `fixtures/edge-cases.json` | error / deceased / hidden / unknown_dates / unknown_weight (+ month_precision 예) |
 | `fixtures/schema-mapping.json` | 필드 매핑·단위 kg·synthetic_meta. 향후 neuter/breed/size는 omit→default |
@@ -117,6 +122,19 @@ Preflight (값만 상태 플래그): `wp_env=staging`, `prefix=weactnew_`,
 | media rerun | `galleries_skipped=139 galleries_set=0` · sample animal `version` 불변(3→3) · assets/variants 동일 |
 | animal rerun 재확인 | `skipped=155 verified=155` |
 
+#### Stage hof 보정 (2026-10-09, schema 1.5 migration 후)
+
+root migration 통지 후 animal seed만 재실행 (media·앱재시작·Git·collection 없음).
+
+| 단계 | 결과 |
+|---|---|
+| animal hof 보정 | `created=0 skipped=118 recovered=37 updated=0 verified=155` |
+| animal rerun | `created=0 skipped=155 recovered=0 updated=0 verified=155` (**변경 0**) |
+
+해석: 기존 합성 UUID 118은 이미 목표 축+`is_hall_of_fame=false` → skip.  
+honorary 37만 recover (`is_hall_of_fame=true`, `adoption=available`, `application=closed`).  
+rerun 전원 skip → 변경 0.
+
 Actor: animals `synthetic-fixture-seed` / media `synthetic-fixture-media-v1`.  
 S3 key namespace `weact-new/` (core Storage). 비합성 레코드 미수정.
 
@@ -127,7 +145,9 @@ S3 key namespace `weact-new/` (core Storage). 비합성 레코드 미수정.
 3. `get(public_id)`: 없음→draft 생성 후 상태 save / 미완료 synthetic draft→recover /
    완료→skip / 비합성→거부.
 4. reason=`synthetic-fixture-seed`, actor=`synthetic-fixture-seed`.
-5. `fixture_tab` 등 메타 미저장. media 없음.
+5. `is_hall_of_fame` create+state payload에 포함. incomplete/false→true 복구 대상.
+6. `fixture_tab` 등 메타 미저장. media 없음.
+7. **root migration 완료 통지 전 stage seed 금지** (hof 컬럼 미적용 stage 쓰기 대기).
 
 ## Media seed 동작 (`seed-media.php`)
 
@@ -213,6 +233,22 @@ Stage media seed: **OK** after retry (139/556/139/16; rerun gallery skip·versio
 RED: 구 local gate 마커만 있어 `GATE_REJECT_PRODUCTION` 등 부재 → **FAILED**.  
 GREEN: staging scope/allow/prefix stub 통과 → **OK** (DB/MinIO 미사용).
 
+### RED→GREEN (`is_hall_of_fame` / schema 1.5)
+
+```sh
+.venv/bin/python -m unittest tests.test_fixtures -v   # RED: KeyError/mapping 부재
+python3 scripts/fixtures/generate.py
+.venv/bin/python -m unittest tests.test_fixtures -v   # GREEN
+```
+
+RED: animals에 `is_hall_of_fame`·mapping·`domain_schema_compat` 부재 → **FAILED**.  
+GREEN (2026-10-09): `Ran 15 tests` → **OK**.
+- honorary 37 `is_hall_of_fame=true`, 나머지 118 `false`
+- honorary 축 `adoption=available` / `application=closed` (합성 선택)
+- UUID 유지 (`uuid5` 고정; sample `b35ce31e-…` / `8fda238a-…` 불변)
+- seed stub: `HALL_OF_FAME_OK` · `created=155` → rerun `skipped=155`
+- stage (migration 후): recover 37 → rerun skip 155 (**변경 0**)
+
 ## 제약
 
 - Git add/commit/reset/checkout 금지 (이 pane).
@@ -235,3 +271,5 @@ GREEN: staging scope/allow/prefix stub 통과 → **OK** (DB/MinIO 미사용).
 | 실측 baseline ≠ 합성 | `test_baseline_is_historical_tab_dom_counts` |
 | 43/112 ≠ publication split | `test_animals_tab_structure_not_publication_split` |
 | birth month/year canonicalize | `BirthCanonicalizeTests` |
+| honorary 37 hof boolean | `test_animals_tab_structure…` + seed `HALL_OF_FAME_OK` |
+| domain_schema_compat 1.5 | manifest/animals `domain_schema_compat` |

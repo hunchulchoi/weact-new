@@ -37,6 +37,17 @@ try{
     $animal=$repo->save(array_replace($animal,['publication_status'=>'published']),'operator',$actor,$animal['version'],'테스트 공개');
     $gallery=$media->publicGallery($animal);
     media_assert(count($gallery),1,'Ready authorized photo visible');
+    media_assert($gallery[0]['detail_width'],800,'Detail metadata uses actual no-enlargement width');
+    media_assert($gallery[0]['detail_height'],600,'Detail metadata uses actual height');
+    media_assert(substr_count($gallery[0]['detail_srcset'],'800w'),1,'Duplicate responsive widths omitted');
+    $homeParts=wp_parse_url(home_url());
+    $localOptions=['headers'=>['Host'=>$homeParts['host'].(isset($homeParts['port'])?':'.$homeParts['port']:'')],'redirection'=>0];
+    $detailResponse=wp_remote_get('http://nginx/?animal='.$uuid.'&utm_source=ignored',$localOptions);
+    media_assert(wp_remote_retrieve_response_code($detailResponse),200,'Public detail HTTP200 with configured Host');
+    $detailHtml=wp_remote_retrieve_body($detailResponse);
+    media_assert(str_contains($detailHtml,'property="og:image"'),true,'Public detail has OG image');
+    media_assert(str_contains($detailHtml,htmlspecialchars($gallery[0]['detail_url'],ENT_QUOTES)),true,'OG uses current authorized image');
+    media_assert(str_contains($detailHtml,'utm_source=ignored'),false,'Canonical excludes tracking parameters');
     media_assert(str_contains($gallery[0]['url'],'originals'),false,'Original key absent');
     $served=$media->serve($uuid,$asset['public_id'],'card_320',1);
     media_assert($served['mime'],'image/webp','Gateway serves WebP');
@@ -48,6 +59,9 @@ try{
     $repo->save(array_replace($animal,['publication_status'=>'hidden']),'operator',$actor,$animal['version'],'철회 테스트');
     try{$media->serve($uuid,$asset['public_id'],'card_320',1);throw new RuntimeException('Hidden direct URL served');}catch(DomainException $expected){$n++;}
     media_assert(wp_remote_retrieve_response_code(wp_remote_get($localUrl)),404,'Hidden gateway HTTP404');
+    $hiddenDetail=wp_remote_get('http://nginx/?animal='.$uuid,$localOptions);
+    media_assert(wp_remote_retrieve_response_code($hiddenDetail),404,'Hidden detail HTTP404');
+    media_assert(str_contains(wp_remote_retrieve_body($hiddenDetail),'property="og:image"'),false,'Hidden detail has no photo metadata');
     try{$media->ingest($uuid,'<?php echo 1;','image/png','bad.png','operator',$actor,wp_generate_uuid4());throw new RuntimeException('Spoof accepted');}catch(DomainException $expected){$n++;}
 }finally{
     $storage=new \Weact\Storage();

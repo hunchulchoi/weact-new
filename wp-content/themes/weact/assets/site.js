@@ -22,7 +22,7 @@
   const form = document.querySelector('#animal-filters');
   const message = document.querySelector('#list-status');
   const more = document.querySelector('#load-more');
-  const TABS = ['available', 'preparing', 'adopted'];
+  const TABS = ['available', 'preparing', 'adopted', 'honorary'];
   const STATE_KEYS = ['q', 'species', 'sex', 'min_age', 'max_age', 'min_weight', 'max_weight'];
   let offset = 0, tab = 'available', abort, sequence = 0;
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -37,7 +37,7 @@
       if (animal.gallery[0].srcset) image.srcset = animal.gallery[0].srcset;
       image.sizes = '(max-width:760px) 45vw, 23vw'; photo.append(image);
     } else photo.append(node('div','image-fallback','사진을 준비하고 있어요'));
-    photo.append(node('span','animal-badge',animal.adoption_status === 'adopted' ? '입양 완료' : animal.application_status === 'open' ? '가족을 기다려요' : '만남을 준비해요'));
+    photo.append(node('span','animal-badge',animal.is_hall_of_fame ? '명예의 전당' : animal.adoption_status === 'adopted' ? '입양 완료' : animal.application_status === 'open' ? '가족을 기다려요' : '만남을 준비해요'));
     const meta = node('div','animal-meta');
     const species = {dog:'개',cat:'고양이',rabbit:'토끼',goat:'염소'}[animal.species_code] || animal.species_code;
     const sex = {male:'남아',female:'여아',unknown:'성별 확인 중'}[animal.sex] || '성별 확인 중';

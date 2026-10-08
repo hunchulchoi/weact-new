@@ -41,6 +41,7 @@ CREATE TABLE animals (
         CHECK (application_status IN ('open','under_review','closed')),
     publication_status VARCHAR(16) NOT NULL DEFAULT 'draft'
         CHECK (publication_status IN ('draft','published','hidden','archived')),
+    is_hall_of_fame BOOLEAN NOT NULL DEFAULT FALSE CHECK (is_hall_of_fame IN (0,1)),
     adoption_application_url TEXT NULL,
     foster_application_url TEXT NULL,
     protection_changed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),

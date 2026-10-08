@@ -11,7 +11,7 @@ foreach (['lang="ko"','href="#main"','<h1','합성 이미지','입양하기','�
 }
 $config['view']='adopt';
 ob_start(); require $root.'/template.php'; $html=ob_get_clean();
-foreach (['id="animal-filters"','id="animal-results"','aria-live="polite"','name="q"','name="species"','name="sex"','id="load-more"'] as $text) {
+foreach (['id="animal-filters"','id="animal-results"','aria-live="polite"','name="q"','name="species"','name="sex"','id="load-more"','data-tab="honorary"'] as $text) {
     if (!str_contains($html,$text)) { throw new RuntimeException('Missing adopt interaction: '.$text); }
 }
 $config['view']='detail';
@@ -25,4 +25,21 @@ if (str_contains($html,'<script>alert(1)</script>') || str_contains($html,'id="a
 if (!str_contains($html,'가족을 만났어요') || !str_contains($html,'정보 확인 중')) {
     throw new RuntimeException('Detail badge/unknown values missing');
 }
+$config['animal']['is_hall_of_fame']=true;
+$config['animal']['adoption_status']='available';
+ob_start();require $root.'/template.php';$html=ob_get_clean();
+if(!str_contains($html,'명예의 전당') || str_contains($html,'가족을 만났어요'))throw new RuntimeException('Honorary badge must not infer adoption');
+$config['home_url']='https://site.example/';
+$config['animal']['gallery']=[['url'=>'https://site.example/media/card.webp','width'=>640,'height'=>480,
+    'detail_url'=>'https://site.example/media/detail.webp','detail_width'=>1200,'detail_height'=>900,
+    'detail_srcset'=>'https://site.example/media/960.webp 960w, https://site.example/media/detail.webp 1200w','alt'=>'<safe>']];
+ob_start();require $root.'/template.php';$html=ob_get_clean();
+foreach(['rel="canonical"','https://site.example/?animal=test','property="og:url"','property="og:image"',
+         'property="og:image:width" content="1200"','property="og:image:height" content="900"',
+         'property="og:image:alt" content="&lt;safe&gt;"','width="1200" height="900"','srcset="https://site.example/media/960.webp 960w'] as $text){
+    if(!str_contains($html,$text))throw new RuntimeException('Missing detail metadata: '.$text);
+}
+$config['view']='missing';$config['animal']=null;
+ob_start();require $root.'/template.php';$html=ob_get_clean();
+if(str_contains($html,'property="og:image"') || str_contains($html,'rel="canonical"'))throw new RuntimeException('Missing page must not leak detail metadata');
 echo "theme interaction assertions passed\n";

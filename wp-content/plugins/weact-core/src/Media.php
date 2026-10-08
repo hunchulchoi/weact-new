@@ -156,7 +156,11 @@ final class Media
             $main=$group['variants']['card_640']??null;if(!$main)continue;
             $src=[];$sizes=[];
             foreach(['card_320','card_640']as$name){$v=$group['variants'][$name]??null;if($v && !isset($sizes[$v['width']])){$src[]=$v['url'].' '.$v['width'].'w';$sizes[$v['width']]=true;}}
-            $gallery[]=array_replace($main,['alt'=>$group['alt'],'srcset'=>implode(', ',$src),'detail_url'=>$group['variants']['detail_1600']['url']??$main['url']]);
+            $detail=$group['variants']['detail_1600']??$main;
+            $detailSrc=[];$detailSizes=[];
+            foreach(['detail_960','detail_1600'] as$name){$v=$group['variants'][$name]??null;if($v && !isset($detailSizes[$v['width']])){$detailSrc[]=$v['url'].' '.$v['width'].'w';$detailSizes[$v['width']]=true;}}
+            $gallery[]=array_replace($main,['alt'=>$group['alt'],'srcset'=>implode(', ',$src),'detail_url'=>$detail['url'],
+                'detail_width'=>$detail['width'],'detail_height'=>$detail['height'],'detail_srcset'=>implode(', ',$detailSrc)]);
         }
         return $gallery;
     }

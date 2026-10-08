@@ -4,7 +4,7 @@ namespace Weact;
 
 final class Schema
 {
-    public const VERSION = '1.4';
+    public const VERSION = '1.5';
     public static function statements(string $sql, string $prefix): array
     {
         if (!preg_match('/^[a-zA-Z0-9_]+$/D',$prefix)) { throw new \DomainException('Unsafe table prefix'); }
@@ -51,6 +51,7 @@ final class Schema
         foreach ([
             'neuter_status'=>"VARCHAR(16) NOT NULL DEFAULT 'unknown' CHECK (neuter_status IN ('neutered','intact','scheduled','unknown'))",
             'breed_label'=>'VARCHAR(64) NULL','size_label'=>'VARCHAR(64) NULL',
+            'is_hall_of_fame'=>'BOOLEAN NOT NULL DEFAULT FALSE CHECK (is_hall_of_fame IN (0,1))',
         ] as $name=>$definition) {
             $exists = $db->get_var($db->prepare("SHOW COLUMNS FROM `$table` LIKE %s",$name));
             if (!$exists && $db->query("ALTER TABLE `$table` ADD COLUMN `$name` $definition") === false) {

@@ -20,6 +20,7 @@ final class Repository
         foreach (['id','species_id','version','age_observed_months'] as $key) {
             if ($row[$key]!==null) { $row[$key]=(int)$row[$key]; }
         }
+        $row['is_hall_of_fame']=(bool)$row['is_hall_of_fame'];
         if ($row['weight_kg']!==null) { $row['weight_kg']=(float)$row['weight_kg']; }
         return $row;
     }
@@ -64,7 +65,7 @@ final class Repository
                 $unsafe=(int)$this->db->get_var($this->db->prepare("SELECT COUNT(*) FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id WHERE am.animal_id=%d AND (m.processing_status<>'ready' OR m.rights_status NOT IN ('authorized','self_created') OR m.deleted_at IS NOT NULL OR (SELECT COUNT(*) FROM {$this->prefix}media_variants v WHERE v.asset_id=m.id AND v.version=m.asset_version)<>4)",$old['id']));
                 if ($unsafe>0) { throw new \DomainException('Gallery must finish processing and rights review before publishing'); }
             }
-            $stored=$data; unset($stored['species_code']); $stored['species_id']=(int)$species;
+            $stored=$data; $stored['is_hall_of_fame']=(int)$stored['is_hall_of_fame']; unset($stored['species_code']); $stored['species_id']=(int)$species;
             foreach (['protection_changed_at','adoption_changed_at','application_changed_at','publication_changed_at'] as $key) {
                 if ($stored[$key]===null) { $stored[$key]=$now->format('Y-m-d H:i:s.u'); }
             }
@@ -93,9 +94,12 @@ final class Repository
         $where=["a.publication_status='published'","a.protection_status='in_care'","a.deleted_at IS NULL"];
         $args=[];
         $tab=$filters['tab']??'available';
-        if (!in_array($tab,['available','preparing','adopted'],true)) { throw new \DomainException('Invalid tab'); }
-        $where[]=$tab==='adopted'?"a.adoption_status='adopted'":"a.adoption_status='available'";
-        if ($tab!=='adopted') { $where[]=$tab==='available'?"a.application_status='open'":"a.application_status<>'open'"; }
+        if (!in_array($tab,['available','preparing','adopted','honorary'],true)) { throw new \DomainException('Invalid tab'); }
+        $where[]='a.is_hall_of_fame='.($tab==='honorary'?'1':'0');
+        if($tab!=='honorary'){
+            $where[]=$tab==='adopted'?"a.adoption_status='adopted'":"a.adoption_status='available'";
+            if ($tab!=='adopted') { $where[]=$tab==='available'?"a.application_status='open'":"a.application_status<>'open'"; }
+        }
         foreach (['species'=>'s.code','sex'=>'a.sex'] as $key=>$column) {
             if (!empty($filters[$key])) { $where[]="$column=%s"; $args[]=$filters[$key]; }
         }

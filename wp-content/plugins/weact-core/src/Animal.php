@@ -22,7 +22,7 @@ final class Animal
             'health_text'=>null,'personality_text'=>null,'care_notes'=>null,
             'rescue_background'=>null,'rescue_date'=>null,'rescue_location'=>null,'rescue_project'=>null,
             'protection_status'=>'in_care','adoption_status'=>'available','application_status'=>'closed',
-            'publication_status'=>'draft','adoption_application_url'=>null,'foster_application_url'=>null,
+            'publication_status'=>'draft','is_hall_of_fame'=>false,'adoption_application_url'=>null,'foster_application_url'=>null,
             'protection_changed_at'=>null,'adoption_changed_at'=>null,
             'application_changed_at'=>null,'publication_changed_at'=>null,
             'deleted_at'=>null,'version'=>1,
@@ -47,6 +47,7 @@ final class Animal
                 throw new \DomainException('Invalid '.$key);
             }
         }
+        if (!is_bool($data['is_hall_of_fame'])) { throw new \DomainException('Invalid is_hall_of_fame'); }
         self::oneOf($data['sex'], ['male','female','unknown'], 'sex');
         self::oneOf($data['neuter_status'], ['neutered','intact','scheduled','unknown'], 'neuter_status');
         foreach (self::AXES as $key=>$values) { self::oneOf($data[$key], $values, $key); }

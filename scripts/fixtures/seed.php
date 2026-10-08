@@ -34,6 +34,7 @@ const WEACT_FIXTURE_ANIMAL_FIELDS = [
     'health_text', 'personality_text', 'care_notes',
     'rescue_background', 'rescue_date', 'rescue_location', 'rescue_project',
     'protection_status', 'adoption_status', 'application_status', 'publication_status',
+    'is_hall_of_fame',
     'adoption_application_url', 'foster_application_url',
 ];
 
@@ -169,6 +170,11 @@ function weact_fixture_allowed_fields(array $fixture)
     if (array_key_exists('weight_kg', $out) && $out['weight_kg'] !== null && $out['weight_kg'] !== '') {
         $out['weight_kg'] = (float)$out['weight_kg'];
     }
+    if (array_key_exists('is_hall_of_fame', $out)) {
+        // Animal::normalize requires strict bool (JSON true/false → PHP bool).
+        $out['is_hall_of_fame'] = $out['is_hall_of_fame'] === true || $out['is_hall_of_fame'] === 1
+            || $out['is_hall_of_fame'] === '1';
+    }
     return $out;
 }
 
@@ -185,6 +191,10 @@ function weact_fixture_create_payload(array $fixture)
     $data['adoption_status'] = 'available';
     $data['application_status'] = 'closed';
     $data['publication_status'] = 'draft';
+    // schema 1.5: honorary flag independent of create axes; keep fixture value
+    if (!array_key_exists('is_hall_of_fame', $data)) {
+        $data['is_hall_of_fame'] = false;
+    }
     return $data;
 }
 
@@ -203,6 +213,7 @@ function weact_fixture_state_payload(array $fixture)
         'adoption_status' => $data['adoption_status'],
         'application_status' => $data['application_status'],
         'publication_status' => $data['publication_status'],
+        'is_hall_of_fame' => $data['is_hall_of_fame'] ?? false,
         'adoption_application_url' => $data['adoption_application_url'] ?? null,
         'foster_application_url' => $data['foster_application_url'] ?? null,
     ];
@@ -242,6 +253,11 @@ function weact_fixture_is_synthetic_owned(array $existing, array $fixture, $acto
  * @param array<string,mixed> $existing
  * @param array<string,mixed> $fixture
  */
+function weact_fixture_bool_flag($value)
+{
+    return $value === true || $value === 1 || $value === '1';
+}
+
 function weact_fixture_needs_state_recovery(array $existing, array $fixture)
 {
     $target = weact_fixture_state_payload($fixture);
@@ -249,6 +265,11 @@ function weact_fixture_needs_state_recovery(array $existing, array $fixture)
         if (($existing[$axis] ?? null) !== $target[$axis]) {
             return true;
         }
+    }
+    if (weact_fixture_bool_flag($existing['is_hall_of_fame'] ?? false)
+        !== weact_fixture_bool_flag($target['is_hall_of_fame'] ?? false)
+    ) {
+        return true;
     }
     return false;
 }
@@ -526,6 +547,39 @@ function weact_fixture_selftest()
         }
     } catch (Throwable $e) {
         $fail('verify: ' . $e->getMessage());
+    }
+
+    // schema 1.5 hall-of-fame: honorary 37 true, rest false (stub store)
+    $hofTrue = 0;
+    $hofFalse = 0;
+    foreach ($doc['animals'] as $fixture) {
+        $row = $repo->get($fixture['public_id']);
+        $flag = weact_fixture_bool_flag($row['is_hall_of_fame'] ?? false);
+        $want = !empty($fixture['is_hall_of_fame']);
+        if ($flag !== $want) {
+            $fail('hall_of_fame mismatch ' . $fixture['public_id']);
+        }
+        if (($fixture['fixture_tab'] ?? '') === 'honorary') {
+            if (($row['adoption_status'] ?? '') !== 'available'
+                || ($row['application_status'] ?? '') !== 'closed'
+            ) {
+                $fail('honorary axes ' . $fixture['public_id']);
+            }
+            if (!$flag) {
+                $fail('honorary flag false ' . $fixture['public_id']);
+            }
+            $hofTrue++;
+        } elseif ($flag) {
+            $fail('non-honorary flag true ' . $fixture['public_id']);
+        } else {
+            $hofFalse++;
+        }
+    }
+    $say('hall_of_fame_true=' . $hofTrue . ' hall_of_fame_false=' . $hofFalse);
+    if ($hofTrue !== 37 || $hofFalse !== 118) {
+        $fail('hall_of_fame counts');
+    } else {
+        $say('HALL_OF_FAME_OK');
     }
 
     $second = weact_fixture_seed_animals($repo, $doc);
