@@ -1,16 +1,16 @@
 -- Candidate v1, MariaDB 11.4/InnoDB. Apply only to an EMPTY design/test database.
 -- UTC DATETIME(6); application owns auth, transitions, sanitization and publish transactions.
--- CMS choice is pending. These tables may be prefixed custom WordPress plugin tables.
+-- Custom WordPress plugin tables; Schema.php applies the installation prefix.
 CREATE TABLE species (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    code VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    code VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
     label_ko VARCHAR(64) NOT NULL,
     active BOOLEAN NOT NULL DEFAULT TRUE
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE animals (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    public_id VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    public_id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
     slug VARCHAR(191) NOT NULL UNIQUE,
     name VARCHAR(120) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) > 0),
     species_id BIGINT UNSIGNED NOT NULL REFERENCES species(id),
@@ -62,7 +62,7 @@ CREATE TABLE animals (
     INDEX animals_public_list (publication_status,protection_status,adoption_status,id),
     INDEX animals_filters (species_id,sex,birth_date,weight_kg),
     INDEX animals_name (name)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE animal_state_events (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -74,18 +74,18 @@ CREATE TABLE animal_state_events (
     reason VARCHAR(500) NOT NULL,
     occurred_at DATETIME(6) NOT NULL,
     INDEX animal_events_timeline (animal_id,occurred_at,id)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE content_categories (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    code VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    code VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
     label_ko VARCHAR(120) NOT NULL,
     parent_id BIGINT UNSIGNED NULL REFERENCES content_categories(id)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE contents (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    public_id VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    public_id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
     kind VARCHAR(16) NOT NULL CHECK (kind IN ('page','story','notice','faq','report')),
     category_id BIGINT UNSIGNED NULL REFERENCES content_categories(id),
     slug VARCHAR(191) NOT NULL UNIQUE,
@@ -101,20 +101,20 @@ CREATE TABLE contents (
     deleted_at DATETIME(6) NULL,
     version BIGINT UNSIGNED NOT NULL DEFAULT 1,
     INDEX contents_public_list (publication_status,kind,category_id,source_published_at,id)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE animal_content (
     animal_id BIGINT UNSIGNED NOT NULL REFERENCES animals(id),
     content_id BIGINT UNSIGNED NOT NULL REFERENCES contents(id),
     relation VARCHAR(16) NOT NULL CHECK (relation IN ('rescue','update','adoption_review')),
     PRIMARY KEY (animal_id,content_id,relation)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE media_assets (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    public_id VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
-    original_key VARCHAR(512) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
-    original_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+    public_id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
+    original_key VARCHAR(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
+    original_sha256 CHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL
         CHECK (original_sha256 REGEXP '^[0-9a-f]{64}$'),
     original_filename VARCHAR(255) NULL,
     mime_type VARCHAR(64) NOT NULL,
@@ -132,7 +132,7 @@ CREATE TABLE media_assets (
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     deleted_at DATETIME(6) NULL,
     INDEX media_hash_lookup (original_sha256)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE media_variants (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -140,16 +140,16 @@ CREATE TABLE media_variants (
     variant VARCHAR(24) NOT NULL
         CHECK (variant IN ('card_320','card_640','detail_960','detail_1600')),
     version INT UNSIGNED NOT NULL CHECK (version > 0),
-    object_key VARCHAR(512) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    object_key VARCHAR(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
     mime_type VARCHAR(64) NOT NULL CHECK (mime_type='image/webp'),
     byte_size BIGINT UNSIGNED NOT NULL CHECK (byte_size > 0),
     width_px INT UNSIGNED NOT NULL CHECK (width_px > 0),
     height_px INT UNSIGNED NOT NULL CHECK (height_px > 0),
-    sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL
+    sha256 CHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL
         CHECK (sha256 REGEXP '^[0-9a-f]{64}$'),
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     UNIQUE KEY variant_idempotency (asset_id,variant,version)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE animal_media (
     animal_id BIGINT UNSIGNED NOT NULL REFERENCES animals(id),
@@ -159,7 +159,7 @@ CREATE TABLE animal_media (
     caption TEXT NULL,
     PRIMARY KEY (animal_id,asset_id),
     UNIQUE KEY animal_gallery_order (animal_id,position)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE content_media (
     content_id BIGINT UNSIGNED NOT NULL REFERENCES contents(id),
@@ -169,7 +169,7 @@ CREATE TABLE content_media (
     alt_text VARCHAR(500) NULL,
     PRIMARY KEY (content_id,asset_id),
     UNIQUE KEY content_media_order (content_id,position)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE external_links (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -180,12 +180,12 @@ CREATE TABLE external_links (
     label VARCHAR(255) NULL,
     position INT UNSIGNED NOT NULL DEFAULT 0,
     CHECK ((animal_id IS NOT NULL)+(content_id IS NOT NULL)=1)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE upload_sessions (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    public_id VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
-    staging_key VARCHAR(512) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    public_id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
+    staging_key VARCHAR(512) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
     expected_bytes BIGINT UNSIGNED NOT NULL CHECK (expected_bytes > 0 AND expected_bytes <= 20971520),
     expected_mime VARCHAR(64) NOT NULL CHECK (expected_mime IN ('image/jpeg','image/png','image/webp')),
     actor_ref VARCHAR(191) NULL,
@@ -193,16 +193,16 @@ CREATE TABLE upload_sessions (
     state VARCHAR(16) NOT NULL DEFAULT 'issued'
         CHECK (state IN ('issued','uploaded','validating','accepted','rejected','expired')),
     expires_at DATETIME(6) NOT NULL,
-    idempotency_key VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    idempotency_key VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE media_jobs (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     asset_id BIGINT UNSIGNED NOT NULL REFERENCES media_assets(id),
     asset_version INT UNSIGNED NOT NULL CHECK (asset_version > 0),
     pipeline_version VARCHAR(32) NOT NULL,
-    idempotency_key VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    idempotency_key VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
     state VARCHAR(16) NOT NULL DEFAULT 'queued'
         CHECK (state IN ('queued','running','retry_wait','succeeded','failed')),
     attempts INT UNSIGNED NOT NULL DEFAULT 0,
@@ -211,23 +211,23 @@ CREATE TABLE media_jobs (
     last_error_code VARCHAR(64) NULL,
     UNIQUE KEY media_pipeline_once (asset_id,asset_version,pipeline_version),
     INDEX media_queue (state,available_at,lease_until,id)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE import_batches (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    public_id VARCHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
-    manifest_sha256 CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
+    public_id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
+    manifest_sha256 CHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
     state VARCHAR(16) NOT NULL DEFAULT 'planned'
         CHECK (state IN ('planned','running','validated','failed','rolled_back')),
     started_at DATETIME(6) NULL,
     completed_at DATETIME(6) NULL,
     report_key VARCHAR(512) NULL
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE source_records (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    source_system VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-    source_key VARCHAR(191) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    source_system VARCHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+    source_key VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     source_url TEXT NOT NULL,
     observed_at DATETIME(6) NOT NULL,
     entity_kind VARCHAR(16) NOT NULL CHECK (entity_kind IN ('animal','content','page','unknown')),
@@ -241,14 +241,14 @@ CREATE TABLE source_records (
     CHECK ((animal_id IS NULL OR entity_kind='animal') AND
            (content_id IS NULL OR entity_kind IN ('content','page')) AND
            (animal_id IS NULL OR content_id IS NULL))
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE redirects (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    source_host VARCHAR(253) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    source_host VARCHAR(253) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
     source_path VARCHAR(768) NOT NULL,
-    source_query VARCHAR(1024) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT '',
-    source_signature CHAR(64) CHARACTER SET ascii COLLATE ascii_bin
+    source_query VARCHAR(1024) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL DEFAULT '',
+    source_signature CHAR(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin
         GENERATED ALWAYS AS (SHA2(CONCAT(source_host,source_path,'?',source_query),256)) STORED,
     target_path VARCHAR(768) NULL,
     http_status SMALLINT UNSIGNED NOT NULL CHECK (http_status IN (301,410)),
@@ -256,4 +256,4 @@ CREATE TABLE redirects (
     UNIQUE KEY redirect_source (source_signature),
     CHECK ((http_status=301 AND target_path IS NOT NULL AND LEFT(target_path,1)='/'
             AND LEFT(target_path,2)<>'//') OR (http_status=410 AND target_path IS NULL))
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

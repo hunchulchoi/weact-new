@@ -41,3 +41,21 @@
 - 전달 receipt accepted=true, requestId `d30bba18-bf9b-4d01-aac8-7e47c47701f9`.
   provider는 turn_started 증빙 미지원. 입력 수락과 조사 완료를 구분한다.
 - 수집 작업 소유권을 지정 agy pane에 넘겼다. 결과 완료를 기다리지 않고 전달을 마친다.
+
+## CP5 · 저장/API·화면 시안·이미지 변환
+
+- Repository 계약 RED: 구현 파일 없음 → GREEN. 실제 WordPress/MariaDB 통합
+  검증에서 로컬 mount/CLI wrapper 문제를 해결한 뒤 한글 species 초기화 실패를 발견.
+- 원인: WordPress wpdb가 ascii/utf8mb4 혼합 테이블의 쿼리를 ascii로 검사함.
+  전체 문자셋은 utf8mb4, 식별자 비교는 utf8mb4_bin으로 통일.
+  기존 ascii/latin1 컬럼은 비파괴 ALTER migration. 종 초기화 오류도 예외 처리.
+- 통합 GREEN: 익명 POST401, draft GET404, 운영자 수정200, stale409,
+  운영자 사망 전환 거절, 관리자 사망→hidden 및 축별 이력2건, 충돌 시 기존 값 유지.
+- 화면 TDD: 테마 부재 RED→home/list/detail 렌더·필터·안전한 출력·신청 숨김 GREEN.
+  크림/녹색 디자인, 모바일 2열 목록, 키보드 focus/skip, 선택 탭24건 추가 요청.
+- ImageProcessor RED(파일 없음)→GREEN: MIME 위장·SVG·잘린 파일·20MiB 초과·
+  애니메이션 거절, 실제 WebP4종, card crop/detail 비율 유지·확대 금지·metadata 제거·hash.
+- theme hero는 imagegen으로 만든 합성 원본이며 실제 WEACT 개체 사진이 아니다.
+  assets/README.md에 출처·프롬프트, 파이프라인 파생 경로를 기록.
+- 아직 파일 업로드/API/worker/S3 adapter/갤러리 권한 gateway 연결은 후속 작업.
+  theme 렌더 테스트는 실제 브라우저 모바일 검수를 대신하지 않는다.

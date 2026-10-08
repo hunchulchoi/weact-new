@@ -21,6 +21,15 @@ class DomainTests(unittest.TestCase):
     def test_schema_prefix_isolation(self):
         self.run_php('schema-prefix.php', 'schema prefix assertions passed')
 
+    def test_public_theme_interactions(self):
+        self.run_php('theme.php', 'theme interaction assertions passed')
+
+    def test_repository_contract(self):
+        self.run_php('repository-contract.php', 'repository contract assertions passed')
+
+    def test_image_pipeline_validation(self):
+        self.run_php('image-processor.php', 'image processor assertions passed')
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

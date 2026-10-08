@@ -1,0 +1,73 @@
+(() => {
+  const menu = document.querySelector('.menu-toggle');
+  menu?.addEventListener('click', () => {
+    const open = menu.getAttribute('aria-expanded') !== 'true';
+    menu.setAttribute('aria-expanded', String(open));
+    menu.textContent = open ? '메뉴 닫기' : '메뉴 열기';
+    document.querySelector('#site-nav')?.classList.toggle('is-open', open);
+  });
+  document.querySelector('#share-animal')?.addEventListener('click', async () => {
+    const status = document.querySelector('#share-status');
+    try {
+      if (navigator.share) await navigator.share({title: document.title, url: location.href});
+      else { await navigator.clipboard.writeText(location.href); status.textContent = '이 친구의 주소를 복사했어요.'; }
+    } catch (error) { if (error.name !== 'AbortError') status.textContent = '주소창의 링크를 복사해 공유해 주세요.'; }
+  });
+  const results = document.querySelector('#animal-results');
+  if (!results) return;
+  const home = document.body.dataset.home;
+  const isHome = document.body.dataset.view === 'home';
+  const form = document.querySelector('#animal-filters');
+  const message = document.querySelector('#list-status');
+  const more = document.querySelector('#load-more');
+  let offset = 0, tab = 'available', abort, sequence = 0;
+  const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  function card(animal) {
+    const link = node('a', 'animal-card');
+    const detail = new URL(home, location.origin); detail.searchParams.set('animal', animal.public_id); link.href = detail;
+    const photo = node('div', 'animal-photo');
+    if (animal.gallery?.[0]?.url) {
+      const image = node('img'); image.src = animal.gallery[0].url; image.alt = animal.gallery[0].alt || animal.name;
+      image.loading = 'lazy'; image.decoding = 'async'; if (animal.gallery[0].width) image.width = animal.gallery[0].width;
+      if (animal.gallery[0].height) image.height = animal.gallery[0].height;
+      if (animal.gallery[0].srcset) image.srcset = animal.gallery[0].srcset;
+      image.sizes = '(max-width:760px) 45vw, 23vw'; photo.append(image);
+    } else photo.append(node('div','image-fallback','사진을 준비하고 있어요'));
+    photo.append(node('span','animal-badge',animal.adoption_status === 'adopted' ? '입양 완료' : animal.application_status === 'open' ? '가족을 기다려요' : '만남을 준비해요'));
+    const meta = node('div','animal-meta');
+    const species = {dog:'개',cat:'고양이',rabbit:'토끼',goat:'염소'}[animal.species_code] || animal.species_code;
+    const sex = {male:'남아',female:'여아',unknown:'성별 확인 중'}[animal.sex] || '성별 확인 중';
+    [species,sex,animal.weight_kg === null ? '체중 확인 중' : `${animal.weight_kg} kg`].forEach(text => meta.append(node('span','',text)));
+    link.append(photo,node('h3','',animal.name),meta); return link;
+  }
+  async function load(reset) {
+    const turn = ++sequence; abort?.abort(); abort = new AbortController();
+    if (reset) { offset = 0; results.replaceChildren(); }
+    if (more) more.hidden = true;
+    message.textContent = '친구들의 소식을 불러오고 있어요.';
+    const url = new URL(document.body.dataset.api, location.origin);
+    url.searchParams.set('tab',tab); url.searchParams.set('offset',String(offset)); url.searchParams.set('limit',isHome?'4':'24');
+    if (form) for (const [key,value] of new FormData(form)) if (value) url.searchParams.set(key,value);
+    try {
+      const response = await fetch(url,{signal:abort.signal,credentials:'same-origin'});
+      if (!response.ok) throw new Error('request'); const data = await response.json();
+      if (turn !== sequence) return;
+      data.items.forEach(animal => results.append(card(animal))); offset += data.items.length;
+      message.textContent = offset ? '' : '조건에 맞는 친구가 아직 없어요. 다른 조건으로 찾아보세요.';
+      const count = document.querySelector('#result-count'); if (count) count.textContent = `총 ${data.total}마리의 친구`;
+      if (more) more.hidden = !data.has_more;
+    } catch (error) {
+      if (error.name === 'AbortError' || turn !== sequence) return;
+      message.textContent = '소식을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
+      if (more) { more.hidden = false; more.textContent = '다시 불러오기'; }
+    }
+  }
+  document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
+    tab = button.dataset.tab;
+    document.querySelectorAll('[data-tab]').forEach(other => other.setAttribute('aria-pressed',String(other === button)));
+    load(true);
+  }));
+  form?.addEventListener('submit',event => { event.preventDefault(); load(true); });
+  more?.addEventListener('click',() => load(false));
+  load(true);
+})();

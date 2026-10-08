@@ -17,3 +17,17 @@ Green: domain assertions 및 schema-prefix 테스트 통과.
 제약: DB 저장/감사 원자성·HTTP 권한/nonce·갤러리/사진 공개 검수는 다음 통합 체크포인트.
 플러그인 activation에서 schema를 설치하고 역할 capability를 부여한다.
 실사용은 role 문자열을 요청에서 받지 않고 WP capability로 산출해야 한다.
+
+## 저장 및 REST 계약
+
+Repository::save는 row lock/transaction과 expected_version을 사용한다. 변경된 상태 축은
+actor/reason/UTC 시각과 함께 같은 트랜잭션으로 저장한다. 새 개체는 draft로 만든 뒤
+상태 변경을 통해 공개한다. /weact/v1/manage/animals POST는 서버 capability와 actor를
+사용하며 요청의 역할을 신뢰하지 않는다. WordPress cookie 인증의 REST nonce를 적용한다.
+공개 /weact/v1/animals 및 UUID 상세는 published+in_care+미삭제 조건을 항상 확인한다.
+공개 projection에 internal version/원본/actor를 포함하지 않는다.
+예: POST manage/animals/{uuid}, {expected_version:1, animal:{name:"합성 수정"}, reason:"수정"}.
+동시 수정409, 익명401, 공개 불가 상세404. 실제 통합 테스트는 .env.local stack에서만 실행한다.
+
+문자셋은 utf8mb4, 식별자 컬럼은 utf8mb4_bin이다. 기존 ascii/utf8mb4 혼합 문자셋이
+WordPress의 쿼리 검증에 걸리는 문제를 피하면서 대소문자 구분을 유지한다.

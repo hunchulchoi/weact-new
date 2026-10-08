@@ -1,0 +1,119 @@
+<?php
+declare(strict_types=1);
+namespace Weact;
+
+final class Conflict extends \RuntimeException {}
+
+final class Repository
+{
+    private $db;
+    private string $prefix;
+    public function __construct($db)
+    {
+        if (!preg_match('/^[a-zA-Z0-9_]+$/D',$db->prefix)) { throw new \DomainException('Unsafe table prefix'); }
+        $this->db=$db; $this->prefix=$db->prefix.'weact_';
+    }
+    public function get(string $uuid, bool $lock=false): ?array
+    {
+        $row=$this->db->get_row($this->db->prepare("SELECT a.*,s.code species_code FROM {$this->prefix}animals a JOIN {$this->prefix}species s ON s.id=a.species_id WHERE a.public_id=%s".($lock?' FOR UPDATE':''),$uuid),ARRAY_A);
+        if (!$row) { return null; }
+        foreach (['id','species_id','version','age_observed_months'] as $key) {
+            if ($row[$key]!==null) { $row[$key]=(int)$row[$key]; }
+        }
+        if ($row['weight_kg']!==null) { $row['weight_kg']=(float)$row['weight_kg']; }
+        return $row;
+    }
+    public function save(array $input,string $role,string $actor,?int $expectedVersion,string $reason=''): array
+    {
+        if (!in_array($role,['operator','admin'],true)) { throw new \DomainException('Mutation forbidden'); }
+        $now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));
+        $this->check($this->db->query('START TRANSACTION'));
+        try {
+            $uuid=$input['public_id']??wp_generate_uuid4();
+            if (!is_string($uuid) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/Di',$uuid)) { throw new \DomainException('Invalid public ID'); }
+            $old=$this->get($uuid,true);
+            $events=[];
+            if ($old) {
+                if (!Policy::canRead($role,$old)) { throw new \DomainException('Record access forbidden'); }
+                if ($expectedVersion===null || $old['version']!==$expectedVersion) { throw new Conflict('Record changed; reload before saving'); }
+                $changes=array_intersect_key($input,Animal::AXES);
+                $transition=Animal::transition($old,$changes,$role,$reason,$now);
+                $data=array_replace($old,$input,$transition['animal']);
+                // Transition provides state axes only; other editable fields come from input.
+                $editable=array_diff_key($input,Animal::AXES,array_flip(['id','species_id','version','public_id','created_at','updated_at','deleted_at','protection_changed_at','adoption_changed_at','application_changed_at','publication_changed_at']));
+                $data=Animal::normalize(array_replace($data,$editable),$now);
+                $data['version']=$old['version']+1;
+                $events=$transition['events'];
+            } else {
+                if ($expectedVersion!==null) { throw new Conflict('Record does not exist'); }
+                // New records begin as drafts; publish through the audited update path.
+                foreach (Animal::AXES as $axis=>$values) {
+                    if (isset($input[$axis]) && $input[$axis]!==$values[0] && !($axis==='application_status' && $input[$axis]==='closed')) {
+                        throw new \DomainException('Create a draft before changing state');
+                    }
+                }
+                $input['public_id']=$uuid;
+                $input['slug']=$input['slug']??'animal-'.$uuid;
+                $data=Animal::normalize($input,$now); $data['version']=1;
+            }
+            if (!is_string($data['slug']) || !preg_match('/^[a-z0-9][a-z0-9-]{0,190}$/D',$data['slug'])) { throw new \DomainException('Invalid slug'); }
+            $species=$this->db->get_var($this->db->prepare("SELECT id FROM {$this->prefix}species WHERE code=%s AND active=1",$data['species_code']));
+            if (!$species) { throw new \DomainException('Unknown species'); }
+            $stored=$data; unset($stored['species_code']); $stored['species_id']=(int)$species;
+            foreach (['protection_changed_at','adoption_changed_at','application_changed_at','publication_changed_at'] as $key) {
+                if ($stored[$key]===null) { $stored[$key]=$now->format('Y-m-d H:i:s.u'); }
+            }
+            $stored['updated_at']=$now->format('Y-m-d H:i:s.u');
+            if ($old) { $this->check($this->db->update($this->prefix.'animals',$stored,['id'=>$old['id']])); $id=$old['id']; }
+            else { $this->check($this->db->insert($this->prefix.'animals',$stored)); $id=(int)$this->db->insert_id; }
+            foreach ($events as $event) { $this->check($this->db->insert($this->prefix.'animal_state_events',array_replace($event,['animal_id'=>$id,'actor_ref'=>$actor]))); }
+            $result=$this->get($uuid);
+            $this->check($this->db->query('COMMIT'));
+            return $result;
+        } catch (\Throwable $e) { $this->db->query('ROLLBACK'); throw $e; }
+    }
+    private function check($result): void
+    {
+        if ($result===false) { throw new \RuntimeException('Database operation failed'); }
+    }
+    public function publicAnimal(array $row): array
+    {
+        $animal=Policy::publicProjection($row);
+        $animal['age_months']=Animal::ageMonths($row,new \DateTimeImmutable());
+        $animal['gallery']=[];
+        return $animal;
+    }
+    public function publicList(array $filters): array
+    {
+        $where=["a.publication_status='published'","a.protection_status='in_care'","a.deleted_at IS NULL"];
+        $args=[];
+        $tab=$filters['tab']??'available';
+        if (!in_array($tab,['available','preparing','adopted'],true)) { throw new \DomainException('Invalid tab'); }
+        $where[]=$tab==='adopted'?"a.adoption_status='adopted'":"a.adoption_status='available'";
+        if ($tab!=='adopted') { $where[]=$tab==='available'?"a.application_status='open'":"a.application_status<>'open'"; }
+        foreach (['species'=>'s.code','sex'=>'a.sex'] as $key=>$column) {
+            if (!empty($filters[$key])) { $where[]="$column=%s"; $args[]=$filters[$key]; }
+        }
+        if (!empty($filters['q'])) { $where[]='a.name LIKE %s'; $args[]='%'.$this->db->esc_like(mb_substr((string)$filters['q'],0,120)).'%'; }
+        $today=(new \DateTimeImmutable('now',new \DateTimeZone('Asia/Seoul')))->format('Y-m-d');
+        $age="CASE WHEN a.birth_date IS NOT NULL THEN TIMESTAMPDIFF(MONTH,a.birth_date,'$today') WHEN a.age_observed_on IS NOT NULL THEN a.age_observed_months+TIMESTAMPDIFF(MONTH,a.age_observed_on,'$today') ELSE NULL END";
+        foreach (['age'=>$age,'weight'=>'a.weight_kg'] as $field=>$column) {
+            $min=$filters['min_'.$field]??null; $max=$filters['max_'.$field]??null;
+            if ($min!==null && $min!=='' && $max!==null && $max!=='' && (float)$min>(float)$max) { throw new \DomainException('Minimum exceeds maximum'); }
+            foreach (['min'=>'>=','max'=>'<='] as $edge=>$op) {
+                $value=$filters[$edge.'_'.$field]??null;
+                if ($value===null || $value==='') { continue; }
+                if (!is_numeric($value) || !is_finite((float)$value) || (float)$value<0 || (float)$value>65535) { throw new \DomainException('Invalid numeric filter'); }
+                $where[]="($column) $op %f"; $args[]=(float)$value;
+            }
+        }
+        $query=" FROM {$this->prefix}animals a JOIN {$this->prefix}species s ON s.id=a.species_id WHERE ".implode(' AND ',$where);
+        $prepared=$args?$this->db->prepare($query,...$args):$query;
+        $total=(int)$this->db->get_var('SELECT COUNT(*)'.$prepared);
+        $limit=min(24,max(1,(int)($filters['limit']??24))); $offset=max(0,(int)($filters['offset']??0));
+        $rows=$this->db->get_results('SELECT a.public_id'.$prepared.$this->db->prepare(' ORDER BY a.name,a.id LIMIT %d OFFSET %d',$limit,$offset),ARRAY_A);
+        $animals=[];
+        foreach ($rows as $row) { $animals[]=$this->publicAnimal($this->get($row['public_id'])); }
+        return ['animals'=>$animals,'total'=>$total,'offset'=>$offset,'has_more'=>$offset+count($animals)<$total];
+    }
+}

@@ -7,7 +7,8 @@
  */
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
-foreach (['Animal','Policy','Schema'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+foreach (['Animal','Policy','Schema','Repository','RestApi','ImageProcessor'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+add_action('rest_api_init',[\Weact\RestApi::class,'register']);
 
 register_activation_hook(__FILE__, function (): void {
     global $wpdb;
