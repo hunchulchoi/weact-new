@@ -155,3 +155,17 @@
   관리자1 GREEN(43.050s), 기존 공개 목록13 GREEN(28.241s), domain9 GREEN(1.662s).
 - #9/#10 검수 조건을 충족. #11 외부 영상/상태 날짜 등 남은 범위와 #12 접근성 도구
   검수는 별도 남긴다. 외부 서비스 운영 성능/전체 납품 완료를 주장하지 않는다.
+
+## CP15 · 이미지 큐 복구와 정리 dry-run
+
+- queue maintenance 부재 RED → 최대20건 실행기, 현재 pipeline/asset version과 DB lease
+  재검사, transport backoff/3회 소진 failed 처리. 상태별 건수/failed UUID·오류 코드 CLI.
+- 원본 GET timeout·파생 PUT 부분 실패 주입, 재시도4manifest/중복0, live lease 보호,
+  expired lease 재개/소진, 60초 schedule 중복 등록0을 stage 합성 자료에서 검증.
+- 7일 유예 dry-run은 draft gallery/content 참조·미연결 복구 업로드·대기/진행 job을
+  보호한다. private 원본은 보존하고 실제 S3 삭제는 수행하지 않는다.
+- stage 유지보수1 GREEN(3.931s), 통합2 GREEN(5.884s), 권한2 GREEN(5.918s).
+  WP-CLI status/plan도 존재하지 않는 한 UUID 범위로 실제 호출 성공.
+- worker flag는 stage 기본0, 배포 설정1은 방문 기반 WP-Cron hook을 등록한다.
+  무트래픽 서버 실행은 별도 cron의 CLI work 호출이 필요하다.
+- #16은 S3 inventory와 물리 정리/보관기간 검증이 남아 In Progress 유지한다.

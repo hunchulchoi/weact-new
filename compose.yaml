@@ -24,6 +24,7 @@ services:
         define('WP_ENVIRONMENT_TYPE', 'staging');
         define('WP_HOME', 'http://localhost:${WEBPORT}');
         define('WP_SITEURL', 'http://localhost:${WEBPORT}');
+      WEACT_WORKER_ENABLED: ${WEACT_WORKER_ENABLED:-0}
       WEACT_DATA_SCOPE: weact-new
       WEACT_SCHEMA_PATH: /workspace/db/schema.sql
       WEACT_HTTP_PORT: ${WEBPORT:?set in .env.runtime}
@@ -90,6 +91,7 @@ services:
       WP_ADMIN_USER: ${WP_ADMIN_USER:?set in .env.runtime}
       WP_ADMIN_PASSWORD: ${WP_ADMIN_PASSWORD:?set in .env.runtime}
       WP_ADMIN_EMAIL: ${WP_ADMIN_EMAIL:?set in .env.runtime}
+      WEACT_WORKER_ENABLED: ${WEACT_WORKER_ENABLED:-0}
       WEACT_DATA_SCOPE: weact-new
       WEACT_SCHEMA_PATH: /workspace/db/schema.sql
       WEACT_HTTP_PORT: ${WEBPORT:?set in .env.runtime}
