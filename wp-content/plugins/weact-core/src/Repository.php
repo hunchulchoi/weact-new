@@ -91,6 +91,27 @@ final class Repository
     }
     public function publicList(array $filters): array
     {
+        foreach(['tab','q','species','sex'] as$key){
+            if(isset($filters[$key]) && !is_string($filters[$key]))throw new \DomainException('Invalid '.$key.' filter');
+            if(isset($filters[$key]))$filters[$key]=trim($filters[$key]);
+        }
+        if(isset($filters['q']) && mb_strlen($filters['q'])>120)throw new \DomainException('Search name is too long');
+        if(!empty($filters['sex']) && !in_array($filters['sex'],['male','female','unknown'],true))throw new \DomainException('Invalid sex filter');
+        if(!empty($filters['species'])){
+            if(!preg_match('/^[a-z][a-z0-9_-]{0,31}$/D',$filters['species']) ||
+                !$this->db->get_var($this->db->prepare("SELECT id FROM {$this->prefix}species WHERE code=%s AND active=1",$filters['species'])))throw new \DomainException('Invalid species filter');
+        }
+        foreach(['offset','limit'] as$key){
+            if(!isset($filters[$key]) || $filters[$key]==='')continue;
+            $value=$filters[$key];
+            if((!is_int($value) && (!is_string($value) || !preg_match('/^[0-9]{1,7}$/D',$value))) || (int)$value<($key==='limit'?1:0) || (int)$value>1000000)throw new \DomainException('Invalid pagination');
+        }
+        foreach(['min_age','max_age','min_weight','max_weight'] as$key){
+            $value=$filters[$key]??null;
+            if($value===null || $value==='')continue;
+            $max=str_ends_with($key,'weight')?999.999:65535;
+            if((!is_int($value) && !is_float($value) && !is_string($value)) || !is_numeric($value) || !is_finite((float)$value) || (float)$value<0 || (float)$value>$max)throw new \DomainException('Invalid numeric filter');
+        }
         $where=["a.publication_status='published'","a.protection_status='in_care'","a.deleted_at IS NULL"];
         $args=[];
         $tab=$filters['tab']??'available';

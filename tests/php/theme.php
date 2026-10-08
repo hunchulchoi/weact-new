@@ -11,7 +11,7 @@ foreach (['lang="ko"','href="#main"','<h1','합성 이미지','입양하기','�
 }
 $config['view']='adopt';
 ob_start(); require $root.'/template.php'; $html=ob_get_clean();
-foreach (['id="animal-filters"','id="animal-results"','aria-live="polite"','name="q"','name="species"','name="sex"','id="load-more"','data-tab="honorary"'] as $text) {
+foreach (['id="animal-filters"','id="animal-results"','aria-live="polite"','name="q"','name="species"','name="sex"','id="load-more"','data-tab="honorary"','id="filter-reset"'] as $text) {
     if (!str_contains($html,$text)) { throw new RuntimeException('Missing adopt interaction: '.$text); }
 }
 $config['view']='detail';

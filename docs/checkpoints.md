@@ -141,3 +141,17 @@
 - domain9 GREEN(1.702s), stage schema10 GREEN(15.395s), 통합2 GREEN(6.529s).
 - public-detail 15 Chrome 검수는 worker가 보강 중이며 다중 사진 표본은 별도 후속.
 - 사용자 agy pane의 추가 collection 변경은 이 개발 체크포인트에서 제외한다.
+
+## CP14 · 필터 경계와 상세·반응형 검수
+
+- root 테마 초기화/Repository 형식 검증 RED2 → strict string/enum/numeric/pagination
+  검증, 350ms 이름 debounce와 submit/tab/popstate 타이머 취소, 현재 탭을 유지하는 초기화.
+- Cursor stage 필터2 GREEN: 고유 q로 8개 합성 개체 격리, 61 assertions.
+  경계값 포함·다중 조건 기대 UUID·unknown 배제·비공개/사망 건수 누출0·잘못된 형식422.
+- Devin 공개 상세 Chrome20 GREEN(skipped1,36.713s): debounce API1/submit중복0,
+  초기화7필드/URL/offset0, 375/768/1440 홈/목록/상세 overflow0, skip link 키보드.
+- 단일 사진 fixture로 생략되는 gallery 테스트는 root 관리자 Chrome에서 10사진 공개 후
+  상세9사진 lazy/alt/실치수/srcset·명예 분류 저장/reload·OG 대표 사진 일치로 보완.
+  관리자1 GREEN(43.050s), 기존 공개 목록13 GREEN(28.241s), domain9 GREEN(1.662s).
+- #9/#10 검수 조건을 충족. #11 외부 영상/상태 날짜 등 남은 범위와 #12 접근성 도구
+  검수는 별도 남긴다. 외부 서비스 운영 성능/전체 납품 완료를 주장하지 않는다.

@@ -25,4 +25,8 @@ foreach(['available','preparing','adopted','honorary'] as $tab){
     }
     if($tab==='honorary' && (str_contains($sql,"a.adoption_status=") || str_contains($sql,"a.application_status=")))throw new RuntimeException('Honorary must not guess state axes');
 }
+foreach([['q'=>[]],['q'=>str_repeat('a',121)],['sex'=>'invalid'],['sex'=>[]],['species'=>[]],['species'=>'bad code'],['min_weight'=>[]],['min_age'=>true],['offset'=>'no'],['limit'=>-1]] as $filters){
+    $repo=new \Weact\Repository(new QueryRecorder());
+    try{$repo->publicList($filters);throw new RuntimeException('Invalid filters accepted');}catch(DomainException $expected){}
+}
 echo "repository contract assertions passed\n";

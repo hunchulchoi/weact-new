@@ -24,7 +24,8 @@
   const more = document.querySelector('#load-more');
   const TABS = ['available', 'preparing', 'adopted', 'honorary'];
   const STATE_KEYS = ['q', 'species', 'sex', 'min_age', 'max_age', 'min_weight', 'max_weight'];
-  let offset = 0, tab = 'available', abort, sequence = 0;
+  let offset = 0, tab = 'available', abort, sequence = 0, searchTimer;
+  const cancelSearch = () => clearTimeout(searchTimer);
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   function card(animal) {
     const link = node('a', 'animal-card');
@@ -84,7 +85,7 @@
       data.items.forEach(animal => results.append(card(animal))); offset += data.items.length;
       message.textContent = offset ? '' : '조건에 맞는 친구가 아직 없어요. 다른 조건으로 찾아보세요.';
       const count = document.querySelector('#result-count'); if (count) count.textContent = `총 ${data.total}마리의 친구`;
-      if (more) more.hidden = !data.has_more;
+      if (more) { more.hidden = !data.has_more; more.textContent = '친구들 더 만나기 ↓'; }
     } catch (error) {
       if (error.name === 'AbortError' || turn !== sequence) return;
       message.textContent = '소식을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
@@ -92,14 +93,25 @@
     }
   }
   document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
+    cancelSearch();
     tab = button.dataset.tab;
     syncTabButtons();
     pushUrlState();
     load(true);
   }));
-  form?.addEventListener('submit',event => { event.preventDefault(); pushUrlState(); load(true); });
+  form?.addEventListener('submit',event => { event.preventDefault(); cancelSearch(); pushUrlState(); load(true); });
+  form?.elements.q?.addEventListener('input', () => {
+    cancelSearch();
+    searchTimer = setTimeout(() => { if(form.checkValidity()){pushUrlState();load(true);} },350);
+  });
+  form?.addEventListener('reset',event => {
+    event.preventDefault(); cancelSearch();
+    STATE_KEYS.forEach(key => { if(form.elements[key])form.elements[key].value = ''; });
+    pushUrlState();load(true);
+  });
   window.addEventListener('popstate', () => {
     if (!isAdopt) return;
+    cancelSearch();
     applyUrlState();
     load(true);
   });

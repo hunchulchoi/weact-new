@@ -3,6 +3,7 @@ import json
 import os
 import pathlib
 import subprocess
+import urllib.parse
 import unittest
 import uuid
 from urllib.parse import urlparse, parse_qs
@@ -79,6 +80,7 @@ class AdminBrowserTests(unittest.TestCase):
                 photos.nth(1).get_by_label('사진 설명', exact=True).fill('두 번째 합성 사진')
                 for index in range(2, 10):
                     photos.nth(index).get_by_label('사진 설명', exact=True).fill('합성 사진 ' + str(index + 1))
+                page.locator('#weact-is_hall_of_fame').select_option('1')
                 page.locator('#weact-publication_status').select_option('published')
                 page.locator('#weact-reason').fill('합성 공개 검증')
                 page.get_by_role('button', name='저장', exact=True).click()
@@ -104,12 +106,16 @@ class AdminBrowserTests(unittest.TestCase):
                 expect(photos.nth(1).get_by_label('사진 설명', exact=True)).to_have_value('첫 번째 합성 사진')
                 expected_order = ['두 번째 합성 사진','첫 번째 합성 사진'] + ['합성 사진 ' + str(index) for index in range(3, 11)]
                 self.assertEqual(photos.get_by_label('사진 설명', exact=True).evaluate_all('(inputs) => inputs.map(input => input.value)'), expected_order)
+                page.locator('#weact-is_hall_of_fame').select_option('1')
                 page.locator('#weact-publication_status').select_option('published')
                 page.locator('#weact-reason').fill('합성 공개 검증')
                 page.get_by_role('button', name='저장', exact=True).click()
                 expect(page.locator('#wa-message')).to_have_text('저장했습니다.')
                 public = context.request.get(public_url)
                 self.assertEqual(public.status, 200)
+                self.assertIs(public.json()['is_hall_of_fame'], True)
+                page.reload()
+                expect(page.locator('#weact-is_hall_of_fame')).to_have_value('1')
                 self.assertEqual(len(public.json()['gallery']), 10)
                 self.assertEqual(len({photo['url'] for photo in public.json()['gallery']}), 10)
                 self.assertEqual(public.json()['gallery'][0]['alt'], '두 번째 합성 사진')
@@ -120,6 +126,19 @@ class AdminBrowserTests(unittest.TestCase):
                 private_image = photos.nth(0).locator('img').get_attribute('src')
                 anonymous = browser.new_context()
                 self.assertIn(anonymous.request.get(private_image).status, (401, 403))
+                detail = anonymous.new_page()
+                detail.route('**/*', lambda route: route.continue_() if urllib.parse.urlparse(route.request.url).hostname in ('localhost','127.0.0.1') else route.abort())
+                detail.goto(base + '/?animal=' + identity, wait_until='domcontentloaded')
+                self.assertEqual(detail.locator('.gallery img').count(), 9)
+                for img in detail.locator('.gallery img').all():
+                    self.assertEqual(img.get_attribute('loading'), 'lazy')
+                    self.assertTrue(img.get_attribute('alt'))
+                    self.assertTrue(img.get_attribute('width'))
+                    self.assertTrue(img.get_attribute('srcset'))
+                expect(detail.locator('.status-pill')).to_have_text('명예의 전당')
+                self.assertEqual(detail.locator('meta[property="og:image"]').get_attribute('content'), public.json()['gallery'][0]['detail_url'])
+                detail.screenshot(path=str(artifacts / 'public-detail-gallery.png'))
+                detail.close()
                 page.evaluate('scrollTo(0,0)')
                 page.screenshot(path=str(artifacts / 'admin-desktop.png'))
                 page.set_viewport_size({'width': 390, 'height': 844})
