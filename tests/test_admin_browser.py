@@ -24,8 +24,10 @@ class AdminBrowserTests(unittest.TestCase):
         try:
             with sync_playwright() as playwright:
                 browser = playwright.chromium.launch(channel='chrome', headless=True)
-                context = browser.new_context(viewport={'width': 1440, 'height': 1000})
+                context = browser.new_context(viewport={'width': 1440, 'height': 1000},
+                                              record_video_dir=str(artifacts / 'admin-video'))
                 page = context.new_page()
+                video = page.video
                 page.on('dialog', lambda dialog: dialog.accept() if dialog.type == 'beforeunload' else dialog.dismiss())
                 page.set_default_timeout(15000)
                 page.goto(base + '/wp-login.php')
@@ -140,6 +142,10 @@ class AdminBrowserTests(unittest.TestCase):
                 page.get_by_role('button', name='저장', exact=True).click()
                 expect(page.locator('#wa-message')).to_contain_text('다른 사람이 먼저 수정')
                 expect(page.locator('#weact-care_notes')).to_have_value('충돌 시 보존할 입력')
+                context.close()
+                anonymous.close()
+                if video:
+                    video.save_as(str(artifacts / 'admin-flow.webm'))
                 browser.close()
         finally:
             result = subprocess.run(['docker','compose','--env-file','.env','--env-file','.env.runtime',

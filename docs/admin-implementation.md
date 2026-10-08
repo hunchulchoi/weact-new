@@ -26,13 +26,15 @@ WEACT_STAGE_TEST_ALLOW=1 .venv/bin/python -m unittest discover -s tests -p test_
 WEACT_STAGE_TEST_ALLOW=1 .venv/bin/python -m unittest discover -s tests -p test_integration.py -v
 ```
 
-- Admin 계약: 파일 없음 RED → 27 화면/필드/역할 assertions GREEN.
+- Admin 계약: 파일 없음 RED → 25 화면/필드/역할 assertions GREEN.
 - 문자열 타입·DB 컬럼 길이·500자 사유·한국 날짜 경계 RED → Domain8 suites GREEN.
 - 실제 stage Chrome: 10 PNG 중 첫 업로드 실패 주입 → 실패 파일만 재시도 → 10개 고유 사진,
   alt/순서 저장 후 reload 동일. 미확인 사진 공개 거절·draft404, 권리 확인 후 공개200/WebP,
   익명 private preview401/403, 숨김 뒤 상세/이전 이미지404, 두 편집 창 충돌409·입력 유지.
 - 390px 가로 넘침 없음, 데스크탑/모바일 화면은 `artifacts/admin-desktop.png`,
-  `artifacts/admin-mobile.png`. Playwright1.63+system Chrome. 영상은 아직 첨부하지 않았다.
+  `artifacts/admin-mobile.png`. 10파일 흐름 영상은 `artifacts/admin-flow.webm`.
+  Playwright1.63+system Chrome. context를 닫은 뒤 영상 저장, browser 종료 순서를 따른다.
+  [영상 기록 공식 문서](https://playwright.dev/python/docs/videos).
 - browser run은 무작위 UUID 이름/파일명으로 합성 자료만 만들고 정확히 자신의 자료만 정리한다.
 
 ## 남은 범위

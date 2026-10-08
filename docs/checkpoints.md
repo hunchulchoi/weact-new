@@ -116,3 +116,15 @@
 - stage 통합2 GREEN(5.180s), 새 미연결10사진 업로드 후 reload 복구 Chrome GREEN(36.195s).
 - 스키마 stage9 GREEN, 기존16tables/seed 보존. up.sh가 schema version 차이만 upgrade.
 - Schema/Media/상태 권한 추가 회귀와 상세 결과는 이어서 확인 중.
+
+## CP12 · 공개 조사와 최종 회귀 증거
+
+- agy 수집858 관찰, 미디어 metadata16,318건 모두 rights pending. 원본 사진/HTML/긴 서술 원문 미보관.
+- 명예의 전당은 독립 라벨 관찰이며 입양·사망 상태를 추측하지 않는다. 별도 분류는 후속 스키마 제안.
+- 원문 서술 저장 발견 → null/관찰 issues로 보정, collector 회귀 추가. 계약 검증858 GREEN,
+  수집 단위10 GREEN(0.099s). 수집된 대상 범위를 전체 사이트 완전성으로 표현하지 않는다.
+- stage 전체79 tests GREEN(118.526s); 영상 exporter 종료 순서 오류를 고친 뒤 재실행.
+  새 collector 회귀1건은 전체 실행 이후 추가되어 별도 실행10 tests에서 통과.
+- 관리자 영상·스크린샷은 Plane #5/#6 첨부. 공개 탭/필터13 Chrome tests 및 HAR/화면 증거 확보.
+- 로컬 DB/MinIO는 계속 중지 상태. stage의 WEACT namespace 밖 자료·정책 변경 없음.
+- 자동worker/GC·명예의 전당 분류·실자료 이전·CDN/부하/배포 검증은 후속 이슈에 남아 있다.

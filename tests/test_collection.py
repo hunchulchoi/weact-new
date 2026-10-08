@@ -80,6 +80,21 @@ class CollectionContractTests(unittest.TestCase):
         record['evidence'][0]['quote'] = 'x' * 200
         self.assertTrue(self.check([record]))
 
+    def test_collector_keeps_facts_without_narrative_copy(self):
+        spec = importlib.util.spec_from_file_location('public_collector', ROOT / 'collection/collector.py')
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        html = '<table><tr><td class="board_bgcolor">이름</td><td class="board_desc">합성 관찰</td></tr></table>'
+        html += '<section>' + ''.join('<b>' + heading + '</b><br>' + '합성 원문 서술 ' * 100
+                                      for heading in ('건강 특이사항','성격','교육이 필요한 부분','구조배경')) + '</section>'
+        record = module.parse_animal_record('https://weactkorea.org/base/adopt/adoptable.php?com_board_id=11&com_board_idx=123',
+                                           200, html, '2026-10-09T00:00:00Z')
+        self.assertEqual(record['fields']['raw_name'], '합성 관찰')
+        for key in ('health_text','personality_text','care_notes','rescue_background_summary'):
+            self.assertIsNone(record['fields'][key])
+        self.assertNotIn('합성 원문 서술', json.dumps(record, ensure_ascii=False))
+        self.assertTrue(any('작성자 검토' in issue for issue in record['issues']))
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)
