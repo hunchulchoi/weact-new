@@ -24,7 +24,8 @@ final class Media
         if($role!=='admin' && ($role!=='operator' || $asset['uploaded_by_ref']!==$actor))throw new \DomainException('Media access forbidden');
         if($role==='operator'){
             $dead=$this->db->get_var($this->db->prepare("SELECT COUNT(*) FROM {$this->prefix}animal_media am JOIN {$this->prefix}animals a ON a.id=am.animal_id WHERE am.asset_id=%d AND a.protection_status='deceased'",$asset['id']));
-            if((int)$dead>0)throw new \DomainException('Administrator media only');
+            $deadUpload=$this->db->get_var($this->db->prepare("SELECT COUNT(*) FROM {$this->prefix}upload_sessions u JOIN {$this->prefix}animals a ON a.id=u.owner_animal_id WHERE u.asset_id=%d AND a.protection_status='deceased'",$asset['id']));
+            if((int)$dead>0 || (int)$deadUpload>0)throw new \DomainException('Administrator media only');
         }
     }
     public function ingest(string $owner,string $bytes,string $mime,string $filename,string $role,string $actor,string $retryKey): array
@@ -50,6 +51,8 @@ final class Media
             $this->storage->put('originals',$key,$snapshot,$mime);
             $this->check($this->db->query('START TRANSACTION'));
             try{
+                $current=(new Repository($this->db))->get($owner,true);
+                if(!$current || !Policy::canRead($role,$current))throw new \DomainException('Upload owner access changed');
                 $info=getimagesizefromstring($snapshot);
                 $this->check($this->db->insert($this->prefix.'media_assets',[
                     'public_id'=>$uuid,'original_key'=>$key,'original_sha256'=>$hash,'original_filename'=>mb_substr(basename(str_replace('\\','/',$filename)),0,255),
@@ -58,7 +61,7 @@ final class Media
                 $id=(int)$this->db->insert_id;
                 $this->check($this->db->insert($this->prefix.'upload_sessions',[
                     'public_id'=>$session,'staging_key'=>$staging,'expected_bytes'=>strlen($snapshot),'expected_mime'=>$mime,'actor_ref'=>$actor,
-                    'asset_id'=>$id,'state'=>'accepted','expires_at'=>gmdate('Y-m-d H:i:s',time()+900),'idempotency_key'=>$identity]));
+                    'owner_animal_id'=>$current['id'],'asset_id'=>$id,'state'=>'accepted','expires_at'=>gmdate('Y-m-d H:i:s',time()+900),'idempotency_key'=>$identity]));
                 $this->check($this->db->insert($this->prefix.'media_jobs',[
                     'asset_id'=>$id,'asset_version'=>1,'pipeline_version'=>ImageProcessor::VERSION,
                     'idempotency_key'=>"$uuid:1:".ImageProcessor::VERSION,'state'=>'queued']));
@@ -131,7 +134,10 @@ final class Media
                 $rows[]=['animal_id'=>$animal['id'],'asset_id'=>$asset['id'],'position'=>$position,'alt_text'=>$alt];
             }
             $this->check($this->db->delete($this->prefix.'animal_media',['animal_id'=>$animal['id']]));
-            foreach($rows as$row){$this->check($this->db->insert($this->prefix.'animal_media',$row));}
+            foreach($rows as$row){
+                $this->check($this->db->insert($this->prefix.'animal_media',$row));
+                $this->check($this->db->query($this->db->prepare("UPDATE {$this->prefix}upload_sessions SET linked_at=COALESCE(linked_at,UTC_TIMESTAMP(6)) WHERE asset_id=%d AND owner_animal_id=%d",$row['asset_id'],$animal['id'])));
+            }
             $this->check($this->db->update($this->prefix.'animals',['version'=>$version+1,'updated_at'=>gmdate('Y-m-d H:i:s')],['id'=>$animal['id']]));
             $this->check($this->db->query('COMMIT'));return $repo->get($uuid);
         }catch(\Throwable $e){$this->db->query('ROLLBACK');throw $e;}
@@ -177,12 +183,22 @@ final class Media
         }
         return $rows;
     }
-    public function previewServe(string $owner,string $assetId,string $variant,int $version,int $revision,string $role): array
+    public function pendingUploads(string $owner,string $role,string $actor): array
+    {
+        $animal=(new Repository($this->db))->get($owner);
+        if(!$animal || !in_array($role,['operator','admin'],true) || !Policy::canRead($role,$animal))throw new \DomainException('Upload recovery forbidden');
+        $actorWhere=$role==='admin'?'':$this->db->prepare(' AND m.uploaded_by_ref=%s',$actor);
+        $rows=$this->db->get_results($this->db->prepare("SELECT m.public_id,m.original_filename,m.asset_version,m.processing_status,m.rights_status,m.rights_evidence FROM {$this->prefix}upload_sessions u JOIN {$this->prefix}media_assets m ON m.id=u.asset_id WHERE u.owner_animal_id=%d AND u.state='accepted' AND u.linked_at IS NULL AND m.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM {$this->prefix}animal_media am WHERE am.asset_id=m.id AND am.animal_id=%d)",$animal['id'],$animal['id']).$actorWhere.' ORDER BY m.created_at,m.id LIMIT 40',ARRAY_A);
+        foreach($rows as&$row){$row['alt']='';if($row['processing_status']==='ready')$row['url']=rest_url('weact/v1/manage/preview-media/'.$animal['public_id'].'/'.$animal['version'].'/'.$row['public_id'].'/v'.$row['asset_version'].'/card_640.webp');}
+        return $rows;
+    }
+    public function previewServe(string $owner,string $assetId,string $variant,int $version,int $revision,string $role,string $actor=''): array
     {
         $animal=(new Repository($this->db))->get($owner);
         if(!$animal || !in_array($role,['operator','admin'],true) || !Policy::canRead($role,$animal) || $animal['version']!==$revision)throw new \DomainException('Preview unavailable');
         if(!in_array($variant,['card_320','card_640','detail_960','detail_1600'],true))throw new \DomainException('Preview unavailable');
-        $row=$this->db->get_row($this->db->prepare("SELECT v.object_key FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id JOIN {$this->prefix}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version WHERE am.animal_id=%d AND m.public_id=%s AND m.asset_version=%d AND v.variant=%s AND m.processing_status='ready' AND m.deleted_at IS NULL",$animal['id'],$assetId,$version,$variant),ARRAY_A);
+        $owned=$role==='admin'?'':$this->db->prepare(' AND m.uploaded_by_ref=%s',$actor);
+        $row=$this->db->get_row($this->db->prepare("SELECT v.object_key FROM {$this->prefix}media_assets m JOIN {$this->prefix}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version WHERE m.public_id=%s AND m.asset_version=%d AND v.variant=%s AND m.processing_status='ready' AND m.deleted_at IS NULL AND (EXISTS (SELECT 1 FROM {$this->prefix}animal_media am WHERE am.animal_id=%d AND am.asset_id=m.id) OR EXISTS (SELECT 1 FROM {$this->prefix}upload_sessions u WHERE u.asset_id=m.id AND u.owner_animal_id=%d AND u.state='accepted' AND u.linked_at IS NULL $owned))",$assetId,$version,$variant,$animal['id'],$animal['id']),ARRAY_A);
         if(!$row)throw new \DomainException('Preview unavailable');
         return ['bytes'=>$this->storage->get('derivatives',$row['object_key']),'mime'=>'image/webp'];
     }

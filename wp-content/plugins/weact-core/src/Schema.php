@@ -4,6 +4,7 @@ namespace Weact;
 
 final class Schema
 {
+    public const VERSION = '1.4';
     public static function statements(string $sql, string $prefix): array
     {
         if (!preg_match('/^[a-zA-Z0-9_]+$/D',$prefix)) { throw new \DomainException('Unsafe table prefix'); }
@@ -62,6 +63,14 @@ final class Schema
             $result=$exists?$db->update($table,['label_ko'=>$label],['code'=>$code]):$db->insert($table,['code'=>$code,'label_ko'=>$label]);
             if ($result===false) { throw new \RuntimeException('Species initialization failed'); }
         }
-        update_option('weact_schema_version','1.3',false);
+        $table=$db->prefix.'weact_upload_sessions';
+        $ownerTable=$db->prefix.'weact_animals';
+        foreach(['owner_animal_id'=>"BIGINT UNSIGNED NULL REFERENCES `$ownerTable`(id)",'linked_at'=>'DATETIME(6) NULL'] as$name=>$definition){
+            $exists=$db->get_var($db->prepare("SHOW COLUMNS FROM `$table` LIKE %s",$name));
+            if(!$exists && $db->query("ALTER TABLE `$table` ADD COLUMN `$name` $definition")===false)throw new \RuntimeException('Upload recovery schema upgrade failed');
+        }
+        $index=$db->get_var("SHOW INDEX FROM `$table` WHERE Key_name='upload_owner_pending'");
+        if(!$index && $db->query("ALTER TABLE `$table` ADD INDEX upload_owner_pending (owner_animal_id,state,linked_at)")===false)throw new \RuntimeException('Upload recovery index upgrade failed');
+        update_option('weact_schema_version',self::VERSION,false);
     }
 }

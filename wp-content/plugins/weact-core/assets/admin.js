@@ -52,13 +52,13 @@
   }
   function releaseUrls() { for(const u of objectUrls)URL.revokeObjectURL(u);objectUrls.clear(); }
   function editor(data) {
-    releaseUrls();record=data;photos=data?.gallery || [];galleryDirty=false;form.reset();
+    releaseUrls();record=data;photos=[...(data?.gallery || []),...(data?.pending_uploads || [])];galleryDirty=!!data?.pending_uploads?.length;form.reset();
     for(const input of form.querySelectorAll('[name]'))input.value=data?.[input.name] ?? defaults[input.name] ?? '';
     // State changes always follow the first draft save.
     for(const axis of axes)form.elements[axis].disabled=!data;
     $('#wa-editor-title').textContent=data?.name || '새 개체 등록';
     $('#wa-saved-state').textContent=data ? labels[data.publication_status]+' · 저장된 기록' : '새 기록 · 비공개 초안';
-    $('#wa-list').hidden=true;$('#wa-editor').hidden=false;clean();message('');renderGallery();history();
+    $('#wa-list').hidden=true;$('#wa-editor').hidden=false;clean();message(galleryDirty?'저장하지 않은 업로드 사진을 복구했습니다. 처리와 권리를 확인한 뒤 사진 목록을 저장해 주세요.':'');renderGallery();history();
   }
   function navigate(uuid) { const u=new URL(location.href);if(uuid)u.searchParams.set('animal',uuid);else u.searchParams.delete('animal');historyReplace(u); }
   function historyReplace(url) { window.history.replaceState({},'',url); }
@@ -113,6 +113,7 @@
       const evidence=el('input');evidence.placeholder='촬영자·허가 근거';evidence.setAttribute('aria-label','사진 '+(index+1)+' 권리 근거');evidence.value=photo.rights_evidence || '';info.append(evidence);
       const tools=el('div',undefined,'wa-tools');
       function button(text,fn){const b=el('button',text);b.type='button';b.addEventListener('click',fn);tools.append(b);}
+      if(photo.processing_status!=='ready')button('처리 다시 시도',()=>action(async()=>{const ready=await request('manage/media/'+photo.public_id+'/process','POST');Object.assign(photo,ready);const latest=await request('manage/animals/'+record.public_id);const refreshed=[...latest.gallery,...latest.pending_uploads].find(p=>p.public_id===photo.public_id);if(refreshed)Object.assign(photo,refreshed);markGalleryDirty();renderGallery();message('사진 처리를 완료했습니다. 사진 목록을 저장해 주세요.');}));
       button('권리 확인 저장',()=>action(async()=>{if(!evidence.value.trim())throw new Error('촬영자 또는 사용 허가 근거를 입력해 주세요.');const result=await request('manage/media/'+photo.public_id+'/rights','POST',{status:select.value,evidence:evidence.value.trim()});photo.rights_status=result.rights_status;photo.rights_evidence=evidence.value;message('사진 사용 권리를 저장했습니다.');}));
       button('위로',()=>move(index,index-1));button('아래로',()=>move(index,index+1));button('목록에서 제거',()=>{photos.splice(index,1);markGalleryDirty();renderGallery();});
       item.addEventListener('dragstart',e=>e.dataTransfer.setData('text/plain',String(index)));item.addEventListener('dragover',e=>e.preventDefault());item.addEventListener('drop',e=>{e.preventDefault();const from=Number(e.dataTransfer.getData('text/plain'));if(Number.isInteger(from))move(from,index);});

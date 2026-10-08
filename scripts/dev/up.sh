@@ -86,6 +86,13 @@ $COMPOSE run --rm -T --entrypoint sh wpcli -c '
     wp rewrite structure "/%postname%/" --hard 2>/dev/null || true
     if wp plugin is-installed weact-core 2>/dev/null; then
         wp plugin is-active weact-core 2>/dev/null || wp plugin activate weact-core
+        wp eval '\''global $wpdb;
+            if (wp_get_environment_type() !== "staging" || $wpdb->prefix !== "weactnew_") {
+                throw new RuntimeException("WEACT stage migration scope mismatch");
+            }
+            if (get_option("weact_schema_version") !== Weact\Schema::VERSION) {
+                Weact\Schema::install($wpdb, getenv("WEACT_SCHEMA_PATH"));
+            }'\''
     else
         echo "weact-core plugin not installed yet - waiting for plugin bootstrap"
     fi

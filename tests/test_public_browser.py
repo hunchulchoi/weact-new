@@ -8,6 +8,7 @@ import json
 import pathlib
 import re
 import subprocess
+import time
 import unittest
 import urllib.parse
 
@@ -47,8 +48,17 @@ class PublicBrowserTests(unittest.TestCase):
         cls.browser.close()
         cls._pw.stop()
 
+    @staticmethod
+    def _local_only(route):
+        host = urllib.parse.urlparse(route.request.url).hostname
+        if host in ("127.0.0.1", "localhost"):
+            route.continue_()
+        else:
+            route.abort()
+
     def setUp(self):
         self.ctx = self.browser.new_context()
+        self.ctx.route("**/*", self._local_only)
         self.page = self.ctx.new_page()
         self.api_urls = []
         self.api_payloads = []
@@ -66,19 +76,21 @@ class PublicBrowserTests(unittest.TestCase):
     def tearDown(self):
         self.ctx.close()
 
-    def adopt(self, params=""):
+    def adopt(self, params="", page=None):
+        page = page or self.page
         url = self.base + ("&" + params if params else "")
-        self.page.goto(url, wait_until="domcontentloaded")
-        self.wait_ready()
+        page.goto(url, wait_until="domcontentloaded")
+        self.wait_ready(page)
 
-    def wait_ready(self):
-        self.page.wait_for_function(
+    def wait_ready(self, page=None):
+        page = page or self.page
+        page.wait_for_function(
             "() => { const s = document.querySelector('#list-status');"
             " return s && !s.textContent.includes('%s'); }" % LOADING,
             timeout=20000)
 
-    def cards(self):
-        return self.page.locator(CARDS).count()
+    def cards(self, page=None):
+        return (page or self.page).locator(CARDS).count()
 
     def url_params(self):
         return urllib.parse.parse_qs(urllib.parse.urlparse(self.page.url).query)
@@ -181,6 +193,119 @@ class PublicBrowserTests(unittest.TestCase):
             "select[name=species]", "e => e.value"), "dog")
         self.assertEqual(self.last_api_params().get("species"), ["dog"])
 
+    def test_only_selected_tab_is_fetched(self):
+        self.adopt("tab=adopted")
+        self.assertEqual(len(self.api_urls), 1,
+                         "more than one animals request on load")
+        self.assertEqual(self.last_api_params().get("tab"), ["adopted"])
+        self.api_urls.clear()
+        self.page.click("[data-tab=available]")
+        self.wait_ready()
+        self.assertEqual(len(self.api_urls), 1)
+        self.assertEqual(self.last_api_params().get("tab"), ["available"])
+
+    def test_inactive_tab_media_never_requested(self):
+        images = []
+        self.page.on("request", lambda r: images.append(r.url)
+                     if r.resource_type == "image" else None)
+        self.adopt("tab=adopted")
+        rendered = self.page.eval_on_selector_all(
+            "#animal-results img",
+            "els => els.flatMap(e => [e.src, e.currentSrc,"
+            " ...(e.srcset || '').split(',').map(s => s.trim().split(' ')[0])])")
+        lazy = self.page.eval_on_selector_all(
+            "#animal-results img",
+            "els => els.every(e => e.loading === 'lazy')")
+        self.assertTrue(lazy or not rendered,
+                        "card images must use lazy loading")
+        for url in images:
+            self.assertIn(url, rendered,
+                          "image fetched for a non-rendered animal card")
+
+    def test_pagination_uuids_disjoint_and_total_matches(self):
+        self.adopt()
+        seen = []
+        more = self.page.locator("#load-more")
+        while more.is_visible():
+            before = len(self.api_urls)
+            more.click()
+            self.wait_ready()
+            self.assertGreater(len(self.api_urls), before,
+                               "load-more did not issue a request")
+        for _, payload in self.api_payloads:
+            seen += [item["public_id"] for item in payload["items"]]
+        self.assertEqual(len(seen), len(set(seen)),
+                         "duplicate public_id across pages")
+        total = self.api_payloads[-1][1]["total"]
+        self.assertEqual(len(set(seen)), total,
+                         "paged uuids do not cover selected tab total")
+        self.assertEqual(self.cards(), total,
+                         "rendered cards != selected tab total")
+
+    def test_delayed_first_response_does_not_overwrite_latest(self):
+        self.adopt()
+        delay_once = {"armed": True}
+
+        def handler(route):
+            if (delay_once["armed"]
+                    and "/weact/v1/animals" in route.request.url):
+                delay_once["armed"] = False
+                time.sleep(0.9)
+            try:
+                route.continue_()
+            except Exception:
+                pass
+
+        self.page.route("**/*weact/v1/animals**", handler)
+        self.api_payloads.clear()
+        try:
+            self.page.click("[data-tab=preparing]")
+            self.page.click("[data-tab=adopted]")
+            self.wait_ready()
+        finally:
+            self.page.unroute("**/*weact/v1/animals**", handler)
+        self.assertEqual(self.url_params().get("tab"), ["adopted"])
+        adopted = [u for u in self.api_urls
+                   if "tab=adopted" in urllib.parse.unquote(u)]
+        self.assertTrue(adopted, "latest adopted-tab request missing")
+        expected = self.ctx.request.get(adopted[-1]).json()["total"]
+        shown = re.search(r"(\d+)",
+                          self.page.locator("#result-count").inner_text())
+        self.assertIsNotNone(shown)
+        self.assertEqual(int(shown.group(1)), int(expected),
+                         "stale delayed response overwrote the latest state")
+        self.assertEqual(self.page.locator("[data-tab=adopted]")
+                         .get_attribute("aria-pressed"), "true")
+
+    def test_capture_public_artifacts(self):
+        out = ROOT / "artifacts"
+        out.mkdir(exist_ok=True)
+        ctx = self.browser.new_context(
+            viewport={"width": 1440, "height": 900},
+            record_har_path=str(out / "public-adopt.har"))
+        ctx.route("**/*", self._local_only)
+        page = ctx.new_page()
+        try:
+            self.adopt(page=page)
+            page.screenshot(path=str(out / "public-adopt-desktop.png"),
+                            full_page=True)
+        finally:
+            ctx.close()
+        self.assertTrue((out / "public-adopt.har").exists())
+        self.assertTrue((out / "public-adopt-desktop.png").exists())
+
+        mob = self.browser.new_context(
+            viewport={"width": 390, "height": 844}, is_mobile=True)
+        mob.route("**/*", self._local_only)
+        mpage = mob.new_page()
+        try:
+            self.adopt(page=mpage)
+            mpage.screenshot(path=str(out / "public-adopt-mobile-390.png"),
+                             full_page=True)
+        finally:
+            mob.close()
+        self.assertTrue((out / "public-adopt-mobile-390.png").exists())
+
     def test_stale_response_does_not_overwrite_latest(self):
         self.adopt()
         self.api_payloads.clear()
@@ -188,12 +313,13 @@ class PublicBrowserTests(unittest.TestCase):
         self.page.click("#animal-filters button[type=submit]")
         self.page.click("[data-tab=adopted]")
         self.wait_ready()
-        last_url, last_payload = self.api_payloads[-1]
+        last_url = self.api_urls[-1]
         self.assertIn("tab=adopted", urllib.parse.unquote(last_url))
+        expected = self.ctx.request.get(last_url).json()["total"]
         shown = re.search(r"(\d+)",
                           self.page.locator("#result-count").inner_text())
         self.assertIsNotNone(shown)
-        self.assertEqual(int(shown.group(1)), int(last_payload["total"]),
+        self.assertEqual(int(shown.group(1)), int(expected),
                          "rendered total does not match the latest request")
 
 

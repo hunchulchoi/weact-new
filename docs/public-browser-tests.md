@@ -39,6 +39,31 @@ URL·응답 파라미터를 교차 검증한다.
     목록 리셋, URL 파라미터→필드·탭·요청 복원, reload 복원, popstate 복원,
     stale 응답이 최신 요청 결과를 덮지 않음(렌더된 total = 마지막 요청의 total).
 
+## 검수 보강 (2026-10-09, #9 잔여 항목)
+
+추가 5건을 포함해 `Ran 13 tests — OK` (연속 2회: 25.810s / 28.408s).
+
+- `test_only_selected_tab_is_fetched`: 초기 로드/탭 전환 모두 선택 탭의
+  `/weact/v1/animals` 요청이 정확히 1건만 발생.
+- `test_inactive_tab_media_never_requested`: 초기 로드 시 image 리소스 요청이
+  모두 렌더된 카드의 `src`/`currentSrc`/`srcset`에 속함을 증명 — 비활성 탭
+  전용 미디어는 네트워크 요청 0. 카드 이미지는 `loading="lazy"` 유지.
+- `test_pagination_uuids_disjoint_and_total_matches`: 더보기를 끝까지 눌러
+  page1/page2+의 `public_id` 중복 0, 수집 UUID 수 = 선택 탭 `total` =
+  렌더 카드 수.
+- `test_delayed_first_response_does_not_overwrite_latest`: `page.route`로
+  다음 API 응답을 의도적으로 0.9초 지연시키고 preparing→adopted를 연속 전환.
+  늦게 도착한 첫 응답이 최신 adopted 상태를 덮지 않음(URL/aria-pressed/
+  렌더 total 모두 최신 요청 기준).
+- `test_capture_public_artifacts`: `artifacts/public-adopt.har`
+  (로컬 공개 트래픽만), `public-adopt-desktop.png`(1440),
+  `public-adopt-mobile-390.png`(390, is_mobile)를 기록한다.
+- 모든 컨텍스트에 localhost 외 요청을 차단하는 라우트를 둔다 — CDN 폰트 등
+  외부 요청이 HAR/스크린샷에 섞이지 않는다.
+- flake 수정: 응답 payload 캡처가 abort와 경합해 빈 리스트가 되는 경우가
+  있어 최신 요청의 기대 total은 `ctx.request.get`(읽기 전용 재요청)으로
+  대조한다.
+
 ## 제약
 
 - 합성 seed가 Cursor 진행 중이므로 정확한 총량·카드 내용 assertion은 없다

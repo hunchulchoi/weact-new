@@ -14,14 +14,23 @@ try{
     $image=imagecreatetruecolor(800,600);imagefill($image,0,0,imagecolorallocate($image,217,230,201));ob_start();imagepng($image);$bytes=ob_get_clean();imagedestroy($image);
     $asset=$media->ingest($uuid,$bytes,'image/png','../../synthetic.png','operator',$actor,$uuid);
     media_assert($asset['processing_status'],'pending','Accepted queue');
+    media_assert(count($media->pendingUploads($uuid,'operator',$actor)),1,'Unattached upload recovers after reconnect');
+    media_assert(count($media->pendingUploads($uuid,'operator','other-operator')),0,'Other operator cannot recover another upload');
     $duplicate=$media->ingest($uuid,$bytes,'image/png','synthetic.png','operator',$actor,$uuid);
     media_assert($duplicate['public_id'],$asset['public_id'],'Retry returns same asset');
     $ready=$media->process($asset['public_id'],'operator',$actor);
     media_assert($ready['processing_status'],'ready','Worker ready');
+    $private=$media->previewServe($uuid,$asset['public_id'],'card_320',1,$animal['version'],'operator',$actor);
+    media_assert($private['mime'],'image/webp','Owned unattached preview works');
     media_assert((int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}weact_media_variants WHERE asset_id=%d",$ready['id'])),4,'Four stored variants');
     $media->process($asset['public_id'],'operator',$actor);
     media_assert((int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}weact_media_variants WHERE asset_id=%d",$ready['id'])),4,'Worker retry has no duplicates');
     $animal=$media->setGallery($uuid,[['public_id'=>$asset['public_id'],'alt'=>'합성 이미지']], 'operator',$actor,$animal['version']);
+    media_assert(count($media->pendingUploads($uuid,'operator',$actor)),0,'Attached photo excluded from recovery queue');
+    $animal=$media->setGallery($uuid,[],'operator',$actor,$animal['version']);
+    media_assert(count($media->pendingUploads($uuid,'operator',$actor)),0,'Removed photo never reappears as a pending upload');
+    try{$media->previewServe($uuid,$asset['public_id'],'card_320',1,$animal['version'],'operator',$actor);throw new RuntimeException('Removed photo previewed');}catch(DomainException $expected){$n++;}
+    $animal=$media->setGallery($uuid,[['public_id'=>$asset['public_id'],'alt'=>'합성 이미지']],'operator',$actor,$animal['version']);
     try{$repo->save(array_replace($animal,['publication_status'=>'published']),'operator',$actor,$animal['version'],'권리 미확인 테스트');throw new RuntimeException('Pending rights published');}catch(DomainException $expected){$n++;}
     media_assert($repo->get($uuid)['publication_status'],'draft','Failed publish rolls back');
     $media->approveRights($asset['public_id'],'self_created','합성 테스트 생성','operator',$actor);

@@ -13,7 +13,8 @@ final class RestApi
                 if(empty($request['uuid']))return self::run(fn()=>self::repo()->manageList(weact_role(),$request->get_params()));
                 $row=self::repo()->get($request['uuid']);
                 if(!$row || !Policy::canRead(weact_role(),$row))return new \WP_Error('weact_missing','찾을 수 없습니다.',['status'=>404]);
-                global $wpdb;$row['gallery']=(new Media($wpdb,new Storage()))->manageGallery($row,weact_role());
+                global $wpdb;$media=new Media($wpdb,new Storage());$row['gallery']=$media->manageGallery($row,weact_role());
+                $row['pending_uploads']=$media->pendingUploads($row['public_id'],weact_role(),'wp:'.get_current_user_id());
                 return rest_ensure_response($row);
             }
         ]);
@@ -96,7 +97,7 @@ final class RestApi
         ]);
         register_rest_route('weact/v1','/manage/preview-media/(?P<owner>[0-9a-f-]{36})/(?P<revision>[0-9]+)/(?P<asset>[0-9a-f-]{36})/v(?P<version>[0-9]+)/(?P<variant>card_320|card_640|detail_960|detail_1600)\.webp',[
             'methods'=>'GET','permission_callback'=>[self::class,'managePermission'],'callback'=>function($request){
-                try{$image=self::media()->previewServe($request['owner'],$request['asset'],$request['variant'],(int)$request['version'],(int)$request['revision'],weact_role());return new \WP_REST_Response($image['bytes'],200,['Content-Type'=>'image/webp']);}
+                try{$image=self::media()->previewServe($request['owner'],$request['asset'],$request['variant'],(int)$request['version'],(int)$request['revision'],weact_role(),'wp:'.get_current_user_id());return new \WP_REST_Response($image['bytes'],200,['Content-Type'=>'image/webp']);}
                 catch(\DomainException $e){return new \WP_Error('weact_preview_missing','찾을 수 없습니다.',['status'=>404]);}
                 catch(\Throwable $e){return new \WP_Error('weact_preview_failed','사진을 불러올 수 없습니다.',['status'=>503]);}
             }

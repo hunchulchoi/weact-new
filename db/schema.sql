@@ -189,12 +189,15 @@ CREATE TABLE upload_sessions (
     expected_bytes BIGINT UNSIGNED NOT NULL CHECK (expected_bytes > 0 AND expected_bytes <= 20971520),
     expected_mime VARCHAR(64) NOT NULL CHECK (expected_mime IN ('image/jpeg','image/png','image/webp')),
     actor_ref VARCHAR(191) NULL,
+    owner_animal_id BIGINT UNSIGNED NULL REFERENCES animals(id),
     asset_id BIGINT UNSIGNED NULL REFERENCES media_assets(id),
+    linked_at DATETIME(6) NULL,
     state VARCHAR(16) NOT NULL DEFAULT 'issued'
         CHECK (state IN ('issued','uploaded','validating','accepted','rejected','expired')),
     expires_at DATETIME(6) NOT NULL,
     idempotency_key VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL UNIQUE,
-    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    INDEX upload_owner_pending (owner_animal_id,state,linked_at)
 ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE TABLE media_jobs (

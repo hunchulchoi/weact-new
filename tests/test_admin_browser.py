@@ -71,6 +71,8 @@ class AdminBrowserTests(unittest.TestCase):
                 expect(page.locator('.wa-photo')).to_have_count(10, timeout=120000)
                 page.locator('#weact-admin:not([aria-busy])').wait_for(timeout=120000)
                 photos = page.locator('.wa-photo')
+                page.reload()
+                expect(photos).to_have_count(10)
                 photos.nth(0).get_by_label('사진 설명', exact=True).fill('첫 번째 합성 사진')
                 photos.nth(1).get_by_label('사진 설명', exact=True).fill('두 번째 합성 사진')
                 for index in range(2, 10):
@@ -98,6 +100,8 @@ class AdminBrowserTests(unittest.TestCase):
                 page.reload()
                 expect(photos.nth(0).get_by_label('사진 설명', exact=True)).to_have_value('두 번째 합성 사진')
                 expect(photos.nth(1).get_by_label('사진 설명', exact=True)).to_have_value('첫 번째 합성 사진')
+                expected_order = ['두 번째 합성 사진','첫 번째 합성 사진'] + ['합성 사진 ' + str(index) for index in range(3, 11)]
+                self.assertEqual(photos.get_by_label('사진 설명', exact=True).evaluate_all('(inputs) => inputs.map(input => input.value)'), expected_order)
                 page.locator('#weact-publication_status').select_option('published')
                 page.locator('#weact-reason').fill('합성 공개 검증')
                 page.get_by_role('button', name='저장', exact=True).click()

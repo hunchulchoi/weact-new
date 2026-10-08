@@ -103,6 +103,8 @@ class SchemaTests(unittest.TestCase):
                 "expires_at,idempotency_key) VALUES ('upload-one','staging/upload-one/input',"
                 "1000,'image/jpeg','2030-01-01','request-one')")
         self.rejected("UPDATE upload_sessions SET expected_bytes=0 WHERE id=1", "CONSTRAINT")
+        self.rejected("UPDATE upload_sessions SET owner_animal_id=999 WHERE id=1", "foreign key")
+        self.ok("UPDATE upload_sessions SET owner_animal_id=1,linked_at='2026-10-09 00:00:00' WHERE id=1")
         self.ok("INSERT INTO media_jobs(asset_id,asset_version,pipeline_version,idempotency_key) "
                 "VALUES (1,1,'webp-v1','asset-one-v1-webp-v1')")
         self.rejected("INSERT INTO media_jobs(asset_id,asset_version,pipeline_version,"

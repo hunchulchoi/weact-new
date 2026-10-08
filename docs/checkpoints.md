@@ -108,3 +108,11 @@
 - 새 미저장 사진이 공개 검수를 빠져나가는 순서 문제 RED→사진 선연결로 GREEN.
 - 기본 후원 메뉴 경로 donate/donation 불일치 RED404→canonical donate GREEN200.
 - 자동 worker/GC/미연결 업로드 재접속 복구·전체 권한·운영 CDN은 후속.
+
+## CP11 · 업로드 재접속 복구
+
+- 재접속 복구 service 부재 RED → schema1.4 owner FK/linked_at·pendingUploads 구현.
+- 운영자 자기 업로드만/관리자 개체 범위, private ready preview. 삭제한 연결은 자동 복구하지 않음.
+- stage 통합2 GREEN(5.180s), 새 미연결10사진 업로드 후 reload 복구 Chrome GREEN(36.195s).
+- 스키마 stage9 GREEN, 기존16tables/seed 보존. up.sh가 schema version 차이만 upgrade.
+- Schema/Media/상태 권한 추가 회귀와 상세 결과는 이어서 확인 중.
