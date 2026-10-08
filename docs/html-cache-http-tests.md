@@ -60,7 +60,7 @@ marker 출력 후 cleanup은 HTTP tearDown 책임. DB 오류 generic.
 배정 확인(Plane #19) 후 HTTP 스위트 작성·실행.
 root cache 헤더가 stage에 이미 연결되어 **첫 실질 통과는 GREEN**.
 
-`WEACT_STAGE_TEST_ALLOW=1 .venv/bin/python -m unittest tests.test_html_cache_http -v`  
+`WEACT_STAGE_TEST_ALLOW=1 .venv/bin/python -m unittest tests.test_html_cache_http -v`
 → **`Ran 11 tests in 79.929s — OK`** (TTL~61s + login private + helper 보강)
 
 | 케이스 | 결과 |

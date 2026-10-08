@@ -91,6 +91,31 @@ final class Maintenance
             \WP_CLI::add_command('weact media status',function($args,$assoc){global $wpdb;try{$limit=self::cliLimit($assoc,100,20);$assets=isset($assoc['asset'])?[$assoc['asset']]:[];$report=(new self($wpdb,new Media($wpdb,new Storage())))->status($limit,$assets);\WP_CLI::line(wp_json_encode($report));}catch(\Throwable $e){\WP_CLI::error('Media status query failed.');}});
             \WP_CLI::add_command('weact media work',function($args,$assoc){global $wpdb;try{$limit=self::cliLimit($assoc,20,10);$assets=isset($assoc['asset'])?[$assoc['asset']]:[];$report=(new self($wpdb,new Media($wpdb,new Storage())))->runQueue($limit,$assets);\WP_CLI::line(wp_json_encode($report));}catch(\Throwable $e){\WP_CLI::error('Media worker failed; inspect sanitized job status.');}});
             \WP_CLI::add_command('weact media plan',function($args,$assoc){global $wpdb;try{$limit=self::cliLimit($assoc,100,20);$assets=isset($assoc['asset'])?[$assoc['asset']]:[];$report=(new self($wpdb,new Media($wpdb,new Storage())))->orphanPlan($limit,$assets);\WP_CLI::line(wp_json_encode($report));}catch(\Throwable $e){\WP_CLI::error('Collection dry-run failed.');}});
+            \WP_CLI::add_command('weact media collect',function($args,$assoc){
+                global $wpdb;
+                try{
+                    if($args || !is_string($assoc['asset']??null) || array_diff(array_keys($assoc),['asset','apply','plan-hash']))throw new \DomainException('Exact collection scope required');
+                    $collector=new GarbageCollector($wpdb,new Storage());
+                    if(isset($assoc['apply'])){
+                        if($assoc['apply']!==true)throw new \DomainException('Apply must be an explicit flag');
+                        if(!is_string($assoc['plan-hash']??null))throw new \DomainException('Reviewed plan hash required');
+                        $report=$collector->apply($assoc['asset'],$assoc['plan-hash']);
+                        update_option('weact_media_collection_last_run',['at'=>gmdate('c'),'report'=>$report],false);
+                    }else{$report=$collector->plan($assoc['asset']);}
+                    \WP_CLI::line(wp_json_encode($report));
+                    if(($report['failed']??0)>0)\WP_CLI::error('Collection incomplete; rerun scoped dry-run before retry.');
+                }catch(\Throwable $e){\WP_CLI::error('Scoped collection failed; originals retained.');}
+            });
+            \WP_CLI::add_command('weact media inventory',function($args,$assoc){
+                global $wpdb;
+                try{
+                    if($args || array_diff(array_keys($assoc),['limit','max-pages']))throw new \DomainException('Invalid inventory options');
+                    $limit=self::cliLimit($assoc,100,20);$pages=self::cliLimit(['limit'=>$assoc['max-pages']??'20'],50,20);
+                    $storage=new Storage();$maintenance=new self($wpdb,new Media($wpdb,$storage));
+                    $report=(new Collector($wpdb,$storage,$maintenance))->report($limit,$pages);
+                    \WP_CLI::line(wp_json_encode($report));
+                }catch(\Throwable $e){\WP_CLI::error('Scoped inventory failed; no objects modified.');}
+            });
         }
     }
     public static function ensureSchedule(): void

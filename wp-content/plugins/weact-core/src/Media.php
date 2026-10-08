@@ -13,9 +13,10 @@ final class Media
         $this->db=$db;$this->storage=$storage;$this->prefix=$db->prefix.'weact_';
     }
     private function check($result): void { if($result===false)throw new \RuntimeException('Media database operation failed'); }
-    private function asset(string $uuid): array
+    private function asset(string $uuid,bool $lock=false): array
     {
-        $row=$this->db->get_row($this->db->prepare("SELECT * FROM {$this->prefix}media_assets WHERE public_id=%s AND deleted_at IS NULL",$uuid),ARRAY_A);
+        $row=$this->db->get_row($this->db->prepare("SELECT * FROM {$this->prefix}media_assets WHERE public_id=%s AND deleted_at IS NULL".($lock?' FOR UPDATE':''),$uuid),ARRAY_A);
+        if($this->db->last_error)throw new \RuntimeException('Media query failed');
         if(!$row)throw new \DomainException('Media unavailable');
         $row['id']=(int)$row['id'];$row['asset_version']=(int)$row['asset_version'];return $row;
     }
@@ -76,6 +77,7 @@ final class Media
         if($asset['processing_status']==='ready')return $asset;
         $this->check($this->db->query('START TRANSACTION'));
         try{
+            $asset=$this->asset($uuid,true);$this->permit($role,$actor,$asset);
             $job=$this->db->get_row($this->db->prepare("SELECT * FROM {$this->prefix}media_jobs WHERE asset_id=%d AND asset_version=%d AND pipeline_version=%s FOR UPDATE",$asset['id'],$asset['asset_version'],ImageProcessor::VERSION),ARRAY_A);
             if(!$job || (int)$job['attempts']>=3)throw new \DomainException('Retry limit reached');
             if(($job['state']==='running' && strtotime($job['lease_until'].' UTC')>time()) || strtotime($job['available_at'].' UTC')>time())throw new Conflict('Processing scheduled');
@@ -127,7 +129,7 @@ final class Media
             $ids=[];$rows=[];
             foreach($photos as$position=>$photo){
                 if(!is_array($photo) || !is_string($photo['public_id']??null))throw new \DomainException('Invalid photo');
-                $asset=$this->asset($photo['public_id']);$this->permit($role,$actor,$asset);
+                $asset=$this->asset($photo['public_id'],true);$this->permit($role,$actor,$asset);
                 if(in_array($asset['id'],$ids,true))throw new \DomainException('Duplicate gallery photo');$ids[]=$asset['id'];
                 $alt=$photo['alt']??null;if($alt!==null && (!is_string($alt) || mb_strlen($alt)>500))throw new \DomainException('Invalid alt text');
                 if(Policy::isPublic($animal) && ($asset['processing_status']!=='ready' || !in_array($asset['rights_status'],['self_created','authorized'],true)))throw new \DomainException('Published gallery requires ready authorized photos');

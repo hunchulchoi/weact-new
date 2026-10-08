@@ -243,3 +243,31 @@
   삭제 실패에도 상태 fingerprint로 이전 항목은 사용되지 않는다.
 - 실제 CDN/영어 번역/DB 성능 개선 수치를 주장하지 않는다. 현 단일 WordPress
   계층의 자체 MVP 검수 범위이며 전체 회귀는 CP20 통합에서 이어서 실행한다.
+
+## CP20 · S3 인벤토리와 안전한 파생 물리 정리
+
+- Devin scoped ListObjectsV2/opaque pagination/SigV4 query/XML parser/읽기 전용
+  Collector 구현. 응답1MiB/XXE/root/타입/중복/범위/continuation 검증, partial 표시.
+  If-Match mismatch412→객체 보존, match→현재 객체 제거를 stage 본인 객체로 확인했다.
+- root 숫자 문자열 SigV4 lexical 순서·불가능한 LastModified 날짜 RED→GREEN.
+  UTC exact 날짜와 size overflow/균형 ETag 인용/반복 continuation 처리,
+  Collector cleanup exact UUID/actor/key/외부참조·SQL 실패·잔여 검사를 보강했다.
+- root derivative collect는 exact asset UUID + 현재 dry-run SHA256이 필수다.
+  DB/S3 각각7일 유예, 모든 public/private 참조·작업·accepted recovery 보호,
+  다른 DB 연결 advisory lock/asset row lock으로 동시 apply·첨부/worker를 차단한다.
+- 삭제 전 tombstone commit → If-Match delete → 성공 manifest만 제거한다.
+  DELETE timeout은 원본/manifest를 보존하고 새 plan retry로 복구한다.
+  source originals는 보존하며 unknown/staging/version history를 일괄 삭제하지 않는다.
+  CLI unscoped/해시 없는 apply 거절, sanitized report와 최근 실행 option을 남긴다.
+- 집중 검수: storage2 GREEN(3.106s), GC2 GREEN(6.005s), queue1 GREEN(4.104s).
+  새 S3 객체의 실제 wall age와 DB 날짜만 backdate한 경우는 후보 제외한다.
+  실제 own object 삭제의7일 경계는 주입한 논리 시계로 검증했으며 CLI override는 없다.
+- CP20 frozen snapshot 전체 stage151 GREEN(371.776s, skipped1).
+  10사진 관리자/공개 흐름·axe8·현재 캐시/상태/권한/스키마/S3도 포함한다.
+  새 CP21 파일은 discovery 후 작성되어 이151건에는 포함하지 않았다.
+- #19 단일 WP 계층 MVP 검수 완료. #16은 unknown/staging 물리 정리 및 원본 장기/
+  version policy 후속 검수가 있어 In Progress 유지한다. 로컬 DB/MinIO는 실행하지 않았다.
+- 최종 stage audit: animals155/assets139/variants556/contents3, cache/GC/Collector
+  합성 row 잔여0. 초기 helper 보강 전에 생성된 테스트 user8개를 발견하여 정확한
+  login/email/등록시각/operator 단일 역할·도메인/게시물 참조0을 모두 사전 검증한 뒤
+  해당8개만 정리했다. 최종 cache 테스트 user 잔여0, 최신 helper 실행은 정상 cleanup된다.
