@@ -221,3 +221,25 @@
   추가 gallery 항목 검사는 생략되며 root 10사진 관리자/공개 상세 흐름으로 보완한다.
 - #11/#12의 자체 MVP 검수 범위 완료. #8 실 운영자 피드백, #16 물리 정리,
   #19 캐시·CDN 및 실제 자료 이전/운영 성능/배포 검수는 후속 이슈에 남긴다.
+
+## CP19 · 공개 HTML 캐시와 갱신 격리
+
+- HtmlCache 부재 RED → WordPress 한 계층의 HTML 렌더링 캐시 구현.
+  현재 public projection/권한/갤러리 조회 후 query+projection+template SHA256로
+  키를 만든다. HTTP/browser/REST는 계속 no-store, 로그인/모든 Cookie/인증/
+  preview/unknown query/404는 BYPASS. 목록은 shell만 캐시하고 데이터 API는 fresh다.
+- agy e159 pane을 개발 테스트 worker로 추가: 캐시 적격성/키/TTL/체크섬/2MiB/
+  purge/fallback94 assertions GREEN. root 단위 재검사1 GREEN(0.302s),
+  별도 policy18 assertions GREEN(0.237s): 실제 filesystem purge/write 실패를
+  강제해 새 projection에 stale body가 사용되지 않는 것을 확인했다.
+- Cursor HTTP11 GREEN(79.929s), root 재검사11 GREEN(87.580s).
+  MISS/HIT/우회, 필터·페이지·언어 분리, 실제61초 만료, 상세 수정/숨김404,
+  WP_ADMIN의 private manage200 이후 별도 익명404/no-store를 검증했다.
+  operator/subscriber/anon 역할 범위는 별도 권한2 GREEN(6.351s)로 확인했다.
+- root 실제 합성 사진1 GREEN(6.183s): warmed 상세의 adopted 변경→신청버튼 제거,
+  사진 rights pending 변경→cached 상세/OG에서 사진 제거 + 기존 photo URL404.
+- root 도메인10 GREEN(1.797s), 기존 queue1 GREEN(4.104s).
+  캐시는 최대60초/2MiB/통상256개, private temp scope의 atomic rename으로 저장한다.
+  삭제 실패에도 상태 fingerprint로 이전 항목은 사용되지 않는다.
+- 실제 CDN/영어 번역/DB 성능 개선 수치를 주장하지 않는다. 현 단일 WordPress
+  계층의 자체 MVP 검수 범위이며 전체 회귀는 CP20 통합에서 이어서 실행한다.

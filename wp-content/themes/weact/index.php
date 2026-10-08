@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
+global $wpdb;
 $view = isset($_GET['view']) && is_string($_GET['view']) ? sanitize_key(wp_unslash($_GET['view'])) : (isset($_GET['view'])?'missing':'home');
 nocache_headers();
 if ($view==='donation') { $view='donate'; }
@@ -33,4 +34,22 @@ if($view==='home' && class_exists('Weact\Contents')){
 $config = ['view'=>$view,'asset_url'=>get_template_directory_uri().'/assets',
            'home_url'=>home_url('/'),'api_url'=>rest_url('weact/v1/animals'),
            'is_demo'=>getenv('WEACT_DEMO')!=='0','animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news];
-require __DIR__.'/template.php';
+$render=static function()use($config): string {
+    ob_start();
+    try{require __DIR__.'/template.php';return (string)ob_get_clean();}
+    catch(Throwable $e){ob_end_clean();throw $e;}
+};
+$cacheStatus='BYPASS';
+if(class_exists('Weact\\HtmlCache') && $view!=='missing'
+    && \Weact\HtmlCache::eligible($_SERVER,$_GET,is_user_logged_in(),http_response_code()?:200)){
+    // No permission data is cached. The freshly resolved public projection above fences
+    // hidden/deceased records, current application state, photo rights and related stories.
+    try{
+        $key=\Weact\HtmlCache::key($_GET,$config,hash_file('sha256',__DIR__.'/template.php').hash_file('sha256',__FILE__));
+        $directory=sys_get_temp_dir().'/weact-html-'.hash('sha256',ABSPATH.'|'.$wpdb->prefix.'|'.home_url('/'));
+        $result=(new \Weact\HtmlCache($directory))->remember($key,$render);
+        $html=$result['body'];$cacheStatus=$result['status'];
+    }catch(Throwable $e){$html=$render();$cacheStatus='FALLBACK';}
+}else{$html=$render();}
+header('X-Weact-HTML-Cache: '.$cacheStatus);
+echo $html;

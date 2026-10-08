@@ -1,6 +1,6 @@
 # 병렬 개발 분담 · 2026-10-09
 
-사용자 지정 pane 두 개를 개발 worker로 사용한다. 디자인·어려운 핵심 개발·통합과
+사용자 지정 pane 세 개를 개발 worker로 사용한다. 디자인·어려운 핵심 개발·통합과
 Plane 갱신/최종 체크포인트 커밋은 이 Codex 세션이 맡는다.
 동일 checkout에서 파일 소유권을 나누며 worker는 Git add/commit/reset/checkout을 하지 않는다.
 
@@ -60,3 +60,17 @@ DB·MinIO는 사용자 지정 stage.devfor.link만 사용한다. 기존 .env와 
 - Devin: 상세 영상/구조 정보 검수 → 공개 콘텐츠 stage/API/browser 검수. core/테마 수정 금지.
 - agy: 공개 링크 관찰1,115건 완료 후 collection 동결. root가 계약/회귀/권리 상태와
   CSV 행 수를 재확인하고 CP17에서 해당 snapshot만 커밋했다.
+
+## CP19~20 최신 분담
+
+- root: HTML 캐시 설계/핵심·권한/상태 fencing, 실제 갤러리/OG cache 검증,
+  파생 물리 정리의 plan hash·asset row/advisory lock·tombstone·retry 설계/구현,
+  통합 회귀·Plane 업데이트·체크포인트 커밋.
+- agy e159: collection은 동결하고 실제 개발 테스트에 참여한다. HtmlCache 순수
+  계약94 assertions와 독립 runner/검수 문서만 수정한다. core/DB/S3/commit 금지.
+- Cursor 4070: 캐시 HTTP11 및 run UUID별 합성 helper/문서. 로그인 비밀은 출력하지
+  않고 user/row 소유·cleanup을 확인한다. 서비스 재시작/core/commit 금지.
+- Devin c344: SigV4 query 서명/S3 scoped inventory·XML 파서·If-Match 저장소 검증,
+  읽기 전용 Collector dry-run/테스트/문서. physical apply는 root가 맡는다.
+- 모든 worker는 자기 소유 파일만 수정하며 root 검수 때 동결한다. stage 객체를
+  삭제하는 테스트는 정확히 자기 실행이 만든 합성 키로만 제한한다.
