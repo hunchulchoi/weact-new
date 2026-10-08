@@ -115,7 +115,7 @@ final class Media
     }
     public function setGallery(string $uuid,array $photos,string $role,string $actor,int $version): array
     {
-        if(count($photos)>40 || !in_array($role,['operator','admin'],true))throw new \DomainException('Invalid gallery');
+        if(count($photos)>40 || !array_is_list($photos) || !in_array($role,['operator','admin'],true))throw new \DomainException('Invalid gallery');
         $repo=new Repository($this->db);$this->check($this->db->query('START TRANSACTION'));
         try{
             $animal=$repo->get($uuid,true);
@@ -161,6 +161,29 @@ final class Media
         if(!in_array($variant,['card_320','card_640','detail_960','detail_1600'],true))throw new \DomainException('Photo unavailable');
         $row=$this->db->get_row($this->db->prepare("SELECT v.object_key FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id JOIN {$this->prefix}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version WHERE am.animal_id=%d AND m.public_id=%s AND m.asset_version=%d AND v.variant=%s AND m.processing_status='ready' AND m.rights_status IN ('authorized','self_created') AND m.deleted_at IS NULL",$animal['id'],$assetId,$version,$variant),ARRAY_A);
         if(!$row)throw new \DomainException('Photo unavailable');
+        return ['bytes'=>$this->storage->get('derivatives',$row['object_key']),'mime'=>'image/webp'];
+    }
+    public static function summary(array $asset): array
+    {
+        return array_intersect_key($asset,array_flip(['public_id','mime_type','byte_size','width_px','height_px','asset_version','processing_status','rights_status']));
+    }
+    public function manageGallery(array $animal,string $role): array
+    {
+        if(!in_array($role,['operator','admin'],true) || !Policy::canRead($role,$animal))throw new \DomainException('Gallery access forbidden');
+        $rows=$this->db->get_results($this->db->prepare("SELECT m.public_id,m.mime_type,m.byte_size,m.width_px,m.height_px,m.asset_version,m.processing_status,m.rights_status,am.alt_text FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id WHERE am.animal_id=%d AND m.deleted_at IS NULL ORDER BY am.position",$animal['id']),ARRAY_A);
+        foreach($rows as&$row){
+            $row['alt']=$row['alt_text'];unset($row['alt_text']);
+            if($row['processing_status']==='ready')$row['url']=rest_url('weact/v1/manage/preview-media/'.$animal['public_id'].'/'.$animal['version'].'/'.$row['public_id'].'/v'.$row['asset_version'].'/card_640.webp');
+        }
+        return $rows;
+    }
+    public function previewServe(string $owner,string $assetId,string $variant,int $version,int $revision,string $role): array
+    {
+        $animal=(new Repository($this->db))->get($owner);
+        if(!$animal || !in_array($role,['operator','admin'],true) || !Policy::canRead($role,$animal) || $animal['version']!==$revision)throw new \DomainException('Preview unavailable');
+        if(!in_array($variant,['card_320','card_640','detail_960','detail_1600'],true))throw new \DomainException('Preview unavailable');
+        $row=$this->db->get_row($this->db->prepare("SELECT v.object_key FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id JOIN {$this->prefix}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version WHERE am.animal_id=%d AND m.public_id=%s AND m.asset_version=%d AND v.variant=%s AND m.processing_status='ready' AND m.deleted_at IS NULL",$animal['id'],$assetId,$version,$variant),ARRAY_A);
+        if(!$row)throw new \DomainException('Preview unavailable');
         return ['bytes'=>$this->storage->get('derivatives',$row['object_key']),'mime'=>'image/webp'];
     }
 }

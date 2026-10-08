@@ -120,4 +120,17 @@ final class Repository
         foreach ($rows as $row) { $animals[]=$this->publicAnimal($this->get($row['public_id'])); }
         return ['items'=>$animals,'total'=>$total,'offset'=>$offset,'has_more'=>$offset+count($animals)<$total];
     }
+
+    public function manageList(string $role,array $filters): array
+    {
+        if(!in_array($role,['operator','admin'],true))throw new \DomainException('List forbidden');
+        $where="a.deleted_at IS NULL";
+        if($role==='operator')$where.=" AND a.protection_status<>'deceased'";
+        if(!empty($filters['q']))$where.=$this->db->prepare(' AND a.name LIKE %s','%'.$this->db->esc_like(mb_substr((string)$filters['q'],0,120)).'%');
+        $limit=24;$offset=max(0,(int)($filters['offset']??0));
+        $from=" FROM {$this->prefix}animals a WHERE $where";
+        $total=(int)$this->db->get_var('SELECT COUNT(*)'.$from);
+        $items=$this->db->get_results('SELECT a.public_id,a.name,a.species_id,a.protection_status,a.adoption_status,a.application_status,a.publication_status,a.version'.$from.$this->db->prepare(' ORDER BY a.updated_at DESC,a.id DESC LIMIT %d OFFSET %d',$limit,$offset),ARRAY_A);
+        return ['items'=>$items,'total'=>$total,'has_more'=>$offset+count($items)<$total];
+    }
 }

@@ -73,3 +73,17 @@
 - 공개 사진은 owner revision+asset version 경로, private derivatives에서 gateway만 읽는다.
   원본 URL은 제공하지 않는다. 장기 CDN cache/실 provider/자동 orphan GC는 미구현이다.
 - 현재 업로드/갤러리 service가 준비되었으며 관리자 REST+UI 연결은 후속 작업.
+
+## CP7 · 사용자 요청으로 stage 전환
+
+- 로컬 DB/MinIO container는 중지하고 볼륨을 보존. 기본 compose 및 테스트에서 로컬 저장소 기동 경로를 제거.
+- 기존 프로젝트 .env stage 접속 사용: read-only MariaDB11.4 weact DB(empty) 연결 확인,
+  S3 프로젝트 버킷 존재/private 확인. Infisical endpoint도 stage와 일치 확인.
+- DB 스키마 테스트는 stage의 weactnew_test_{random}_ prefix16테이블만 생성·검증·정리.
+  DROP DATABASE/인프라 재시작/기존 테이블 삭제 없음. Stage 9 tests GREEN(15.473s).
+- Storage 설정 RED(HTTP stage 거절)→explicit staging+scope+allow+weact-new/ prefix로
+  GREEN. production HTTP·unsafe namespace는 거절. credential은 출력하지 않았다.
+- 실제 app은 weactnew_ WP 테이블, 기존 S3 버킷 weact-new/ 경로를 사용한다.
+  환경6 GREEN(15.757s), 실제 stage 권한·저장·이미지 통합2 GREEN(5.060s).
+- 관리자 GET/목록/비공개 preview·사진 업로드/권리/순서/이력 REST 연결. 관리자 UI는 후속.
+- stage fixture seed/rerun은 Cursor pane에 전달하여 진행 중.

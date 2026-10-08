@@ -1,4 +1,5 @@
 import pathlib
+import os
 import subprocess
 import unittest
 
@@ -12,10 +13,10 @@ class WordPressIntegrationTests(unittest.TestCase):
 
     def run_integration(self,script,expected):
         root = pathlib.Path(__file__).resolve().parents[1]
-        if not (root / '.env.local').exists():
-            self.skipTest('Start the local stack with scripts/dev/up.sh before integration tests')
-        result = subprocess.run(['docker','compose','--env-file','.env.local','run','--rm',
-                                 '-v',f'{root}:/workspace:ro','-e','WP_ENVIRONMENT_TYPE=local','wpcli',
+        if os.getenv('WEACT_STAGE_TEST_ALLOW')!='1' or not (root / '.env.runtime').exists():
+            self.skipTest('Stage integration requires WEACT_STAGE_TEST_ALLOW=1 and the stage app runtime')
+        result = subprocess.run(['docker','compose','--env-file','.env','--env-file','.env.runtime','run','--rm','--no-deps',
+                                 '-v',f'{root}:/workspace:ro','-e','WEACT_STAGE_TEST_ALLOW=1','wpcli',
                                  'eval-file','/workspace/tests/php/'+script],
                                 cwd=root,text=True,capture_output=True)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)

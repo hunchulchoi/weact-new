@@ -1,7 +1,8 @@
 <?php
-// Execute with wp eval-file inside the LOCAL test stack. No production credentials.
+// Execute with wp eval-file in the explicit stage namespace; synthetic rows only.
 // WP CLI eval-file wraps the file inside eval; strict_types cannot be declared here.
-if (wp_get_environment_type() !== 'local') { throw new RuntimeException('Integration suite requires local environment'); }
+global $wpdb;
+if (wp_get_environment_type()!=='staging' || getenv('WEACT_STAGE_TEST_ALLOW')!=='1' || $wpdb->prefix!=='weactnew_') { throw new RuntimeException('Integration suite requires explicit WEACT stage namespace'); }
 $assertions = 0;
 function weact_assert($actual,$expected,$message) {
     global $assertions;
@@ -11,14 +12,17 @@ function weact_assert($actual,$expected,$message) {
 if (!class_exists('Weact\Repository')) { throw new RuntimeException('Repository not implemented'); }
 global $wpdb;
 $repo = new \Weact\Repository($wpdb);
-$user = get_user_by('login','weact-test-operator');
-$id = $user ? $user->ID : wp_insert_user(['user_login'=>'weact-test-operator','user_pass'=>wp_generate_password(32),'role'=>'weact_operator']);
+$id = wp_insert_user(['user_login'=>'weactnew-test-'.substr(wp_generate_uuid4(),0,8),'user_pass'=>wp_generate_password(32),'role'=>'weact_operator']);
 if (is_wp_error($id)) { throw new RuntimeException('Test user creation failed'); }
 wp_set_current_user($id);
 $uuid = wp_generate_uuid4();
 $animal = $repo->save(['name'=>'합성 통합 테스트','species_code'=>'dog','public_id'=>$uuid,
     'slug'=>'integration-'.substr($uuid,0,8)],'operator','wp:'.$id,null);
 try {
+    $request=new WP_REST_Request('GET','/weact/v1/manage/animals/'.$uuid);
+    weact_assert(rest_do_request($request)->get_status(),200,'Operator loads editable record');
+    $request=new WP_REST_Request('GET','/weact/v1/manage/animals/'.$uuid.'/preview');
+    weact_assert(rest_do_request($request)->get_status(),200,'Operator previews draft');
     weact_assert($animal['publication_status'],'draft','Draft default');
     $request = new WP_REST_Request('GET','/weact/v1/animals/'.$uuid);
     wp_set_current_user(0);
@@ -48,10 +52,13 @@ try {
     try { $repo->save(array_replace($before,['protection_status'=>'deceased']), 'operator','wp:'.$id,$before['version'],'unauthorized'); }
     catch (DomainException $expected) {}
     weact_assert($repo->get($uuid)['protection_status'],'in_care','Unauthorized state unchanged');
-    $changed = $repo->save(array_replace($before,['protection_status'=>'deceased']),'admin','local-test-admin',$before['version'],'사망 테스트');
+    $changed = $repo->save(array_replace($before,['protection_status'=>'deceased']),'admin','stage-test-admin',$before['version'],'사망 테스트');
     weact_assert($changed['publication_status'],'hidden','Death hidden in DB');
     weact_assert((int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}weact_animal_state_events WHERE animal_id=%d AND reason=%s",$changed['id'],'사망 테스트')),3,'Death and hide events committed');
     weact_assert($repo->get($uuid)['name'],'합성 수정 테스트','Stale transaction left record intact');
+    wp_set_current_user($id);
+    $request=new WP_REST_Request('GET','/weact/v1/manage/animals/'.$uuid);
+    weact_assert(rest_do_request($request)->get_status(),404,'Operator cannot load deceased edit form');
 } finally {
     $row=$repo->get($uuid);
     if ($row) {
@@ -59,5 +66,7 @@ try {
         $wpdb->delete($wpdb->prefix.'weact_animals',['id'=>$row['id']]);
     }
     wp_set_current_user(0);
+    require_once ABSPATH.'wp-admin/includes/user.php';
+    wp_delete_user($id);
 }
 echo "$assertions WordPress integration assertions passed\n";

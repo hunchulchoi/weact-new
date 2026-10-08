@@ -1,27 +1,39 @@
-"""WK158999-2: reproducible local WordPress + MariaDB + Nginx + MinIO stack.
+"""WK158999-2 stage environment contract.
 
-Driven end-to-end through scripts/dev/up.sh. Secrets live only in the
-Git-ignored .env.local; this file never prints credential values.
+wordpress/nginx/wpcli only — local db/minio/minio-init removed.
+wordpress talks to the stage MariaDB (weactnew_ prefix, scope weact-new)
+and the existing private stage S3 bucket (key prefix weact-new/).
+Read-only checks only: no remote writes, restarts, or deletions.
+Secret values are never printed.
 """
 import http.client
 import json
 import pathlib
-import secrets as pysecrets
 import subprocess
 import time
 import unittest
+import urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-ENV_FILE = ROOT / ".env.local"
+ENV = ROOT / ".env"
+ENV_RUNTIME = ROOT / ".env.runtime"
 UP_SH = ROOT / "scripts" / "dev" / "up.sh"
-COMPOSE = ["docker", "compose", "--env-file", str(ENV_FILE),
+COMPOSE = ["docker", "compose",
+           "--env-file", str(ENV), "--env-file", str(ENV_RUNTIME),
            "-f", str(ROOT / "compose.yaml")]
 LOCAL_BINDS = {"127.0.0.1", "::1", "localhost"}
+STAGE_DB_HOST = "stage.devfor.link"
+EXPECTED_SERVICES = {"wordpress", "nginx"}
 
 
-def service_port(service, container_port):
-    out = compose("port", service, str(container_port)).stdout.strip()
-    return int(out.rsplit(":", 1)[1])
+def env_value(key):
+    for path in (ENV_RUNTIME, ENV):
+        if not path.exists():
+            continue
+        for line in path.read_text().splitlines():
+            if line.startswith(key + "="):
+                return line.split("=", 1)[1].strip()
+    return None
 
 
 def run(args, check=True, timeout=300, **kwargs):
@@ -49,41 +61,28 @@ def wait_healthy(services, timeout=120):
     deadline = time.time() + timeout
     while time.time() < deadline:
         states = service_state()
-        ok = True
-        for name in services:
-            entry = states.get(name, {})
-            status = entry.get("Health") or entry.get("Status") or ""
-            if "healthy" not in status:
-                ok = False
-        if ok:
+        if all("healthy" in (states.get(n, {}).get("Health")
+                             or states.get(n, {}).get("Status") or "")
+               for n in services):
             return
         time.sleep(2)
-    raise RuntimeError("Services did not become healthy: "
-                       + json.dumps(service_state(), default=str))
+    raise RuntimeError("services not healthy: "
+                       + json.dumps({k: v.get("Status") for k, v in
+                                     service_state().items()}))
 
 
-def http_status(method, path, port, body=None):
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
-    conn.request(method, path, body=body)
-    try:
-        return conn.getresponse().status
-    finally:
-        conn.close()
-
-
-def http_body(path, port):
-    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
+def request(path, host="127.0.0.1", port=80, scheme="http"):
+    cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
+    conn = cls(host, port, timeout=15)
     conn.request("GET", path)
     try:
-        response = conn.getresponse()
-        return response.status, response.read().decode("utf-8", "replace")
+        resp = conn.getresponse()
+        return resp.status, dict(resp.getheaders()), resp.read()
     finally:
         conn.close()
 
 
-class EnvironmentTests(unittest.TestCase):
-    """Assumes scripts/dev/up.sh performs full bring-up + install."""
-
+class StageEnvironmentTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         result = run(["bash", str(UP_SH)], check=False, cwd=ROOT, timeout=900)
@@ -91,118 +90,78 @@ class EnvironmentTests(unittest.TestCase):
             raise RuntimeError(
                 "scripts/dev/up.sh failed\nstdout:\n{}\nstderr:\n{}".format(
                     result.stdout[-4000:], result.stderr[-4000:]))
-        wait_healthy(["db", "wordpress", "nginx", "minio"])
-        cls.http_port = service_port("nginx", 80)
-        cls.s3_port = service_port("minio", 9000)
-
-    # -- helpers ------------------------------------------------------------
-
-    def mc(self, script, check=True):
-        """Run mc inside the minio-init image; creds arrive via MC_HOST_weact."""
-        return compose("run", "--rm", "-T", "--no-deps",
-                       "--entrypoint", "sh", "minio-init",
-                       "-c", "set -eu; " + script, check=check)
+        wait_healthy(sorted(EXPECTED_SERVICES))
+        cls.port = int(compose("port", "nginx", "80")
+                       .stdout.strip().rsplit(":", 1)[1])
 
     def wp(self, *args, check=True):
-        return compose("run", "--rm", "-T", "--no-deps",
-                       "wpcli", *args, check=check)
+        return compose("run", "--rm", "-T", "--no-deps", "wpcli",
+                       *args, check=check)
 
-    # -- tests --------------------------------------------------------------
-
-    def test_01_only_loopback_ports_published(self):
+    def test_01_only_app_services_no_local_datastores(self):
         states = service_state()
-        expected = {"db", "wordpress", "nginx", "minio"}
-        self.assertTrue(expected <= set(states),
-                        "missing services: " + json.dumps(states, default=str))
-        for name in expected:
-            entry = states[name]
-            status = entry.get("Health") or entry.get("Status") or ""
-            self.assertIn("healthy", status,
-                          "{} not healthy: {}".format(name, status))
+        running = set(states)
+        self.assertEqual(running, EXPECTED_SERVICES,
+                         "unexpected services: {}".format(sorted(running)))
+        for name in EXPECTED_SERVICES:
+            status = (states[name].get("Health") or states[name].get("Status") or "")
+            self.assertIn("healthy", status, name)
+        for forbidden in ("db", "minio", "minio-init"):
+            self.assertNotIn(forbidden, running)
         published = []
         for entry in states.values():
             for pub in entry.get("Publishers") or []:
                 if pub.get("PublishedPort"):
                     published.append((pub.get("URL"), pub.get("PublishedPort")))
-        self.assertTrue(published, "no ports published at all")
+        self.assertTrue(published)
         for host_ip, port in published:
             self.assertIn(host_ip, LOCAL_BINDS,
-                          "non-loopback bind {}:{}".format(host_ip, port))
+                          "non-loopback bind :{}".format(port))
+        ps = run(["docker", "ps", "--format", "{{.Names}}"])
+        for name in ps.stdout.split():
+            if name.startswith("weact"):
+                self.assertNotRegex(name, r"(db|minio)",
+                                    "local datastore container running: weact-*")
 
-    def test_02_wordpress_served_via_nginx(self):
-        status, body = http_body("/", self.http_port)
-        self.assertEqual(status, 200, body[:200])
-        status, body = http_body("/wp-json/", self.http_port)
+    def test_02_nginx_serves_app_200(self):
+        status, headers, _ = request("/", port=self.port)
         self.assertEqual(status, 200)
-        payload = json.loads(body)
-        self.assertIn("wp/v2", payload.get("namespaces", []))
+        self.assertIn("text/html", headers.get("Content-Type", ""))
 
-    def test_02b_workspace_mount_and_plugin_contract_env(self):
-        self.assertEqual(
-            compose("exec", "-T", "wordpress", "test", "-f",
-                    "/workspace/db/schema.sql").returncode, 0)
-        env = compose("exec", "-T", "wordpress", "printenv",
-                      "WEACT_SCHEMA_PATH").stdout.strip()
-        self.assertEqual(env, "/workspace/db/schema.sql")
-        cli = compose("run", "--rm", "-T", "--no-deps", "wpcli",
-                      "eval", "echo getenv('WEACT_SCHEMA_PATH');")
-        self.assertIn("/workspace/db/schema.sql", cli.stdout)
-        port = compose("run", "--rm", "-T", "--no-deps", "wpcli",
-                       "eval", "echo getenv('WEACT_HTTP_PORT');")
-        self.assertRegex(port.stdout.strip(), r"^\d+$")
+    def test_03_db_host_is_stage_and_connectable(self):
+        host = self.wp("eval", "echo DB_HOST;").stdout.strip()
+        self.assertIn(STAGE_DB_HOST, host,
+                      "WORDPRESS_DB_HOST is not the stage host")
+        probe = self.wp("db", "query", "SELECT 1", check=False)
+        self.assertEqual(probe.returncode, 0,
+                         "stage DB connection failed")
 
-    def test_03_buckets_exist_and_deny_anonymous(self):
-        listed = self.mc('mc ls weact/')
-        for bucket in ("$S3_BUCKET_STAGING", "$S3_BUCKET_ORIGINALS",
-                       "$S3_BUCKET_DERIVATIVES"):
-            self.mc('mc ls "weact/{}" >/dev/null'.format(bucket))
-            policy = self.mc('mc anonymous get "weact/{}"'.format(bucket))
-            self.assertRegex(policy.stdout, r"(none|private)",
-                             "bucket {} is not private".format(bucket))
-        self.assertIn("weact-", listed.stdout)
+    def test_04_existing_stage_bucket_anonymous_denied(self):
+        endpoint = env_value("S3_ENDPOINT")
+        bucket = env_value("S3_BUCKET")
+        self.assertTrue(endpoint, "S3_ENDPOINT missing from .env")
+        self.assertTrue(bucket, "S3_BUCKET missing from .env")
+        url = urllib.parse.urlparse(
+            endpoint if "://" in endpoint else "http://" + endpoint)
+        port = url.port or (443 if url.scheme == "https" else 80)
+        status, _, _ = request("/" + bucket, host=url.hostname, port=port,
+                               scheme=url.scheme)
+        self.assertEqual(status, 403,
+                         "anonymous bucket access not denied (HTTP {})".format(status))
 
-    def test_04_anonymous_http_requests_denied(self):
-        for bucket in ("weact-staging", "weact-originals", "weact-derivatives"):
-            self.assertEqual(http_status("GET", "/" + bucket, self.s3_port), 403)
-            self.assertEqual(http_status("PUT", "/" + bucket + "/anon.txt",
-                                         self.s3_port, body=b"x"), 403)
+    def test_05_wp_env_prefix_and_data_scope(self):
+        out = self.wp(
+            "eval",
+            "echo wp_get_environment_type().'|'.$GLOBALS['table_prefix']"
+            ".'|'.getenv('WEACT_DATA_SCOPE');").stdout.strip()
+        self.assertEqual(out, "staging|weactnew_|weact-new")
 
-    def test_05_storage_put_get_delete(self):
-        nonce = "envtest-" + pysecrets.token_hex(8)
-        script = (
-            'obj="app/${{S3_BUCKET_ORIGINALS}}/env-test/{n}.txt"; '
-            'printf %s "{n}" | mc pipe "$obj"; '
-            'got="$(mc cat "$obj")"; [ "$got" = "{n}" ]; '
-            'mc rm "$obj" >/dev/null; '
-            'if mc stat "$obj" >/dev/null 2>&1; then exit 1; fi'
-        ).format(n=nonce)
-        self.mc(script)
-
-    def test_06_data_survives_restart(self):
-        marker = "persist-" + pysecrets.token_hex(8)
-        self.mc('printf %s "{m}" | mc pipe '
-                '"app/${{S3_BUCKET_ORIGINALS}}/env-test/{m}.txt"'
-                .format(m=marker))
-        self.wp("option", "update", "weact_env_probe", marker)
-        compose("restart", "db", "minio")
-        wait_healthy(["db", "minio"])
-        try:
-            got = self.mc('mc cat "app/${{S3_BUCKET_ORIGINALS}}/env-test/{m}.txt"'
-                          .format(m=marker))
-            self.assertEqual(got.stdout.strip(), marker)
-            db_marker = self.wp("option", "get", "weact_env_probe")
-            self.assertEqual(db_marker.stdout.strip(), marker)
-        finally:
-            self.mc('mc rm "app/${{S3_BUCKET_ORIGINALS}}/env-test/{m}.txt"'
-                    .format(m=marker), check=False)
-            self.wp("option", "delete", "weact_env_probe", check=False)
-
-    def test_07_up_sh_is_idempotent(self):
+    def test_06_up_sh_is_idempotent(self):
         result = run(["bash", str(UP_SH)], check=False, cwd=ROOT, timeout=900)
         self.assertEqual(result.returncode, 0,
                          result.stdout[-2000:] + result.stderr[-2000:])
-        wait_healthy(["db", "wordpress", "nginx", "minio"])
-        status, _ = http_body("/wp-json/", self.http_port)
+        wait_healthy(sorted(EXPECTED_SERVICES))
+        status, _, _ = request("/", port=self.port)
         self.assertEqual(status, 200)
 
 

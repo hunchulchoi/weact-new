@@ -1,12 +1,13 @@
 <?php
-// Local WordPress test only; wp eval-file wrapper.
-if(wp_get_environment_type()!=='local')throw new RuntimeException('Local test required');
+// Explicit stage namespace only; wp eval-file wrapper.
+global $wpdb;
+if(wp_get_environment_type()!=='staging' || getenv('WEACT_STAGE_TEST_ALLOW')!=='1' || $wpdb->prefix!=='weactnew_')throw new RuntimeException('Explicit WEACT stage test namespace required');
 if(!class_exists('Weact\\Media'))throw new RuntimeException('Media service not implemented');
 global $wpdb;
 $n=0;
 function media_assert($actual,$expected,$message){global $n;$n++;if($actual!==$expected)throw new RuntimeException($message);}
 $repo=new \Weact\Repository($wpdb);$media=new \Weact\Media($wpdb,new \Weact\Storage());
-$uuid=wp_generate_uuid4();$actor='local-media-test:'.$uuid;
+$uuid=wp_generate_uuid4();$actor='stage-media-test:'.$uuid;
 $animal=$repo->save(['public_id'=>$uuid,'slug'=>'media-test-'.$uuid,'name'=>'합성 사진 테스트','species_code'=>'dog'],'admin',$actor,null);
 $asset=null;
 try{

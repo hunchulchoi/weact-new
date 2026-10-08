@@ -1,41 +1,27 @@
-"""Execute the candidate DDL in an isolated, disposable MariaDB container."""
+"""Execute DDL in uniquely prefixed stage tables; never start a local database."""
 import pathlib
-import subprocess
-import time
+import re
 import unittest
 import uuid
+from stage_helpers import StageDatabase
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-IMAGE = "mariadb@sha256:70cc072b29b4a89ae07abb2d4da2c64678a7f2dfe092751bb51c87d67dc1338b"
 
 
 class SchemaTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.container = "weact-ddl-" + uuid.uuid4().hex[:10]
-        subprocess.run(["docker", "run", "-d", "--name", cls.container,
-                        "--network", "none", "--tmpfs", "/var/lib/mysql:rw",
-                        "-e", "MARIADB_ALLOW_EMPTY_ROOT_PASSWORD=1", IMAGE],
-                       check=True, capture_output=True, text=True)
-        cls.addClassCleanup(lambda: subprocess.run(
-            ["docker", "rm", "-f", cls.container], capture_output=True))
-        for _ in range(60):
-            result = cls.query("SELECT 1", database=False)
-            if result.returncode == 0:
-                break
-            time.sleep(0.5)
-        else:
-            raise RuntimeError("Isolated MariaDB did not become ready")
+        cls.connection = StageDatabase(ROOT)
         cls.ddl = (ROOT / "db/schema.sql").read_text()
+        cls.tables = re.findall(r'CREATE TABLE ([a-z_]+)', cls.ddl)
 
     @classmethod
-    def query(cls, sql, database=True):
-        command = ["docker", "exec", "-i", cls.container, "mariadb", "-uroot", "-h127.0.0.1",
-                   "--batch", "--skip-column-names", "--default-character-set=utf8mb4"]
-        if database:
-            command.append("weact_design_test")
-        return subprocess.run(command, input="SET time_zone='+00:00';\n" + sql,
-                              text=True, capture_output=True)
+    def query(cls, sql):
+        table_names = '|'.join(sorted(cls.tables, key=len, reverse=True))
+        sql = re.sub(r'\b(CREATE TABLE|REFERENCES|INSERT INTO|UPDATE|FROM|JOIN|ALTER TABLE|DROP TABLE)\s+(' + table_names + r')\b',
+                     lambda m: m[1] + ' ' + cls.prefix + m[2], sql, flags=re.I)
+        sql = re.sub(r'\bCONSTRAINT ([a-z_]+)', lambda m: 'CONSTRAINT ' + cls.prefix + m[1], sql)
+        return cls.connection.query(sql)
 
     def ok(self, sql):
         result = self.query(sql)
@@ -48,10 +34,10 @@ class SchemaTests(unittest.TestCase):
         self.assertIn(error, result.stderr)
 
     def setUp(self):
-        result = self.query("DROP DATABASE IF EXISTS weact_design_test; "
-                            "CREATE DATABASE weact_design_test CHARACTER SET utf8mb4 "
-                            "COLLATE utf8mb4_unicode_ci;", database=False)
-        self.assertEqual(result.returncode, 0, result.stderr)
+        type(self).prefix = "weactnew_test_" + uuid.uuid4().hex[:10] + "_"
+        prefix = self.prefix
+        cleanup = '\n'.join('DROP TABLE IF EXISTS ' + prefix + table + ';' for table in reversed(self.tables))
+        self.addCleanup(lambda: self.assertEqual(self.connection.query(cleanup).returncode, 0, 'Own test table cleanup failed'))
         self.ok(self.ddl)
         self.ok("INSERT INTO species(code,label_ko) VALUES ('dog','개'); "
                 "INSERT INTO animals(public_id,slug,name,species_id) "

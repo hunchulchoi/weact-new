@@ -33,6 +33,9 @@ class DomainTests(unittest.TestCase):
     def test_storage_signature_vector(self):
         self.run_php('storage-signature.php', 'storage signature assertions passed')
 
+    def test_stage_storage_configuration(self):
+        self.run_php('storage-config.php','stage storage configuration assertions passed')
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

@@ -7,6 +7,25 @@ final class RestApi
     public static function register(): void
     {
         self::mediaRoutes();
+        self::manageMediaRoutes();
+        register_rest_route('weact/v1','/manage/animals(?:/(?P<uuid>[0-9a-fA-F-]{36}))?',[
+            'methods'=>'GET','permission_callback'=>[self::class,'managePermission'],'callback'=>function($request){
+                if(empty($request['uuid']))return self::run(fn()=>self::repo()->manageList(weact_role(),$request->get_params()));
+                $row=self::repo()->get($request['uuid']);
+                if(!$row || !Policy::canRead(weact_role(),$row))return new \WP_Error('weact_missing','찾을 수 없습니다.',['status'=>404]);
+                global $wpdb;$row['gallery']=(new Media($wpdb,new Storage()))->manageGallery($row,weact_role());
+                return rest_ensure_response($row);
+            }
+        ]);
+        register_rest_route('weact/v1','/manage/animals/(?P<uuid>[0-9a-fA-F-]{36})/preview',[
+            'methods'=>'GET','permission_callback'=>[self::class,'managePermission'],'callback'=>function($request){
+                $row=self::repo()->get($request['uuid']);
+                if(!$row || !Policy::canRead(weact_role(),$row))return new \WP_Error('weact_missing','찾을 수 없습니다.',['status'=>404]);
+                global $wpdb;$preview=Policy::previewProjection(weact_role(),$row);
+                $preview['gallery']=(new Media($wpdb,new Storage()))->manageGallery($row,weact_role());
+                return rest_ensure_response($preview);
+            }
+        ]);
         register_rest_route('weact/v1','/animals',['methods'=>'GET','permission_callback'=>'__return_true','callback'=>function($request){
             return self::run(function()use($request){ return self::repo()->publicList($request->get_params()); });
         }]);
@@ -31,6 +50,56 @@ final class RestApi
             }); }
         ]);
     }
+    public static function managePermission()
+    {
+        return current_user_can('weact_manage')?true:new \WP_Error('weact_forbidden','접근 권한이 없습니다.',['status'=>is_user_logged_in()?403:401]);
+    }
+    private static function media(): Media { global $wpdb;return new Media($wpdb,new Storage()); }
+    private static function manageMediaRoutes(): void
+    {
+        register_rest_route('weact/v1','/manage/uploads/(?P<owner>[0-9a-f-]{36})',[
+            'methods'=>'POST','permission_callback'=>[self::class,'managePermission'],'callback'=>function($request){return self::run(function()use($request){
+                $file=$request->get_file_params()['file']??null;
+                if(!is_array($file) || ($file['error']??UPLOAD_ERR_NO_FILE)!==UPLOAD_ERR_OK || !is_uploaded_file($file['tmp_name']??''))throw new \DomainException('Image upload required');
+                if(($file['size']??0)>ImageProcessor::LIMIT)throw new \DomainException('Image too large');
+                $bytes=file_get_contents($file['tmp_name'],false,null,0,ImageProcessor::LIMIT+1);
+                if($bytes===false)throw new \RuntimeException('Upload read failed');
+                $asset=self::media()->ingest($request['owner'],$bytes,(string)$file['type'],(string)$file['name'],weact_role(),'wp:'.get_current_user_id(),(string)$request->get_header('X-Weact-Retry-Key'));
+                return new \WP_REST_Response(Media::summary($asset),202);
+            });}
+        ]);
+        register_rest_route('weact/v1','/manage/media/(?P<asset>[0-9a-f-]{36})/process',[
+            'methods'=>'POST','permission_callback'=>[self::class,'managePermission'],'callback'=>fn($request)=>self::run(fn()=>Media::summary(self::media()->process($request['asset'],weact_role(),'wp:'.get_current_user_id())))
+        ]);
+        register_rest_route('weact/v1','/manage/media/(?P<asset>[0-9a-f-]{36})/rights',[
+            'methods'=>'POST','permission_callback'=>[self::class,'managePermission'],'callback'=>function($request){return self::run(function()use($request){
+                $body=$request->get_json_params()??[];
+                if(!is_string($body['status']??null) || !is_string($body['evidence']??null))throw new \DomainException('Rights fields required');
+                return Media::summary(self::media()->approveRights($request['asset'],$body['status'],$body['evidence'],weact_role(),'wp:'.get_current_user_id()));
+            });}
+        ]);
+        register_rest_route('weact/v1','/manage/animals/(?P<owner>[0-9a-f-]{36})/gallery',[
+            'methods'=>'PUT','permission_callback'=>[self::class,'managePermission'],'callback'=>function($request){return self::run(function()use($request){
+                $body=$request->get_json_params()??[];
+                if(!is_array($body['photos']??null) || !is_int($body['expected_version']??null))throw new \DomainException('Gallery/version required');
+                return self::media()->setGallery($request['owner'],$body['photos'],weact_role(),'wp:'.get_current_user_id(),$body['expected_version']);
+            });}
+        ]);
+        register_rest_route('weact/v1','/manage/animals/(?P<owner>[0-9a-f-]{36})/history',[
+            'methods'=>'GET','permission_callback'=>[self::class,'managePermission'],'callback'=>function($request){
+                $animal=self::repo()->get($request['owner']);
+                if(!$animal || !Policy::canRead(weact_role(),$animal))return new \WP_Error('weact_missing','찾을 수 없습니다.',['status'=>404]);
+                global $wpdb;return rest_ensure_response($wpdb->get_results($wpdb->prepare("SELECT axis,old_value,new_value,reason,actor_ref,occurred_at FROM {$wpdb->prefix}weact_animal_state_events WHERE animal_id=%d ORDER BY occurred_at DESC,id DESC LIMIT 50",$animal['id']),ARRAY_A));
+            }
+        ]);
+        register_rest_route('weact/v1','/manage/preview-media/(?P<owner>[0-9a-f-]{36})/(?P<revision>[0-9]+)/(?P<asset>[0-9a-f-]{36})/v(?P<version>[0-9]+)/(?P<variant>card_320|card_640|detail_960|detail_1600)\.webp',[
+            'methods'=>'GET','permission_callback'=>[self::class,'managePermission'],'callback'=>function($request){
+                try{$image=self::media()->previewServe($request['owner'],$request['asset'],$request['variant'],(int)$request['version'],(int)$request['revision'],weact_role());return new \WP_REST_Response($image['bytes'],200,['Content-Type'=>'image/webp']);}
+                catch(\DomainException $e){return new \WP_Error('weact_preview_missing','찾을 수 없습니다.',['status'=>404]);}
+                catch(\Throwable $e){return new \WP_Error('weact_preview_failed','사진을 불러올 수 없습니다.',['status'=>503]);}
+            }
+        ]);
+    }
     private static function mediaRoutes(): void
     {
         register_rest_route('weact/v1','/media/animal/(?P<owner>[0-9a-f-]{36})/(?P<revision>[0-9]+)/(?P<asset>[0-9a-f-]{36})/v(?P<version>[0-9]+)/(?P<variant>card_320|card_640|detail_960|detail_1600)\.webp',[
@@ -43,7 +112,7 @@ final class RestApi
             }
         ]);
         add_filter('rest_pre_serve_request',function($served,$result,$request){
-            if(str_starts_with($request->get_route(),'/weact/v1/media/') && $result->get_status()===200 && ($result->get_headers()['Content-Type']??'')==='image/webp'){
+            if((str_starts_with($request->get_route(),'/weact/v1/media/') || str_starts_with($request->get_route(),'/weact/v1/manage/preview-media/')) && $result->get_status()===200 && ($result->get_headers()['Content-Type']??'')==='image/webp'){
                 if($request->get_method()!=='HEAD')echo $result->get_data();return true;
             }return $served;
         },10,3);

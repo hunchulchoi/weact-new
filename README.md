@@ -1,31 +1,50 @@
-# WEACT 신규 사이트 설계
+# WEACT 신규 사이트
 
-현재 체크포인트는 **DB·파일 업로드 구조 설계 및 공개 자료 조사 계약**이다.
-운영 DB 변경, 업로드 API, CMS 화면, 실제 이전 구현은 아직 없다.
+WordPress 관리 화면과 개체·상태·사진을 관리하는 독립 도메인 플러그인을 개발하고 있다.
+크림/녹색 테마 시안, 공개 목록·상세 API, 비공개 이미지 저장·WebP 변환을 구현했다.
+관리자 UI와 이전·캐시·부하 검증은 진행 중이다.
 
-- [DB 설계·상태 정책](docs/database-design.md)
-- [후보 MariaDB DDL](db/schema.sql)
-- [파일 업로드 설계](docs/upload-design.md)
-- [agy 수집 지침](docs/agy-collection-task.md)
-- [수집 계약](contracts/collection.schema.json)
-- [체크포인트](docs/checkpoints.md)
+## 실행 환경
 
-## 검증
+DB와 MinIO는 **stage.devfor.link**의 기존 프로젝트 자원을 사용한다.
+현재 제공된 DB는 MariaDB 11.4이다. 로컬 compose에는 앱용 WordPress/nginx/WP-CLI만 있다.
+DB prefix는 `weactnew_`, S3 객체 경로는 `weact-new/`이다.
+
+```sh
+bash scripts/dev/up.sh
+# http://localhost:18080
+```
+
+기존 `.env`가 stage 접속 정보를 제공한다. 설치용 관리자 자격증명과 포트는
+Git에서 제외된 `.env.runtime`에 생성된다. [환경 문서](docs/development-environment.md).
+
+## TDD 검증
 
 ```sh
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-test.txt
-.venv/bin/python -m unittest discover -s tests -v
+.venv/bin/python -m unittest discover -s tests -p test_domain.py -v
+.venv/bin/python -m unittest discover -s tests -p test_collection.py -v
+.venv/bin/python -m unittest discover -s tests -p test_environment.py -v
+WEACT_STAGE_TEST_ALLOW=1 .venv/bin/python -m unittest discover -s tests -p test_schema.py -v
+WEACT_STAGE_TEST_ALLOW=1 .venv/bin/python -m unittest discover -s tests -p test_integration.py -v
 ```
 
-스키마 테스트는 Docker에 포트를 노출하지 않는 임시 MariaDB 컨테이너를 만들고
-테스트 종료 후 삭제한다. 이미지 digest를 고정했다. 기존 `.env`는 읽지 않는다.
-`db/schema.sql`은 빈 테스트 DB 전용 후보 DDL이며 운영 마이그레이션이 아니다.
+스키마 테스트는 stage의 무작위 `weactnew_test_*` 테이블만 생성·검증·정리한다.
+통합 테스트는 전용 namespace에서 합성 행·객체를 만들고 자신이 만든 자료만 정리한다.
+기존 자료 삭제, DB/MinIO 재시작, 버킷 정책 변경은 수행하지 않는다.
+
+## 설계와 자료
+
+- [DB 설계·상태 정책](docs/database-design.md), [DDL](db/schema.sql)
+- [업로드 설계](docs/upload-design.md), [사진 구현](docs/media-implementation.md)
+- [도메인 구현](docs/domain-implementation.md), [체크포인트](docs/checkpoints.md)
+- [agy 수집 지침](docs/agy-collection-task.md), [수집 계약](contracts/collection.schema.json)
 
 ```sh
 .venv/bin/python scripts/validate_collection.py collection/records.jsonl
 ```
 
-실제 수집물은 관찰 자료이다. 합성 fixture와 구분하고,
-이미지 바이너리/원문 전체의 복제·서비스 반영은 권리와 이전 권한 확인 후 진행한다.
-
+실제 사이트 조사 자료는 합성 fixture와 구분한다. 수집 사진은 권리 확인 전 서비스에
+반영하지 않는다. 테마의 대표 사진은 생성한 합성 이미지다. 실제 고객 납품·운영 이전
+완료를 의미하지 않는다.

@@ -28,6 +28,17 @@ final class Policy
     public static function publicProjection(array $animal): array
     {
         if (!self::isPublic($animal)) { throw new \DomainException('Private projection forbidden'); }
+        return self::projection($animal);
+    }
+
+    public static function previewProjection(string $role,array $animal): array
+    {
+        if (!in_array($role,['operator','admin'],true) || !self::canRead($role,$animal)) { throw new \DomainException('Preview forbidden'); }
+        return self::projection($animal);
+    }
+
+    private static function projection(array $animal): array
+    {
         $keys = ['public_id','slug','name','species_code','sex','neuter_status','breed_label','size_label',
                  'birth_date','birth_precision','weight_kg','health_text','personality_text','care_notes',
                  'rescue_background','adoption_status','application_status','adoption_changed_at'];
