@@ -1,0 +1,24 @@
+<?php
+/**
+ * Plugin Name: WEACT Core
+ * Description: 개체·사진·상태·공개 권한을 관리하는 독립 도메인 모듈.
+ * Version: 0.1.0
+ * Requires PHP: 8.2
+ */
+declare(strict_types=1);
+if (!defined('ABSPATH')) { exit; }
+foreach (['Animal','Policy','Schema'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+
+register_activation_hook(__FILE__, function (): void {
+    global $wpdb;
+    \Weact\Schema::install($wpdb,getenv('WEACT_SCHEMA_PATH') ?: '/workspace/db/schema.sql');
+    $admin = get_role('administrator');
+    if ($admin) { $admin->add_cap('weact_manage'); $admin->add_cap('weact_admin'); }
+    add_role('weact_operator','위액트 운영자',['read'=>true,'weact_manage'=>true]);
+});
+
+function weact_role(): string {
+    if (current_user_can('weact_admin')) { return 'admin'; }
+    if (current_user_can('weact_manage')) { return 'operator'; }
+    return 'guest';
+}

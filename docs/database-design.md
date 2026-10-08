@@ -87,7 +87,9 @@ WK158999-17에서 역할 행렬을 구현한다. 상태 값/페이지 URL로 사
 ## 값·경계
 
 - 종류 미식별은 임의 dog 대신 조사 원문을 보관하고 이전 검토 대상으로 둔다.
-- 성별 미확인은 unknown. 중성화 여부는 실제 필드 조사 후 독립 필드로 추가한다.
+- 성별 미확인은 unknown. 조사에서 중성화/품종/체급 필드를 확인하여
+  `neuter_status(neutered/intact/scheduled/unknown)`, `breed_label`, `size_label`을 추가했다.
+  중성화 예정은 완료/미완료로 강제 변환하지 않는다. 품종을 종류 code로 저장하지 않는다.
 - 생일 정확도 exact/month/year/estimated/unknown. 연도만 있으면 1월 1일+year로 표현하고
   정확한 생일처럼 화면에 표시하지 않는다. 미래 생일 거절은 서비스 검증이다.
 - 나이만 관찰되면 `age_observed_months`와 `age_observed_on`을 함께 저장한다.

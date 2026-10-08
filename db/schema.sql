@@ -15,6 +15,10 @@ CREATE TABLE animals (
     name VARCHAR(120) NOT NULL CHECK (CHAR_LENGTH(TRIM(name)) > 0),
     species_id BIGINT UNSIGNED NOT NULL REFERENCES species(id),
     sex VARCHAR(12) NOT NULL DEFAULT 'unknown' CHECK (sex IN ('male','female','unknown')),
+    neuter_status VARCHAR(16) NOT NULL DEFAULT 'unknown'
+        CHECK (neuter_status IN ('neutered','intact','scheduled','unknown')),
+    breed_label VARCHAR(64) NULL,
+    size_label VARCHAR(64) NULL,
     birth_date DATE NULL,
     birth_precision VARCHAR(12) NOT NULL DEFAULT 'unknown'
         CHECK (birth_precision IN ('exact','month','year','estimated','unknown')),
