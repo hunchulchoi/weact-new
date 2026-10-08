@@ -81,6 +81,18 @@ def get_candidate_urls(existing_urls, existing_keys):
                             priority = 6
                         elif board_id == "18":
                             priority = 7
+                        elif board_id == "19":
+                            priority = 8
+                        elif board_id == "8":
+                            priority = 9
+                        elif board_id == "9":
+                            priority = 10
+                    elif board_id == "19":
+                        priority = 8
+                    elif board_id == "8":
+                        priority = 9
+                    elif board_id == "9":
+                        priority = 10
 
                     candidates.append({
                         "priority": priority,

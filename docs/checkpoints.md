@@ -186,3 +186,16 @@
   cleanup에 external_links FK 정리와 DB 실패 검사 추가, 해당 실행 잔여 합성 row 정리.
 - #11 공개 후기 연결, #12 홈 최신 합성 소식은 다음 TDD 범위로 남긴다.
   수집 중인 agy collection 파일은 별도 유지한다.
+
+## CP17 · 추가 공개 관찰과 상태 수용 검수
+
+- agy 추가 조사 종료: 1,115 관찰(1,112 ok/3 missing), 19,624 media metadata.
+  원본 사진/HTML·긴 서술 미보관, 미디어 rights pending 유지. 공개 링크 큐의
+  발견 범위이며 비공개/미열거 영역을 포함한 전체 사이트 완전성은 주장하지 않는다.
+- root 1,115 계약 검증 GREEN, collection10 tests GREEN(0.078s), 두 CSV의
+  행 수와 metadata 권리 상태를 별도 재확인했다. 보고서 상대 링크를 보정했다.
+- Cursor #7/#8 상태 수용2 GREEN, root 재검사4.962s. 46 assertions:
+  adopted 접수닫힘/이력2축, admin 사망3축/사유, operator 사망변경 거절,
+  dead manage/preview/history404, public hidden/dead 제외, stale409/사유422.
+- #7 검수 완료. #8 메뉴·capability·markup과 개발자 대리 Chrome 흐름은 확인했으나
+  실 운영자의 연습 후 시간/오류·피드백은 별도 남아 있다.
