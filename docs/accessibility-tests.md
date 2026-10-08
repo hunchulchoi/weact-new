@@ -71,3 +71,13 @@ Admin 로그인: `WP_ADMIN_*` parse(값 echo 없음) → request testcookie/POST
 
 - 키보드 함정·초점 순서·라이브 영역·의미 구조는 수동.
 - 스크린리더·줌·고대비 OS는 범위 밖.
+
+## CP18 추가 검수
+
+- root가 공개 소식 페이지와 입양 후기 연결 상세를 375/768/1440에서 추가 검사했다.
+  실제 200 응답과 `.content-body`/`.related-contents` 존재도 확인하여 404 안내를
+  정상 화면으로 오인하지 않는다. 홈 최신 소식 3행은 기존 home 전체 검사에 포함된다.
+- seed 후 도구8 tests GREEN(27.095s), serious/critical0. 새 화면9종의
+  overflow0 및 뉴스375/소식1440 캡처를 root가 시각적으로 확인했다.
+- 키보드 skip/menu/filter/뒤로가기 대표 흐름은 기존 Chrome 회귀로 확인한다.
+  이는 개발자 대리 검수이며 실제 스크린리더·OS 줌 검수는 별도이다.

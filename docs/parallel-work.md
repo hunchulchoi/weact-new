@@ -39,6 +39,8 @@ DB·MinIO는 사용자 지정 stage.devfor.link만 사용한다. 기존 .env와 
 
 ## 이번 체크포인트 분담
 
+아래는 CP13 초기 분담이다. CP16~18의 최신 배정은 마지막 절을 따른다.
+
 - root: schema 1.5 `is_hall_of_fame` boolean, 도메인/API/관리자/테마 네 번째 `honorary` 탭.
   명예 분류는 보호·입양·신청·공개 네 축과 독립적이다. 세 일반 탭은 명예 분류를 제외하고,
   명예 탭에도 published/in_care/미삭제 공개 정책을 적용한다.
@@ -48,3 +50,13 @@ DB·MinIO는 사용자 지정 stage.devfor.link만 사용한다. 기존 .env와 
   상세/필터/모바일/OG acceptance 테스트를 먼저 작성하고 RED를 보고한다. core/테마 수정 금지.
 - agy: 사용자와 진행 중인 추가 자료 수집. collection 변경은 root가 자동 stage/commit하지 않는다.
 - 모든 worker는 비밀 출력, Git 변경, 로컬 DB/MinIO 실행, 공용 설정 재시작을 하지 않는다.
+
+## CP16~18 최신 분담
+
+- root: 안전한 외부 영상, 상세 구조 정보, 접근성 보정, 공개 후기/소식 조회·디자인,
+  합성 소식 문구/고정 UUID, stage 검수·seed 실행·Plane·체크포인트 커밋.
+- Cursor: axe tooling/검수 → 상태/관리자 메뉴 수용 테스트 → 합성 소식 seed와 단위 검증.
+  각 배정의 테스트·문서·스크립트만 소유하며 운영 DB seed 실행은 root가 맡는다.
+- Devin: 상세 영상/구조 정보 검수 → 공개 콘텐츠 stage/API/browser 검수. core/테마 수정 금지.
+- agy: 공개 링크 관찰1,115건 완료 후 collection 동결. root가 계약/회귀/권리 상태와
+  CSV 행 수를 재확인하고 CP17에서 해당 snapshot만 커밋했다.

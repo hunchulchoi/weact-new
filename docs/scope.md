@@ -23,7 +23,7 @@ Codex가 디자인·핵심 도메인·권한·업로드 개발·통합을 맡는
 | 구분 | 기록 |
 |---|---|
 | 과거 관찰 | 기존 Plane 기록: main1.35MB/list14.36MB/푸치0.80MB/단테2.69MB, 155태그/139이미지, 표시43/숨김112. 당시 same-origin encoded 본문 기준이며 재측정/전체 건수 아님 |
-| 이번 조사 | collection의 공개 관찰 858건(수집 범위 한정). validator는 형식 검증, 권리/가시성/생존 상태/전체 데이터량 인증 아님 |
+| 이번 조사 | CP17 collection의 공개 관찰 1,115건·미디어 metadata19,624건(발견된 공개 링크 범위 한정, 모두 rights pending). validator는 형식 검증, 권리/가시성/생존 상태/전체 데이터량 인증 아님 |
 | 초기 목표 | 목록24개, thumbnail30~50KB, 초기0.9~1.4MB. 개선 전후 같은 데이터/조건으로 측정 전 보장 금지 |
 | 가정 | CDN90% hit, warm25VU p95<1초/5xx<1%, purge5초/TTL60초. 운영 기준은 미합의 |
 | MVP 결정 | WordPress 계정/CMS + 자체 도메인 테이블/플러그인 + 가벼운 전용 테마. Docker CMS, stage.devfor.link MariaDB·private MinIO, 운영 S3 호환 adapter 경계 |

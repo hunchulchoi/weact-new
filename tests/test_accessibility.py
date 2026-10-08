@@ -224,12 +224,16 @@ class AccessibilityPublicTests(unittest.TestCase):
         cls.browser.close()
         cls._pw.stop()
 
-    def a11y_scan_public(self, url: str, viewport: dict, wait_list: bool = False) -> dict:
+    def a11y_scan_public(self, url: str, viewport: dict, wait_list: bool = False, expected_selector: str | None = None) -> dict:
         ctx = self.browser.new_context(viewport=viewport)
         ctx.route("**/*", a11y_local_only)
         page = ctx.new_page()
         try:
-            page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            self.assertIsNotNone(response)
+            self.assertEqual(response.status, 200, 'Public accessibility page unavailable')
+            if expected_selector:
+                self.assertEqual(page.locator(expected_selector).count(), 1)
             if wait_list:
                 page.wait_for_function(
                     "() => { const s = document.querySelector('#list-status');"
@@ -268,6 +272,18 @@ class AccessibilityPublicTests(unittest.TestCase):
             with self.subTest(viewport=vp["width"]):
                 result = self.a11y_scan_public(self.detail, vp)
                 a11y_assert_clean(self, result, "detail")
+
+    def test_content_and_linked_review_no_serious_critical(self):
+        story = json.loads((ROOT / 'fixtures/contents.json').read_text())['contents'][0]
+        urls = {
+            'content': self.base + '/?content=' + story['public_id'],
+            'linked-review': self.base + '/?animal=' + story['animal_public_id'],
+        }
+        for label, url in urls.items():
+            for vp in VIEWPORTS:
+                with self.subTest(page=label, viewport=vp['width']):
+                    result = self.a11y_scan_public(url, vp, expected_selector='.content-body' if label == 'content' else '.related-contents')
+                    a11y_assert_clean(self, result, label)
 
 
 def a11y_observe_collapse_button(page) -> dict:

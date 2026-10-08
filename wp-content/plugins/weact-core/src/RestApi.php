@@ -8,6 +8,19 @@ final class RestApi
     {
         self::mediaRoutes();
         self::manageMediaRoutes();
+        register_rest_route('weact/v1','/contents',['methods'=>'GET','permission_callback'=>'__return_true','callback'=>function($request){
+            return self::run(function()use($request){
+                $limit=$request->get_param('limit')??3;
+                if(!is_int($limit) && (!is_string($limit) || !preg_match('/^[1-6]$/D',$limit)))throw new \DomainException('Content limit must be 1 to 6');
+                global $wpdb;return (new Contents($wpdb))->publicList((int)$limit);
+            });
+        }]);
+        register_rest_route('weact/v1','/contents/(?P<uuid>[0-9a-fA-F-]{36})',['methods'=>'GET','permission_callback'=>'__return_true','callback'=>function($request){
+            return self::run(function()use($request){
+                global $wpdb;$content=(new Contents($wpdb))->publicGet($request['uuid']);
+                return $content??new \WP_Error('weact_missing','찾을 수 없습니다.',['status'=>404]);
+            });
+        }]);
         register_rest_route('weact/v1','/manage/animals(?:/(?P<uuid>[0-9a-fA-F-]{36}))?',[
             'methods'=>'GET','permission_callback'=>[self::class,'managePermission'],'callback'=>function($request){
                 if(empty($request['uuid']))return self::run(fn()=>self::repo()->manageList(weact_role(),$request->get_params()));

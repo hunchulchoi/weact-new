@@ -49,4 +49,11 @@ if(str_contains($html,'<iframe') || str_contains($html,'cdn.jsdelivr.net'))throw
 $config['view']='missing';$config['animal']=null;
 ob_start();require $root.'/template.php';$html=ob_get_clean();
 if(str_contains($html,'property="og:image"') || str_contains($html,'rel="canonical"'))throw new RuntimeException('Missing page must not leak detail metadata');
+$config['view']='content';$config['content']=['public_id'=>'story-test','kind'=>'story','title'=>'합성 <em>제목</em>',
+    'summary'=>'합성 요약','body_text'=>'안전한 <script>본문</script>','published_at'=>'2026-10-09 00:00:00'];
+ob_start();require $root.'/template.php';$html=ob_get_clean();
+if(!str_contains($html,'content-body') || !str_contains($html,'?content=story-test') || str_contains($html,'<script>본문</script>') || str_contains($html,'<em>제목</em>'))throw new RuntimeException('Safe public content page required');
+$config['view']='home';$config['news']=[$config['content']];
+ob_start();require $root.'/template.php';$html=ob_get_clean();
+if(!str_contains($html,'latest-news') || !str_contains($html,'?content=story-test'))throw new RuntimeException('Latest news required');
 echo "theme interaction assertions passed\n";

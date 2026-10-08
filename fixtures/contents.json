@@ -1,0 +1,37 @@
+{
+  "fixture_origin": "synthetic",
+  "contents": [
+    {
+      "fixture_origin": "synthetic",
+      "public_id": "fe3d4c23-18bf-5f20-8069-2d097fd0a031",
+      "kind": "story",
+      "slug": "synthetic-news-new-home",
+      "title": "[합성] 새로운 집에서 시작한 평범한 하루",
+      "summary": "낯선 공간에 적응하며 자기만의 속도로 하루를 보내는 친구의 이야기입니다.",
+      "body_html": "처음에는 방 한편에서 주변을 살펴보던 친구가 이제는 창가에서 쉬는 시간을 즐깁니다.\n이 내용은 화면과 후기 연결을 확인하기 위해 만든 합성 예시이며 실제 입양 사례가 아닙니다.",
+      "source_published_at": "2026-10-07 00:00:00",
+      "animal_public_id": "5f662280-656e-56a5-9b5b-2dae498e8a05",
+      "relation": "adoption_review"
+    },
+    {
+      "fixture_origin": "synthetic",
+      "public_id": "49cca613-fccb-5de9-8ddc-f568cec8aeee",
+      "kind": "notice",
+      "slug": "synthetic-news-volunteer",
+      "title": "[합성] 돌봄을 함께하는 작은 준비",
+      "summary": "봉사 참여를 준비할 때 확인할 내용을 정리한 화면 검수용 소식입니다.",
+      "body_html": "함께 돌보는 시간에는 동물의 상태와 공간의 안내를 먼저 살펴주세요.\n이 소식은 기능 검수를 위한 합성 예시입니다. 실제 모집 일정이나 신청 접수를 의미하지 않습니다.",
+      "source_published_at": "2026-10-06 00:00:00"
+    },
+    {
+      "fixture_origin": "synthetic",
+      "public_id": "cb260134-e43c-56b1-8765-d8476464eb36",
+      "kind": "report",
+      "slug": "synthetic-news-care",
+      "title": "[합성] 구조 이후의 돌봄을 기록합니다",
+      "summary": "회복과 새로운 가족을 만나는 과정이 이어지도록 돌봄 기록을 남깁니다.",
+      "body_html": "구조 이후에는 치료, 휴식, 사회화와 새로운 가족을 만나는 준비가 이어집니다.\n이 글은 디자인을 위한 합성 예시이며 실제 사업 성과나 수치를 나타내지 않습니다.",
+      "source_published_at": "2026-10-05 00:00:00"
+    }
+  ]
+}

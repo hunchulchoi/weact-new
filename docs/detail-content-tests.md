@@ -66,8 +66,7 @@ root 구현 완료로 전부 GREEN. manage GET은 canonical `url`
 - stage row는 본인 run id의 `합성 상세-<run8>` + `weactnew-detail-<run12>`
   사용자뿐. `finally`/cleanup 모드로 external_links·animal_media·
   animal_state_events·animals·user 정리. 다른 데이터/버킷 불변.
-- 브라우저 컨텍스트: facts 테스트는 localhost 전용 라우트, video 테스트는
-  localhost + video allowlist만 통과(나머지 외부 abort — CDN 폰트는
-  페이지 자체 자산이라 클릭 전후 스냅샷으로 분리해 판정).
+- 브라우저 컨텍스트: 모든 테스트가 localhost만 통과하고 외부는 전부
+  abort한다(video iframe 포함 — 실제 외부 fetch 없이 src/요청 URL만 검증).
 - publicProjection에 버전/actor/original_key 같은 내부 필드 불포함은
   기존 `test_public_http.py`가 커버한다(중복 assertion 없음).

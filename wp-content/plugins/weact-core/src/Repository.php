@@ -87,12 +87,13 @@ final class Repository
     {
         if ($result===false) { throw new \RuntimeException('Database operation failed'); }
     }
-    public function publicAnimal(array $row): array
+    public function publicAnimal(array $row,bool $includeDetails=true): array
     {
         $animal=Policy::publicProjection($row);
         $animal['age_months']=Animal::ageMonths($row,new \DateTimeImmutable());
         $animal['videos']=$this->videos($row);
         $animal['gallery']=(new Media($this->db,new Storage()))->publicGallery($row);
+        if($includeDetails)$animal['related_contents']=(new Contents($this->db))->related($row);
         return $animal;
     }
     public function videos(array $animal): array
@@ -160,7 +161,7 @@ final class Repository
         $limit=min(24,max(1,(int)($filters['limit']??24))); $offset=max(0,(int)($filters['offset']??0));
         $rows=$this->db->get_results('SELECT a.public_id'.$prepared.$this->db->prepare(' ORDER BY a.name,a.id LIMIT %d OFFSET %d',$limit,$offset),ARRAY_A);
         $animals=[];
-        foreach ($rows as $row) { $animals[]=$this->publicAnimal($this->get($row['public_id'])); }
+        foreach ($rows as $row) { $animals[]=$this->publicAnimal($this->get($row['public_id']),false); }
         return ['items'=>$animals,'total'=>$total,'offset'=>$offset,'has_more'=>$offset+count($animals)<$total];
     }
 

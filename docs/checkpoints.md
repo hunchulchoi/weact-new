@@ -199,3 +199,25 @@
   dead manage/preview/history404, public hidden/dead 제외, stale409/사유422.
 - #7 검수 완료. #8 메뉴·capability·markup과 개발자 대리 Chrome 흐름은 확인했으나
   실 운영자의 연습 후 시간/오류·피드백은 별도 남아 있다.
+
+## CP18 · 공개 후기·홈 최신 소식
+
+- Contents projection/bounds·소식 테마 부재 RED → 공개 story/notice/report API와
+  소식 상세, 개체 관련 후기, 홈 최신3건 구현. 기존16tables/animal_content 활용.
+  숨김/삭제/미래 날짜 제외, script/style 제거 후 escaped plain text로 표시한다.
+- 관련 후기 조회는 전달받은 공개 배열과 현재 DB 공개 상태를 함께 확인한다.
+  stale 배열+hidden DB 재조회0, private content404/no-store, limit 형식/범위422 검증.
+- pane 테스트의 setup-finally 조기 정리와 Host 포트 누락301을 보정했고,
+  root가 cleanup의 exact run slug/name/author·SQL 실패·반환값 검사를 보강했다.
+  stage 콘텐츠6 GREEN(20.823s), 도메인10 GREEN(1.662s), text projection1 GREEN.
+- 합성 소식4 tests GREEN(0.654s), 고정 UUID/slug/author 소유·전체 transaction·
+  불일치 rollback·UTC 유효 날짜/TEXT byte 길이/연결된 합성 animal 소유 검증.
+  stage 최초 created3/relations1, rerun skipped3/relations0. 동물 필드 수정 없음.
+- news/content/related review 각375/768/1440의 9화면200·overflow0, 새 콘텐츠를
+  포함한 axe8 GREEN(27.095s) serious/critical0. 뉴스375/소식1440 시각 검토,
+  캡처는 Plane #11/#12에 첨부. gallery 캡처는 실제 이미지 decode를 기다리도록 보강,
+  관리자 Chrome1 GREEN(37.660s).
+- 전체 stage 회귀133 tests GREEN(270.910s, skipped1). 단일 사진 fixture의
+  추가 gallery 항목 검사는 생략되며 root 10사진 관리자/공개 상세 흐름으로 보완한다.
+- #11/#12의 자체 MVP 검수 범위 완료. #8 실 운영자 피드백, #16 물리 정리,
+  #19 캐시·CDN 및 실제 자료 이전/운영 성능/배포 검수는 후속 이슈에 남긴다.

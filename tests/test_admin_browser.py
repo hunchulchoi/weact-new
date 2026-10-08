@@ -152,6 +152,7 @@ class AdminBrowserTests(unittest.TestCase):
                 self.assertEqual(detail.locator('iframe').count(), 0)
                 expect(detail.locator('.status-pill')).to_have_text('명예의 전당')
                 self.assertEqual(detail.locator('meta[property="og:image"]').get_attribute('content'), public.json()['gallery'][0]['detail_url'])
+                detail.wait_for_function("() => { const img=document.querySelector('.detail-image img'); return img && img.complete && img.naturalWidth > 0; }", timeout=30000)
                 detail.screenshot(path=str(artifacts / 'public-detail-gallery.png'))
                 detail.close()
                 page.evaluate('scrollTo(0,0)')
