@@ -46,7 +46,9 @@ final class RestApi
                 else { unset($input['public_id']); }
                 $version=$body['expected_version']??null;
                 if ($version!==null && (!is_int($version) || $version<1)) { throw new \DomainException('Invalid expected version'); }
-                return self::repo()->save($input,weact_role(),'wp:'.get_current_user_id(),$version,(string)($body['reason']??''));
+                $reason=$body['reason']??'';
+                if (!is_string($reason)) { throw new \DomainException('Invalid state change reason'); }
+                return self::repo()->save($input,weact_role(),'wp:'.get_current_user_id(),$version,$reason);
             }); }
         ]);
     }

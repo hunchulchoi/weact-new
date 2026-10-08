@@ -36,6 +36,9 @@ class DomainTests(unittest.TestCase):
     def test_stage_storage_configuration(self):
         self.run_php('storage-config.php','stage storage configuration assertions passed')
 
+    def test_admin_screen_contract(self):
+        self.run_php('admin.php','admin screen assertions passed')
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

@@ -2,8 +2,11 @@
 
 설계 대상: 운영자가 여러 사진을 올리면 검증·WebP 생성·순서 지정 후 공개한다.
 DB의 media_assets/variants, upload_sessions, media_jobs, animal_media/content_media에 대응한다.
-MinIO는 로컬 개발/테스트용. 운영은 선택한 S3/R2 adapter로 교체한다.
-이 문서는 구조 설계이며 업로드 API/worker/adapter는 아직 구현하지 않았다.
+사용자 요청에 따라 DB·MinIO는 stage.devfor.link의 기존 프로젝트 자원을 사용한다.
+stage에서는 같은 private 버킷 안의 `weact-new/` namespace로 staging/originals/derivatives를 나눈다.
+이 문서는 최초 설계 계약이다. 현재 multipart proxy 업로드·동기 처리 호출·SigV4 adapter·
+권한 gateway·관리자 UI 구현은 [사진 구현](media-implementation.md)과
+[관리자 구현](admin-implementation.md)을 따른다. 자동 worker/GC와 운영 CDN은 후속이다.
 
 ## 흐름
 
@@ -113,7 +116,7 @@ mark→재확인→delete 단계로 진행한다. DB 삭제를 S3 삭제와 한 
 
 후속 TDD: MIME 위장/잘린 파일/초과 픽셀/EXIF, URL 재전송·snapshot race,
 인증·행위자 변경·만료, worker 실패/중복/오래된 버전, 공개→숨김·사망·직접 URL·CDN purge 실패,
-로컬 MinIO upload/get/delete/거절/재시작 지속성을 구현 후 확인한다.
+stage MinIO upload/get/delete/익명 거절을 자신의 합성 객체 범위에서 확인한다.
 실제 S3/R2 CORS·서명·권한·CDN 검증은 계정 제공 후 별도 수행한다.
 
 참고: [AWS S3 presigned upload](https://docs.aws.amazon.com/AmazonS3/latest/userguide/PresignedUrlUploadObject.html).

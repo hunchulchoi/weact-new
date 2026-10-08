@@ -40,6 +40,7 @@ services:
       WEACT_ALLOW_STAGE_HTTP: "1"
     volumes:
       - wp_data:/var/www/html
+      - ./docker/php/uploads.ini:/usr/local/etc/php/conf.d/weact-uploads.ini:ro
       - ./:/workspace:ro
       - ./wp-content/plugins/weact-core:/var/www/html/wp-content/plugins/weact-core
       - ./wp-content/themes/weact:/var/www/html/wp-content/themes/weact

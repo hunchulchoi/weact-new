@@ -7,7 +7,8 @@
  */
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
-foreach (['Animal','Policy','Schema','Repository','RestApi','ImageProcessor','SigV4','Storage','Media'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+foreach (['Animal','Policy','Schema','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+\Weact\Admin::register();
 add_action('rest_api_init',[\Weact\RestApi::class,'register']);
 add_filter('rest_post_dispatch',function($response,$server,$request){
     if(str_starts_with($request->get_route(),'/weact/v1/')){

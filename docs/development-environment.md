@@ -20,6 +20,8 @@
   `WEACT_SCHEMA_PATH=/workspace/db/schema.sql`의 후보 DDL을 읽어
   `{wp_prefix}weact_`(= `weactnew_weact_`) 테이블을 설치한다.
 - 공개 포트는 `127.0.0.1`만 바인딩. stage DB(3306)·S3(HTTP)는 outbound 전용.
+- `docker/php/uploads.ini`는 앱 FPM의 upload20MiB/post22MiB와 memory256MiB/
+  실행120초 상한을 설정한다. 기본 PHP upload2M/post8M 계약 실패를 회귀 테스트로 확인 후 보정.
 
 ## 명령
 

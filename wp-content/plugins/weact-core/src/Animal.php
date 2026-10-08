@@ -34,8 +34,18 @@ final class Animal
             }
             $data[$key] = trim($data[$key]);
         }
-        if (strlen($data['name']) > 480 || !preg_match('/^[a-z][a-z0-9_-]{0,31}$/D', $data['species_code'])) {
+        if (mb_strlen($data['name']) > 120 || !preg_match('/^[a-z][a-z0-9_-]{0,31}$/D', $data['species_code'])) {
             throw new \DomainException('Invalid name/species');
+        }
+        foreach (['breed_label'=>64,'size_label'=>64,'rescue_location'=>255,'rescue_project'=>191] as $key=>$max) {
+            if ($data[$key]!==null && (!is_string($data[$key]) || mb_strlen($data[$key])>$max)) {
+                throw new \DomainException('Invalid '.$key);
+            }
+        }
+        foreach (['health_text','personality_text','care_notes','rescue_background','adoption_application_url','foster_application_url'] as $key) {
+            if ($data[$key]!==null && (!is_string($data[$key]) || strlen($data[$key])>65535)) {
+                throw new \DomainException('Invalid '.$key);
+            }
         }
         self::oneOf($data['sex'], ['male','female','unknown'], 'sex');
         self::oneOf($data['neuter_status'], ['neutered','intact','scheduled','unknown'], 'neuter_status');
@@ -93,7 +103,7 @@ final class Animal
     {
         if (!is_string($value)) { throw new \DomainException("Invalid $key"); }
         $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, new \DateTimeZone('UTC'));
-        if (!$date || $date->format('Y-m-d') !== $value || $value > $now->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d')) {
+        if (!$date || $date->format('Y-m-d') !== $value || $value > $now->setTimezone(new \DateTimeZone('Asia/Seoul'))->format('Y-m-d')) {
             throw new \DomainException("Invalid or future $key");
         }
     }
@@ -103,6 +113,7 @@ final class Animal
         if (!in_array($role,['operator','admin'],true) || !Policy::canRead($role,$old)) {
             throw new \DomainException('State mutation forbidden');
         }
+        if (mb_strlen($reason)>500) { throw new \DomainException('State change reason must be at most 500 characters'); }
         if (array_diff(array_keys($changes),array_keys(self::AXES))) {
             throw new \DomainException('Only state axes may be changed');
         }

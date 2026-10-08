@@ -170,7 +170,7 @@ final class Media
     public function manageGallery(array $animal,string $role): array
     {
         if(!in_array($role,['operator','admin'],true) || !Policy::canRead($role,$animal))throw new \DomainException('Gallery access forbidden');
-        $rows=$this->db->get_results($this->db->prepare("SELECT m.public_id,m.mime_type,m.byte_size,m.width_px,m.height_px,m.asset_version,m.processing_status,m.rights_status,am.alt_text FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id WHERE am.animal_id=%d AND m.deleted_at IS NULL ORDER BY am.position",$animal['id']),ARRAY_A);
+        $rows=$this->db->get_results($this->db->prepare("SELECT m.public_id,m.mime_type,m.byte_size,m.width_px,m.height_px,m.asset_version,m.processing_status,m.rights_status,m.rights_evidence,am.alt_text FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id WHERE am.animal_id=%d AND m.deleted_at IS NULL ORDER BY am.position",$animal['id']),ARRAY_A);
         foreach($rows as&$row){
             $row['alt']=$row['alt_text'];unset($row['alt_text']);
             if($row['processing_status']==='ready')$row['url']=rest_url('weact/v1/manage/preview-media/'.$animal['public_id'].'/'.$animal['version'].'/'.$row['public_id'].'/v'.$row['asset_version'].'/card_640.webp');

@@ -46,6 +46,7 @@ final class Repository
                 $events=$transition['events'];
             } else {
                 if ($expectedVersion!==null) { throw new Conflict('Record does not exist'); }
+                unset($input['protection_changed_at'],$input['adoption_changed_at'],$input['application_changed_at'],$input['publication_changed_at'],$input['deleted_at'],$input['version']);
                 // New records begin as drafts; publish through the audited update path.
                 foreach (Animal::AXES as $axis=>$values) {
                     if (isset($input[$axis]) && $input[$axis]!==$values[0] && !($axis==='application_status' && $input[$axis]==='closed')) {

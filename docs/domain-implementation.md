@@ -27,7 +27,8 @@ actor/reason/UTC 시각과 함께 같은 트랜잭션으로 저장한다. 새 �
 공개 /weact/v1/animals 및 UUID 상세는 published+in_care+미삭제 조건을 항상 확인한다.
 공개 projection에 internal version/원본/actor를 포함하지 않는다.
 예: POST manage/animals/{uuid}, {expected_version:1, animal:{name:"합성 수정"}, reason:"수정"}.
-동시 수정409, 익명401, 공개 불가 상세404. 실제 통합 테스트는 .env.local stack에서만 실행한다.
+동시 수정409, 익명401, 공개 불가 상세404. 실제 통합 테스트는 `.env`/`.env.runtime`의
+stage 환경에서 `WEACT_STAGE_TEST_ALLOW=1`과 `weactnew_` prefix를 확인한 뒤 실행한다.
 
 문자셋은 utf8mb4, 식별자 컬럼은 utf8mb4_bin이다. 기존 ascii/utf8mb4 혼합 문자셋이
 WordPress의 쿼리 검증에 걸리는 문제를 피하면서 대소문자 구분을 유지한다.

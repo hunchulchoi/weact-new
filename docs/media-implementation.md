@@ -17,10 +17,12 @@ HTML/JSON/이미지는 현재 no-store, CDN 캐시/철회는 후속 검증 전 �
 
 ## 실행 검증
 
-`.venv/bin/python -m unittest discover -s tests -p test_integration.py -v`: 실제 WP/MinIO2 suites GREEN.
-`test_domain.py`:6 suites GREEN, `test_public_http.py`:12 tests GREEN.
-관리자 화면/업로드 REST, 자동 worker scheduler/GC, 실제 S3/R2 정책은 아직 미완료다.
-local environment의 단위·통합 증거를 운영 검수로 표현하지 않는다.
+`WEACT_STAGE_TEST_ALLOW=1 .venv/bin/python -m unittest discover -s tests -p test_integration.py -v`:
+실제 stage DB/MinIO2 suites GREEN. `test_domain.py`:8 suites GREEN,
+`test_public_http.py`:13 tests GREEN. stage 버킷 익명403, private namespace로 저장한다.
+관리자 화면/업로드 REST는 CP10에서 연결했다. [관리자 구현](admin-implementation.md).
+자동 worker scheduler/GC, 운영 CDN/provider 정책은 아직 미완료다.
+과거 로컬 환경과 현재 stage 검증은 고객 운영 검수 완료를 의미하지 않는다.
 
 ## 구현 근거
 

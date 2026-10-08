@@ -83,6 +83,11 @@ class PublicHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("text/html", headers.get("Content-Type", ""))
 
+    def test_all_primary_navigation_views_resolve(self):
+        for view in ('about', 'adopt', 'stories', 'volunteer', 'donate'):
+            with self.subTest(view=view):
+                self.assertEqual(self.get('/?view=' + view)[0], 200)
+
     def test_home_korean_lang_skip_link_and_h1(self):
         _, _, body = self.get("/")
         html = body.decode("utf-8", "replace")

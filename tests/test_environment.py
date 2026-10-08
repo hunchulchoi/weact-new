@@ -164,6 +164,11 @@ class StageEnvironmentTests(unittest.TestCase):
         status, _, _ = request("/", port=self.port)
         self.assertEqual(status, 200)
 
+    def test_07_php_supports_twenty_mib_image_upload(self):
+        result = compose('exec', '-T', 'wordpress', 'php', '-r',
+                         'echo json_encode([ini_get("upload_max_filesize"),ini_get("post_max_size")]);')
+        self.assertEqual(json.loads(result.stdout), ['20M', '22M'])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

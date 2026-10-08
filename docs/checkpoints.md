@@ -87,3 +87,24 @@
   환경6 GREEN(15.757s), 실제 stage 권한·저장·이미지 통합2 GREEN(5.060s).
 - 관리자 GET/목록/비공개 preview·사진 업로드/권리/순서/이력 REST 연결. 관리자 UI는 후속.
 - stage fixture seed/rerun은 Cursor pane에 전달하여 진행 중.
+
+## CP8 · stage 합성 fixture
+
+- c2c375d: 155개체·139사진·556 WebP. root가 정확한 fixture UUID/actor로 stage count 재확인.
+- 최초 일시적인 전송 실패 후 재시도 완료. 재실행155skip/139gallery skip/version 변화0.
+- fixture15 GREEN. 실측 baseline과 합성 자료, collection 사진을 분리.
+
+## CP9 · 공개 목록 URL과 뒤로가기
+
+- 3d982dc: 탭·이름/종/성별/나이/체중 필터 URL 저장·reload/popstate 복원.
+- TDD 구현 전8중6실패 → Chrome8 GREEN(15.998s), 공개HTTP12 GREEN.
+- inactive 이미지 요청0·페이지 중복/누락·HAR 증거는 추가 보강 중.
+
+## CP10 · 관리자 필드·사진 화면
+
+- 화면 계약 RED→GREEN. 초안 등록·수정·비공개 preview·4개 독립 상태·사유·이력 연결.
+- 10파일 부분 실패 재시도/정렬/reload, 권리 확인과 공개 차단, 숨김 URL404,
+  동시 수정409 입력 보존 Chrome GREEN(39.044s). 화면은 artifacts 경로.
+- 새 미저장 사진이 공개 검수를 빠져나가는 순서 문제 RED→사진 선연결로 GREEN.
+- 기본 후원 메뉴 경로 donate/donation 불일치 RED404→canonical donate GREEN200.
+- 자동 worker/GC/미연결 업로드 재접속 복구·전체 권한·운영 CDN은 후속.

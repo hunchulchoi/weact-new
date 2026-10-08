@@ -37,6 +37,10 @@ reject(fn()=>Animal::normalize($base+['birth_precision'=>'year'], $now), 'precis
 reject(fn()=>Animal::normalize($base+['birth_date'=>'2020-03-02','birth_precision'=>'year'], $now), 'year canonical day');
 reject(fn()=>Animal::normalize($base+['adoption_status'=>'under_review'], $now), 'axes independent');
 reject(fn()=>Animal::normalize(array_replace($base,['species_code'=>'']), $now), 'species missing');
+reject(fn()=>Animal::normalize($base+['health_text'=>['bad']],$now),'Text field must be string');
+reject(fn()=>Animal::normalize($base+['breed_label'=>str_repeat('a',65)],$now),'Label bounded to schema');
+reject(fn()=>Animal::normalize($base+['health_text'=>str_repeat('a',65536)],$now),'Text bounded to schema bytes');
+equal(Animal::normalize($base+['rescue_date'=>'2026-10-09'],new DateTimeImmutable('2026-10-08T16:00:00Z'))['rescue_date'],'2026-10-09','Date validation uses Korea today');
 $rabbit = Animal::normalize(['name'=>'합성 토끼','species_code'=>'rabbit'], $now);
 equal($rabbit['species_code'], 'rabbit', 'Extensible animal species');
 $published = array_replace($animal, ['publication_status'=>'published','application_status'=>'open',
@@ -61,6 +65,7 @@ equal($change['animal']['protection_changed_at'], '2026-10-08 13:00:00.000000', 
 equal(Animal::transition($animal, ['adoption_status'=>'available'], 'operator', '동일 상태', $now)['events'], [], 'No-op preserves timestamp');
 reject(fn()=>Animal::transition($animal, ['adoption_status'=>'adopted'], 'guest', 'unauthorized', $now), 'Guest mutation');
 reject(fn()=>Animal::transition($animal, ['adoption_status'=>'adopted'], 'operator', '', $now), 'Change needs reason');
+reject(fn()=>Animal::transition($animal, ['adoption_status'=>'adopted'], 'operator', str_repeat('a',501), $now), 'Reason bounded to schema');
 reject(fn()=>Animal::transition($animal, ['name'=>'bypass'], 'operator', 'invalid axis', $now), 'Transition fields limited');
 $birthday = Animal::normalize($base+['birth_date'=>'2020-10-09','birth_precision'=>'exact'], $now);
 equal(Animal::ageMonths($birthday, $now), 71, 'Birthday boundary');
