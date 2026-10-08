@@ -1,0 +1,141 @@
+{
+  "cases": [
+    {
+      "animal": {
+        "adoption_status": "available",
+        "age_observed_months": null,
+        "age_observed_on": null,
+        "application_status": "closed",
+        "birth_date": "2020-01-01",
+        "birth_precision": "year",
+        "media_public_ids": [],
+        "name": "",
+        "protection_status": "in_care",
+        "public_id": "b6f7a0f2-925a-5e42-82af-d856c6577c0d",
+        "publication_status": "draft",
+        "sex": "unknown",
+        "slug": "synthetic-edge-error",
+        "species_code": "dog",
+        "weight_kg": "5.000",
+        "weight_measured_on": "2026-01-01"
+      },
+      "issues": [
+        "synthetic parse error: missing required name on source row"
+      ],
+      "kind": "error"
+    },
+    {
+      "animal": {
+        "adoption_status": "adopted",
+        "age_observed_months": null,
+        "age_observed_on": null,
+        "application_status": "closed",
+        "birth_date": "2020-01-01",
+        "birth_precision": "year",
+        "media_public_ids": [],
+        "name": "합성-edge-deceased",
+        "protection_status": "deceased",
+        "public_id": "334d3080-98f9-5d96-9848-27169d24e200",
+        "publication_status": "hidden",
+        "sex": "unknown",
+        "slug": "synthetic-edge-deceased",
+        "species_code": "dog",
+        "weight_kg": "5.000",
+        "weight_measured_on": "2026-01-01"
+      },
+      "issues": [],
+      "kind": "deceased"
+    },
+    {
+      "animal": {
+        "adoption_status": "available",
+        "age_observed_months": null,
+        "age_observed_on": null,
+        "application_status": "closed",
+        "birth_date": "2020-01-01",
+        "birth_precision": "year",
+        "media_public_ids": [],
+        "name": "합성-edge-hidden",
+        "protection_status": "in_care",
+        "public_id": "6dbe9fdc-eebb-5714-8090-9a080eb35c83",
+        "publication_status": "hidden",
+        "sex": "unknown",
+        "slug": "synthetic-edge-hidden",
+        "species_code": "dog",
+        "weight_kg": "5.000",
+        "weight_measured_on": "2026-01-01"
+      },
+      "issues": [],
+      "kind": "hidden"
+    },
+    {
+      "animal": {
+        "adoption_status": "available",
+        "age_observed_months": null,
+        "age_observed_on": null,
+        "application_status": "closed",
+        "birth_date": null,
+        "birth_precision": "unknown",
+        "media_public_ids": [],
+        "name": "합성-edge-unknown-dates",
+        "protection_status": "in_care",
+        "public_id": "13be555a-fd11-5e3f-9783-4a7016468147",
+        "publication_status": "draft",
+        "sex": "unknown",
+        "slug": "synthetic-edge-unknown-dates",
+        "species_code": "dog",
+        "weight_kg": "5.000",
+        "weight_measured_on": "2026-01-01"
+      },
+      "issues": [],
+      "kind": "unknown_dates"
+    },
+    {
+      "animal": {
+        "adoption_status": "available",
+        "age_observed_months": null,
+        "age_observed_on": null,
+        "application_status": "closed",
+        "birth_date": "2020-01-01",
+        "birth_precision": "year",
+        "media_public_ids": [],
+        "name": "합성-edge-unknown-weight",
+        "protection_status": "in_care",
+        "public_id": "75c9363a-c11d-5ac9-9e8e-dcb70b43bb15",
+        "publication_status": "draft",
+        "sex": "unknown",
+        "slug": "synthetic-edge-unknown-weight",
+        "species_code": "dog",
+        "weight_kg": null,
+        "weight_measured_on": null
+      },
+      "issues": [],
+      "kind": "unknown_weight"
+    },
+    {
+      "animal": {
+        "adoption_status": "available",
+        "age_observed_months": null,
+        "age_observed_on": null,
+        "application_status": "closed",
+        "birth_date": "2019-02-01",
+        "birth_precision": "month",
+        "media_public_ids": [],
+        "name": "합성-edge-month-precision",
+        "protection_status": "in_care",
+        "public_id": "fda4429b-47bd-5d5e-9818-096fc2eb0276",
+        "publication_status": "draft",
+        "sex": "unknown",
+        "slug": "synthetic-edge-month-precision",
+        "species_code": "dog",
+        "weight_kg": "5.000",
+        "weight_measured_on": "2026-01-01"
+      },
+      "issues": [],
+      "kind": "month_precision"
+    }
+  ],
+  "fixture_origin": "synthetic",
+  "note": "Real hide/death/error/unknown cases only. Not the 112 inactive-tab DOM cards from list observation.",
+  "schema_version": "1.0"
+}

@@ -1,0 +1,54 @@
+{
+  "animals": {
+    "adoption_status": "animals.adoption_status",
+    "age_observed_months": "animals.age_observed_months",
+    "age_observed_on": "animals.age_observed_on",
+    "application_status": "animals.application_status",
+    "birth_date": "animals.birth_date (month→YYYY-MM-01, year→YYYY-01-01)",
+    "birth_precision": "animals.birth_precision",
+    "media_public_ids": "animal_media → media_assets.public_id",
+    "name": "animals.name",
+    "protection_status": "animals.protection_status",
+    "public_id": "animals.public_id",
+    "publication_status": "animals.publication_status",
+    "sex": "animals.sex",
+    "slug": "animals.slug",
+    "species_code": "species.code → animals.species_id",
+    "weight_kg": "animals.weight_kg",
+    "weight_measured_on": "animals.weight_measured_on"
+  },
+  "constraints_checked": [
+    "general fixtures: publication_status=published && protection_status=in_care",
+    "deceased/hidden only in edge-cases.json",
+    "birth_date NULL ⇔ birth_precision unknown",
+    "month ⇒ day=01; year ⇒ MM-DD=01-01",
+    "age_observed_months NULL ⇔ age_observed_on NULL",
+    "weight_kg NULL or > 0"
+  ],
+  "media_assets": {
+    "byte_size": "media_assets.byte_size",
+    "generation_origin": "media_assets.rights_evidence / source note",
+    "height_px": "media_assets.height_px",
+    "mime_type": "media_assets.mime_type",
+    "original_key": "media_assets.original_key",
+    "public_id": "media_assets.public_id",
+    "rights_status": "media_assets.rights_status (= self_created)",
+    "sha256": "media_assets.original_sha256",
+    "width_px": "media_assets.width_px"
+  },
+  "optional_future_defaults": {
+    "breed_label": "omit; app default",
+    "neuter_status": "neutered|intact|scheduled|unknown — omit; app default",
+    "size_label": "omit; app default"
+  },
+  "schema_version": "1.0",
+  "synthetic_meta": {
+    "fixture_tab": "available|preparing|adopted|honorary (list structure only)",
+    "initial_active": "true = selected-tab DOM card (historical available tab count 43); false = other-tab DOM card (112). Not publication_status."
+  },
+  "units": {
+    "age": "months",
+    "datetime": "UTC",
+    "weight": "kg"
+  }
+}

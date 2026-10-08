@@ -1,0 +1,757 @@
+{
+  "fixture_origin": "synthetic",
+  "note": "20–30 synthetic migration sample rows. Not production import.",
+  "records": [
+    {
+      "fields": {
+        "birth_label": null,
+        "raw_name": "합성-000",
+        "sex_label": "male",
+        "species_label": "dog",
+        "weight_label": null
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "b35ce31e-6228-5387-9984-697c51cd7293",
+        "publication_status": "published",
+        "weight_kg": null,
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:000",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-000",
+      "status": "ok",
+      "title": "합성-000"
+    },
+    {
+      "fields": {
+        "birth_label": "2019-02-01",
+        "raw_name": "합성-001",
+        "sex_label": "female",
+        "species_label": "cat",
+        "weight_label": "2.850 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "67807348-1a18-5784-af49-7afd99733b46",
+        "publication_status": "published",
+        "weight_kg": "2.850",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:001",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-001",
+      "status": "ok",
+      "title": "합성-001"
+    },
+    {
+      "fields": {
+        "birth_label": "2020-01-01",
+        "raw_name": "합성-002",
+        "sex_label": "unknown",
+        "species_label": "rabbit",
+        "weight_label": "3.200 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "0d36b987-2340-50b1-8502-281c9f52723a",
+        "publication_status": "published",
+        "weight_kg": "3.200",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:002",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-002",
+      "status": "ok",
+      "title": "합성-002"
+    },
+    {
+      "fields": {
+        "birth_label": "2021-04-15",
+        "raw_name": "합성-003",
+        "sex_label": "male",
+        "species_label": "goat",
+        "weight_label": "3.550 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "756b2c76-692d-5bd0-8f66-b96d0ca2d637",
+        "publication_status": "published",
+        "weight_kg": "3.550",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:003",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-003",
+      "status": "ok",
+      "title": "합성-003"
+    },
+    {
+      "fields": {
+        "birth_label": "2022-05-15",
+        "raw_name": "합성-004",
+        "sex_label": "female",
+        "species_label": "dog",
+        "weight_label": "3.900 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "36650142-8815-5d2d-be5d-3324fe3b9e39",
+        "publication_status": "published",
+        "weight_kg": "3.900",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:004",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-004",
+      "status": "ok",
+      "title": "합성-004"
+    },
+    {
+      "fields": {
+        "birth_label": "2023-06-01",
+        "raw_name": "합성-005",
+        "sex_label": "unknown",
+        "species_label": "cat",
+        "weight_label": "4.250 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "364d75ea-6b74-5da2-bb3c-f9bb8738628f",
+        "publication_status": "published",
+        "weight_kg": "4.250",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:005",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-005",
+      "status": "ok",
+      "title": "합성-005"
+    },
+    {
+      "fields": {
+        "birth_label": "2024-01-01",
+        "raw_name": "합성-006",
+        "sex_label": "male",
+        "species_label": "rabbit",
+        "weight_label": "4.600 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "43e07c9c-1610-5a22-864b-f07745699fcc",
+        "publication_status": "published",
+        "weight_kg": "4.600",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:006",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-006",
+      "status": "ok",
+      "title": "합성-006"
+    },
+    {
+      "fields": {
+        "birth_label": null,
+        "raw_name": "합성-007",
+        "sex_label": "female",
+        "species_label": "goat",
+        "weight_label": "4.950 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "d1f5eea9-a164-5730-acda-d18ab4594c07",
+        "publication_status": "published",
+        "weight_kg": "4.950",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:007",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-007",
+      "status": "ok",
+      "title": "합성-007"
+    },
+    {
+      "fields": {
+        "birth_label": "2019-09-15",
+        "raw_name": "합성-008",
+        "sex_label": "unknown",
+        "species_label": "dog",
+        "weight_label": "5.300 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "2ccf3ac0-3a67-5089-ad1c-435a6fce8daf",
+        "publication_status": "published",
+        "weight_kg": "5.300",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:008",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-008",
+      "status": "ok",
+      "title": "합성-008"
+    },
+    {
+      "fields": {
+        "birth_label": "2020-01-01",
+        "raw_name": "합성-009",
+        "sex_label": "male",
+        "species_label": "cat",
+        "weight_label": null
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "bdc923da-c262-558d-bcd8-1ea18a41e1e0",
+        "publication_status": "published",
+        "weight_kg": null,
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:009",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-009",
+      "status": "ok",
+      "title": "합성-009"
+    },
+    {
+      "fields": {
+        "birth_label": "2021-01-01",
+        "raw_name": "합성-010",
+        "sex_label": "female",
+        "species_label": "rabbit",
+        "weight_label": "6.000 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "4ccbd243-759b-55c0-84ac-94d520ea803f",
+        "publication_status": "published",
+        "weight_kg": "6.000",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:010",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-010",
+      "status": "ok",
+      "title": "합성-010"
+    },
+    {
+      "fields": {
+        "birth_label": null,
+        "raw_name": "합성-011",
+        "sex_label": "unknown",
+        "species_label": "goat",
+        "weight_label": "6.350 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "fe394cad-4504-5681-b20d-9771b6075361",
+        "publication_status": "published",
+        "weight_kg": "6.350",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:011",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-011",
+      "status": "ok",
+      "title": "합성-011"
+    },
+    {
+      "fields": {
+        "birth_label": "2023-04-15",
+        "raw_name": "합성-012",
+        "sex_label": "male",
+        "species_label": "dog",
+        "weight_label": "6.700 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "1b13656c-e572-5933-b774-393ba8ef0904",
+        "publication_status": "published",
+        "weight_kg": "6.700",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:012",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-012",
+      "status": "ok",
+      "title": "합성-012"
+    },
+    {
+      "fields": {
+        "birth_label": "2024-05-01",
+        "raw_name": "합성-013",
+        "sex_label": "female",
+        "species_label": "cat",
+        "weight_label": "7.050 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "8b79cf10-8910-505d-bf0a-59c242b5b0c7",
+        "publication_status": "published",
+        "weight_kg": "7.050",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:013",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-013",
+      "status": "ok",
+      "title": "합성-013"
+    },
+    {
+      "fields": {
+        "birth_label": null,
+        "raw_name": "합성-014",
+        "sex_label": "unknown",
+        "species_label": "rabbit",
+        "weight_label": "7.400 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "803d09d4-5dbe-54f3-80b0-d8dc8f172633",
+        "publication_status": "published",
+        "weight_kg": "7.400",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:014",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-014",
+      "status": "ok",
+      "title": "합성-014"
+    },
+    {
+      "fields": {
+        "birth_label": "2019-07-15",
+        "raw_name": "합성-015",
+        "sex_label": "male",
+        "species_label": "goat",
+        "weight_label": "7.750 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "e5676445-9c71-574d-8ddf-2dae57ead5ce",
+        "publication_status": "published",
+        "weight_kg": "7.750",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:015",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-015",
+      "status": "ok",
+      "title": "합성-015"
+    },
+    {
+      "fields": {
+        "birth_label": "2020-08-15",
+        "raw_name": "합성-016",
+        "sex_label": "female",
+        "species_label": "dog",
+        "weight_label": "8.100 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "ced190a1-a1b7-58ee-827a-20cb704c6588",
+        "publication_status": "published",
+        "weight_kg": "8.100",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:016",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-016",
+      "status": "ok",
+      "title": "합성-016"
+    },
+    {
+      "fields": {
+        "birth_label": "2021-09-01",
+        "raw_name": "합성-017",
+        "sex_label": "unknown",
+        "species_label": "cat",
+        "weight_label": "8.450 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "158788cf-955a-5482-9fce-209d0d829efa",
+        "publication_status": "published",
+        "weight_kg": "8.450",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:017",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-017",
+      "status": "ok",
+      "title": "합성-017"
+    },
+    {
+      "fields": {
+        "birth_label": "2022-01-01",
+        "raw_name": "합성-018",
+        "sex_label": "male",
+        "species_label": "rabbit",
+        "weight_label": null
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "589f9065-ba0b-5ee4-a1a0-503e994e640b",
+        "publication_status": "published",
+        "weight_kg": null,
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:018",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-018",
+      "status": "ok",
+      "title": "합성-018"
+    },
+    {
+      "fields": {
+        "birth_label": "2023-02-15",
+        "raw_name": "합성-019",
+        "sex_label": "female",
+        "species_label": "goat",
+        "weight_label": "9.150 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "9707d6e0-b285-574a-a77d-92e8a57e9dc5",
+        "publication_status": "published",
+        "weight_kg": "9.150",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:019",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-019",
+      "status": "ok",
+      "title": "합성-019"
+    },
+    {
+      "fields": {
+        "birth_label": "2024-03-15",
+        "raw_name": "합성-020",
+        "sex_label": "unknown",
+        "species_label": "dog",
+        "weight_label": "9.500 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "95be56b4-7b0f-5562-a4e8-123a4b0f197c",
+        "publication_status": "published",
+        "weight_kg": "9.500",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:020",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-020",
+      "status": "ok",
+      "title": "합성-020"
+    },
+    {
+      "fields": {
+        "birth_label": null,
+        "raw_name": "합성-021",
+        "sex_label": "male",
+        "species_label": "cat",
+        "weight_label": "9.850 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "7519f764-696c-58b5-9432-5dd851ee4b0e",
+        "publication_status": "published",
+        "weight_kg": "9.850",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:021",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-021",
+      "status": "ok",
+      "title": "합성-021"
+    },
+    {
+      "fields": {
+        "birth_label": null,
+        "raw_name": "합성-022",
+        "sex_label": "female",
+        "species_label": "rabbit",
+        "weight_label": "10.200 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "f1b4e2df-42e4-5bef-ab44-dff2b3285847",
+        "publication_status": "published",
+        "weight_kg": "10.200",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:022",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-022",
+      "status": "ok",
+      "title": "합성-022"
+    },
+    {
+      "fields": {
+        "birth_label": "2020-06-15",
+        "raw_name": "합성-023",
+        "sex_label": "unknown",
+        "species_label": "goat",
+        "weight_label": "10.550 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "27a12d4d-dc72-557a-bba8-3e21247ec7b8",
+        "publication_status": "published",
+        "weight_kg": "10.550",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:023",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-023",
+      "status": "ok",
+      "title": "합성-023"
+    },
+    {
+      "fields": {
+        "birth_label": "2021-07-15",
+        "raw_name": "합성-024",
+        "sex_label": "male",
+        "species_label": "dog",
+        "weight_label": "10.900 kg"
+      },
+      "issues": [
+        "synthetic sample; not a live crawl record"
+      ],
+      "mapped": {
+        "adoption_status": "available",
+        "application_status": "open",
+        "fixture_tab": "available",
+        "initial_active": true,
+        "protection_status": "in_care",
+        "public_id": "e5ceeafb-92f8-5c75-b53a-0fea6d86c94f",
+        "publication_status": "published",
+        "weight_kg": "10.900",
+        "weight_unit": "kg"
+      },
+      "page_kind": "animal",
+      "schema_version": "1.0",
+      "source_key": "synthetic:animal:024",
+      "source_system": "synthetic_fixture",
+      "source_url": "https://example.org/synthetic/animals/synthetic-animal-024",
+      "status": "ok",
+      "title": "합성-024"
+    }
+  ],
+  "schema_version": "1.0"
+}

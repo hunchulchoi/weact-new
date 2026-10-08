@@ -1,0 +1,26 @@
+# synthetic migration URL sample (not live crawl)
+https://example.org/synthetic/animals/synthetic-animal-000
+https://example.org/synthetic/animals/synthetic-animal-001
+https://example.org/synthetic/animals/synthetic-animal-002
+https://example.org/synthetic/animals/synthetic-animal-003
+https://example.org/synthetic/animals/synthetic-animal-004
+https://example.org/synthetic/animals/synthetic-animal-005
+https://example.org/synthetic/animals/synthetic-animal-006
+https://example.org/synthetic/animals/synthetic-animal-007
+https://example.org/synthetic/animals/synthetic-animal-008
+https://example.org/synthetic/animals/synthetic-animal-009
+https://example.org/synthetic/animals/synthetic-animal-010
+https://example.org/synthetic/animals/synthetic-animal-011
+https://example.org/synthetic/animals/synthetic-animal-012
+https://example.org/synthetic/animals/synthetic-animal-013
+https://example.org/synthetic/animals/synthetic-animal-014
+https://example.org/synthetic/animals/synthetic-animal-015
+https://example.org/synthetic/animals/synthetic-animal-016
+https://example.org/synthetic/animals/synthetic-animal-017
+https://example.org/synthetic/animals/synthetic-animal-018
+https://example.org/synthetic/animals/synthetic-animal-019
+https://example.org/synthetic/animals/synthetic-animal-020
+https://example.org/synthetic/animals/synthetic-animal-021
+https://example.org/synthetic/animals/synthetic-animal-022
+https://example.org/synthetic/animals/synthetic-animal-023
+https://example.org/synthetic/animals/synthetic-animal-024

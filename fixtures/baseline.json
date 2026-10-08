@@ -1,0 +1,22 @@
+{
+  "disclaimer": "Historical observation of a previous public site session. 43/112 are selected-tab vs other-tab DOM card counts on the public adoption list — not publication_status published vs private. Not a synthetic fixture dump. Not equal to live animal population or migration volume. Distinct from fixtures/animals.json.",
+  "kind": "historical_observation",
+  "notes": [
+    "Sizes are approximate MB readings from prior observation.",
+    "Synthetic fixtures reproduce 155 cards with fixture_tab + initial_active=43 / inactive=112; all general cards stay publication_status=published and protection_status=in_care."
+  ],
+  "observation_label": "pre-migration public site page-size / list structure notes",
+  "observed_page_sizes_mb": {
+    "detail_dante": 2.69,
+    "detail_pucci": 0.8,
+    "list": 14.36,
+    "main": 1.35
+  },
+  "observed_structure": {
+    "other_tab_cards": 112,
+    "selected_tab_cards": 43,
+    "tags_or_cards": 155,
+    "unique_images": 139
+  },
+  "recorded_for": "WK158999-4 acceptance baseline"
+}
