@@ -41,7 +41,7 @@ final class Policy
     {
         $keys = ['public_id','slug','name','species_code','sex','neuter_status','breed_label','size_label',
                  'birth_date','birth_precision','weight_kg','health_text','personality_text','care_notes',
-                 'rescue_background','is_hall_of_fame','adoption_status','application_status','adoption_changed_at'];
+                 'rescue_background','rescue_date','rescue_location','rescue_project','is_hall_of_fame','adoption_status','application_status','adoption_changed_at'];
         $public = array_intersect_key($animal,array_flip($keys));
         $public['can_apply'] = self::canApply($animal,'adoption');
         $public['can_foster'] = self::canApply($animal,'foster');

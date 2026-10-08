@@ -68,9 +68,16 @@ class AdminBrowserTests(unittest.TestCase):
                      'buffer': (ROOT / ('fixtures/images/synthetic-%03d.png' % index)).read_bytes()}
                     for index in range(1, 11)
                 ])
-                expect(page.get_by_role('button', name='다시 시도', exact=True)).to_be_visible(timeout=120000)
+                retries = page.get_by_role('button', name='다시 시도', exact=True)
+                expect(retries.first).to_be_visible(timeout=120000)
                 page.locator('#weact-admin:not([aria-busy])').wait_for(timeout=120000)
-                page.get_by_role('button', name='다시 시도', exact=True).click()
+                # Stage transport can fail another file too; exercise each retry with a bound.
+                for _ in range(15):
+                    if retries.count() == 0:
+                        break
+                    retries.first.click()
+                    page.locator('#weact-admin:not([aria-busy])').wait_for(timeout=120000)
+                expect(retries).to_have_count(0)
                 expect(page.locator('.wa-photo')).to_have_count(10, timeout=120000)
                 page.locator('#weact-admin:not([aria-busy])').wait_for(timeout=120000)
                 photos = page.locator('.wa-photo')
@@ -80,6 +87,8 @@ class AdminBrowserTests(unittest.TestCase):
                 photos.nth(1).get_by_label('사진 설명', exact=True).fill('두 번째 합성 사진')
                 for index in range(2, 10):
                     photos.nth(index).get_by_label('사진 설명', exact=True).fill('합성 사진 ' + str(index + 1))
+                page.locator('#weact-video_url_0').fill('https://youtu.be/Abc_123-XyZ')
+                page.locator('#weact-video_label_0').fill('합성 영상 연결')
                 page.locator('#weact-is_hall_of_fame').select_option('1')
                 page.locator('#weact-publication_status').select_option('published')
                 page.locator('#weact-reason').fill('합성 공개 검증')
@@ -106,6 +115,8 @@ class AdminBrowserTests(unittest.TestCase):
                 expect(photos.nth(1).get_by_label('사진 설명', exact=True)).to_have_value('첫 번째 합성 사진')
                 expected_order = ['두 번째 합성 사진','첫 번째 합성 사진'] + ['합성 사진 ' + str(index) for index in range(3, 11)]
                 self.assertEqual(photos.get_by_label('사진 설명', exact=True).evaluate_all('(inputs) => inputs.map(input => input.value)'), expected_order)
+                page.locator('#weact-video_url_0').fill('https://youtu.be/Abc_123-XyZ')
+                page.locator('#weact-video_label_0').fill('합성 영상 연결')
                 page.locator('#weact-is_hall_of_fame').select_option('1')
                 page.locator('#weact-publication_status').select_option('published')
                 page.locator('#weact-reason').fill('합성 공개 검증')
@@ -116,6 +127,8 @@ class AdminBrowserTests(unittest.TestCase):
                 self.assertIs(public.json()['is_hall_of_fame'], True)
                 page.reload()
                 expect(page.locator('#weact-is_hall_of_fame')).to_have_value('1')
+                expect(page.locator('#weact-video_url_0')).to_have_value('https://www.youtube.com/watch?v=Abc_123-XyZ')
+                expect(page.locator('#weact-video_label_0')).to_have_value('합성 영상 연결')
                 self.assertEqual(len(public.json()['gallery']), 10)
                 self.assertEqual(len({photo['url'] for photo in public.json()['gallery']}), 10)
                 self.assertEqual(public.json()['gallery'][0]['alt'], '두 번째 합성 사진')
@@ -135,6 +148,8 @@ class AdminBrowserTests(unittest.TestCase):
                     self.assertTrue(img.get_attribute('alt'))
                     self.assertTrue(img.get_attribute('width'))
                     self.assertTrue(img.get_attribute('srcset'))
+                self.assertEqual(detail.locator('[data-video]').count(), 1)
+                self.assertEqual(detail.locator('iframe').count(), 0)
                 expect(detail.locator('.status-pill')).to_have_text('명예의 전당')
                 self.assertEqual(detail.locator('meta[property="og:image"]').get_attribute('content'), public.json()['gallery'][0]['detail_url'])
                 detail.screenshot(path=str(artifacts / 'public-detail-gallery.png'))

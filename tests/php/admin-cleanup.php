@@ -12,5 +12,7 @@ foreach($assets as$asset){
     $wpdb->delete($prefix.'media_assets',['id'=>$asset['id']]);
 }
 $rows=$wpdb->get_results($wpdb->prepare("SELECT id FROM {$prefix}animals WHERE name=%s",'합성 UI-'.$run),ARRAY_A);
-foreach($rows as$row){foreach(['animal_media','animal_state_events','animals']as$table)$wpdb->delete($prefix.$table,[$table==='animals'?'id':'animal_id'=>$row['id']]);}
+foreach($rows as$row){foreach(['animal_media','animal_state_events','external_links','animals']as$table){
+    if($wpdb->delete($prefix.$table,[$table==='animals'?'id':'animal_id'=>$row['id']])===false)throw new RuntimeException('Synthetic browser row cleanup failed');
+}}
 echo "Synthetic browser run cleaned\n";

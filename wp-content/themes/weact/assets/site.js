@@ -13,6 +13,23 @@
       else { await navigator.clipboard.writeText(location.href); status.textContent = '이 친구의 주소를 복사했어요.'; }
     } catch (error) { if (error.name !== 'AbortError') status.textContent = '주소창의 링크를 복사해 공유해 주세요.'; }
   });
+  document.querySelectorAll('[data-video]').forEach(button => button.addEventListener('click', () => {
+    const player=document.getElementById(button.getAttribute('aria-controls'));
+    if(!player)return;
+    if(button.getAttribute('aria-expanded')==='true'){
+      player.replaceChildren();player.hidden=true;button.setAttribute('aria-expanded','false');button.textContent='영상 불러오기';return;
+    }
+    try{
+      const url=new URL(button.dataset.video);
+      if(url.protocol!=='https:' || url.port || url.username || url.password || url.search || url.hash ||
+        !((url.hostname==='www.youtube-nocookie.com' && /^\/embed\/[a-zA-Z0-9_-]{11}$/.test(url.pathname)) ||
+          (url.hostname==='player.vimeo.com' && /^\/video\/[1-9][0-9]{0,19}$/.test(url.pathname))))return;
+      const frame=document.createElement('iframe');frame.src=url.href;frame.title=button.dataset.title || '관련 영상';
+      frame.loading='lazy';frame.allow='fullscreen; picture-in-picture; encrypted-media';frame.allowFullscreen=true;
+      frame.referrerPolicy='strict-origin-when-cross-origin';frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
+      player.replaceChildren(frame);player.hidden=false;button.setAttribute('aria-expanded','true');button.textContent='영상 닫기';
+    }catch{}
+  }));
   const results = document.querySelector('#animal-results');
   if (!results) return;
   const home = document.body.dataset.home;

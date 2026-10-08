@@ -1,0 +1,17 @@
+{
+  "package": "axe-core",
+  "version": "4.14.0",
+  "source": "npm registry primary",
+  "tarball_url": "https://registry.npmjs.org/axe-core/-/axe-core-4.14.0.tgz",
+  "tarball_sha256": "2277b0a3ef47af9b52497faa3e71598e86e0a0e5e6eb295207a5657ede4709af",
+  "member": "package/axe.min.js",
+  "axe_min_js_sha256": "20c09fe157a8a34a30e241aaa1fcdade657734f08ab379ecfbeb7d45cc46e878",
+  "license": "MPL-2.0",
+  "homepage": "https://www.deque.com/axe/",
+  "repo": "https://github.com/dequelabs/axe-core",
+  "notes": [
+    "Cache under artifacts/accessibility/ (gitignored). Never inject via runtime CDN.",
+    "Do not vendor into wp-content theme/plugin bundles.",
+    "Verify sha256 before use; reject mismatch."
+  ]
+}

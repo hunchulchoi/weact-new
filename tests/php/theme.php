@@ -39,6 +39,13 @@ foreach(['rel="canonical"','https://site.example/?animal=test','property="og:url
          'property="og:image:alt" content="&lt;safe&gt;"','width="1200" height="900"','srcset="https://site.example/media/960.webp 960w'] as $text){
     if(!str_contains($html,$text))throw new RuntimeException('Missing detail metadata: '.$text);
 }
+$config['animal']['neuter_status']='neutered';$config['animal']['breed_label']='합성 품종';$config['animal']['size_label']='소형';
+$config['animal']['rescue_date']='2024-03-02';$config['animal']['rescue_location']='합성 장소';$config['animal']['rescue_project']='합성 프로젝트';
+$config['animal']['adoption_changed_at']='2026-10-08 13:00:00';
+$config['animal']['videos']=[['url'=>'https://www.youtube.com/watch?v=Abc_123-XyZ','label'=>'합성 영상','provider'=>'YouTube','embed_url'=>'https://www.youtube-nocookie.com/embed/Abc_123-XyZ']];
+ob_start();require $root.'/template.php';$html=ob_get_clean();
+foreach(['중성화','품종','체격','구조일','합성 장소','합성 프로젝트','입양 상태 변경','data-video=','aria-expanded="false"'] as$text){if(!str_contains($html,$text))throw new RuntimeException('Missing detail field/video affordance '.$text);}
+if(str_contains($html,'<iframe') || str_contains($html,'cdn.jsdelivr.net'))throw new RuntimeException('External resources before user choice');
 $config['view']='missing';$config['animal']=null;
 ob_start();require $root.'/template.php';$html=ob_get_clean();
 if(str_contains($html,'property="og:image"') || str_contains($html,'rel="canonical"'))throw new RuntimeException('Missing page must not leak detail metadata');

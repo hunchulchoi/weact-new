@@ -27,6 +27,7 @@ final class Repository
     public function save(array $input,string $role,string $actor,?int $expectedVersion,string $reason=''): array
     {
         if (!in_array($role,['operator','admin'],true)) { throw new \DomainException('Mutation forbidden'); }
+        $videos=array_key_exists('videos',$input)?ExternalVideo::normalizeEntries($input['videos']):null;
         $now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));
         $this->check($this->db->query('START TRANSACTION'));
         try {
@@ -72,6 +73,10 @@ final class Repository
             $stored['updated_at']=$now->format('Y-m-d H:i:s.u');
             if ($old) { $this->check($this->db->update($this->prefix.'animals',$stored,['id'=>$old['id']])); $id=$old['id']; }
             else { $this->check($this->db->insert($this->prefix.'animals',$stored)); $id=(int)$this->db->insert_id; }
+            if($videos!==null){
+                $this->check($this->db->delete($this->prefix.'external_links',['animal_id'=>$id,'kind'=>'video']));
+                foreach($videos as$position=>$video)$this->check($this->db->insert($this->prefix.'external_links',['animal_id'=>$id,'kind'=>'video','url'=>$video['url'],'label'=>$video['label'],'position'=>$position]));
+            }
             foreach ($events as $event) { $this->check($this->db->insert($this->prefix.'animal_state_events',array_replace($event,['animal_id'=>$id,'actor_ref'=>$actor]))); }
             $result=$this->get($uuid);
             $this->check($this->db->query('COMMIT'));
@@ -86,8 +91,20 @@ final class Repository
     {
         $animal=Policy::publicProjection($row);
         $animal['age_months']=Animal::ageMonths($row,new \DateTimeImmutable());
+        $animal['videos']=$this->videos($row);
         $animal['gallery']=(new Media($this->db,new Storage()))->publicGallery($row);
         return $animal;
+    }
+    public function videos(array $animal): array
+    {
+        $rows=$this->db->get_results($this->db->prepare("SELECT url,label FROM {$this->prefix}external_links WHERE animal_id=%d AND kind='video' ORDER BY position,id LIMIT 3",$animal['id']),ARRAY_A);
+        if($rows===null || $this->db->last_error)throw new \RuntimeException('Video query failed');
+        $videos=[];$seen=[];
+        foreach($rows as$row){
+            try{$video=ExternalVideo::normalizeEntries([$row])[0];}catch(\DomainException $e){continue;}
+            if(isset($seen[$video['embed_url']]))continue;$seen[$video['embed_url']]=true;$videos[]=$video;
+        }
+        return $videos;
     }
     public function publicList(array $filters): array
     {

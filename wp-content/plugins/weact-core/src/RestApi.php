@@ -14,6 +14,7 @@ final class RestApi
                 $row=self::repo()->get($request['uuid']);
                 if(!$row || !Policy::canRead(weact_role(),$row))return new \WP_Error('weact_missing','찾을 수 없습니다.',['status'=>404]);
                 global $wpdb;$media=new Media($wpdb,new Storage());$row['gallery']=$media->manageGallery($row,weact_role());
+                $row['videos']=self::repo()->videos($row);
                 $row['pending_uploads']=$media->pendingUploads($row['public_id'],weact_role(),'wp:'.get_current_user_id());
                 return rest_ensure_response($row);
             }
@@ -23,6 +24,7 @@ final class RestApi
                 $row=self::repo()->get($request['uuid']);
                 if(!$row || !Policy::canRead(weact_role(),$row))return new \WP_Error('weact_missing','찾을 수 없습니다.',['status'=>404]);
                 global $wpdb;$preview=Policy::previewProjection(weact_role(),$row);
+                $preview['videos']=self::repo()->videos($row);
                 $preview['gallery']=(new Media($wpdb,new Storage()))->manageGallery($row,weact_role());
                 return rest_ensure_response($preview);
             }

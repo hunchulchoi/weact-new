@@ -169,3 +169,20 @@
 - worker flag는 stage 기본0, 배포 설정1은 방문 기반 WP-Cron hook을 등록한다.
   무트래픽 서버 실행은 별도 cron의 CLI work 호출이 필요하다.
 - #16은 S3 inventory와 물리 정리/보관기간 검증이 남아 In Progress 유지한다.
+
+## CP16 · 상세 구조 정보·영상과 접근성
+
+- 상세 콘텐츠 3건 RED → 구조일/장소/프로젝트, 중성화/품종/체격과 입양 변경일 표시.
+  최대3 YouTube/Vimeo 링크 canonical 저장·서버 allowlist·중복/악성 URL 거절,
+  version 충돌 시 영상 변경도 원자적으로 거절한다.
+- 영상은 클릭 전 iframe/외부 요청0, 클릭 후 nocookie/player iframe만 생성한다.
+  관리자 저장/reload/공개 상세 연결과 10사진·미공개404 흐름을 실제 Chrome 검증.
+- 공개 테마 system Korean font로 외부 폰트 요청 제거. axe-core4.14.0 npm 원본
+  SHA256 pin/cache, 대비 부족 및 WP 메뉴 visible label/accessible name 오류 수정.
+  공개375/768/1440·관리 UI/전체 document·메뉴 토글7 GREEN(21.355s), serious/critical0.
+- stage 상세3 GREEN(12.743s), domain10 GREEN(1.774s), 통합2 GREEN(6.628s).
+  관리자1 GREEN(36.966s).
+  관리자 transport의 다중 부분 실패도 각 retry 버튼을 제한된 반복으로 검증하도록 보강.
+  cleanup에 external_links FK 정리와 DB 실패 검사 추가, 해당 실행 잔여 합성 row 정리.
+- #11 공개 후기 연결, #12 홈 최신 합성 소식은 다음 TDD 범위로 남긴다.
+  수집 중인 agy collection 파일은 별도 유지한다.

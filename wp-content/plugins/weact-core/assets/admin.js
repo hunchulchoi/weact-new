@@ -2,6 +2,17 @@
   'use strict';
   const cfg = window.WEACTAdmin, root = document.querySelector('#weact-admin');
   if (!cfg || !root) return;
+  // WordPress chrome must keep its visible toggle text in its accessible name.
+  const collapse = document.querySelector('#collapse-button');
+  if (collapse) {
+    const syncCollapseLabel = () => {
+      const label = collapse.querySelector('.collapse-button-label');
+      const name = collapse.getAttribute('aria-label');
+      if (label && name) label.textContent = name;
+    };
+    syncCollapseLabel();
+    new MutationObserver(syncCollapseLabel).observe(collapse, {attributes:true, attributeFilter:['aria-label']});
+  }
   const $ = s => root.querySelector(s), form = $('#wa-form');
   const axes = ['protection_status','adoption_status','application_status','publication_status'];
   const labels = {in_care:'보호 중',deceased:'사망',available:'가족 기다리는 중',adopted:'입양 완료',open:'접수 중',under_review:'심사 중',closed:'닫힘',draft:'초안',published:'공개',hidden:'숨김',archived:'보관'};
@@ -19,7 +30,7 @@
     const text = error.message || '요청에 실패했습니다.';
     if(error.status===409)return '다른 사람이 먼저 수정했습니다. 입력값은 유지했습니다. 새로고침하여 최신 기록을 확인한 뒤 다시 저장해 주세요.';
     if(error.status===401 || error.status===403)return '로그인이 만료되었거나 접근 권한이 없습니다. 입력값을 복사한 후 다시 로그인해 주세요.';
-    const hints = {'State change reason required':'상태를 바꾸려면 변경 사유를 입력해 주세요.','Gallery must finish processing and rights review before publishing':'사진 변환과 사용 권리 확인을 마친 뒤 공개해 주세요.','Birthday precision requires birthday':'생년월일과 생일 정확도를 함께 입력해 주세요.','Partial birthday must use canonical first day':'연도만 알면 1월 1일, 월까지만 알면 1일을 입력해 주세요.','Observed age requires observation date':'관찰 나이와 나이 관찰일을 함께 입력해 주세요.','Weight must be positive kg':'몸무게는 0보다 큰 kg 값으로 입력해 주세요.','Create a draft before changing state':'먼저 비공개 초안을 저장해 주세요.','Application URL must use HTTPS':'신청 링크는 https://로 시작해야 합니다.'};
+    const hints = {'Up to three video links are allowed':'영상은 최대 3개까지 연결할 수 있습니다.','Invalid video URL':'YouTube·Vimeo 영상 주소를 확인해 주세요.','Video URL must use HTTPS':'영상 주소는 HTTPS 링크를 입력해 주세요.','Only YouTube or Vimeo video links are allowed':'YouTube·Vimeo 영상 링크를 입력해 주세요.','Duplicate video link':'같은 영상은 한 번만 연결해 주세요.','Video label must be at most 255 characters':'영상 설명은 255자 이내로 입력해 주세요.','State change reason required':'상태를 바꾸려면 변경 사유를 입력해 주세요.','Gallery must finish processing and rights review before publishing':'사진 변환과 사용 권리 확인을 마친 뒤 공개해 주세요.','Birthday precision requires birthday':'생년월일과 생일 정확도를 함께 입력해 주세요.','Partial birthday must use canonical first day':'연도만 알면 1월 1일, 월까지만 알면 1일을 입력해 주세요.','Observed age requires observation date':'관찰 나이와 나이 관찰일을 함께 입력해 주세요.','Weight must be positive kg':'몸무게는 0보다 큰 kg 값으로 입력해 주세요.','Create a draft before changing state':'먼저 비공개 초안을 저장해 주세요.','Application URL must use HTTPS':'신청 링크는 https://로 시작해야 합니다.'};
     if(hints[text])return hints[text];
     if(text.startsWith('Invalid or future '))return '날짜를 확인해 주세요. 오늘 이후의 날짜는 입력할 수 없습니다.';
     if(text==='State change reason must be at most 500 characters')return '변경 사유는 500자 이내로 입력해 주세요.';
@@ -53,7 +64,10 @@
   function releaseUrls() { for(const u of objectUrls)URL.revokeObjectURL(u);objectUrls.clear(); }
   function editor(data) {
     releaseUrls();record=data;photos=[...(data?.gallery || []),...(data?.pending_uploads || [])];galleryDirty=!!data?.pending_uploads?.length;form.reset();
-    for(const input of form.querySelectorAll('[name]'))input.value=input.name==='is_hall_of_fame' ? (data?.is_hall_of_fame ? '1' : '0') : data?.[input.name] ?? defaults[input.name] ?? '';
+    for(const input of form.querySelectorAll('[name]')){
+      const video=input.name.match(/^video_(url|label)_([0-2])$/);
+      input.value=video ? data?.videos?.[Number(video[2])]?.[video[1]] ?? '' : input.name==='is_hall_of_fame' ? (data?.is_hall_of_fame ? '1' : '0') : data?.[input.name] ?? defaults[input.name] ?? '';
+    }
     // State changes always follow the first draft save.
     for(const axis of axes)form.elements[axis].disabled=!data;
     $('#wa-editor-title').textContent=data?.name || '새 개체 등록';
@@ -79,10 +93,15 @@
   function inputData() {
     if(!form.reportValidity())throw new Error('표시된 필수 입력과 형식을 확인해 주세요.');
     const data={};for(const input of form.querySelectorAll('[name]')){
-      if(input.name==='reason')continue;const value=input.value.trim();data[input.name]=value || null;
+      if(input.name==='reason' || input.name.startsWith('video_'))continue;const value=input.value.trim();data[input.name]=value || null;
       if(input.name==='is_hall_of_fame')data[input.name]=value==='1';
       if(input.name==='age_observed_months')data[input.name]=value ? Number(value) : null;
       if(input.name==='weight_kg')data[input.name]=value ? Number(value) : null;
+    }
+    data.videos=[];
+    for(let i=0;i<3;i++){
+      const url=form.elements['video_url_'+i].value.trim(), label=form.elements['video_label_'+i].value.trim();
+      if(url)data.videos.push({url,label});else if(label)throw new Error('영상 설명을 입력했다면 영상 링크도 입력해 주세요.');
     }
     return data;
   }
@@ -160,6 +179,10 @@
     for(const photo of data.gallery){if(photo.url){const img=el('img',undefined,'wa-preview-photo');img.src=privateUrl(photo.url);img.alt=photo.alt || '';target.append(img);}}
     target.append(el('p',[{dog:'개',cat:'고양이',rabbit:'토끼',goat:'염소'}[data.species_code],data.weight_kg?data.weight_kg+'kg':null,labels[data.adoption_status]].filter(Boolean).join(' · ')));
     for(const [key,title] of Object.entries({rescue_background:'구조 배경',health_text:'건강 상태',personality_text:'성격',care_notes:'돌봄 안내'}))if(data[key]){target.append(el('h3',title),el('p',data[key],'wa-preview-text'));}
+    for(const video of data.videos || []){
+      target.append(el('h3',video.label));
+      const link=el('a','영상 원래 사이트에서 확인 ↗');link.href=video.url;link.target='_blank';link.rel='noopener noreferrer';target.append(link);
+    }
     $('#wa-preview-dialog').showModal();
   }
   form.addEventListener('input',e=>{if(e.target.name){e.target.removeAttribute('aria-invalid');e.target.removeAttribute('aria-describedby');markDirty();}});form.addEventListener('change',e=>{if(e.target.name)markDirty();});

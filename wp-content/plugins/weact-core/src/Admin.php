@@ -34,7 +34,7 @@ final class Admin
             foreach($options as $value=>$text)$html.='<option value="'.$value.'">'.$text.'</option>';
             $html.='</select>';
         }elseif($type==='textarea')$html.='<textarea'.$attr.' rows="4" maxlength="'.($name==='reason'?'500':'16000').'"></textarea>';
-        else $html.='<input'.$attr.' type="'.$type.'"'.($type==='number'?' min="0" step="'.($name==='weight_kg'?'0.001':'1').'"':($type==='text'?' maxlength="'.($name==='name'?'120':($name==='rescue_location'?'255':($name==='rescue_project'?'191':'64'))).'"':'')).'>';
+        else $html.='<input'.$attr.' type="'.$type.'"'.($type==='number'?' min="0" step="'.($name==='weight_kg'?'0.001':'1').'"':($type==='text'?' maxlength="'.($name==='name'?'120':($name==='rescue_location'?'255':($name==='rescue_project'?'191':(str_starts_with($name,'video_label_')?'255':'64')))).'"':'')).'>';
         return $html.($help?'<small>'.$help.'</small>':'').'</label>';
     }
     public static function markup(string $role): string
@@ -55,7 +55,10 @@ final class Admin
         $html.=$field('rescue_date','구조일','date').$field('rescue_location','구조 장소').$field('rescue_project','구조 프로젝트');
         $html.='</div>'.$field('rescue_background','구조 배경','textarea').$field('health_text','건강 상태','textarea').$field('personality_text','성격','textarea').$field('care_notes','돌봄 안내','textarea').'</fieldset>';
         $html.='<fieldset><legend>03 · 사진</legend><p>JPEG·PNG·WebP, 파일당 최대 20MB. 첫 번째 사진이 대표 사진입니다. 사진 설명과 순서를 저장해 주세요.</p><label id="wa-drop" class="wa-drop">사진을 끌어 놓거나 파일 선택<input id="wa-files" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="wa-uploads" aria-live="polite"></div><ol id="wa-gallery" class="wa-gallery"></ol><button type="button" id="wa-gallery-save">사진 순서·설명 저장</button></fieldset>';
-        $html.='<fieldset><legend>04 · 상태 변경 이력</legend><ol id="wa-history" class="wa-history"></ol></fieldset></div><aside class="wa-sidebar"><fieldset><legend>공개와 신청</legend>';
+        $html.='<fieldset><legend>04 · 관련 영상</legend><p>최대 3개의 YouTube·Vimeo 링크를 연결할 수 있습니다. 공개 화면에서는 방문자가 선택할 때 영상을 불러옵니다.</p><div class="wa-fields">';
+        for($i=0;$i<3;$i++)$html.=$field('video_url_'.$i,'영상 '.($i+1).' 링크','url',[],'HTTPS YouTube·Vimeo 영상 주소').$field('video_label_'.$i,'영상 '.($i+1).' 설명');
+        $html.='</div></fieldset>';
+        $html.='<fieldset><legend>05 · 상태 변경 이력</legend><ol id="wa-history" class="wa-history"></ol></fieldset></div><aside class="wa-sidebar"><fieldset><legend>공개와 신청</legend>';
         $protection=['in_care'=>'보호 중'];if($role==='admin')$protection['deceased']='사망 (비공개 전환)';
         $html.=$field('protection_status','보호 상태','select',$protection,'사망 기록은 관리자만 수정할 수 있습니다.');
         $html.=$field('is_hall_of_fame','명예의 전당 분류','select',['0'=>'일반 분류','1'=>'명예의 전당'], '입양·보호·신청 상태는 각각 별도로 설정합니다.');

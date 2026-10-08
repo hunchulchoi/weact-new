@@ -27,6 +27,9 @@ class DomainTests(unittest.TestCase):
     def test_repository_contract(self):
         self.run_php('repository-contract.php', 'repository contract assertions passed')
 
+    def test_external_video_validation(self):
+        self.run_php('external-video.php', 'external video assertions passed')
+
     def test_gallery_responsive_sizes(self):
         self.run_php('gallery.php', 'gallery responsive assertions passed')
 
