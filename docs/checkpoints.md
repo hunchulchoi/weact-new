@@ -30,3 +30,14 @@
 - 대화형 모드로 동일 대화를 재개. 조사에 필요한 개별 명령을 검토해 승인하며,
   전역 권한/설정 변경 없이 작업한다.
 - 조사 결과·검증 결과는 실행 완료 후 기록한다.
+
+### 사용자 지정 pane으로 전달 경로 변경
+
+- 사용자 지정 pane: `web-terminal-3756fa7a-2d33-4a23-a23b-fd1856bfd10d:e1597ca1-60a6-4eb8-88d6-8be2cf69505a`.
+- 이전 pane 주소는 stale. `orca terminal list`에서 동일 recordedPaneKey의
+  현재 handle `term_f804f727-3d12-4154-bd5c-077de26d42a4`(agy-y)를 확인.
+- 별도로 띄운 agy 세션은 중단/종료, 결과 파일 생성 없음.
+- 지정 pane이 tui-idle인 것을 확인하고 설계/커밋/수집 계약/출력 경로를 전달.
+- 전달 receipt accepted=true, requestId `d30bba18-bf9b-4d01-aac8-7e47c47701f9`.
+  provider는 turn_started 증빙 미지원. 입력 수락과 조사 완료를 구분한다.
+- 수집 작업 소유권을 지정 agy pane에 넘겼다. 결과 완료를 기다리지 않고 전달을 마친다.
