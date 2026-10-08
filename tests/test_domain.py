@@ -30,6 +30,9 @@ class DomainTests(unittest.TestCase):
     def test_image_pipeline_validation(self):
         self.run_php('image-processor.php', 'image processor assertions passed')
 
+    def test_storage_signature_vector(self):
+        self.run_php('storage-signature.php', 'storage signature assertions passed')
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

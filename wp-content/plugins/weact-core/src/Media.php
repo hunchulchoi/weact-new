@@ -1,0 +1,166 @@
+<?php
+declare(strict_types=1);
+namespace Weact;
+
+final class Media
+{
+    private $db;
+    private Storage $storage;
+    private string $prefix;
+    public function __construct($db,Storage $storage)
+    {
+        if(!preg_match('/^[a-zA-Z0-9_]+$/D',$db->prefix))throw new \DomainException('Unsafe prefix');
+        $this->db=$db;$this->storage=$storage;$this->prefix=$db->prefix.'weact_';
+    }
+    private function check($result): void { if($result===false)throw new \RuntimeException('Media database operation failed'); }
+    private function asset(string $uuid): array
+    {
+        $row=$this->db->get_row($this->db->prepare("SELECT * FROM {$this->prefix}media_assets WHERE public_id=%s AND deleted_at IS NULL",$uuid),ARRAY_A);
+        if(!$row)throw new \DomainException('Media unavailable');
+        $row['id']=(int)$row['id'];$row['asset_version']=(int)$row['asset_version'];return $row;
+    }
+    private function permit(string $role,string $actor,array $asset): void
+    {
+        if($role!=='admin' && ($role!=='operator' || $asset['uploaded_by_ref']!==$actor))throw new \DomainException('Media access forbidden');
+        if($role==='operator'){
+            $dead=$this->db->get_var($this->db->prepare("SELECT COUNT(*) FROM {$this->prefix}animal_media am JOIN {$this->prefix}animals a ON a.id=am.animal_id WHERE am.asset_id=%d AND a.protection_status='deceased'",$asset['id']));
+            if((int)$dead>0)throw new \DomainException('Administrator media only');
+        }
+    }
+    public function ingest(string $owner,string $bytes,string $mime,string $filename,string $role,string $actor,string $retryKey): array
+    {
+        $animal=(new Repository($this->db))->get($owner);
+        if(!$animal || !in_array($role,['operator','admin'],true) || !Policy::canRead($role,$animal))throw new \DomainException('Upload forbidden');
+        if($retryKey==='' || strlen($retryKey)>191)throw new \DomainException('Upload retry key required');
+        $identity='upload-'.hash('sha256',$actor.' '.$owner.' '.$retryKey);$hash=hash('sha256',$bytes);
+        $previous=$this->db->get_row($this->db->prepare("SELECT * FROM {$this->prefix}upload_sessions WHERE idempotency_key=%s AND state='accepted'",$identity),ARRAY_A);
+        if($previous){
+            $row=$this->db->get_row($this->db->prepare("SELECT public_id,original_sha256 FROM {$this->prefix}media_assets WHERE id=%d",$previous['asset_id']),ARRAY_A);
+            if(!$row || $row['original_sha256']!==$hash)throw new Conflict('Retry key reused for another file');
+            return $this->asset($row['public_id']);
+        }
+        // Validate fully before accepting an immutable original. Decode is bounded by the processor.
+        ImageProcessor::process($bytes,$mime);
+        $uuid=wp_generate_uuid4();$session=wp_generate_uuid4();$staging="staging/$session/input";
+        $ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$mime];$key="originals/$uuid/v1/source.$ext";
+        $this->storage->put('staging',$staging,$bytes,$mime);
+        try{
+            $snapshot=$this->storage->get('staging',$staging);
+            if(hash('sha256',$snapshot)!==$hash || strlen($snapshot)!==strlen($bytes))throw new \DomainException('Upload snapshot changed');
+            $this->storage->put('originals',$key,$snapshot,$mime);
+            $this->check($this->db->query('START TRANSACTION'));
+            try{
+                $info=getimagesizefromstring($snapshot);
+                $this->check($this->db->insert($this->prefix.'media_assets',[
+                    'public_id'=>$uuid,'original_key'=>$key,'original_sha256'=>$hash,'original_filename'=>mb_substr(basename(str_replace('\\','/',$filename)),0,255),
+                    'mime_type'=>$mime,'byte_size'=>strlen($snapshot),'width_px'=>$info[0],'height_px'=>$info[1],
+                    'uploaded_by_ref'=>$actor,'processing_status'=>'pending','rights_status'=>'pending']));
+                $id=(int)$this->db->insert_id;
+                $this->check($this->db->insert($this->prefix.'upload_sessions',[
+                    'public_id'=>$session,'staging_key'=>$staging,'expected_bytes'=>strlen($snapshot),'expected_mime'=>$mime,'actor_ref'=>$actor,
+                    'asset_id'=>$id,'state'=>'accepted','expires_at'=>gmdate('Y-m-d H:i:s',time()+900),'idempotency_key'=>$identity]));
+                $this->check($this->db->insert($this->prefix.'media_jobs',[
+                    'asset_id'=>$id,'asset_version'=>1,'pipeline_version'=>ImageProcessor::VERSION,
+                    'idempotency_key'=>"$uuid:1:".ImageProcessor::VERSION,'state'=>'queued']));
+                $this->check($this->db->query('COMMIT'));
+            }catch(\Throwable $e){$this->db->query('ROLLBACK');$this->storage->delete('originals',$key);throw $e;}
+        }finally{$this->storage->delete('staging',$staging);}
+        return $this->asset($uuid);
+    }
+    public function process(string $uuid,string $role,string $actor): array
+    {
+        $asset=$this->asset($uuid);$this->permit($role,$actor,$asset);
+        if($asset['processing_status']==='ready')return $asset;
+        $this->check($this->db->query('START TRANSACTION'));
+        try{
+            $job=$this->db->get_row($this->db->prepare("SELECT * FROM {$this->prefix}media_jobs WHERE asset_id=%d AND asset_version=%d AND pipeline_version=%s FOR UPDATE",$asset['id'],$asset['asset_version'],ImageProcessor::VERSION),ARRAY_A);
+            if(!$job || (int)$job['attempts']>=3)throw new \DomainException('Retry limit reached');
+            if(($job['state']==='running' && strtotime($job['lease_until'].' UTC')>time()) || strtotime($job['available_at'].' UTC')>time())throw new Conflict('Processing scheduled');
+            $attempt=(int)$job['attempts']+1;
+            $this->check($this->db->update($this->prefix.'media_jobs',['state'=>'running','attempts'=>$attempt,'lease_until'=>gmdate('Y-m-d H:i:s',time()+120)],['id'=>$job['id']]));
+            $this->check($this->db->update($this->prefix.'media_assets',['processing_status'=>'processing'],['id'=>$asset['id']]));
+            $this->check($this->db->query('COMMIT'));
+        }catch(\Throwable $e){$this->db->query('ROLLBACK');throw $e;}
+        try{
+            $original=$this->storage->get('originals',$asset['original_key']);
+            if(hash('sha256',$original)!==$asset['original_sha256'])throw new \DomainException('Original checksum mismatch');
+            $variants=ImageProcessor::process($original,$asset['mime_type']);$manifest=[];
+            foreach($variants as$name=>$variant){
+                $key="derivatives/$uuid/v{$asset['asset_version']}/".ImageProcessor::VERSION."/$name.webp";
+                $this->storage->put('derivatives',$key,$variant['bytes'],'image/webp');
+                $manifest[]=['asset_id'=>$asset['id'],'variant'=>$name,'version'=>$asset['asset_version'],'object_key'=>$key,
+                             'mime_type'=>'image/webp','byte_size'=>strlen($variant['bytes']),'width_px'=>$variant['width'],'height_px'=>$variant['height'],'sha256'=>$variant['sha256']];
+            }
+            $this->check($this->db->query('START TRANSACTION'));
+            $fence=$this->db->get_row($this->db->prepare("SELECT * FROM {$this->prefix}media_jobs WHERE id=%d FOR UPDATE",$job['id']),ARRAY_A);
+            $current=$this->asset($uuid);
+            if($fence['state']!=='running' || (int)$fence['attempts']!==$attempt || $current['asset_version']!==$asset['asset_version'])throw new Conflict('Processing lease superseded');
+            foreach($manifest as$row){$this->check($this->db->replace($this->prefix.'media_variants',$row));}
+            $this->check($this->db->update($this->prefix.'media_assets',['processing_status'=>'ready'],['id'=>$asset['id']]));
+            $this->check($this->db->update($this->prefix.'media_jobs',['state'=>'succeeded','lease_until'=>null,'last_error_code'=>null],['id'=>$job['id']]));
+            $this->check($this->db->query('COMMIT'));
+        }catch(\Throwable $e){
+            $this->db->query('ROLLBACK');$final=$attempt>=3 || $e instanceof \DomainException;
+            $changed=$this->db->update($this->prefix.'media_jobs',['state'=>$final?'failed':'retry_wait','lease_until'=>null,'available_at'=>gmdate('Y-m-d H:i:s',time()+10*$attempt),
+                'last_error_code'=>$e instanceof \DomainException?'invalid_image':'processing_failed'],['id'=>$job['id'],'attempts'=>$attempt]);
+            if($changed)$this->db->update($this->prefix.'media_assets',['processing_status'=>$final?'failed':'pending'],['id'=>$asset['id'],'asset_version'=>$asset['asset_version']]);throw $e;
+        }
+        return $this->asset($uuid);
+    }
+    public function approveRights(string $uuid,string $status,string $evidence,string $role,string $actor): array
+    {
+        $asset=$this->asset($uuid);$this->permit($role,$actor,$asset);
+        if(!in_array($status,['self_created','authorized','rejected','pending'],true) || trim($evidence)==='' || mb_strlen($evidence)>2000)throw new \DomainException('Rights evidence required');
+        $this->check($this->db->update($this->prefix.'media_assets',['rights_status'=>$status,'rights_evidence'=>$evidence],['id'=>$asset['id']]));return $this->asset($uuid);
+    }
+    public function setGallery(string $uuid,array $photos,string $role,string $actor,int $version): array
+    {
+        if(count($photos)>40 || !in_array($role,['operator','admin'],true))throw new \DomainException('Invalid gallery');
+        $repo=new Repository($this->db);$this->check($this->db->query('START TRANSACTION'));
+        try{
+            $animal=$repo->get($uuid,true);
+            if(!$animal || !Policy::canRead($role,$animal))throw new \DomainException('Gallery forbidden');
+            if($animal['version']!==$version)throw new Conflict('Gallery changed');
+            $ids=[];$rows=[];
+            foreach($photos as$position=>$photo){
+                if(!is_array($photo) || !is_string($photo['public_id']??null))throw new \DomainException('Invalid photo');
+                $asset=$this->asset($photo['public_id']);$this->permit($role,$actor,$asset);
+                if(in_array($asset['id'],$ids,true))throw new \DomainException('Duplicate gallery photo');$ids[]=$asset['id'];
+                $alt=$photo['alt']??null;if($alt!==null && (!is_string($alt) || mb_strlen($alt)>500))throw new \DomainException('Invalid alt text');
+                if(Policy::isPublic($animal) && ($asset['processing_status']!=='ready' || !in_array($asset['rights_status'],['self_created','authorized'],true)))throw new \DomainException('Published gallery requires ready authorized photos');
+                $rows[]=['animal_id'=>$animal['id'],'asset_id'=>$asset['id'],'position'=>$position,'alt_text'=>$alt];
+            }
+            $this->check($this->db->delete($this->prefix.'animal_media',['animal_id'=>$animal['id']]));
+            foreach($rows as$row){$this->check($this->db->insert($this->prefix.'animal_media',$row));}
+            $this->check($this->db->update($this->prefix.'animals',['version'=>$version+1,'updated_at'=>gmdate('Y-m-d H:i:s')],['id'=>$animal['id']]));
+            $this->check($this->db->query('COMMIT'));return $repo->get($uuid);
+        }catch(\Throwable $e){$this->db->query('ROLLBACK');throw $e;}
+    }
+    public function publicGallery(array $animal): array
+    {
+        if(!Policy::isPublic($animal))return [];
+        $rows=$this->db->get_results($this->db->prepare("SELECT m.public_id,m.asset_version,am.alt_text,am.position,v.variant,v.width_px,v.height_px FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id JOIN {$this->prefix}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version WHERE am.animal_id=%d AND m.processing_status='ready' AND m.rights_status IN ('authorized','self_created') AND m.deleted_at IS NULL ORDER BY am.position,v.width_px",$animal['id']),ARRAY_A);
+        $groups=[];
+        foreach($rows as$row){
+            $id=$row['public_id'];$url=rest_url('weact/v1/media/animal/'.$animal['public_id'].'/'.$animal['version'].'/'.$id.'/v'.$row['asset_version'].'/'.$row['variant'].'.webp');
+            $groups[$id]['alt']=$row['alt_text']??$animal['name'];$groups[$id]['variants'][$row['variant']]=['url'=>$url,'width'=>(int)$row['width_px'],'height'=>(int)$row['height_px']];
+        }
+        $gallery=[];
+        foreach($groups as$group){
+            $main=$group['variants']['card_640']??null;if(!$main)continue;
+            $src=[];$sizes=[];
+            foreach(['card_320','card_640']as$name){$v=$group['variants'][$name]??null;if($v && !isset($sizes[$v['width']])){$src[]=$v['url'].' '.$v['width'].'w';$sizes[$v['width']]=true;}}
+            $gallery[]=array_replace($main,['alt'=>$group['alt'],'srcset'=>implode(', ',$src),'detail_url'=>$group['variants']['detail_1600']['url']??$main['url']]);
+        }
+        return $gallery;
+    }
+    public function serve(string $owner,string $assetId,string $variant,int $version,?int $revision=null): array
+    {
+        $animal=(new Repository($this->db))->get($owner);
+        if(!$animal || !Policy::isPublic($animal) || ($revision!==null && $animal['version']!==$revision))throw new \DomainException('Photo unavailable');
+        if(!in_array($variant,['card_320','card_640','detail_960','detail_1600'],true))throw new \DomainException('Photo unavailable');
+        $row=$this->db->get_row($this->db->prepare("SELECT v.object_key FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id JOIN {$this->prefix}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version WHERE am.animal_id=%d AND m.public_id=%s AND m.asset_version=%d AND v.variant=%s AND m.processing_status='ready' AND m.rights_status IN ('authorized','self_created') AND m.deleted_at IS NULL",$animal['id'],$assetId,$version,$variant),ARRAY_A);
+        if(!$row)throw new \DomainException('Photo unavailable');
+        return ['bytes'=>$this->storage->get('derivatives',$row['object_key']),'mime'=>'image/webp'];
+    }
+}

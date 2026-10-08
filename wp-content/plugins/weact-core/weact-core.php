@@ -7,8 +7,15 @@
  */
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
-foreach (['Animal','Policy','Schema','Repository','RestApi','ImageProcessor'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+foreach (['Animal','Policy','Schema','Repository','RestApi','ImageProcessor','SigV4','Storage','Media'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
 add_action('rest_api_init',[\Weact\RestApi::class,'register']);
+add_filter('rest_post_dispatch',function($response,$server,$request){
+    if(str_starts_with($request->get_route(),'/weact/v1/')){
+        $response->header('Cache-Control','private, no-store');
+        $response->header('X-Content-Type-Options','nosniff');
+    }
+    return $response;
+},10,3);
 
 register_activation_hook(__FILE__, function (): void {
     global $wpdb;

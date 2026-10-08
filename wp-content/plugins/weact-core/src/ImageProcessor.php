@@ -15,6 +15,9 @@ final class ImageProcessor
         if (!$info || $info[0]<1 || $info[1]<1 || $info[0]*$info[1]>40000000 || max($info[0],$info[1])>16384) { throw new \DomainException('Image pixel limit'); }
         if ($mime==='image/png') { self::checkChunks($bytes,8,true); }
         if ($mime==='image/webp') { self::checkChunks($bytes,12,false); }
+        if (!class_exists('Imagick') || !\Imagick::queryFormats('PNG') || !\Imagick::queryFormats('WEBP')) {
+            return self::gd($bytes,$mime,$info);
+        }
         \Imagick::setResourceLimit(\Imagick::RESOURCETYPE_MEMORY,256*1024*1024);
         \Imagick::setResourceLimit(\Imagick::RESOURCETYPE_MAP,256*1024*1024);
         \Imagick::setResourceLimit(\Imagick::RESOURCETYPE_DISK,0);
@@ -70,5 +73,41 @@ final class ImageProcessor
         $angle=[3=>180,5=>270,6=>90,7=>90,8=>270][$orientation]??0;
         if ($angle) { $image->rotateImage('transparent',$angle); }
         $image->setImageOrientation(\Imagick::ORIENTATION_TOPLEFT);
+    }
+    private static function gd(string $bytes,string $mime,array $info): array
+    {
+        // Check working memory before decoding: source, rotation and largest target.
+        $limit=ini_get('memory_limit');
+        $memory=(int)$limit;
+        if(str_ends_with(strtolower($limit),'g'))$memory*=1073741824;
+        elseif(str_ends_with(strtolower($limit),'m'))$memory*=1048576;
+        elseif(str_ends_with(strtolower($limit),'k'))$memory*=1024;
+        if($memory>0 && $info[0]*$info[1]*10+1600*1600*8+memory_get_usage(true)>$memory)throw new \DomainException('Image exceeds decoder memory budget');
+        $source=@imagecreatefromstring($bytes);
+        if(!$source)throw new \DomainException('Image decoding failed');
+        try{
+            $orientation=1;
+            if($mime==='image/jpeg' && function_exists('exif_read_data')){
+                $temp=tmpfile();
+                if(!$temp)throw new \RuntimeException('Image temporary file unavailable');
+                try{fwrite($temp,$bytes);$exif=@exif_read_data(stream_get_meta_data($temp)['uri']);$orientation=(int)($exif['Orientation']??1);}finally{fclose($temp);}
+            }
+            if(in_array($orientation,[2,5,7],true))imageflip($source,IMG_FLIP_HORIZONTAL);
+            if($orientation===4)imageflip($source,IMG_FLIP_VERTICAL);
+            $angle=[3=>180,5=>270,6=>90,7=>90,8=>270][$orientation]??0;
+            if($angle){$rotated=imagerotate($source,-$angle,imagecolorallocatealpha($source,0,0,0,127));imagedestroy($source);$source=$rotated;}
+            $w=imagesx($source);$h=imagesy($source);$result=[];
+            foreach(['card_320'=>320,'card_640'=>640,'detail_960'=>960,'detail_1600'=>1600]as$name=>$target){
+                $square=str_starts_with($name,'card_');$sw=$square?min($w,$h):$w;$sh=$square?$sw:$h;
+                $tw=min($target,$sw);$th=max(1,(int)round($sh*$tw/$sw));
+                $image=imagecreatetruecolor($tw,$th);imagealphablending($image,false);imagesavealpha($image,true);
+                imagefill($image,0,0,imagecolorallocatealpha($image,0,0,0,127));
+                imagecopyresampled($image,$source,0,0,$square?intdiv($w-$sw,2):0,$square?intdiv($h-$sh,2):0,$tw,$th,$sw,$sh);
+                ob_start();$encodedOk=imagewebp($image,null,82);$encoded=ob_get_clean();imagedestroy($image);
+                if(!$encodedOk || !$encoded || (new \finfo(FILEINFO_MIME_TYPE))->buffer($encoded)!=='image/webp')throw new \RuntimeException('WebP encoding failed');
+                $result[$name]=['bytes'=>$encoded,'width'=>$tw,'height'=>$th,'sha256'=>hash('sha256',$encoded),'mime'=>'image/webp'];
+            }
+            return $result;
+        }finally{imagedestroy($source);}
     }
 }

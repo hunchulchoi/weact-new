@@ -59,6 +59,10 @@ final class Repository
             if (!is_string($data['slug']) || !preg_match('/^[a-z0-9][a-z0-9-]{0,190}$/D',$data['slug'])) { throw new \DomainException('Invalid slug'); }
             $species=$this->db->get_var($this->db->prepare("SELECT id FROM {$this->prefix}species WHERE code=%s AND active=1",$data['species_code']));
             if (!$species) { throw new \DomainException('Unknown species'); }
+            if ($old && $data['publication_status']==='published') {
+                $unsafe=(int)$this->db->get_var($this->db->prepare("SELECT COUNT(*) FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id WHERE am.animal_id=%d AND (m.processing_status<>'ready' OR m.rights_status NOT IN ('authorized','self_created') OR m.deleted_at IS NOT NULL OR (SELECT COUNT(*) FROM {$this->prefix}media_variants v WHERE v.asset_id=m.id AND v.version=m.asset_version)<>4)",$old['id']));
+                if ($unsafe>0) { throw new \DomainException('Gallery must finish processing and rights review before publishing'); }
+            }
             $stored=$data; unset($stored['species_code']); $stored['species_id']=(int)$species;
             foreach (['protection_changed_at','adoption_changed_at','application_changed_at','publication_changed_at'] as $key) {
                 if ($stored[$key]===null) { $stored[$key]=$now->format('Y-m-d H:i:s.u'); }
@@ -80,7 +84,7 @@ final class Repository
     {
         $animal=Policy::publicProjection($row);
         $animal['age_months']=Animal::ageMonths($row,new \DateTimeImmutable());
-        $animal['gallery']=[];
+        $animal['gallery']=(new Media($this->db,new Storage()))->publicGallery($row);
         return $animal;
     }
     public function publicList(array $filters): array
@@ -114,6 +118,6 @@ final class Repository
         $rows=$this->db->get_results('SELECT a.public_id'.$prepared.$this->db->prepare(' ORDER BY a.name,a.id LIMIT %d OFFSET %d',$limit,$offset),ARRAY_A);
         $animals=[];
         foreach ($rows as $row) { $animals[]=$this->publicAnimal($this->get($row['public_id'])); }
-        return ['animals'=>$animals,'total'=>$total,'offset'=>$offset,'has_more'=>$offset+count($animals)<$total];
+        return ['items'=>$animals,'total'=>$total,'offset'=>$offset,'has_more'=>$offset+count($animals)<$total];
     }
 }

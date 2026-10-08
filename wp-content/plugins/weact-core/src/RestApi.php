@@ -6,6 +6,7 @@ final class RestApi
 {
     public static function register(): void
     {
+        self::mediaRoutes();
         register_rest_route('weact/v1','/animals',['methods'=>'GET','permission_callback'=>'__return_true','callback'=>function($request){
             return self::run(function()use($request){ return self::repo()->publicList($request->get_params()); });
         }]);
@@ -29,6 +30,23 @@ final class RestApi
                 return self::repo()->save($input,weact_role(),'wp:'.get_current_user_id(),$version,(string)($body['reason']??''));
             }); }
         ]);
+    }
+    private static function mediaRoutes(): void
+    {
+        register_rest_route('weact/v1','/media/animal/(?P<owner>[0-9a-f-]{36})/(?P<revision>[0-9]+)/(?P<asset>[0-9a-f-]{36})/v(?P<version>[0-9]+)/(?P<variant>card_320|card_640|detail_960|detail_1600)\.webp',[
+            'methods'=>'GET','permission_callback'=>'__return_true','callback'=>function($request){
+                try{
+                    global $wpdb;$image=(new Media($wpdb,new Storage()))->serve($request['owner'],$request['asset'],$request['variant'],(int)$request['version'],(int)$request['revision']);
+                    return new \WP_REST_Response($image['bytes'],200,['Content-Type'=>'image/webp','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+                }catch(\DomainException $e){return new \WP_Error('weact_photo_missing','찾을 수 없습니다.',['status'=>404]);}
+                catch(\Throwable $e){return new \WP_Error('weact_photo_unavailable','사진을 불러올 수 없습니다.',['status'=>503]);}
+            }
+        ]);
+        add_filter('rest_pre_serve_request',function($served,$result,$request){
+            if(str_starts_with($request->get_route(),'/weact/v1/media/') && $result->get_status()===200 && ($result->get_headers()['Content-Type']??'')==='image/webp'){
+                if($request->get_method()!=='HEAD')echo $result->get_data();return true;
+            }return $served;
+        },10,3);
     }
     private static function repo(): Repository { global $wpdb; return new Repository($wpdb); }
     private static function run(callable $call)

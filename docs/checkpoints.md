@@ -59,3 +59,17 @@
   assets/README.md에 출처·프롬프트, 파이프라인 파생 경로를 기록.
 - 아직 파일 업로드/API/worker/S3 adapter/갤러리 권한 gateway 연결은 후속 작업.
   theme 렌더 테스트는 실제 브라우저 모바일 검수를 대신하지 않는다.
+
+## CP6 · 객체 저장소·사진 변환·공개 권한 연결
+
+- AWS 공식 SigV4 GET 예제 벡터 RED→GREEN, private MinIO에서 adapter PUT/GET/DELETE 확인.
+- Media 통합 RED(서비스 없음)→GREEN: staging snapshot hash, private immutable key,
+  수락 재요청 동일 asset, 처리4종, worker 재실행 중복0, rights pending 공개 거절,
+  self_created 갤러리 연결, 실제 HTTP WebP binary200, 숨김 후 같은 URL404.
+- PHP CLI image에는 Imagick 확장은 있지만 PNG/WebP coder가 없음을 발견.
+  codec feature detection과 bounded GD fallback을 추가, 로컬 실제 runtime에서도 통과.
+- 공개 HTTP12 tests: missing view200/no-store 부재 RED→router404/HTML+REST no-store로 GREEN.
+- 공개 API/frontend items 계약 불일치도 회귀로 확인하고 보정.
+- 공개 사진은 owner revision+asset version 경로, private derivatives에서 gateway만 읽는다.
+  원본 URL은 제공하지 않는다. 장기 CDN cache/실 provider/자동 orphan GC는 미구현이다.
+- 현재 업로드/갤러리 service가 준비되었으며 관리자 REST+UI 연결은 후속 작업.

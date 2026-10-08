@@ -2,6 +2,10 @@
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
 $view = isset($_GET['view']) ? sanitize_key(wp_unslash($_GET['view'])) : 'home';
+nocache_headers();
+if (!in_array($view,['home','adopt','about','stories','volunteer','donation'],true)) {
+    status_header(404); $view='missing';
+}
 $animal = null;
 if (!empty($_GET['animal'])) {
     $view = 'detail';

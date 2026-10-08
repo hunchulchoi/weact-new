@@ -27,3 +27,12 @@ Plane 갱신/최종 체크포인트 커밋은 이 Codex 세션이 맡는다.
   155개 카드·139개 고유 PNG·활성43/비활성112의 관찰 구조를 재현한다.
 - seed 입력은 fixtures/animals.json, 이미지 fixtures/images/, 수용 기준 fixtures/manifest.json,
   baseline fixtures/baseline.json. 실제 수집 자료의 본문/사진을 seed로 복제하지 않는다.
+
+## 후속 배정
+
+- Devin: 환경 완료 후 `tests/test_public_http.py`, `docs/public-http-tests.md`의
+  읽기 전용 공개 HTTP 검증. 환경 재시작/코어/테마 수정 없이 RED를 root에 전달한다.
+- Cursor: 합성 개체 seed에 이어 `scripts/fixtures/seed-media.php`로 이미 구현한
+  Media API를 연결한다. ImageProcessor/S3/gateway/디자인은 root 소유다.
+- root: 파일 검증·S3 서명/adapter·처리 lease·갤러리 transaction·이미지 공개/철회와
+  관리자 디자인/UI, 각 결과 검수·Git·Plane.
