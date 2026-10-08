@@ -16,10 +16,14 @@
   const results = document.querySelector('#animal-results');
   if (!results) return;
   const home = document.body.dataset.home;
-  const isHome = document.body.dataset.view === 'home';
+  const view = document.body.dataset.view;
+  const isHome = view === 'home';
+  const isAdopt = view === 'adopt';
   const form = document.querySelector('#animal-filters');
   const message = document.querySelector('#list-status');
   const more = document.querySelector('#load-more');
+  const TABS = ['available', 'preparing', 'adopted'];
+  const STATE_KEYS = ['q', 'species', 'sex', 'min_age', 'max_age', 'min_weight', 'max_weight'];
   let offset = 0, tab = 'available', abort, sequence = 0;
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   function card(animal) {
@@ -39,6 +43,31 @@
     const sex = {male:'남아',female:'여아',unknown:'성별 확인 중'}[animal.sex] || '성별 확인 중';
     [species,sex,animal.weight_kg === null ? '체중 확인 중' : `${animal.weight_kg} kg`].forEach(text => meta.append(node('span','',text)));
     link.append(photo,node('h3','',animal.name),meta); return link;
+  }
+  function syncTabButtons() {
+    document.querySelectorAll('[data-tab]').forEach(b =>
+      b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
+  }
+  function applyUrlState() {
+    const params = new URLSearchParams(location.search);
+    const wanted = params.get('tab');
+    tab = TABS.includes(wanted) ? wanted : 'available';
+    syncTabButtons();
+    if (form) STATE_KEYS.forEach(key => {
+      const field = form.elements[key];
+      if (field) field.value = params.get(key) || '';
+    });
+  }
+  function pushUrlState() {
+    if (!isAdopt) return;
+    const url = new URL(location.href);
+    url.searchParams.set('view', 'adopt');
+    url.searchParams.set('tab', tab);
+    STATE_KEYS.forEach(key => {
+      const value = (form?.elements[key]?.value || '').trim();
+      if (value) url.searchParams.set(key, value); else url.searchParams.delete(key);
+    });
+    history.pushState({}, '', url);
   }
   async function load(reset) {
     const turn = ++sequence; abort?.abort(); abort = new AbortController();
@@ -64,10 +93,17 @@
   }
   document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
     tab = button.dataset.tab;
-    document.querySelectorAll('[data-tab]').forEach(other => other.setAttribute('aria-pressed',String(other === button)));
+    syncTabButtons();
+    pushUrlState();
     load(true);
   }));
-  form?.addEventListener('submit',event => { event.preventDefault(); load(true); });
+  form?.addEventListener('submit',event => { event.preventDefault(); pushUrlState(); load(true); });
+  window.addEventListener('popstate', () => {
+    if (!isAdopt) return;
+    applyUrlState();
+    load(true);
+  });
   more?.addEventListener('click',() => load(false));
+  if (isAdopt) applyUrlState();
   load(true);
 })();
