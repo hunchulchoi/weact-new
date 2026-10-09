@@ -3,6 +3,7 @@
 global $wpdb;
 if(wp_get_environment_type()!=='staging' || getenv('WEACT_CMS_IMPORT_ALLOW')!=='1' || getenv('WEACT_DATA_SCOPE')!=='weact-new' || $wpdb->prefix!=='weactnew_')throw new RuntimeException('Explicit CMS stage import required');
 require_once __DIR__.'/../../wp-content/plugins/weact-core/src/CmsImport.php';
+require_once __DIR__.'/../../wp-content/plugins/weact-core/src/CmsImportMedia.php';
 $directory=getenv('WEACT_CMS_COLLECTION_DIR')?:'/workspace/collection';
 $postsFile=getenv('WEACT_CMS_POSTS_FILE');$incremental=$postsFile!==false;
 $data=['pages'=>[],'posts'=>[]];
@@ -77,9 +78,8 @@ foreach($records as$entry){
         $url=$media['url']??'';$p=parse_url($url);
         if(($p['scheme']??'')!=='https' || ($p['host']??'')!=='weactkorea.org' || isset($p['user']) || isset($p['pass']) || isset($p['port'])
             || !preg_match('#^/base/component/board/board_[0-9]+/u_image/[0-9]+/[^/]+\.(jpg|jpeg|png|webp)$#iD',$p['path']??''))continue;
-        $already=get_posts(['post_type'=>'attachment','post_status'=>'inherit','numberposts'=>1,'meta_key'=>'_weact_cms_source_url','meta_value'=>$url]);
-        if($already){$attachmentId=$already[0]->ID;}
-        else{
+        $attachmentId=\Weact\CmsImportMedia::existing($url);
+        if($attachmentId===null){
             usleep(2200000);
             $response=wp_safe_remote_get($url,['timeout'=>25,'redirection'=>0,'limit_response_size'=>20971521,'user-agent'=>'Mozilla/5.0 WEACT CMS migration']);
             if(is_wp_error($response) || wp_remote_retrieve_response_code($response)!==200){$stats['images_skipped']++;continue;}
