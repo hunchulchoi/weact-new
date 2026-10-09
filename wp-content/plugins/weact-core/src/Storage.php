@@ -10,8 +10,10 @@ final class Storage
     private string $region;
     private array $buckets;
     private string $keyPrefix;
-    public function __construct()
+    private $retryDelay;
+    public function __construct(?callable $retryDelay=null)
     {
+        $this->retryDelay=$retryDelay??static function(int $microseconds):void {usleep($microseconds);};
         $this->endpoint=rtrim(getenv('WEACT_S3_ENDPOINT')?:'','/');
         $url=parse_url($this->endpoint);
         if (!$url || isset($url['user']) || isset($url['pass']) || isset($url['query']) || isset($url['fragment']) || !empty($url['path'])) { throw new \RuntimeException('Storage endpoint misconfigured'); }
@@ -111,14 +113,24 @@ final class Storage
     {
         if (!isset($this->buckets[$kind]) || !preg_match('/^[a-zA-Z0-9_.\/-]{1,512}$/D',$key) || in_array('..',explode('/',$key),true) || str_starts_with($key,'/')) { throw new \DomainException('Invalid object key'); }
         $path='/'.$this->buckets[$kind].'/'.implode('/',array_map('rawurlencode',explode('/',$this->keyPrefix.$key)));
-        $headers=SigV4::headers($method,$this->host,$path,$this->region,$this->access,$this->secret,$body,new \DateTimeImmutable(),$extra);
-        $result=wp_remote_request($this->endpoint.$path,['method'=>$method,'headers'=>$headers,'body'=>$body,
-            'timeout'=>30,'redirection'=>0,'httpversion'=>'1.1','limit_response_size'=>ImageProcessor::LIMIT+1,'decompress'=>false]);
-        if (is_wp_error($result)) { throw new \RuntimeException('Storage transport failed'); }
-        $status=wp_remote_retrieve_response_code($result);
-        if ($status<200 || $status>=300) { throw new \RuntimeException('Storage request failed: '.$status); }
-        $bytes=wp_remote_retrieve_body($result);
-        if (strlen($bytes)>ImageProcessor::LIMIT) { throw new \RuntimeException('Storage response too large'); }
-        return $bytes;
+        // Object operations are idempotent: retries retain the exact key, payload
+        // and conditional headers. Sign anew; never repeat definitive authorization,
+        // precondition, redirect or integrity failures.
+        for($attempt=0;$attempt<3;$attempt++){
+            $headers=SigV4::headers($method,$this->host,$path,$this->region,$this->access,$this->secret,$body,new \DateTimeImmutable(),$extra);
+            $result=wp_remote_request($this->endpoint.$path,['method'=>$method,'headers'=>$headers,'body'=>$body,
+                'timeout'=>30,'redirection'=>0,'httpversion'=>'1.1','limit_response_size'=>ImageProcessor::LIMIT+1,'decompress'=>false]);
+            if(is_wp_error($result)){
+                if($attempt<2){($this->retryDelay)($attempt===0?100000:300000);continue;}
+                throw new \RuntimeException('Storage transport failed');
+            }
+            $bytes=wp_remote_retrieve_body($result);
+            if(strlen($bytes)>ImageProcessor::LIMIT)throw new \RuntimeException('Storage response too large');
+            $status=wp_remote_retrieve_response_code($result);
+            if(in_array($status,[429,502,503,504],true) && $attempt<2){($this->retryDelay)($attempt===0?100000:300000);continue;}
+            if($status<200 || $status>=300)throw new \RuntimeException('Storage request failed: '.$status);
+            return $bytes;
+        }
+        throw new \RuntimeException('Storage transport failed');
     }
 }
