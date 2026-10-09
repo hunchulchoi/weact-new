@@ -7,4 +7,7 @@ artifacts/
 collection/private/
 collection/**/*.log
 collection/**/*.pid
-
+node_modules/
+.next/
+coverage/
+*.tsbuildinfo

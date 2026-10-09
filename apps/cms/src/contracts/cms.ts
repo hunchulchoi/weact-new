@@ -1,0 +1,49 @@
+/** Serializable CMS contracts; authentication and source credentials stay on the server. */
+export type StoryCategory = 'rescue' | 'animal_updates' | 'press' | 'notice' | 'report';
+export type CmsStatus = 'publish' | 'draft' | 'private' | 'pending' | 'future' | 'trash';
+export type CmsSource = 'wordpress' | 'domain';
+export type Operations = { view: boolean; create: boolean; edit: boolean; delete: boolean };
+export type CmsResource = {
+  id: string; label: string; group: string; type: 'page' | 'stories' | 'animals' | 'donations';
+  placement: string; publicUrl: string | null; operations: Operations;
+};
+export type CmsFilters = {
+  q: string; status: 'all' | CmsStatus;
+  sort: 'modified_desc' | 'modified_asc' | 'published_desc' | 'title_asc' | 'title_desc';
+};
+export type ContentSummary = {
+  id: string; source: CmsSource; sourceId: number | null; publicId: string | null;
+  resource: string; title: string; status: CmsStatus; category: StoryCategory | null;
+  author: string | null; createdAt: string | null; modifiedAt: string | null; publishedAt: string | null;
+  publicUrl: string | null; version: string; operations: Operations;
+};
+export type ContentPage = {
+  items: ContentSummary[]; total: number; page: number; perPage: number; hasMore: boolean;
+};
+export type ContentCompatibility = { editable: boolean; warnings: string[] };
+export type EditorDocument = ContentSummary & { html: string; compatibility: ContentCompatibility };
+export type EditorSaveInput = {
+  id: string; resource: string; version: string; title: string; html: string;
+  category: StoryCategory | null; intent: 'draft' | 'save' | 'publish';
+};
+export type MediaAsset = {
+  id: number; url: string; alt: string; caption: string; width: number; height: number;
+};
+export type BlogEditorProps = {
+  initialDocument: EditorDocument;
+  onSave?: (input: EditorSaveInput) => Promise<EditorDocument>;
+  onPreview?: (input: EditorSaveInput) => Promise<string>;
+  onUpload?: (files: File[]) => Promise<MediaAsset[]>;
+  media?: MediaAsset[];
+};
+export type ContentGridProps = {
+  resource: CmsResource; result: ContentPage | null; loading: boolean; error: string | null;
+  filters: CmsFilters; onFiltersChange: (filters: CmsFilters) => void;
+  onPageChange: (page: number) => void; onRetry: () => void;
+  onEdit?: (id: string) => void; onCreate?: () => void;
+};
+export type WorkspaceShellProps = {
+  resources: CmsResource[]; selectedResourceId: string | null;
+  onSelect: (id: string) => void; actorLabel: string; onLogout?: () => void;
+  children: import('react').ReactNode;
+};
