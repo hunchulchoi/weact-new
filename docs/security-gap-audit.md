@@ -6,7 +6,7 @@
 **실제 `.env` / `.env.runtime` 값·비밀 미열람.** stage·network 테스트·서비스·commit·core 수정 없음.
 CP21 full regression과 무관(기존 소스/테스트 동결 유지).
 
-상태 표기: **implemented** / **untested** / **missing**.  
+상태 표기: **implemented** / **untested** / **missing**.
 권한 우회를 identity 모호성만으로 단정하지 않음(`docs/rest-route-identity-design.md`와 동일).
 
 ---
@@ -100,19 +100,19 @@ CP21 full regression과 무관(기존 소스/테스트 동결 유지).
 
 ## Prioritized next implementation (root)
 
-1. **P0 — 프로덕션 쿠키·TLS 계약**  
+1. **P0 — 프로덕션 쿠키·TLS 계약**
    HTTPS 종료 + `Secure`/`HttpOnly`/`SameSite` 정책 문서화·설정(또는 WP 상수/서버 설정). stage는 loopback HTTP 유지 가능하나 prod 경로 분리.
-2. **P0 — CSRF 수용 테스트**  
+2. **P0 — CSRF 수용 테스트**
    로그인 세션 + 잘못된/누락 nonce POST → 403; 유효 nonce만 변경 허용(관리 REST).
-3. **P1 — 로그인 throttling**  
+3. **P1 — 로그인 throttling**
    WP 플러그인 또는 리버스프록시 rate-limit; 실패 로그·락아웃 정책.
-4. **P1 — 비밀번호 변경/복구 후 세션 폐기 검증**  
+4. **P1 — 비밀번호 변경/복구 후 세션 폐기 검증**
    변경 직후 타 세션 쿠키 무효; 자동화 1건.
-5. **P1 — 역할/cap 회수 후 세션 정책**  
+5. **P1 — 역할/cap 회수 후 세션 정책**
    선택: 회수 시 `WP_Session_Tokens::destroy_all_for_user`; 최소 untested→tested로 “다음 요청 403” 고정.
-6. **P2 — `.env.example` tracked 템플릿**  
+6. **P2 — `.env.example` tracked 템플릿**
    키 이름만(값 플레이스홀더), `WEACT_ALLOW_STAGE_HTTP` prod 금지 주석.
-7. **P2 — REST identity stage 검수 완료**  
+7. **P2 — REST identity stage 검수 완료**
    `rest-route-identity-design.md` RED→GREEN (권한 우회 단정 없이 경로/대상 일치).
 
 ---
