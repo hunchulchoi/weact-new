@@ -42,27 +42,66 @@
   const TABS = ['available', 'preparing', 'adopted', 'honorary'];
   const STATE_KEYS = ['q', 'species', 'sex', 'min_age', 'max_age', 'min_weight', 'max_weight'];
   let offset = 0, tab = 'available', abort, sequence = 0, searchTimer, hasMore = false, pending = false;
-  let homePrev, homeNext;
+  let homePrev, homeNext, homeDots, homeProgress, homeAutoplay = false;
+  let restartHomeAuto = () => {};
+  const homeStep = () => {
+    const card = results.querySelector('.animal-card');
+    return (card?.offsetWidth || 280) + 22;
+  };
+  const homePageTotal = () => {
+    const max = Math.max(0, results.scrollWidth - results.clientWidth);
+    return Math.max(1, Math.round(max / homeStep()) + 1);
+  };
+  const homePageIndex = () => Math.min(homePageTotal() - 1, Math.max(0, Math.round(results.scrollLeft / homeStep())));
   const updateHomeNav = () => {
     if (!homePrev) return;
-    homePrev.disabled = results.scrollLeft < 10;
-    homeNext.disabled = !hasMore && results.scrollLeft + results.clientWidth >= results.scrollWidth - 10;
+    const max = Math.max(0, results.scrollWidth - results.clientWidth);
+    homePrev.disabled = results.scrollLeft < 8;
+    homeNext.disabled = !hasMore && results.scrollLeft >= max - 8;
+    if (!homeDots) return;
+    const total = homePageTotal();
+    const active = homePageIndex();
+    if (homeDots.childElementCount !== total) {
+      homeDots.replaceChildren();
+      for (let i = 0; i < total; i++) {
+        const dot = node('button', 'home-dot');
+        dot.type = 'button';
+        dot.setAttribute('aria-label', (i + 1) + '번째 친구 묶음');
+        dot.addEventListener('click', () => {
+          results.scrollTo({left: i * homeStep(), behavior: 'smooth'});
+          restartHomeAuto();
+        });
+        homeDots.append(dot);
+      }
+    }
+    [...homeDots.children].forEach((dot, i) => {
+      const on = i === active;
+      dot.classList.toggle('is-active', on);
+      dot.setAttribute('aria-current', on ? 'true' : 'false');
+    });
+    homeProgress?.classList.toggle('is-running', homeAutoplay);
   };
   const cancelSearch = () => clearTimeout(searchTimer);
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-  const icon = (path) => '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="'+path+'" fill="currentColor"/></svg>';
+  const svg = (body) => '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true">'+body+'</svg>';
   const ICONS = {
-    dog: icon('M8 1.6c-.7 0-1.3.4-1.6 1L5.2 5.1 2.8 4.4a.8.8 0 0 0-.9.5l-.4 1.2a.8.8 0 0 0 .5.9l2.2.8-.2 2.6c1 .7 2.2 1.1 3.5 1.1s2.5-.4 3.5-1.1l-.2-2.6 2.2-.8a.8.8 0 0 0 .5-.9l-.4-1.2a.8.8 0 0 0-.9-.5l-2.4.7L9.6 2.6A1.8 1.8 0 0 0 8 1.6Zm-2.2 9.2c-.5.5-.8 1.2-.8 2 0 .7.6 1.2 1.2 1.2h3.6c.6 0 1.2-.5 1.2-1.2 0-.8-.3-1.5-.8-2-.7.3-1.5.5-2.2.5s-1.5-.2-2.2-.5Z'),
-    cat: icon('M2.2 4.2 4.5 5.4A4.8 4.8 0 0 1 8 4.2c1.3 0 2.5.4 3.5 1.2l2.3-1.2.8 1.6-1.7 1A4.8 4.8 0 0 1 12.8 9c0 2.4-2.1 4.3-4.8 4.3S3.2 11.4 3.2 9c0-.8.2-1.6.5-2.2l-1.7-1 .2-1.6Zm3.3 4.3a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm5 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z'),
-    rabbit: icon('M5 1.5c-.8 0-1.5.9-1.5 2.2 0 .8.3 1.5.7 1.9A3.8 3.8 0 0 0 2.5 9c0 2.2 2.1 4 4.7 4h1.6c2.6 0 4.7-1.8 4.7-4a3.8 3.8 0 0 0-1.7-3.4c.4-.4.7-1.1.7-1.9 0-1.3-.7-2.2-1.5-2.2-.6 0-1.2.5-1.4 1.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C6.2 2 5.6 1.5 5 1.5ZM6.2 9.2a1 1 0 1 1-2 0 1 1 0 0 1 2 0Zm5.6 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'),
-    goat: icon('M3 5.2 1.6 3.4l1.4-.8L4.5 4c.9-.6 2-1 3.1-1.1V1.5h1.4v1.4c1.1.1 2.2.5 3.1 1.1l1.5-1.4 1.4.8L13 5.2c.6.9 1 2 1 3.1 0 2.8-2.5 5-5.5 5h-.5c-3 0-5.5-2.2-5.5-5 0-1.1.4-2.2 1-3.1Zm3.2 3.3a1.1 1.1 0 1 0-2.2 0 1.1 1.1 0 0 0 2.2 0Zm5.8 0a1.1 1.1 0 1 0-2.2 0 1.1 1.1 0 0 0 2.2 0Z'),
-    unknown: icon('M8 1.5A6.5 6.5 0 1 0 14.5 8 6.5 6.5 0 0 0 8 1.5Zm0 2.2a1.8 1.8 0 0 1 1.8 1.9c0 1.1-.6 1.6-1.2 2.1-.5.4-.8.7-.8 1.3v.4H6.7v-.5c0-1 .5-1.5 1.1-2 .6-.5.9-.8.9-1.3a.9.9 0 0 0-.9-.9.9.9 0 0 0-.9.9H5.2A2.8 2.8 0 0 1 8 3.7ZM8.8 11.8a.9.9 0 1 1-.9-.9.9.9 0 0 1 .9.9Z'),
-    female: icon('M8 1.5A4.2 4.2 0 1 0 9.7 9.3l1.1 1.1H12v1.5h-1.2v1.2H9.3v-1.2H7.5V10.4h1.2l-1-1A4.2 4.2 0 0 0 8 1.5Zm0 1.5a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.4Z'),
-    male: icon('M9.2 1.5h5.3V6.8h-1.5V4.6L10.5 7c.6.8 1 1.8 1 2.9A4.4 4.4 0 1 1 7.1 5.5c1.1 0 2.1.4 2.9 1l2.5-2.5H9.2V1.5ZM6.1 8.4a2.9 2.9 0 1 0 0 5.8 2.9 2.9 0 0 0 0-5.8Z'),
-    weight: icon('M3.2 3.5h9.6c.7 0 1.2.5 1.2 1.2v8.1c0 .7-.5 1.2-1.2 1.2H3.2c-.7 0-1.2-.5-1.2-1.2V4.7c0-.7.5-1.2 1.2-1.2Zm1.3 1.5v7.5h7V5H4.5Zm3.5-.2a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm0 2.6c-1.4 0-2.5 1-2.5 2.4h5c0-1.4-1.1-2.4-2.5-2.4Z'),
+    // Dog head: snout + ears (readable at 16px)
+    dog: svg('<path fill="currentColor" d="M6.2 8.2c-.9-1.7-2.4-2.4-3.4-2.2-.4.1-.6.5-.5.9.4 1.4 1.5 2.4 2.6 3.1-.2.7-.3 1.4-.3 2.1 0 3.4 2.8 5.9 6.4 5.9s6.4-2.5 6.4-5.9c0-.7-.1-1.4-.3-2.1 1.1-.7 2.2-1.7 2.6-3.1.1-.4-.1-.8-.5-.9-1-.2-2.5.5-3.4 2.2-1-.5-2.1-.8-3.3-.8s-2.3.3-3.3.8Zm2.6 3.5a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Zm6.4 0a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Zm-4.5 3.3h2.6c.4 0 .7.4.5.8-.4.9-1.2 1.4-1.8 1.4s-1.4-.5-1.8-1.4c-.2-.4.1-.8.5-.8Z"/>'),
+    // Cat face: pointed ears + eyes + nose
+    cat: svg('<path fill="currentColor" d="M5 4.5 7.8 7A6.8 6.8 0 0 1 12 5.8c1.5 0 2.9.4 4.2 1.2L19 4.5l1.2 2.2-1.8 1.3A6.7 6.7 0 0 1 18.8 11c0 3.5-3 6.3-6.8 6.3S5.2 14.5 5.2 11c0-1.1.3-2.1.8-3L4 6.7 5 4.5ZM9 10.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Zm6 0a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4Zm-3 3.4c.9 0 1.6.4 2 .9.2.2.1.6-.2.7-.5.2-1.1.3-1.8.3s-1.3-.1-1.8-.3c-.3-.1-.4-.5-.2-.7.4-.5 1.1-.9 2-.9Z"/>'),
+    // Rabbit: long ears first
+    rabbit: svg('<path fill="currentColor" d="M8.2 2.2c-1.3 0-2.4 1.8-2.4 4 0 1.1.4 2.1 1 2.7A5 5 0 0 0 5 12.2C5 15.5 7.9 18 12 18s7-2.5 7-5.8a5 5 0 0 0-1.8-3.3c.6-.6 1-1.6 1-2.7 0-2.2-1.1-4-2.4-4-1 0-1.9.9-2.2 2.2-.5-.2-1-.3-1.6-.3s-1.1.1-1.6.3c-.3-1.3-1.2-2.2-2.2-2.2ZM9.2 11a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Zm5.6 0a1.3 1.3 0 1 1 0 2.6 1.3 1.3 0 0 1 0-2.6Z"/>'),
+    // Goat: curved horns + beard
+    goat: svg('<path fill="currentColor" d="M7.2 5.2 4.8 2.8l1.5-1.2 2.5 2.4c.9-.5 2-.8 3.2-.8s2.3.3 3.2.8l2.5-2.4 1.5 1.2-2.4 2.4c.9 1 1.5 2.3 1.5 3.8 0 3.3-2.9 5.8-6.3 5.8h-.6c-3.4 0-6.3-2.5-6.3-5.8 0-1.5.6-2.8 1.5-3.8Zm1.6 3.5a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm6.4 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6ZM12 14.2c.7 0 1.3.2 1.7.5v2.6c0 .4-.4.7-.8.5-.5-.3-1.2-.3-1.8 0-.4.2-.8-.1-.8-.5v-2.6c.4-.3 1-.5 1.7-.5Z"/>'),
+    unknown: svg('<path fill="currentColor" d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm0 3.2a3 3 0 0 1 3 3.2c0 1.7-1 2.5-1.9 3.2-.8.6-1.3 1-1.3 1.9v.5H9.9v-.6c0-1.5.8-2.3 1.7-3 .8-.6 1.4-1.1 1.4-1.8a1.5 1.5 0 0 0-1.5-1.5 1.5 1.5 0 0 0-1.5 1.5H8A3.5 3.5 0 0 1 12 5.2Zm1.3 11.2a1.3 1.3 0 1 1-1.3-1.3 1.3 1.3 0 0 1 1.3 1.3Z"/>'),
+    // Classic Mars / Venus
+    male: svg('<path fill="currentColor" d="M14 3h7v7h-2.2V6.8l-3.7 3.7A6 6 0 1 1 13.5 9l3.7-3.7H14V3ZM9.5 11.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/>'),
+    female: svg('<path fill="currentColor" d="M12 2a6.2 6.2 0 0 1 2.5 11.9L15.8 15H18v2.2h-2.2V20H13.6v-2.8h-1.8v-2.2h1.4l-1.3-1.3A6.2 6.2 0 1 1 12 2Zm0 2.2a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/>'),
+    // Scale with dial
+    weight: svg('<path fill="currentColor" d="M7 3.5h10v2.2H7V3.5Zm-2.2 3h14.4c.9 0 1.6.7 1.6 1.6v11c0 .9-.7 1.6-1.6 1.6H4.8c-.9 0-1.6-.7-1.6-1.6v-11c0-.9.7-1.6 1.6-1.6Zm1.6 2.2v9.6h11.2V8.7H5.4Zm6.6 1.4a2.4 2.4 0 0 1 2.2 3.4l1.5 2.2h-7.4l1.5-2.2A2.4 2.4 0 0 1 12 10.1Z"/>'),
   };
-  function chip(kind, iconKey, label) {
-    const el = node('span', 'animal-chip animal-chip--'+kind);
+  function chip(tone, iconKey, label) {
+    const el = node('span', 'animal-chip animal-chip--'+tone);
     const mark = node('span', 'animal-chip-icon');
     mark.setAttribute('aria-hidden', 'true');
     mark.innerHTML = ICONS[iconKey] || ICONS.unknown;
@@ -86,12 +125,12 @@
     const meta = node('div', 'animal-meta');
     const speciesCode = ['dog','cat','rabbit','goat'].includes(animal.species_code) ? animal.species_code : 'unknown';
     const species = {dog:'개',cat:'고양이',rabbit:'토끼',goat:'염소',unknown:'종류 확인 중'}[speciesCode];
-    const sexKey = ['male','female'].includes(animal.sex) ? animal.sex : 'unknown';
-    const sex = {male:'남아',female:'여아',unknown:'성별 확인 중'}[sexKey];
+    const sexKey = ['male','female'].includes(animal.sex) ? animal.sex : 'sex-unknown';
+    const sex = {male:'남아',female:'여아','sex-unknown':'성별 확인 중'}[sexKey];
     meta.append(
-      chip('species', speciesCode, species),
-      chip('sex', sexKey === 'unknown' ? 'unknown' : sexKey, sex),
-      chip('weight', 'weight', animal.weight_kg === null ? '체중 확인 중' : `${animal.weight_kg} kg`)
+      chip(speciesCode, speciesCode, species),
+      chip(sexKey, sexKey === 'sex-unknown' ? 'unknown' : sexKey, sex),
+      chip(animal.weight_kg === null ? 'weight-pending' : 'weight', 'weight', animal.weight_kg === null ? '체중 확인 중' : `${animal.weight_kg} kg`)
     );
     foot.append(meta);
     link.append(photo, foot); return link;
@@ -175,18 +214,26 @@
   });
   more?.addEventListener('click',() => load(false));
   if (isHome) {
+    const controls = node('div', 'home-controls');
+    homeDots = node('div', 'home-indicators');
+    homeDots.setAttribute('role', 'tablist');
+    homeDots.setAttribute('aria-label', '친구 슬라이드');
+    homeProgress = node('span', 'home-progress');
+    homeProgress.setAttribute('aria-hidden', 'true');
     const nav = node('div', 'home-nav');
     homePrev = node('button', '', '←'); homeNext = node('button', '', '→');
     homePrev.type = homeNext.type = 'button';
     homePrev.setAttribute('aria-label', '이전 친구들'); homeNext.setAttribute('aria-label', '다음 친구들');
-    const slide = (dir, count = 2) => {
-      const cardWidth = results.querySelector('.animal-card')?.offsetWidth || 300;
-      results.scrollBy({left: dir * (cardWidth + 22) * count, behavior: 'smooth'});
+    const slide = (dir) => {
+      const max = Math.max(0, results.scrollWidth - results.clientWidth);
+      const next = Math.min(max, Math.max(0, results.scrollLeft + dir * homeStep()));
+      results.scrollTo({left: next, behavior: 'smooth'});
     };
-    homePrev.addEventListener('click', () => slide(-1));
-    homeNext.addEventListener('click', () => slide(1));
+    homePrev.addEventListener('click', () => { slide(-1); restartHomeAuto(); });
+    homeNext.addEventListener('click', () => { slide(1); restartHomeAuto(); });
     nav.append(homePrev, homeNext);
-    results.after(nav);
+    controls.append(homeDots, homeProgress, nav);
+    results.after(controls);
     let scrollTick = false;
     results.addEventListener('scroll', () => {
       if (scrollTick) return; scrollTick = true;
@@ -201,25 +248,67 @@
     });
     window.addEventListener('resize', updateHomeNav);
     const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-    let autoTimer;
-    const schedule = () => { clearTimeout(autoTimer); autoTimer = setTimeout(autoStep, 4500); };
-    const autoStep = () => {
-      if (document.hidden) { schedule(); return; }
-      const atEnd = results.scrollLeft + results.clientWidth >= results.scrollWidth - 10;
-      if (atEnd && hasMore) { if (!pending) load(false); schedule(); return; }
-      if (atEnd) results.scrollTo({left: 0, behavior: 'smooth'});
-      else slide(1, 1);
-      schedule();
+    let autoTimer, inView = true, hovering = false;
+    const AUTO_MS = 5200;
+    const canAuto = () => !reducedMotion.matches && !document.hidden && inView && !hovering;
+    const stopHomeAuto = () => {
+      homeAutoplay = false;
+      clearTimeout(autoTimer);
+      homeProgress?.classList.remove('is-running');
     };
-    const pause = () => clearTimeout(autoTimer);
-    const resume = () => { if (!reducedMotion.matches) schedule(); };
-    [results, nav].forEach(el => {
+    const scheduleHomeAuto = () => {
+      stopHomeAuto();
+      if (!canAuto()) { updateHomeNav(); return; }
+      homeAutoplay = true;
+      updateHomeNav();
+      // restart CSS progress animation
+      if (homeProgress) {
+        homeProgress.classList.remove('is-running');
+        void homeProgress.offsetWidth;
+        homeProgress.style.setProperty('--home-auto-ms', AUTO_MS + 'ms');
+        homeProgress.classList.add('is-running');
+      }
+      autoTimer = setTimeout(autoStep, AUTO_MS);
+    };
+    restartHomeAuto = () => scheduleHomeAuto();
+    const autoStep = () => {
+      if (!canAuto()) { scheduleHomeAuto(); return; }
+      const max = Math.max(0, results.scrollWidth - results.clientWidth);
+      const atEnd = results.scrollLeft >= max - 8;
+      if (atEnd && hasMore) {
+        if (!pending) load(false);
+        autoTimer = setTimeout(autoStep, 900);
+        return;
+      }
+      if (atEnd) {
+        results.scrollTo({left: 0, behavior: reducedMotion.matches ? 'auto' : 'smooth'});
+        autoTimer = setTimeout(scheduleHomeAuto, 780);
+        return;
+      }
+      slide(1);
+      const onEnd = () => { results.removeEventListener('scrollend', onEnd); scheduleHomeAuto(); };
+      if ('onscrollend' in window) results.addEventListener('scrollend', onEnd, {once: true});
+      else autoTimer = setTimeout(scheduleHomeAuto, 680);
+    };
+    const section = results.closest('.animal-section') || results;
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver((entries) => {
+        inView = entries.some((e) => e.isIntersecting && e.intersectionRatio > 0.35);
+        if (inView) scheduleHomeAuto(); else stopHomeAuto();
+      }, {threshold: [0, 0.35, 0.7]}).observe(section);
+    }
+    const pause = () => { hovering = true; stopHomeAuto(); };
+    const resume = () => { hovering = false; scheduleHomeAuto(); };
+    [results, controls].forEach((el) => {
       el.addEventListener('pointerenter', pause);
       el.addEventListener('pointerleave', resume);
       el.addEventListener('focusin', pause);
-      el.addEventListener('focusout', resume);
+      el.addEventListener('focusout', (e) => { if (!controls.contains(e.relatedTarget) && !results.contains(e.relatedTarget)) resume(); });
     });
-    resume();
+    document.addEventListener('visibilitychange', () => { if (document.hidden) stopHomeAuto(); else scheduleHomeAuto(); });
+    reducedMotion.addEventListener?.('change', () => scheduleHomeAuto());
+    new MutationObserver(() => updateHomeNav()).observe(results, {childList: true});
+    scheduleHomeAuto();
   }
   if (isAdopt) applyUrlState();
   load(true);
