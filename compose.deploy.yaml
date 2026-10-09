@@ -43,9 +43,8 @@ x-weact-env: &weact-env
   WEACT_DATA_SCOPE: weact-new
   WEACT_SCHEMA_PATH: /workspace/db/schema.sql
   WEACT_HTTP_PORT: "${WEACT_HTTP_PORT:-80}"
-  # Storage only allows plain HTTP for the explicitly scoped stage hostname.
-  # The internal `minio` alias is rejected, even on this stage host.
-  WEACT_S3_ENDPOINT: "${S3_ENDPOINT:-http://stage.devfor.link:9000}"
+  # On the stage server, use the existing MinIO over its Docker network.
+  WEACT_S3_ENDPOINT: "${S3_ENDPOINT:-http://minio:9000}"
   WEACT_S3_REGION: "${S3_REGION:-us-east-1}"
   WEACT_S3_FORCE_PATH_STYLE: "${S3_FORCE_PATH_STYLE:-true}"
   WEACT_S3_ACCESS_KEY: "${S3_ACCESS_KEY:?set in stack env}"
@@ -56,6 +55,7 @@ x-weact-env: &weact-env
   WEACT_S3_BUCKET_DERIVATIVES: "${S3_BUCKET:?}"
   WEACT_S3_KEY_PREFIX: weact-new/
   WEACT_ALLOW_STAGE_HTTP: "1"
+  WEACT_ALLOW_STAGE_INTERNAL_S3: "1"
 
 services:
   wordpress:

@@ -17,13 +17,19 @@ final class Storage
         $this->endpoint=rtrim(getenv('WEACT_S3_ENDPOINT')?:'','/');
         $url=parse_url($this->endpoint);
         if (!$url || isset($url['user']) || isset($url['pass']) || isset($url['query']) || isset($url['fragment']) || !empty($url['path'])) { throw new \RuntimeException('Storage endpoint misconfigured'); }
-        $stageHost=wp_get_environment_type()==='staging' && ($url['host']??'')==='stage.devfor.link';
-        if($stageHost && getenv('WEACT_DATA_SCOPE')!=='weact-new')throw new \DomainException('Stage application scope required');
-        $stage=$stageHost && getenv('WEACT_ALLOW_STAGE_HTTP')==='1';
+        $stageEnvironment=wp_get_environment_type()==='staging';
+        $stageHost=$stageEnvironment && ($url['host']??'')==='stage.devfor.link';
+        // Only the deployed app opts into the existing stage Docker service.
+        // Local development continues to use stage.devfor.link, with no local MinIO.
+        $stageInternal=$stageEnvironment && getenv('WEACT_ALLOW_STAGE_INTERNAL_S3')==='1'
+            && ($url['host']??'')==='minio' && ($url['port']??null)===9000;
+        $stageScoped=$stageHost || $stageInternal;
+        if($stageScoped && getenv('WEACT_DATA_SCOPE')!=='weact-new')throw new \DomainException('Stage application scope required');
+        $stage=$stageScoped && getenv('WEACT_ALLOW_STAGE_HTTP')==='1';
         if (($url['scheme']??'')!=='https' && !(($url['scheme']??'')==='http' && $stage)) { throw new \RuntimeException('Storage requires HTTPS or explicit stage configuration'); }
         $this->keyPrefix=getenv('WEACT_S3_KEY_PREFIX')?:'';
         if($this->keyPrefix!=='' && (!preg_match('/^[a-z0-9][a-z0-9_\/-]{0,99}\/$/D',$this->keyPrefix) || in_array('..',explode('/',$this->keyPrefix),true)))throw new \DomainException('Unsafe storage namespace');
-        if($stageHost && $this->keyPrefix!=='weact-new/')throw new \DomainException('Stage storage namespace required');
+        if($stageScoped && $this->keyPrefix!=='weact-new/')throw new \DomainException('Stage storage namespace required');
         $this->host=$url['host'].(isset($url['port'])?':'.$url['port']:'');
         $this->access=getenv('WEACT_S3_ACCESS_KEY')?:''; $this->secret=getenv('WEACT_S3_SECRET_KEY')?:'';
         $this->region=getenv('WEACT_S3_REGION')?:'us-east-1';

@@ -18,6 +18,30 @@ foreach(['http://minio:9000','http://localhost:9000'] as $disallowed){
     catch(RuntimeException $expected){if($expected->getMessage()!=='Storage requires HTTPS or explicit stage configuration')throw $expected;}
 }
 putenv('WEACT_S3_ENDPOINT=http://stage.devfor.link:19000');
+// Deployment explicitly trusts the existing stage Docker service, with the same scope fences.
+putenv('WEACT_S3_ENDPOINT=http://minio:9000');putenv('WEACT_ALLOW_STAGE_INTERNAL_S3=1');
+$s=new \Weact\Storage();$s->get('originals','originals/synthetic/v1/source.png');
+if($seen!=='http://minio:9000/weact/weact-new/originals/synthetic/v1/source.png')throw new RuntimeException('Internal stage storage namespace missing');
+foreach(['http://minio:9001','http://minio','http://localhost:9000','http://other-minio:9000'] as $disallowed){
+    putenv('WEACT_S3_ENDPOINT='.$disallowed);
+    try{new \Weact\Storage();throw new LogicException('Unexpected internal endpoint accepted');}
+    catch(RuntimeException $expected){if($expected->getMessage()!=='Storage requires HTTPS or explicit stage configuration')throw $expected;}
+}
+putenv('WEACT_S3_ENDPOINT=http://minio:9000');
+foreach(['production','development'] as $disallowedEnvironment){
+    $environment=$disallowedEnvironment;
+    try{new \Weact\Storage();throw new LogicException('Internal HTTP accepted outside staging');}
+    catch(RuntimeException $expected){if($expected->getMessage()!=='Storage requires HTTPS or explicit stage configuration')throw $expected;}
+}
+$environment='staging';putenv('WEACT_ALLOW_STAGE_HTTP=0');
+try{new \Weact\Storage();throw new LogicException('Internal HTTP accepted without transport opt-in');}catch(RuntimeException $expected){}
+putenv('WEACT_ALLOW_STAGE_HTTP=1');putenv('WEACT_DATA_SCOPE=other-app');
+try{new \Weact\Storage();throw new LogicException('Internal HTTP accepted for another app');}catch(DomainException $expected){}
+putenv('WEACT_DATA_SCOPE=weact-new');putenv('WEACT_S3_KEY_PREFIX=other-app/');
+try{new \Weact\Storage();throw new LogicException('Internal HTTP accepted for another prefix');}catch(DomainException $expected){}
+putenv('WEACT_S3_KEY_PREFIX=weact-new/');putenv('WEACT_ALLOW_STAGE_INTERNAL_S3=0');
+try{new \Weact\Storage();throw new LogicException('Internal HTTP accepted without internal opt-in');}catch(RuntimeException $expected){}
+putenv('WEACT_S3_ENDPOINT=http://stage.devfor.link:19000');
 $environment='production';try{new \Weact\Storage();throw new RuntimeException('Production HTTP accepted');}catch(RuntimeException $e){if($e->getMessage()==='Production HTTP accepted')throw $e;}
 $environment='staging';putenv('WEACT_ALLOW_STAGE_HTTP=0');try{new \Weact\Storage();throw new RuntimeException('Unapproved HTTP accepted');}catch(RuntimeException $e){if($e->getMessage()==='Unapproved HTTP accepted')throw $e;}
 putenv('WEACT_ALLOW_STAGE_HTTP=1');putenv('WEACT_S3_KEY_PREFIX=../');try{new \Weact\Storage();throw new RuntimeException('Unsafe namespace accepted');}catch(DomainException $expected){}

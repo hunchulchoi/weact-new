@@ -1,5 +1,8 @@
 # CP32 · 배포 목록 API의 저장소 설정 불일치
 
+**정정: 아래 CP32의 외부 주소 전환은 CP33에서 철회했다. stage 서버 내부에서는
+`http://minio:9000`이 맞다. 현재 적용 계약은 마지막 CP33 절을 따른다.**
+
 실제 사이트의 pretty REST와 `?rest_route=` 목록 요청 모두 HTTP500 `weact_failure`였다.
 실행 중인 WordPress에서 Repository를 직접 호출해
 `Storage requires HTTPS or explicit stage configuration` 예외를 확인했다.
@@ -27,3 +30,23 @@ HTML cache1, 공개 접근성3. 읽기 전용 서브 에이전트 검토에서 �
 
 배포 완료는 실제 공개 목록 200, 탭별 데이터 수, 사진 200/유효 WebP, 홈 카드 표시와
 상세 화면으로 검증하고 Plane에 결과를 기록한다.
+
+## CP33 · stage Docker 내부 MinIO 경로 지원
+
+사용자가 stage 서버에서는 `minio:9000`을 사용한다고 확인했다. CP32에서 저장소의
+외부 접속 주소를 배포 환경에 적용한 판단이 잘못됐다. 실제 결함은 Storage가 기존
+stage 내부 서비스 주소를 지원하지 못한 것이었다.
+
+- 배포 기본값과 Portainer `S3_ENDPOINT`를 `http://minio:9000`으로 복원한다.
+- 배포 compose에만 `WEACT_ALLOW_STAGE_INTERNAL_S3=1`을 지정한다.
+- 내부 HTTP는 staging 환경 + 이 명시적 opt-in + 정확한 host `minio`/port `9000`
+  + `WEACT_ALLOW_STAGE_HTTP=1` + `weact-new` scope + `weact-new/` prefix에서만 허용한다.
+- 로컬 compose는 바꾸지 않는다. 로컬 개발은 외부 `stage.devfor.link`에 연결하며
+  로컬 MinIO/DB를 새로 실행하지 않는다. 기존 stage Docker MinIO를 사용한다.
+
+TDD RED 4 tests 중 2 failures 후 구현. 최종 집중 24 tests GREEN(41.075s): 배포3,
+브랜드5, 도메인10, 자산버전1, HTML cache1, storage retry1, 공개 접근성3.
+내부 서비스의 정상 GET URL/prefix뿐 아니라 잘못된 host/port, production/development,
+내부·HTTP opt-in 누락, 다른 scope/prefix 거절을 검사했다.
+ignored 기록: `artifacts/data-cp33-{red,final}.txt`. 전체 회귀 실행을 의미하지 않는다.
+실제 배포 endpoint와 목록·사진·홈·상세의 최종 검증은 Plane에 기록한다.

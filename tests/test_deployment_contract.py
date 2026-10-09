@@ -26,14 +26,15 @@ class DeploymentContractTests(unittest.TestCase):
     def test_default_storage_endpoint_matches_stage_allowance(self):
         for service in ('wordpress', 'wpcli'):
             env = self.config()['services'][service]['environment']
-            self.assertEqual(env['WEACT_S3_ENDPOINT'], 'http://stage.devfor.link:9000')
+            self.assertEqual(env['WEACT_S3_ENDPOINT'], 'http://minio:9000')
             self.assertEqual(env['WEACT_ALLOW_STAGE_HTTP'], '1')
+            self.assertEqual(env['WEACT_ALLOW_STAGE_INTERNAL_S3'], '1')
             self.assertEqual(env['WEACT_DATA_SCOPE'], 'weact-new')
             self.assertEqual(env['WEACT_S3_KEY_PREFIX'], 'weact-new/')
             self.assertIn("define('WP_ENVIRONMENT_TYPE', 'staging')", env['WORDPRESS_CONFIG_EXTRA'])
 
     def test_explicit_stage_endpoint_is_preserved(self):
-        for endpoint in ('http://stage.devfor.link:19000', 'https://stage.devfor.link'):
+        for endpoint in ('http://minio:9000', 'http://stage.devfor.link:19000', 'https://stage.devfor.link'):
             config = self.config(endpoint)
             for service in ('wordpress', 'wpcli'):
                 self.assertEqual(config['services'][service]['environment']['WEACT_S3_ENDPOINT'], endpoint)
