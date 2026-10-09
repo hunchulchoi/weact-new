@@ -65,10 +65,10 @@ class CmsThemeTests(unittest.TestCase):
   nginx=(ROOT/'docker/nginx/default.conf').read_text()
   self.assertIn('location ^~ /wp-content/uploads/',nginx)
   self.assertIn('return 404;',nginx)
- def render_stories(self, layout='board', tab='animal_updates'):
+ def render_stories(self, layout='board', tab='animal_updates', image=None):
   fixture={'view':'stories','cms_tab':tab,'cms_layout':layout,'cms_page':2,'cms_has_next':True,
    'cms_stories':[{'public_id':'00000000-0000-4000-8000-000000000001','kind':'story','board_tab':'animal_updates',
-   'title':'합성 동물 근황','summary':'검토용 소식 요약','published_at':None,'image':None}]}
+   'title':'합성 동물 근황','summary':'검토용 소식 요약','published_at':None,'image':image}]}
   php=r'''namespace Weact { final class CmsCategory { public const TABS=['rescue'=>'구조 소식','animal_updates'=>'구조 동물 소식','press'=>'언론 보도','notice'=>'공지사항','report'=>'활동 보고']; public static function normalizeTab($tab){return $tab===''?'all':($tab==='story'?'rescue':$tab);} } } namespace { $config=json_decode(base64_decode($argv[1]),true);$view='stories';$home='/';$e=fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES);function weact_detail_date($v){return $v?:'게시일 미상';}require '/app/wp-content/themes/weact/cms-template.php'; }'''
   import base64
   encoded=base64.b64encode(json.dumps(fixture,ensure_ascii=False).encode()).decode()
