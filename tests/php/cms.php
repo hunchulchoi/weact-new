@@ -56,6 +56,7 @@ function delete_option($key): bool{global$options;unset($options[$key]);return t
 function post_password_required($post): bool{return$post->post_password!=='';}
 function get_post($post=null){return$post instanceof WP_Post?$post:null;}
 
+require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsCategory.php';
 $path=__DIR__.'/../../wp-content/plugins/weact-core/src/Cms.php';
 require $path;
 $assertions=0;
@@ -78,7 +79,7 @@ foreach(['weact_page','weact_story']as$type){
     }
     check($capability==='edit_weact_contents','Native editor must use dedicated content capability');
 }
-foreach(['_weact_public_id','_weact_content_kind']as$key){
+foreach(['_weact_public_id','_weact_content_kind','_weact_board_tab']as$key){
     check(isset($metas['weact_story'][$key]),'Story identity metadata must be registered');
     $args=$metas['weact_story'][$key];
     check(($args['single']??false)===true && ($args['type']??null)==='string','Story metadata must be single string');
@@ -206,6 +207,10 @@ check($write['table']==='cms_test_weact_contents' && $write['where']===['id'=>'5
 check($write['data']['public_id']===$uuid && $write['data']['slug']==='legacy-story-slug','Native edits must preserve legacy UUID and slug');
 check($write['data']['title']==='Edited native title' && $write['data']['body_html']==='Edited native body','Native title/body edits must synchronize');
 check($write['data']['kind']==='notice' && $write['data']['publication_status']==='published' && $write['data']['version']===10,'Native content kind/publication/version must synchronize');
+$wpdb=new CmsDb();$postMeta[1]['_weact_board_tab']='press';
+\Weact\Cms::syncPost(1,$post,true);
+check($wpdb->writes[0]['data']['kind']==='story','Explicit board category must synchronize its compatible domain kind');
+unset($postMeta[1]['_weact_board_tab']);
 $wpdb=new CmsDb();$wpdb->failOnce=true;$post->post_status='draft';
 \Weact\Cms::syncPost(1,$post,true);
 check(count($wpdb->writes)===2 && $wpdb->writes[1]['data']['publication_status']==='hidden','Failed native hiding edit must fail closed');

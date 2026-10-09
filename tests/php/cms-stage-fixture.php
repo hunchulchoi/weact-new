@@ -46,6 +46,9 @@ if($mode==='cleanup'){
         $current=get_option('weact_board_layouts',null);
         if($current!==$state['board_original'] && !in_array($current,$state['board_owned_values'],true))throw new RuntimeException('CMS board setting acquired external changes');
         if($current!==$state['board_original']){
+            \Weact\CmsBoard::sanitize($current);
+            foreach($state['board_owned_values']as$owned)\Weact\CmsBoard::sanitize($owned);
+            \Weact\CmsBoard::sanitize($state['board_baseline']);
             if($state['board_original']===null)delete_option('weact_board_layouts');
             else update_option('weact_board_layouts',$state['board_original'],false);
         }
@@ -62,8 +65,11 @@ if(is_wp_error($uid))throw new RuntimeException('CMS fixture user creation faile
 $state=['user_id'=>(int)$uid,'posts'=>[],'attachment_id'=>0];update_option($key,$state,false);
 if($mode==='setup-board'){
     $state['board_original']=get_option('weact_board_layouts',null);$state['board_owned_values']=[];
+    $state['board_baseline']=\Weact\CmsBoard::sanitize(\Weact\CmsBoard::layouts());
     update_option($key,$state,false);
-    echo 'WEACT_CMS_FIXTURE_JSON='.wp_json_encode(['user'=>['username'=>$tag,'password'=>$password],'fixture_tag'=>$tag])."\n";return;
+    $counts=[];foreach(\Weact\CmsBoard::TABS as$tab=>$label)$counts[$tab]=count(\Weact\Cms::publicStories(24,0,$tab));
+    echo 'WEACT_CMS_FIXTURE_JSON='.wp_json_encode(['user'=>['username'=>$tag,'password'=>$password],'fixture_tag'=>$tag,
+        'board_baseline'=>$state['board_baseline'],'category_counts'=>$counts])."\n";return;
 }
 $postId=wp_insert_post(['post_type'=>'weact_story','post_status'=>'draft','post_title'=>$tag.' story',
     'post_content'=>'<!-- wp:paragraph --><p>합성 CMS 본문</p><!-- /wp:paragraph -->','post_author'=>$uid,'meta_input'=>['_weact_fixture_tag'=>$tag]],true);

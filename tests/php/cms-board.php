@@ -37,6 +37,13 @@ function wp_die($message='',$title='',$args=[]): never
 { throw new BoardWpDie(is_array($args)?(int)($args['response']??500):(int)$args); }
 function __(string $text,string $domain='default'): string { return $text; }
 function esc_html__(string $text,string $domain='default'): string { return $text; }
+function esc_html($text): string { return htmlspecialchars((string)$text,ENT_QUOTES,'UTF-8'); }
+function esc_attr($text): string { return esc_html($text); }
+function esc_url($text): string { return esc_html($text); }
+function home_url(string $path=''): string { return 'https://offline.invalid'.$path; }
+function add_query_arg(array $args,string $url): string { return $url.'?'.http_build_query($args); }
+function wp_nonce_field($action): void { echo '<input name="_wpnonce" value="synthetic-board-nonce">'; }
+function submit_button($label): void { echo '<button>'.esc_html($label).'</button>'; }
 function check(bool $condition,string $message): void
 { global $assertions; ++$assertions; if(!$condition)throw new RuntimeException($message); }
 function rejects($value): void
@@ -61,18 +68,20 @@ function refusedSave(int $status): void
 }
 
 require __DIR__.'/../../wp-content/plugins/weact-core/src/Cms.php';
+if(is_file(__DIR__.'/../../wp-content/plugins/weact-core/src/CmsCategory.php'))require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsCategory.php';
 require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsBoard.php';
 
-$tabs=['all'=>'전체','story'=>'소식','notice'=>'공지','report'=>'활동 보고'];
+$tabs=['all'=>'전체','rescue'=>'구조 소식','animal_updates'=>'구조 동물 소식','press'=>'언론 보도','notice'=>'공지사항','report'=>'활동 보고'];
 $layouts=['gallery','board','feed'];
-$defaults=['all'=>'board','story'=>'gallery','notice'=>'board','report'=>'feed'];
-$custom=['all'=>'feed','story'=>'board','notice'=>'gallery','report'=>'gallery'];
+$defaults=['all'=>'board','rescue'=>'feed','animal_updates'=>'feed','press'=>'gallery','notice'=>'board','report'=>'board'];
+$custom=['all'=>'feed','rescue'=>'board','animal_updates'=>'feed','press'=>'board','notice'=>'gallery','report'=>'gallery'];
 check(\Weact\CmsBoard::TABS===$tabs,'CMS tab keys and labels changed');
 check(\Weact\CmsBoard::LAYOUTS===$layouts,'CMS layout enum changed');
+check(\Weact\CmsBoard::DEFAULTS===$defaults,'Latest requested news/press/report defaults changed');
 
 // Every combination is supported independently; all follows its own setting.
-foreach($layouts as$all)foreach($layouts as$story)foreach($layouts as$notice)foreach($layouts as$report){
-    $input=compact('all','story','notice','report'); $before=$input;
+foreach($layouts as$all)foreach($layouts as$rescue)foreach($layouts as$animal_updates)foreach($layouts as$press)foreach($layouts as$notice)foreach($layouts as$report){
+    $input=compact('all','rescue','animal_updates','press','notice','report'); $before=$input;
     check(\Weact\CmsBoard::sanitize($input)===$input,'Valid layout combination was altered');
     check($input===$before,'Settings sanitizer mutated its caller');
 }
@@ -96,6 +105,8 @@ $options['weact_board_layouts']=$custom;
 check(\Weact\CmsBoard::layouts()===$custom,'Valid persisted layouts ignored');
 foreach(array_keys($tabs)as$tab)check(\Weact\CmsBoard::layout($tab)===$custom[$tab],'Per-tab configured layout changed');
 check(\Weact\CmsBoard::layout('')===$custom['all'],'Empty public tab must alias all');
+check(\Weact\CmsBoard::layout('story')===$custom['rescue'],'Legacy story tab must alias rescue');
+check(\Weact\CmsBoard::layout('donations')===$custom['report'],'Legacy donations tab must alias report');
 foreach(['unknown','Story',' all','story ','0','<script>']as$tab){
     $refused=false;
     try { \Weact\CmsBoard::layout($tab); } catch(DomainException $expected) { $refused=true; }
@@ -106,6 +117,21 @@ foreach([null,false,'gallery',17,[],['story'=>'feed'],array_replace($custom,['no
     check(\Weact\CmsBoard::layouts()===$defaults,'Corrupt persisted settings must restore all defaults');
 }
 check($writes===[],'Public settings read must not write or repair storage');
+
+// Existing four-tab choices are read-only compatibility, never valid new saves.
+foreach($layouts as$all)foreach($layouts as$story)foreach($layouts as$notice)foreach($layouts as$report){
+    $legacy=compact('all','story','notice','report'); $options['weact_board_layouts']=$legacy;
+    $migrated=['all'=>$all,'rescue'=>$story,'animal_updates'=>$story,'press'=>'gallery','notice'=>$notice,'report'=>$report];
+    check(\Weact\CmsBoard::layouts()===$migrated,'Legacy four-tab layout choices must map without losing selections');
+    check($options['weact_board_layouts']===$legacy && $writes===[],'Legacy settings read must not mutate storage');
+    rejects($legacy);
+}
+$legacy=['all'=>'feed','story'=>'board','notice'=>'gallery','report'=>'feed'];
+foreach([$legacy+['unknown'=>'board'],array_diff_key($legacy,['story'=>true]),array_replace($legacy,['story'=>'grid']),
+         array_replace($legacy,['report'=>['board']])]as$corrupt){
+    $options['weact_board_layouts']=$corrupt;
+    check(\Weact\CmsBoard::layouts()===$defaults,'Malformed legacy settings must restore complete current defaults');
+}
 
 foreach([[],['manage_options'=>true],['edit_posts'=>true]]as$permissions){
     $caps=$permissions; $events=[];
@@ -125,6 +151,22 @@ check(count($menus)===1,'Board settings must register one native CMS submenu');
 check($menus[0]['parent']==='edit.php?post_type=weact_story','Board settings submenu belongs under native stories');
 check($menus[0]['capability']==='edit_weact_contents','Submenu capability differs from CMS management');
 check(is_callable($menus[0]['callback']),'Board settings screen callback unavailable');
+$options['weact_board_layouts']=$custom; $_GET=[];
+ob_start(); \Weact\CmsBoard::render(); $screen=ob_get_clean();
+$document=new DOMDocument();$old=libxml_use_internal_errors(true);
+$document->loadHTML('<?xml encoding="utf-8" ?>'.$screen);libxml_clear_errors();libxml_use_internal_errors($old);
+$xpath=new DOMXPath($document);
+check($xpath->query('//select')->length===6,'Settings screen must expose six independent tabs');
+foreach($tabs as$key=>$label){
+    $select=$xpath->query('//select[@name="layouts['.$key.']"]')->item(0);
+    check($select instanceof DOMElement,'Missing category layout control');
+    $values=[];$selected=[];foreach($select->getElementsByTagName('option')as$option){
+        $values[]=$option->getAttribute('value');if($option->hasAttribute('selected'))$selected[]=$option->getAttribute('value');
+    }
+    check($values===$layouts,'Each category must offer all three layouts');
+    check($selected===[$custom[$key]],'Category select must show its independent saved value');
+    check($xpath->query('//label[@for="weact-layout-'.$key.'"]')->item(0)->textContent===$label,'Category control label mismatch');
+}
 
 $post=['layouts'=>$custom,'_wpnonce'=>'synthetic-board-nonce'];
 foreach([[],['manage_options'=>true],['edit_posts'=>true]]as$permissions){
@@ -136,7 +178,7 @@ foreach([null,[],['synthetic-board-nonce'],'wrong-nonce']as$nonce){
     resetSave(['layouts'=>$custom,'_wpnonce'=>$nonce]); refusedSave(403);
     check($writes===[],'Invalid settings nonce wrote option');
 }
-foreach([[],['layouts'=>null],['layouts'=>'board'],['layouts'=>['all'=>'board']],['layouts'=>$custom+['unknown'=>'feed']]]as$invalid){
+foreach([[],['layouts'=>null],['layouts'=>'board'],['layouts'=>['all'=>'board']],['layouts'=>$custom+['unknown'=>'feed']],['layouts'=>$legacy]]as$invalid){
     resetSave($invalid+['_wpnonce'=>'synthetic-board-nonce']); refusedSave(400);
     check($writes===[],'Malformed settings request wrote option');
 }

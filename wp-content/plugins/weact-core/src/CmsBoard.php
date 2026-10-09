@@ -5,9 +5,9 @@ namespace Weact;
 /** Operator-owned presentation choices; tab membership remains the story domain. */
 final class CmsBoard
 {
-    public const TABS=['all'=>'전체','story'=>'소식','notice'=>'공지','report'=>'활동 보고'];
+    public const TABS=CmsCategory::TABS;
     public const LAYOUTS=['gallery','board','feed'];
-    public const DEFAULTS=['all'=>'board','story'=>'gallery','notice'=>'board','report'=>'feed'];
+    public const DEFAULTS=['all'=>'board','rescue'=>'feed','animal_updates'=>'feed','press'=>'gallery','notice'=>'board','report'=>'board'];
     private const OPTION='weact_board_layouts';
     public static function register(): void
     {
@@ -30,13 +30,21 @@ final class CmsBoard
     }
     public static function layouts(): array
     {
-        try{return self::sanitize(get_option(self::OPTION,[]));}
-        catch(\DomainException $e){return self::DEFAULTS;}
+        $value=get_option(self::OPTION,[]);
+        try{return self::sanitize($value);}
+        catch(\DomainException $e){
+            // Four-tab choices remain readable without changing operator storage.
+            $keys=['all','story','notice','report'];
+            if(!is_array($value) || count($value)!==4 || array_diff(array_keys($value),$keys)
+                || array_diff($keys,array_keys($value)))return self::DEFAULTS;
+            foreach($value as$layout)if(!is_string($layout) || !in_array($layout,self::LAYOUTS,true))return self::DEFAULTS;
+            return ['all'=>$value['all'],'rescue'=>$value['story'],'animal_updates'=>$value['story'],
+                'press'=>self::DEFAULTS['press'],'notice'=>$value['notice'],'report'=>$value['report']];
+        }
     }
     public static function layout(string $tab): string
     {
-        $key=$tab===''?'all':$tab;
-        if(!array_key_exists($key,self::TABS))throw new \DomainException('Invalid CMS board tab');
+        $key=CmsCategory::normalizeTab($tab);
         return self::layouts()[$key];
     }
     public static function save(): void

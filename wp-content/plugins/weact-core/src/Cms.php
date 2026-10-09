@@ -27,6 +27,7 @@ final class Cms
             add_filter('rest_prepare_'.$type,static function($response,$post,$request){
                 if(!class_exists(CmsMedia::class))return $response;
                 $data=$response->get_data();
+                if($post->post_type==='weact_story' && isset($data['meta']))$data['meta']['_weact_board_tab']=CmsCategory::category($post);
                 if(self::isPublicPost($post) && isset($data['content']['rendered']) && is_string($data['content']['rendered'])){
                     $data['content']['rendered']=CmsMedia::renderBody($data['content']['rendered'],$post->ID,false);
                 }
@@ -96,6 +97,10 @@ final class Cms
             'default'=>'story','show_in_rest'=>['schema'=>['type'=>'string','enum'=>['story','notice','report']]],
             'auth_callback'=>static fn($allowed,$key,$id)=>self::canManage() && current_user_can('edit_post',(int)$id),
             'sanitize_callback'=>static fn($value)=>in_array($value,['story','notice','report'],true)?$value:'story']);
+        register_post_meta('weact_story','_weact_board_tab',['type'=>'string','single'=>true,'default'=>'',
+            'show_in_rest'=>['schema'=>['type'=>'string','enum'=>['','rescue','animal_updates','press','notice','report']]],
+            'auth_callback'=>static fn($allowed,$key,$id)=>self::canManage() && current_user_can('edit_post',(int)$id),
+            'sanitize_callback'=>static fn($value)=>is_string($value) && isset(CmsCategory::TABS[$value]) && $value!=='all'?$value:'']);
     }
     public static function grantRoles(): void
     {
@@ -160,11 +165,12 @@ final class Cms
         $source=self::sourceUrl(get_post_meta($post->ID,'_weact_source_url',true));
         $published=get_post_meta($post->ID,'_weact_cms_imported',true)?(get_post_meta($post->ID,'_weact_source_published_at',true)?:null):$post->post_date_gmt;
         $row=['public_id'=>(string)get_post_meta($post->ID,'_weact_public_id',true),
-            'kind'=>get_post_meta($post->ID,'_weact_content_kind',true)?:'story','title'=>$post->post_title,
+            'kind'=>$post->post_type==='weact_story'?CmsCategory::kind(CmsCategory::category($post)):'story','title'=>$post->post_title,
             'summary'=>wp_strip_all_tags($post->post_excerpt),'body_text'=>wp_strip_all_tags($post->post_content),
             'published_at'=>$published,'body_html'=>$includeBody?self::renderBody($post):'',
             'cms_id'=>$post->ID,'modified_at'=>$post->post_modified_gmt??$post->post_date_gmt];
         if($source)$row['source_reference']=['url'=>$source,'observed_at'=>get_post_meta($post->ID,'_weact_source_observed_at',true)?:null];
+        if($post->post_type==='weact_story')$row['board_tab']=CmsCategory::category($post);
         return $row;
     }
     public static function storyImage(\WP_Post $post,string $variant='card_640'): ?array
@@ -187,13 +193,12 @@ final class Cms
     }
     public static function publicStories(int $limit=24,int $offset=0,string $kind=''): array
     {
-        if($limit<1 || $limit>100 || $offset<0 || !in_array($kind,['','story','notice','report'],true))throw new \DomainException('Invalid CMS pagination');
+        if($limit<1 || $limit>100 || $offset<0)throw new \DomainException('Invalid CMS pagination');
+        $tab=CmsCategory::normalizeTab($kind);
         $args=['post_type'=>'weact_story','post_status'=>'publish','has_password'=>false,
             'date_query'=>[['column'=>'post_date_gmt','after'=>'1000-01-01 00:00:00','before'=>gmdate('Y-m-d H:i:s'),'inclusive'=>true]],
             'numberposts'=>$limit,'offset'=>$offset,'orderby'=>['date'=>'DESC','ID'=>'DESC'],'suppress_filters'=>false];
-        if($kind)$args['meta_query']=$kind==='story'
-            ? ['relation'=>'OR',['key'=>'_weact_content_kind','value'=>'story'],['key'=>'_weact_content_kind','compare'=>'NOT EXISTS']]
-            : [['key'=>'_weact_content_kind','value'=>$kind]];
+        if($tab!=='all')$args['post__in']=CmsCategory::matchingIds($tab)?:[0];
         return array_values(array_filter(get_posts($args),[self::class,'isPublicPost']));
     }
     public static function resolve($post,bool $preview=false): ?\WP_Post
@@ -248,7 +253,7 @@ final class Cms
         global $wpdb;
         $table=$wpdb->prefix.'weact_contents';
         $row=$wpdb->get_row($wpdb->prepare("SELECT id,version,slug FROM $table WHERE public_id=%s",$uuid),ARRAY_A);
-        $kind=get_post_meta($id,'_weact_content_kind',true)?:'story';
+        $kind=CmsCategory::kind(CmsCategory::category($post));
         $data=['public_id'=>$uuid,'kind'=>in_array($kind,['story','notice','report'],true)?$kind:'story',
             'slug'=>$row['slug']??'cms-'.$uuid,'title'=>$post->post_title,'body_html'=>wp_kses_post($post->post_content),
             'summary'=>wp_strip_all_tags($post->post_excerpt),

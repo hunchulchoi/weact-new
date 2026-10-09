@@ -16,9 +16,9 @@ $cms=$config['cms']??null;$cmsStories=$config['cms_stories']??[];
 <?php endif; ?>
 <?php if($view==='stories'): ?>
 <section class="cms-stories" aria-labelledby="cms-stories-title"><h2 id="cms-stories-title" class="cms-sr-only">활동 소식 목록</h2>
-<nav class="cms-tabs" aria-label="소식 분류"><?php foreach([''=>'전체','story'=>'소식','notice'=>'공지','report'=>'활동 보고'] as$key=>$label): ?><a href="<?= $e($home) ?>?view=stories&amp;tab=<?= $e($key) ?>"<?= ($config['cms_kind']??'')===$key?' aria-current="page"':'' ?>><?= $e($label) ?></a><?php endforeach; ?></nav>
+<nav class="cms-tabs" aria-label="소식 분류"><?php foreach(\Weact\CmsCategory::TABS as$key=>$label): ?><a href="<?= $e($home) ?>?view=stories&amp;tab=<?= $e($key) ?>"<?= ($config['cms_tab']??'all')===$key?' aria-current="page"':'' ?>><?= $e($label) ?></a><?php endforeach; ?></nav>
 <?php if($cmsStories): require __DIR__.'/cms-story-layout.php'; else: ?><p class="news-empty">새로운 활동 소식을 준비하고 있어요.</p><?php endif; ?>
-<?php $page=(int)($config['cms_page']??1);$kind=$config['cms_kind']??''; if($page>1 || !empty($config['cms_has_next'])): ?><nav class="cms-pagination" aria-label="소식 페이지"><?php if($page>1): ?><a class="text-link" href="<?= $e($home) ?>?view=stories&amp;tab=<?= $e($kind) ?>&amp;page=<?= $page-1 ?>">← 이전</a><?php endif; ?><span><?= $page ?> 페이지</span><?php if(!empty($config['cms_has_next'])): ?><a class="text-link" href="<?= $e($home) ?>?view=stories&amp;tab=<?= $e($kind) ?>&amp;page=<?= $page+1 ?>">다음 →</a><?php endif; ?></nav><?php endif; ?>
+<?php $page=(int)($config['cms_page']??1);$tab=$config['cms_tab']??'all'; if($page>1 || !empty($config['cms_has_next'])): ?><nav class="cms-pagination" aria-label="소식 페이지"><?php if($page>1): ?><a class="text-link" href="<?= $e($home) ?>?view=stories&amp;tab=<?= $e($tab) ?>&amp;page=<?= $page-1 ?>">← 이전</a><?php endif; ?><span><?= $page ?> 페이지</span><?php if(!empty($config['cms_has_next'])): ?><a class="text-link" href="<?= $e($home) ?>?view=stories&amp;tab=<?= $e($tab) ?>&amp;page=<?= $page+1 ?>">다음 →</a><?php endif; ?></nav><?php endif; ?>
 </section>
 <?php endif; ?>
 </div>

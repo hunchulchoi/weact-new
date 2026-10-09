@@ -113,7 +113,7 @@ class CmsCollectionBrowserTests(unittest.TestCase):
        total_images+=1
      self.assertGreaterEqual(total_images,17)
      phase='categories'
-     for kind,count in [('story',5),('notice',2),('report',2)]:
+     for kind,count in [('rescue',3),('animal_updates',2),('notice',2),('report',2)]:
       self.assertEqual(page.goto(base+'/?view=stories&tab='+kind,wait_until='domcontentloaded').status,200)
       self.assertGreaterEqual(page.locator('.cms-stories .news-row').count(),count)
       self.assertLessEqual(page.locator('.cms-stories .news-row').count(),24)

@@ -127,11 +127,12 @@ class CmsBrowserTests(unittest.TestCase):
                     endpoint = base + '/wp-json/wp/v2/weact-stories/' + str(story_id)
                     phase = 'draft save'
                     saved = operator.request.post(endpoint, headers=headers,
-                        data=json.dumps({'title': title, 'content': content, 'status': 'draft'}))
+                        data=json.dumps({'title': title, 'content': content, 'status': 'draft', 'meta': {'_weact_board_tab': 'press', '_weact_content_kind': 'story'}}))
                     self.assertEqual(saved.status, 200, 'Native CMS draft save failed')
                     self.assertEqual(saved.json()['title']['raw'], title)
                     self.assertIn('wp:table', saved.json()['content']['raw'])
                     self.assertIn('wp:gallery', saved.json()['content']['raw'])
+                    self.assertEqual(saved.json()['meta']['_weact_board_tab'], 'press')
                     self.assertEqual(anonymous.request.get(public_url).status, 404, 'Draft CMS content leaked')
                     self.assertIn(anonymous.request.get(preview).status, (403, 404), 'Signed CMS preview allowed anonymous viewer')
 
