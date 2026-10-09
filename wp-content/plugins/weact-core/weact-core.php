@@ -7,7 +7,9 @@
  */
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
-foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','Cms','CmsBoard','CmsMedia','Contents','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Maintenance','Collector','GarbageCollector','HtmlCache','ImageCache','MigrationManifest','MigrationDryRun','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','Cms','CmsBoard','CmsMedia','Contents','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Maintenance','Collector','GarbageCollector','HtmlCache','ImageCache','MigrationManifest','MigrationDryRun','AdminChrome','DemoLogin','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+\Weact\AdminChrome::register();
+\Weact\DemoLogin::register();
 \Weact\Admin::register();
 \Weact\Cms::register();
 \Weact\CmsBoard::register();
@@ -29,6 +31,7 @@ register_activation_hook(__FILE__, function (): void {
     $admin = get_role('administrator');
     if ($admin) { $admin->add_cap('weact_manage'); $admin->add_cap('weact_admin'); }
     add_role('weact_operator','위액트 운영자',['read'=>true,'weact_manage'=>true]);
+    add_role('weact_client','클라이언트 관리자',['read'=>true,'weact_manage'=>true]);
 });
 
 function weact_role(): string {
