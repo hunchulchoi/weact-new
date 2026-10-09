@@ -15,7 +15,7 @@
 #
 # 필수 변수 (스택 env, 미설정 시 배포 즉시 실패):
 #   DB_NAME / DB_USER / DB_PASSWORD       — 공용 mariadb의 weact 계정
-#   S3_BUCKET / S3_ACCESS_KEY / S3_SECRET_KEY — 공용 minio의 weact 버킷
+#   S3_ENDPOINT / S3_BUCKET / S3_ACCESS_KEY / S3_SECRET_KEY — 기존 stage MinIO
 # 선택 변수:
 #   WP_URL (기본 https://weact-new.devfor.link), WP_ADMIN_* (wpcli 설치용)
 
@@ -43,8 +43,9 @@ x-weact-env: &weact-env
   WEACT_DATA_SCOPE: weact-new
   WEACT_SCHEMA_PATH: /workspace/db/schema.sql
   WEACT_HTTP_PORT: "${WEACT_HTTP_PORT:-80}"
-  # On the stage server, use the existing MinIO over its Docker network.
-  WEACT_S3_ENDPOINT: "${S3_ENDPOINT:-http://minio:9000}"
+  # Pin this in Portainer stack Environment (stage: http://minio:9000).
+  # Missing configuration must fail rather than silently select another endpoint.
+  WEACT_S3_ENDPOINT: "${S3_ENDPOINT:?set in stack env}"
   WEACT_S3_REGION: "${S3_REGION:-us-east-1}"
   WEACT_S3_FORCE_PATH_STYLE: "${S3_FORCE_PATH_STYLE:-true}"
   WEACT_S3_ACCESS_KEY: "${S3_ACCESS_KEY:?set in stack env}"

@@ -9,7 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 class DeploymentContractTests(unittest.TestCase):
-    def config(self, endpoint=None):
+    def config(self, endpoint='http://minio:9000', check=True):
         env = os.environ.copy()
         for key in ('S3_ENDPOINT', 'WP_URL', 'DB_HOST', 'DB_PORT'):
             env.pop(key, None)
@@ -20,10 +20,12 @@ class DeploymentContractTests(unittest.TestCase):
         result = subprocess.run(['docker', 'compose', '--env-file', '/dev/null',
                                  '-f', str(ROOT/'compose.deploy.yaml'), 'config', '--format', 'json'],
                                 env=env, capture_output=True, text=True, timeout=30)
+        if not check:
+            return result
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
-    def test_default_storage_endpoint_matches_stage_allowance(self):
+    def test_configured_internal_endpoint_matches_stage_allowance(self):
         for service in ('wordpress', 'wpcli'):
             env = self.config()['services'][service]['environment']
             self.assertEqual(env['WEACT_S3_ENDPOINT'], 'http://minio:9000')
@@ -32,6 +34,11 @@ class DeploymentContractTests(unittest.TestCase):
             self.assertEqual(env['WEACT_DATA_SCOPE'], 'weact-new')
             self.assertEqual(env['WEACT_S3_KEY_PREFIX'], 'weact-new/')
             self.assertIn("define('WP_ENVIRONMENT_TYPE', 'staging')", env['WORDPRESS_CONFIG_EXTRA'])
+
+    def test_missing_storage_endpoint_fails_before_deploy(self):
+        result = self.config(endpoint=None, check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('S3_ENDPOINT', result.stderr)
 
     def test_explicit_stage_endpoint_is_preserved(self):
         for endpoint in ('http://minio:9000', 'http://stage.devfor.link:19000', 'https://stage.devfor.link'):

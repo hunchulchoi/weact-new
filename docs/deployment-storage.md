@@ -1,7 +1,7 @@
 # CP32 · 배포 목록 API의 저장소 설정 불일치
 
 **정정: 아래 CP32의 외부 주소 전환은 CP33에서 철회했다. stage 서버 내부에서는
-`http://minio:9000`이 맞다. 현재 적용 계약은 마지막 CP33 절을 따른다.**
+`http://minio:9000`이 맞다. 현재 적용 계약은 CP33과 CP34 절을 따른다.**
 
 실제 사이트의 pretty REST와 `?rest_route=` 목록 요청 모두 HTTP500 `weact_failure`였다.
 실행 중인 WordPress에서 Repository를 직접 호출해
@@ -50,3 +50,28 @@ TDD RED 4 tests 중 2 failures 후 구현. 최종 집중 24 tests GREEN(41.075s)
 내부·HTTP opt-in 누락, 다른 scope/prefix 거절을 검사했다.
 ignored 기록: `artifacts/data-cp33-{red,final}.txt`. 전체 회귀 실행을 의미하지 않는다.
 실제 배포 endpoint와 목록·사진·홈·상세의 최종 검증은 Plane에 기록한다.
+
+## CP34 · Portainer Environment에서 endpoint 필수 지정
+
+사용자 제안에 따라 배포 접속 주소는 Portainer 스택 Environment에서 관리한다.
+현재 스택의 `S3_ENDPOINT=http://minio:9000`은 유지하고, compose의 기본값을 없애
+`${S3_ENDPOINT:?set in stack env}`로 변경했다. 값이 없거나 비어 있으면 compose
+구성 단계에서 실패한다. 기존 scope/prefix 및 내부 HTTP 허용 조건은 CP33과 같다.
+
+TDD: 필수값 누락 검사 RED(4 tests 중 1 failure)를 확인한 뒤 구현했다.
+최종 집중 25 tests GREEN(43.856s): 배포4, 브랜드5, 도메인10, 자산버전1,
+HTML cache1, storage retry1, 공개 접근성3. 읽기 전용 서브 에이전트 검토에서
+추가 결함 없음. 전체 회귀 실행을 의미하지 않는다.
+ignored 결과: `artifacts/data-cp34-{red,final}.txt`.
+
+CP33 실제 배포(v0.1.5)의 내부 endpoint/opt-in과 컨테이너 healthy를 확인했다.
+실제 HTTPS 목록은 available43/preparing29/adopted77/honorary6, 총155마리였다.
+query REST도 4개를 반환했고 실제 사진 39,224 bytes의 WebP와 SHA256이 일치했다.
+375px/1440px 공개 브라우저에서 홈 4마리의 이름과 사진, 가영 상세 사진,
+입양 목록 24개 카드와 총43 표시, 가로 overflow 없음을 확인했다.
+데이터 재수집이나 DB/S3 변경 없이 복구됐다.
+증거: `artifacts/data-cp33-live-verification.json`, `artifacts/data-cp33-browser.json`,
+`artifacts/data-cp33-home-{375,1440}.png`.
+
+CP34 배포 후 endpoint/healthy 및 공개 데이터가 유지되는지 다시 확인하고 Plane에
+커밋·태그와 검증 결과를 기록한다.
