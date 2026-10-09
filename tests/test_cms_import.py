@@ -21,6 +21,9 @@ class CmsImportTests(unittest.TestCase):
     def test_source_record_dates_fields_and_origin(self):
         self.run_php('records')
 
+    def test_incremental_verified_post_batch(self):
+        self.run_php('postbatch')
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

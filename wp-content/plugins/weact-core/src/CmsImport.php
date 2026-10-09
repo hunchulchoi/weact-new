@@ -5,6 +5,51 @@ namespace Weact;
 /** Trusted, idempotent CLI import of source-linked editorial summaries. */
 final class CmsImport
 {
+    /** Validate the whole immutable batch before any native WP or S3 writes. */
+    public static function postBatch(array $payload): array
+    {
+        if(array_keys($payload)!==['records'] || !is_array($payload['records']) || !array_is_list($payload['records'])
+            || count($payload['records'])<1 || count($payload['records'])>40)throw new \DomainException('Invalid CMS detail batch');
+        $routes=['/base/board/act_read.php'=>['16','story'],'/base/board/thehome_read.php'=>['18','story'],
+            '/base/board/news_read.php'=>['7','notice'],'/default/board/donateHistory_read.php'=>['8','report']];
+        $seen=[];$out=[];
+        foreach($payload['records']as$r){
+            if(!is_array($r) || ($r['collection_level']??null)!=='verified_detail'
+                || (array_key_exists('content_quality',$r) && !in_array($r['content_quality'],['source_linked_summary','source_excerpt'],true)))throw new \DomainException('Unverified CMS detail');
+            $r=self::record($r,false);$p=parse_url($r['source_url']);$route=$routes[$p['path']??'']??null;
+            $query=[];
+            foreach(explode('&',$p['query']??'')as$pair){
+                $parts=explode('=',$pair,2);
+                if(count($parts)!==2 || isset($query[$parts[0]]))throw new \DomainException('Invalid CMS board query');
+                $query[$parts[0]]=$parts[1];
+            }
+            if(!$route || count($query)!==3 || ($query['com_board_basic']??null)!=='read_form'
+                || ($query['com_board_id']??null)!==$route[0] || $r['kind']!==$route[1]
+                || !preg_match('/^[1-9][0-9]*$/D',$query['com_board_idx']??'')
+                || filter_var($query['com_board_idx'],FILTER_VALIDATE_INT)===false)throw new \DomainException('Invalid CMS board identity');
+            $board=$route[0];$idx=$query['com_board_idx'];$identity=$board.':'.$idx;
+            if(isset($seen[$identity]))throw new \DomainException('Duplicate CMS detail identity');
+            $seen[$identity]=true;
+            $r['source_url']='https://weactkorea.org'.$p['path'].'?com_board_basic=read_form&com_board_idx='.$idx.'&com_board_id='.$board;
+            $media=$r['media_urls']??null;
+            if(!is_array($media) || !array_is_list($media) || count($media)>100)throw new \DomainException('Invalid CMS detail media');
+            foreach($media as$m){
+                if(!is_array($m) || !is_string($m['url']??null) || !is_string($m['alt']??null)
+                    || trim($m['alt'])==='' || mb_strlen($m['alt'])>1000)throw new \DomainException('Invalid CMS media reference');
+                $url=$m['url'];$image=parse_url($url);
+                $prefix='/base/component/board/board_'.$board.'/u_image/'.$idx.'/';
+                $file=substr($image['path']??'',strlen($prefix));$decoded=rawurldecode($file);
+                if(($image['scheme']??'')!=='https' || ($image['host']??'')!=='weactkorea.org'
+                    || isset($image['user']) || isset($image['pass']) || isset($image['port']) || isset($image['query']) || isset($image['fragment'])
+                    || !str_starts_with($image['path']??'',$prefix) || str_contains($decoded,'..')
+                    || preg_match('/[\x00-\x20\x7f\\\\\/%?#<>:"|]/u',$decoded)
+                    || preg_match('/%(?![0-9a-f]{2})/i',$file)
+                    || !preg_match('/^[\pL\pN_.() -]+\.(jpg|jpeg|png|webp)$/iuD',$decoded))throw new \DomainException('Unsafe CMS board image');
+            }
+            $out[]=$r;
+        }
+        return $out;
+    }
     public static function blocks(string $html): string
     {
         $html=wp_kses_post($html);

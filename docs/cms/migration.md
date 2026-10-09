@@ -35,3 +35,23 @@ CLI는 staging·weact-new 범위를 확인하고 입력 전체를 검증한 뒤 
 - 한국어 WordPress 편집기 번역 설치·활성화.
 
 테스트 원본·비밀·로그인 세션·인증 URL은 커밋하지 않습니다. 전체 회귀 테스트 완료를 뜻하지 않습니다.
+
+## 추가 게시글 분할 이관
+
+수집 중인 파일을 직접 입력으로 쓰지 않고 원자적으로 저장된 JSON을 별도 스냅샷으로 고정합니다. `prepare_cms_details.py`로 전체 목록과 기존 9건의 출처 식별자를 대조하고, 최대 40건씩 분리합니다. 게시판·글 번호와 일치하는 JPEG/PNG/WebP 사진만 허용하며 UI 이미지와 중복 참조는 제외합니다.
+
+- 실제 본문 발췌는 출처·제목·분류·관찰시각·게시일이 일치하는 보완 자료만 사용하고 `source_excerpt`로 표시합니다. 첫 문단 최대 300자와 짧은 요약을 보존하며 전체 내용은 원문으로 연결합니다.
+- 공통 템플릿 본문은 중립적인 원문 안내로 바꾸고 `source_linked_summary`로 기록합니다. 상세 본문을 모두 이관했다고 표시하지 않습니다.
+- 현재 사진 이관은 기존 초기 이관과 같은 글당 대표 사진 최대 2장입니다. 전체 사진 URL 목록은 배치 파일에 보존합니다.
+- 출처 URL이 이미 존재하는 글과 운영자가 편집한 글은 덮어쓰지 않습니다. 이관의 원래 출처를 별도 메타에 보존해 공개 출처 링크를 지워도 같은 글을 재생성하지 않습니다.
+
+변경 전 `WEACT_CMS_BACKUP_ALLOW=1 wp eval-file /workspace/scripts/migration/backup-cms.php`의 stdout을 비공개·git 제외 파일(0600)로 보관합니다. 배치는 다음과 같이 명시적으로 지정합니다.
+
+```sh
+docker compose --env-file .env --env-file .env.runtime run --rm -T --no-deps --user 33:33 \
+  -e WEACT_CMS_IMPORT_ALLOW=1 \
+  -e WEACT_CMS_POSTS_FILE=/workspace/collection/cms-details-applied/batch-001.json \
+  wpcli eval-file /workspace/scripts/migration/import-cms.php
+```
+
+이 모드는 고정 페이지와 기존 seed 입력을 실행하지 않습니다. 명시한 파일이 잘못되거나 비어 있으면 종료하고, 전체 배치의 날짜·출처·본문·사진을 DB/S3 쓰기 전에 검증합니다. 실행별 생성·보존·사진·실패 수를 기록하고 같은 배치를 재실행해 중복이 생기지 않는지 확인합니다.

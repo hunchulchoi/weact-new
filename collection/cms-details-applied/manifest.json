@@ -1,0 +1,74 @@
+{
+  "audit": {
+    "duplicate_records": 0,
+    "media_duplicates": 0,
+    "media_filtered": 3,
+    "media_retained": 2399,
+    "records_observed": 400,
+    "records_prepared": 400,
+    "records_without_media": 27,
+    "seed_preserved": 0,
+    "sensitive_excerpts_omitted": 2,
+    "source_excerpts": 398,
+    "unknown_publication_dates": 159
+  },
+  "batch_size": 40,
+  "batches": [
+    {
+      "file": "batch-001.json",
+      "records": 40,
+      "sha256": "914d5d326bd6d3c6156d1405d453737a99caa89abef641b5497031ace5b0710b"
+    },
+    {
+      "file": "batch-002.json",
+      "records": 40,
+      "sha256": "6c10c347c2bd816968b4e08386ccd1cbaa04bc528ab6fe875e3c497cf1c0ad85"
+    },
+    {
+      "file": "batch-003.json",
+      "records": 40,
+      "sha256": "016df3cd87fddd5b2991e1dbe9a89832351771a68f31d1f8f3714d8e3fd6fba1"
+    },
+    {
+      "file": "batch-004.json",
+      "records": 40,
+      "sha256": "cd0b1380d30a79747f1597b9711a6eb8743d10aab8d6d073e1c44d44b886d3d1"
+    },
+    {
+      "file": "batch-005.json",
+      "records": 40,
+      "sha256": "e77c4421a825e56caea0a8e643d1b2fa33b39d734414dcbd56307c0c85b2f48f"
+    },
+    {
+      "file": "batch-006.json",
+      "records": 40,
+      "sha256": "a38768d154cd1ed9ec56f81b89ee17b227a206700cea074fc08e2569b5559d8a"
+    },
+    {
+      "file": "batch-007.json",
+      "records": 40,
+      "sha256": "97576aebd6e0bce35cad94cfd10cc5ad7ca1b908dc3ccf447e00ea57dca25ee2"
+    },
+    {
+      "file": "batch-008.json",
+      "records": 40,
+      "sha256": "4c8234cdaeb93732d80607925c292185e859228e71f12d417e1bd62b4410f65b"
+    },
+    {
+      "file": "batch-009.json",
+      "records": 40,
+      "sha256": "f67d0573cb48872c5ac80638b0694ea06df966842511c41ea71a8c1ecf806cba"
+    },
+    {
+      "file": "batch-010.json",
+      "records": 40,
+      "sha256": "7dc559a05b4f8f7c4d77da7b434805aadf396312336541d40a73726079d14573"
+    }
+  ],
+  "input_sha256": {
+    "enrichment": "14cc0a7eefabbe9ffb3e52bafea313375c1b110ae79ab2d0be845d74e056b1b9",
+    "full": "10051b506ae3b7de2f58c96edb62fa1d9c837a53f78d5a5a6d7046199279b30c",
+    "input": "cbdaa21c502a470cdaea1059ef663d90e4a90780583c1fd5c57a0d27b962a98f",
+    "seed": "b3e4983aee650b0606fd915a67353f257c6a99d872ff6cc5f1590fd3a5b77173"
+  }
+}

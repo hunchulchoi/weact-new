@@ -20,7 +20,8 @@ require ABSPATH.WPINC.'/class-wp-block-parser.php';
 require ABSPATH.WPINC.'/blocks.php';
 add_filter('pre_option_blog_charset',static fn()=>'UTF-8');
 final class NoDatabase {
-    public function __call($name,$args){throw new RuntimeException('Offline CMS import must not access a database');}
+    public array $calls=[];
+    public function __call($name,$args){$this->calls[]=$name;throw new RuntimeException('Offline CMS import must not access a database');}
 }
 $wpdb=new NoDatabase();
 require __DIR__.'/../../wp-content/plugins/weact-core/src/Cms.php';
@@ -107,5 +108,102 @@ if($suite==='records' || $suite==='all'){
     foreach(['home','unknown','../about','About',null,123]as$slug){$r=record();$r['slug']=$slug;rejected(fn()=>Weact\CmsImport::record($r,true),'Unsupported CMS page route accepted');}
     $r=record();unset($r['slug']);rejected(fn()=>Weact\CmsImport::record($r,true),'Missing page route accepted');
     $r=record();$r['published_at']=null;check(Weact\CmsImport::record($r,false)['published_at']===null,'Unknown publication date must remain null');
+}
+if($suite==='postbatch' || $suite==='all'){
+    function batchRecord(int $index=1): array{
+        $r=record();$r['collection_level']='verified_detail';$r['published_at']=null;
+        $r['source_url']='https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx='.$index.'&com_board_id=7';
+        $r['media_urls']=[['url'=>'https://weactkorea.org/base/component/board/board_7/u_image/'.$index.'/actual-photo_1.jpg','alt'=>'공식 사진 설명']];
+        return $r;
+    }
+    function rejectBatch(array $payload,string $why): void{rejected(fn()=>Weact\CmsImport::postBatch($payload),$why);}
+    $r=batchRecord();$valid=Weact\CmsImport::postBatch(['records'=>[$r]]);
+    check(array_is_list($valid) && count($valid)===1,'postBatch must return validated records list');
+    check($valid[0]['collection_level']==='verified_detail' && $valid[0]['published_at']===null,'Verified detail marker and unknown date must remain intact');
+    check($valid[0]['media_urls']===$r['media_urls'],'Validated native media candidates changed');
+    check(parse_blocks($valid[0]['body_html'])[0]['blockName']==='core/paragraph','postBatch must validate and normalize native content');
+    $reordered=$r;$reordered['source_url']='https://weactkorea.org/base/board/news_read.php?com_board_id=7&com_board_idx=1&com_board_basic=read_form';
+    check(Weact\CmsImport::postBatch(['records'=>[$reordered]])[0]['source_url']===$valid[0]['source_url'],'Source query ordering must canonicalize to identical identity');
+    rejectBatch(['records'=>[$r,$reordered]],'Equivalent query identities must not be imported twice');
+    rejectBatch(['records'=>[$r,$r]],'Duplicate source URLs accepted');
+    $forty=[];for($i=1;$i<=40;$i++)$forty[]=batchRecord($i);
+    check(count(Weact\CmsImport::postBatch(['records'=>$forty]))===40,'Forty-record boundary rejected');
+    foreach([[],[$r],['pages'=>[$r]],['records'=>[]],['records'=>null],['records'=>'invalid'],['records'=>['named'=>$r]],
+        ['records'=>[$r],'pages'=>[]],['records'=>[$r],'unexpected'=>true],['records'=>array_merge($forty,[batchRecord(41)])],['records'=>['invalid']],['records'=>[123]]]as$payload){
+        rejectBatch($payload,'Invalid post-only envelope/count/record accepted');
+    }
+    foreach([null,'list_only','verified_summary',123,' verified_detail ']as$level){$bad=$r;$bad['collection_level']=$level;rejectBatch(['records'=>[$bad]],'Unverified collection level accepted');}
+    $bad=$r;unset($bad['collection_level']);rejectBatch(['records'=>[$bad]],'Missing verified detail marker accepted');
+    $quality=$r;$quality['content_quality']='source_linked_summary';check(Weact\CmsImport::postBatch(['records'=>[$quality]])[0]['content_quality']==='source_linked_summary','Explicit neutral summary marker rejected');
+    $excerpt=$r;$excerpt['content_quality']='source_excerpt';check(Weact\CmsImport::postBatch(['records'=>[$excerpt]])[0]['content_quality']==='source_excerpt','Approved short source excerpt marker rejected');
+    foreach([null,123,'list_only','source_full_article',' source_linked_summary ']as$value){$bad=$r;$bad['content_quality']=$value;rejectBatch(['records'=>[$bad]],'Unsupported content quality marker accepted');}
+    foreach([
+        ['/base/board/act_read.php',16,'story'],['/base/board/thehome_read.php',18,'story'],
+        ['/base/board/news_read.php',7,'notice'],['/default/board/donateHistory_read.php',8,'report']
+    ]as[$path,$board,$kind]){
+        $candidate=$r;$candidate['kind']=$kind;$candidate['source_url']='https://weactkorea.org'.$path.'?com_board_basic=read_form&com_board_idx=1&com_board_id='.$board;
+        $candidate['media_urls'][0]['url']='https://weactkorea.org/base/component/board/board_'.$board.'/u_image/1/photo.webp';
+        check(Weact\CmsImport::postBatch(['records'=>[$candidate]])[0]['kind']===$kind,'Approved source board and corresponding media rejected');
+        $candidate['kind']=$kind==='notice'?'story':'notice';rejectBatch(['records'=>[$candidate]],'Source board and content kind mismatch accepted');
+    }
+    foreach([
+        'http://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7',
+        'https://evil.test/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7',
+        'https://weactkorea.org.evil.test/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7',
+        'https://user:password@weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7',
+        'https://weactkorea.org:443/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7',
+        'https://weactkorea.org/base/board/news.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7',
+        'https://weactkorea.org/base/board/act_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7',
+        'https://weactkorea.org/default/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7#fragment',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7&tracking=1',
+        'https://weactkorea.org/base/board/news_read.php?com_board_idx=1&com_board_id=7',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=list&com_board_idx=1&com_board_id=7',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=0&com_board_id=7',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=-1&com_board_id=7',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=01&com_board_id=7',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=07',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx[]=1&com_board_id=7',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_idx=2&com_board_id=7',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7&com_board_id=7',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board%5Fidx=1&com_board_id=7',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1%00&com_board_id=7',
+        'https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx='.str_repeat('9',50).'&com_board_id=7'
+    ]as$url){$bad=$r;$bad['source_url']=$url;rejectBatch(['records'=>[$bad]],'Invalid official board source identity accepted');}
+    foreach(['jpg','jpeg','png','webp']as$ext){$candidate=$r;$candidate['media_urls'][0]['url']='https://weactkorea.org/base/component/board/board_7/u_image/1/photo.'.$ext;check(count(Weact\CmsImport::postBatch(['records'=>[$candidate]])[0]['media_urls'])===1,'Supported derivative source extension rejected');}
+    $empty=$r;$empty['media_urls']=[];check(Weact\CmsImport::postBatch(['records'=>[$empty]])[0]['media_urls']===[],'Text-only detail must be importable');
+    foreach([null,'invalid',['named'=>$r['media_urls'][0]],[123],[null],[['url'=>$r['media_urls'][0]['url']]],
+        [['url'=>$r['media_urls'][0]['url'],'alt'=>null]],[['url'=>$r['media_urls'][0]['url'],'alt'=>123]],
+        [['url'=>$r['media_urls'][0]['url'],'alt'=>'']],[['url'=>$r['media_urls'][0]['url'],'alt'=>'   ']],
+        [['url'=>$r['media_urls'][0]['url'],'alt'=>str_repeat('한',1001)]]
+    ]as$media){$bad=$r;$bad['media_urls']=$media;rejectBatch(['records'=>[$bad]],'Invalid media list/reference/alt accepted');}
+    $candidate=$r;$candidate['media_urls'][0]['alt']=str_repeat('한',1000);check(mb_strlen(Weact\CmsImport::postBatch(['records'=>[$candidate]])[0]['media_urls'][0]['alt'])===1000,'Alt limit must count Unicode characters');
+    $many=$r;$many['media_urls']=[];for($i=0;$i<100;$i++)$many['media_urls'][]=['url'=>'https://weactkorea.org/base/component/board/board_7/u_image/1/photo-'.$i.'.jpg','alt'=>'실제 사진'];
+    check(count(Weact\CmsImport::postBatch(['records'=>[$many]])[0]['media_urls'])===100,'Bounded 100 media references rejected');$many['media_urls'][]=$r['media_urls'][0];rejectBatch(['records'=>[$many]],'Overbound media references accepted');
+    foreach([
+        'http://weactkorea.org/base/component/board/board_7/u_image/1/photo.jpg',
+        'https://evil.test/base/component/board/board_7/u_image/1/photo.jpg',
+        'https://user:password@weactkorea.org/base/component/board/board_7/u_image/1/photo.jpg',
+        'https://weactkorea.org:443/base/component/board/board_7/u_image/1/photo.jpg',
+        'https://weactkorea.org/base/component/board/board_7/u_image/1/photo.jpg?token=1',
+        'https://weactkorea.org/base/component/board/board_7/u_image/1/photo.jpg#fragment',
+        'https://weactkorea.org/base/component/board/board_16/u_image/1/photo.jpg',
+        'https://weactkorea.org/base/component/board/board_7/u_image/2/photo.jpg',
+        'https://weactkorea.org/base/component/board/board_07/u_image/1/photo.jpg',
+        'https://weactkorea.org/base/component/board/board_7/u_image/01/photo.jpg',
+        'https://weactkorea.org/base/component/board/board_7/u_image/1/photo.gif',
+        'https://weactkorea.org/base/component/board/board_7/u_image/1/photo.svg',
+        'https://weactkorea.org/base/component/board/board_7/u_image/1/photo.php',
+        'https://weactkorea.org/base/img/component/board/board_7/download.gif',
+        'https://weactkorea.org/default/component/board/board_7/u_image/1/photo.jpg',
+        'https://weactkorea.org/base/component/board/board_7/u_image/1/../photo.jpg',
+        'https://weactkorea.org/base/component/board/board_7/u_image/1/%2e%2e.jpg',
+        'https://weactkorea.org/base/component/board/board_7/u_image/1/a%2Fb.jpg',
+        'https://weactkorea.org/base/component/board/board_7/u_image/1/a%00.jpg'
+    ]as$url){$bad=$r;$bad['media_urls'][0]['url']=$url;rejectBatch(['records'=>[$bad]],'Unsafe or unrelated board image reference accepted');}
+    // Validate every row before a caller starts its native WP/media write loop.
+    foreach(['title','observed_at','body_html','media_urls']as$field){$bad=batchRecord(2);$bad[$field]=null;rejectBatch(['records'=>[$r,$bad]],'Invalid tail row must reject entire batch');}
+    check($wpdb->calls===[],'postBatch validation must not touch a database');
 }
 echo "CMS import $suite assertions passed: $assertions\n";
