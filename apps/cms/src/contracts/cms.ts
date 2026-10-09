@@ -24,13 +24,14 @@ export type ContentCompatibility = { editable: boolean; warnings: string[] };
 export type EditorDocument = ContentSummary & { html: string; compatibility: ContentCompatibility };
 export type EditorSaveInput = {
   id: string; resource: string; version: string; title: string; html: string;
-  category: StoryCategory | null; intent: 'draft' | 'save' | 'publish';
+  category: StoryCategory | null; intent: 'draft' | 'save' | 'publish'; mutationId?: string;
 };
 export type MediaAsset = {
   id: number; url: string; alt: string; caption: string; width: number; height: number;
 };
 export type BlogEditorProps = {
   initialDocument: EditorDocument;
+  allowPublish?: boolean;
   onSave?: (input: EditorSaveInput) => Promise<EditorDocument>;
   onPreview?: (input: EditorSaveInput) => Promise<string>;
   onUpload?: (files: File[]) => Promise<MediaAsset[]>;

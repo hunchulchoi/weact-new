@@ -20,14 +20,23 @@ export async function cmsRequest(request: Request, mutation = false): Promise<Re
   try {
     // Fail anonymous requests without consulting config or the upstream.
     if (!request.headers.get('Cookie')) throw new CmsSourceError('AUTH_REQUIRED', 401);
-    const source = new WordPressSource(loadConfig().sourceOrigin);
-    const session = await source.authenticate(request.headers.get('Cookie'));
+    const config = loadConfig();
     const url = new URL(request.url);
+    if (mutation && (request.headers.get('Origin') !== config.publicOrigin)) throw new CmsSourceError('FORBIDDEN',403);
+    const source = new WordPressSource(config.sourceOrigin);
+    const session = await source.authenticate(request.headers.get('Cookie'));
     if (mutation) {
-      const allowedOrigin = url.origin === 'https://weact-new.devfor.link' || process.env.NODE_ENV !== 'production'
-        && /^http:\/\/(?:localhost|127\.0\.0\.1):1808[12]$/.test(url.origin);
-      if (!allowedOrigin || request.headers.get('Origin') !== url.origin) throw new CmsSourceError('FORBIDDEN', 403);
-      return await source.save(undefined);
+      if (!config.writesEnabled) throw new CmsSourceError('WRITE_DISABLED',503);
+      queryParams(url, []);
+      if (url.pathname !== '/api/cms/save' || request.method !== 'POST') throw new CmsSourceError('NOT_FOUND',404);
+      if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') ?? '')) throw new CmsSourceError('INVALID_REQUEST',400);
+      const reader = request.body?.getReader(); if (!reader) throw new CmsSourceError('INVALID_REQUEST',400);
+      const chunks:Uint8Array[]=[]; let size=0;
+      try { while(true){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;if(size>3*1024*1024)throw new CmsSourceError('INVALID_REQUEST',400);chunks.push(r.value);} }
+      finally { await reader.cancel();reader.releaseLock(); }
+      const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+      let input;try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw new CmsSourceError('INVALID_REQUEST',400);}
+      return Response.json(await source.save(input,session),{headers:HEADERS});
     }
     let data: unknown;
     switch (url.pathname) {
@@ -37,6 +46,9 @@ export async function cmsRequest(request: Request, mutation = false): Promise<Re
         const p = queryParams(url, ['resource','page','perPage','q','status','sort']);
         data = await source.items(session, { resource: p.get('resource') ?? '', page: integer(p.get('page'),1), perPage: integer(p.get('perPage'),20),
           q: p.get('q') ?? '', status: (p.get('status') ?? 'all') as CmsFilters['status'], sort: (p.get('sort') ?? 'modified_desc') as CmsFilters['sort'] }); break;
+      }
+      case '/api/cms/revisions': {
+        const p = queryParams(url, ['resource','id']); data = await source.revisions(session,p.get('resource') ?? '',p.get('id') ?? ''); break;
       }
       case '/api/cms/detail': {
         const p = queryParams(url, ['resource','id']); data = await source.detail(session,p.get('resource') ?? '',p.get('id') ?? ''); break;

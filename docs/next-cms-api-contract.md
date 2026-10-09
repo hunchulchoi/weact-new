@@ -182,3 +182,15 @@ PHP: `.../detail?resource=stories.rescue&id=10`
 3. items 상한 5000건 초과 시 bridge 예외 → 503 경로; 대량 데이터 페이지 전략 후속.
 4. `cms.ts` 주석/타입이 “UUID를 id로”처럼 읽히면 구현과 어긋남 — 코드 주석 정리는 Root.
 5. auth-boundary 문서의 구 path(`manage/bridge/*`)는 본 계약 path로 대체된 상태 — 해당 docs는 별도 소유자 갱신.
+
+## CP56 — 소유 stage 초안의 원자 저장
+
+- `POST /api/cms/save`: `EditorSaveInput`에 필수 `mutationId` UUID를 포함. 추가 필드 거절.
+- `GET /api/cms/revisions?resource=…&id=wp:…`: 온라인 객체 권한을 확인한 최근20건 메타데이터. 본문/계정 정보 없음.
+- 저장 기본값은 닫힘. 별도 stage fixture 모드와 개인 view/edit 권한이 일치할 때 해당 작성자의 마커 있는 초안만 열림.
+- 원자 행 잠금과 현재 버전 비교 후 정본·프로젝션·리비전·원문 스냅샷·버전·요청 영수증을 함께 커밋.
+- 같은 UUID+입력의 현재 결과 버전 재시도는 중복 저장 없이 같은 문서를 반환. UUID 재사용 또는 오래된 버전은 `409 CONFLICT`.
+- 지원하지 않는 원문/입력 구조와 게시 전환은 `422 UNSUPPORTED_CONTENT`. 권한 회수403, 세션 만료401, 저장 오류503.
+- Origin은 `WEACT_CMS_PUBLIC_ORIGIN`과 비교. 요청 Host 및 프록시 내부 URL은 이 기준을 바꾸지 못함.
+- HTML2MiB/JSON요청3MiB/직렬화응답13MiB 제한. 화면에는 허용된 한국어 오류와 코드만 전달.
+- 현재 실제 고객 자료의 create/edit/delete, 게시·예약·비공개·휴지통·복원·사진 업로드와 G4/G5 컷오버는 미완료.

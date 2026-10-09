@@ -3,33 +3,38 @@ import { loadConfig } from './config';
 import { selectSourceCookie } from './source-session';
 import { actorValue, record, resourceId, workspaceValue, pageValue, summaryValue, STATUSES, SORTS } from './source-contract';
 import { prepareForEditor } from './content-compatibility';
+import { mutationInput } from './mutation-input';
 import type { CmsFilters, EditorDocument } from '@/contracts/cms';
 
 export class CmsSourceError extends Error {
-  constructor(public code: 'SOURCE_UNAVAILABLE' | 'AUTH_REQUIRED' | 'WRITE_DISABLED' | 'FORBIDDEN' | 'NOT_FOUND' | 'INVALID_REQUEST', public status: number) {
-    super(code === 'AUTH_REQUIRED' ? '로그인이 필요합니다.' : code === 'FORBIDDEN' ? '접근 권한이 없습니다.' : code === 'NOT_FOUND' ? '자료를 찾을 수 없습니다.' : code === 'INVALID_REQUEST' ? '요청 형식을 확인해 주세요.' : code === 'WRITE_DISABLED' ? '저장 연결을 준비 중입니다.' : '자료를 불러올 수 없습니다. 다시 시도해 주세요.');
+  constructor(public code: 'SOURCE_UNAVAILABLE' | 'AUTH_REQUIRED' | 'WRITE_DISABLED' | 'FORBIDDEN' | 'NOT_FOUND' | 'INVALID_REQUEST' | 'CONFLICT' | 'UNSUPPORTED_CONTENT', public status: number) {
+    super(code === 'CONFLICT' ? '다른 곳에서 수정된 글입니다. 입력은 그대로 유지됩니다.' : code === 'UNSUPPORTED_CONTENT' ? '원문 구조를 보존하기 위해 저장을 중단했습니다.' : code === 'AUTH_REQUIRED' ? '로그인이 필요합니다.' : code === 'FORBIDDEN' ? '접근 권한이 없습니다.' : code === 'NOT_FOUND' ? '자료를 찾을 수 없습니다.' : code === 'INVALID_REQUEST' ? '요청 형식을 확인해 주세요.' : code === 'WRITE_DISABLED' ? '저장 연결을 준비 중입니다.' : '자료를 불러올 수 없습니다. 다시 시도해 주세요.');
     this.name = 'CmsSourceError';
   }
 }
 /** Supplied by the server auth adapter, never parsed from client JSON/query fields. */
 export type ValidatedSourceSession = Readonly<{ actorId: number; cookie: string; restNonce: string; expiresAt: number }>;
 type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
-const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+// JSON can escape a single HTML byte into six bytes; keep a bounded envelope allowance.
+const MAX_RESPONSE_BYTES = 6 * 2 * 1024 * 1024 + 1024 * 1024;
 export class WordPressSource {
   private readonly origin: string;
+  private readonly writesEnabled: boolean;
   constructor(origin: string, private readonly fetcher: Fetcher = fetch) {
-    this.origin = loadConfig({ ...process.env, WEACT_API_BASE_URL: origin }).sourceOrigin;
+    const config = loadConfig({ ...process.env, WEACT_API_BASE_URL: origin });
+    this.origin = config.sourceOrigin;this.writesEnabled=config.writesEnabled;
   }
-  private async request(path: string, session?: ValidatedSourceSession, bootstrapCookie?: string): Promise<unknown> {
+  private async request(path: string, session?: ValidatedSourceSession, bootstrapCookie?: string, input?: unknown): Promise<unknown> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (bootstrapCookie) headers.Cookie = bootstrapCookie;
     if (session) { headers.Cookie = session.cookie; headers['X-WP-Nonce'] = session.restNonce; }
+    if (input !== undefined) headers['Content-Type'] = 'application/json';
     try {
       const response = await this.fetcher(this.origin + (bootstrapCookie ? '/wp-admin/admin-post.php?action=weact_cms_session' : '/wp-json/' + path), {
-        method: 'GET', headers, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000),
+        method: input === undefined ? 'GET' : 'POST', body: input === undefined ? undefined : JSON.stringify(input), headers, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000),
       });
       if (session || bootstrapCookie) {
-        const errors: Record<number, ConstructorParameters<typeof CmsSourceError>[0]> = { 400: 'INVALID_REQUEST', 401: 'AUTH_REQUIRED', 403: 'FORBIDDEN', 404: 'NOT_FOUND' };
+        const errors: Record<number, ConstructorParameters<typeof CmsSourceError>[0]> = { 400: 'INVALID_REQUEST', 401: 'AUTH_REQUIRED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT', 422: 'UNSUPPORTED_CONTENT' };
         if (errors[response.status]) throw new CmsSourceError(errors[response.status]!, response.status);
       }
       if (!response.ok || !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') ?? '')) throw new Error();
@@ -74,7 +79,7 @@ export class WordPressSource {
     this.requireSession(session);
     const data = await this.request('weact/v1/next-cms/workspace', session);
     try {
-      const workspace = workspaceValue(data);
+      const workspace = workspaceValue(data, this.writesEnabled);
       if (workspace.actor.id !== session.actorId) throw new Error();
       return workspace;
     } catch { throw new CmsSourceError('SOURCE_UNAVAILABLE', 503); }
@@ -93,7 +98,7 @@ export class WordPressSource {
     } catch { throw new CmsSourceError('INVALID_REQUEST', 400); }
     const params = new URLSearchParams({ ...query, page: String(query.page), perPage: String(query.perPage) });
     const data = await this.request('weact/v1/next-cms/items?' + params, session);
-    try { return pageValue(data, query.resource, query.page, query.perPage); }
+    try { return pageValue(data, query.resource, query.page, query.perPage, this.writesEnabled); }
     catch { throw new CmsSourceError('SOURCE_UNAVAILABLE', 503); }
   }
   async detail(session: ValidatedSourceSession | null, resource: string, id: string): Promise<EditorDocument> {
@@ -102,16 +107,35 @@ export class WordPressSource {
     try { if (!/^wp:[1-9][0-9]{0,14}$/.test(id) || !Number.isSafeInteger(Number(id.slice(3)))) throw new Error(); }
     catch { throw new CmsSourceError('INVALID_REQUEST', 400); }
     const data = await this.request('weact/v1/next-cms/detail?' + new URLSearchParams({ resource, id: id.slice(3) }), session);
+    return this.document(data, resource, id);
+  }
+  private document(data: unknown, resource: string, id: string): EditorDocument {
     try {
-      const summary = summaryValue(data, resource); if (summary.id !== id) throw new Error();
+      const summary = summaryValue(data, resource, this.writesEnabled); if (summary.id !== id) throw new Error();
       const raw = record(data).html; if (typeof raw !== 'string') throw new Error();
       const prepared = prepareForEditor(raw);
-      return { ...summary, html: prepared.html, compatibility: { editable: false,
-        warnings: [...prepared.compatibility.warnings, '기존 자료를 읽기 전용으로 확인하고 있습니다. 저장 연결을 준비 중입니다.'] } };
+      const editable = summary.operations.edit && prepared.compatibility.editable;
+      return { ...summary, html: prepared.html, compatibility: { editable,
+        warnings: editable ? prepared.compatibility.warnings : [...prepared.compatibility.warnings, '기존 자료를 읽기 전용으로 확인하고 있습니다. 저장 연결을 준비 중입니다.'] } };
     } catch { throw new CmsSourceError('SOURCE_UNAVAILABLE', 503); }
   }
-  async save(_input: unknown): Promise<never> {
-    // No SQL writes or second authority before auth + revision/cutover gates.
-    throw new CmsSourceError('WRITE_DISABLED', 503);
+
+  async revisions(session:ValidatedSourceSession|null, resource:string, id:string) {
+    this.requireSession(session);this.requireResource(resource);
+    if(!/^wp:[1-9][0-9]{0,14}$/.test(id) || !Number.isSafeInteger(Number(id.slice(3))))throw new CmsSourceError('INVALID_REQUEST',400);
+    const data=await this.request('weact/v1/next-cms/revisions?'+new URLSearchParams({resource,id:id.slice(3)}),session);
+    try {
+      const row=record(data);if(row.contentId!==id || !Array.isArray(row.items) || row.items.length>20)throw new Error();
+      const items=row.items.map(v=>{const r=record(v);if(!Number.isSafeInteger(r.id) || (r.id as number)<1 || r.parentId!==Number(id.slice(3)) || typeof r.title!=='string' || r.title.length>10000 || !(r.modifiedAt===null || typeof r.modifiedAt==='string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(r.modifiedAt)))throw new Error();return {id:r.id as number,parentId:r.parentId as number,title:r.title,modifiedAt:r.modifiedAt as string|null};});
+      if(new Set(items.map(r=>r.id)).size!==items.length)throw new Error();return {contentId:id,items};
+    }catch{throw new CmsSourceError('SOURCE_UNAVAILABLE',503);}
+  }
+  async save(input: unknown, session?: ValidatedSourceSession | null): Promise<EditorDocument> {
+    if (!this.writesEnabled) throw new CmsSourceError('WRITE_DISABLED', 503);
+    this.requireSession(session ?? null);
+    let validated;
+    try { validated = mutationInput(input); } catch { throw new CmsSourceError('INVALID_REQUEST',400); }
+    const result = await this.request('weact/v1/next-cms/save',session!,undefined,validated);
+    return this.document(result, validated.resource, validated.id);
   }
 }

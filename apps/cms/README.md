@@ -21,7 +21,9 @@ npm start
 | 변수 | 기본/의미 |
 | --- | --- |
 | `WEACT_API_BASE_URL` | `https://weact-new.devfor.link` 기존 자료 원천 |
-| `WEACT_CMS_WRITE_ENABLED` | `0`; 실제 저장은 아직 사용 불가 |
+| `WEACT_CMS_PUBLIC_ORIGIN` | 독립 검증한 브라우저 Origin; 프록시 Host를 신뢰하지 않음 |
+| `WEACT_CMS_WRITE_SCOPE` | `fixture`만 지원; 실제 자료 저장은 닫힘 |
+| `WEACT_CMS_WRITE_ENABLED` | `0`; 소유 stage 테스트 초안만 `fixture` 범위로 검증 가능 |
 | `WEACT_CMS_PROTOTYPE_ENABLED` | `0`; `1`일 때 합성 자료 `/prototype`만 공개 |
 | `WEACT_CMS_ALLOW_STAGE_HTTP` | `0`; `1`일 때 기존 내부 `http://weact-new-nginx-1` 허용 |
 
@@ -60,3 +62,19 @@ WEACT_NEXT_CMS_TEST_URL=http://127.0.0.1:18081 .venv/bin/python -m unittest test
 
 실제 OS 한국어 IME, 고객 원문 전수 왕복, 승인 계정/패스키, 사진 파이프라인, 전환 후 데이터 복구는
 별도 Plane 검수 대상입니다. 합성 예시 결과로 이 항목들을 완료 처리하지 않습니다.
+
+## CP56 초안 저장 검증
+
+`docs/next-cms-write-paths.md`의 제한을 먼저 확인한다. stage WP 브리지의
+`WEACT_NEXT_CMS_WRITE_SCOPE=fixture`와 Next의 `WEACT_CMS_WRITE_ENABLED=1`,
+`WEACT_CMS_WRITE_SCOPE=fixture`, 명시적인 loopback `WEACT_CMS_PUBLIC_ORIGIN`을
+함께 설정해야 한다. 테스트가 생성한 계정 소유의 마커 있는 초안만 저장할 수 있다.
+
+```sh
+WEACT_NEXT_CMS_MUTATION_TEST_URL=http://localhost:18082 \
+WEACT_NEXT_CMS_MUTATION_BROWSER=1 .venv/bin/python -m unittest tests.test_next_cms_mutation_stage -v
+```
+
+이 명령은 저장·동시성·재시도·리비전·연결 단절·메타 실패·권한 및 토큰 회수와
+375/1440px 브라우저 저장/충돌을 검사하고 소유 테스트 자료를 finally에서 정리한다.
+검증 후 WP 쓰기 범위와 Next 쓰기 플래그를 기본값으로 되돌린다.

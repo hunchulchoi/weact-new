@@ -11,12 +11,14 @@ final class CmsBridge
         if(getenv('WEACT_NEXT_CMS_BRIDGE_ENABLED')!=='1')return;
         foreach(['admin_post_','admin_post_nopriv_']as$prefix)add_action($prefix.'weact_cms_session',[self::class,'bootstrap']);
         add_action('rest_api_init',static function(){
-            foreach(['workspace','items','detail']as$name)register_rest_route('weact/v1','/next-cms/'.$name,[
+            foreach(['workspace','items','detail','revisions']as$name)register_rest_route('weact/v1','/next-cms/'.$name,[
                 'methods'=>'GET','permission_callback'=>[self::class,'permission'],
                 'callback'=>static function($r)use($name){
                     try { return $name==='workspace'?self::workspace():self::$name($r->get_query_params()); }
                     catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
                 }]);
+            register_rest_route('weact/v1','/next-cms/save',['methods'=>'POST','permission_callback'=>[self::class,'permission'],
+                'callback'=>static function($r){try {$input=$r->get_json_params();return is_array($input)?CmsMutation::save($input):self::error('INVALID_REQUEST',400);}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
         });
     }
     public static function isBootstrapRequest(): bool
@@ -30,7 +32,7 @@ final class CmsBridge
         if(getenv('WEACT_NEXT_CMS_BRIDGE_ENABLED')!=='1' || !is_string($requested))return null;
         $allowed=['https://weact-new.devfor.link/admin'];
         if(wp_get_environment_type()==='staging')foreach(['localhost','127.0.0.1']as$host){
-            if(home_url('/')==='http://'.$host.':18080/')$allowed[]='http://'.$host.':18081/admin';
+            if(home_url('/')==='http://'.$host.':18080/')foreach([18081,18082]as$port)$allowed[]='http://'.$host.':'.$port.'/admin';
         }
         return in_array($requested,$allowed,true)?$requested:null;
     }
@@ -81,22 +83,23 @@ final class CmsBridge
             $out[$id]=['id'=>$id,'label'=>$label,'group'=>'소식과 활동','type'=>'stories','placement'=>'활동 소식 · '.$label,'publicUrl'=>home_url('/').'?view=stories&tab='.$tab];}
         return$out;
     }
-    private static function allowed(string $resource): bool
+    private static function allowed(string $resource,string $operation='view'): bool
     {
         if(!isset(self::catalog()[$resource]))return false;
         $user=get_userdata(get_current_user_id());if(!$user instanceof \WP_User)return false;
         $raw=get_user_meta($user->ID,'_weact_client_permissions',true);
         if(in_array('weact_client',(array)$user->roles,true) || $raw!=='')
             return is_array($raw) && ($raw['version']??null)===1 && is_array($raw['resources']??null)
-                && is_array($raw['resources'][$resource]??null) && ($raw['resources'][$resource]['view']??null)===true;
+                && is_array($raw['resources'][$resource]??null) && ($raw['resources'][$resource]['view']??null)===true
+                && ($operation==='view' || ($raw['resources'][$resource][$operation]??null)===true);
         return user_can($user,'edit_weact_contents');
     }
-    private static function ops(): array {return ['view'=>true,'create'=>false,'edit'=>false,'delete'=>false];}
+    private static function ops(?\WP_Post $post=null): array {return ['view'=>true,'create'=>false,'edit'=>$post && class_exists(CmsMutation::class) && CmsMutation::editable($post) && CmsMutation::supported($post->post_content) && self::allowed((string)self::resource($post),'edit'),'delete'=>false];}
     public static function workspace()
     {
         $session=self::session();if($session instanceof \WP_Error)return$session;
         $resources=[];foreach(self::catalog()as$id=>$row)if(self::allowed($id))$resources[]=$row+['operations'=>self::ops()];
-        return ['actor'=>$session['actor'],'resources'=>$resources,'writesEnabled'=>false];
+        return ['actor'=>$session['actor'],'resources'=>$resources,'writesEnabled'=>class_exists(CmsMutation::class) && CmsMutation::enabled()];
     }
     private static function resource(\WP_Post $p): ?string
     {
@@ -126,12 +129,24 @@ final class CmsBridge
         $isPublic=$p->post_status==='publish' && $p->post_password==='' && self::iso($p->post_date_gmt)!==null && $p->post_date_gmt<=gmdate('Y-m-d H:i:s');
         $resource=self::resource($p);$author=get_userdata((int)$p->post_author);
         $public=$p->post_type==='weact_story'?($uuid?home_url('/').'?content='.$uuid:null):self::catalog()[$resource]['publicUrl'];
-        // Canonical read token only. Writes require a separate atomic compare-and-swap service.
-        $version=hash('sha256',serialize([$p->ID,$p->post_type,$p->post_name,$p->post_title,$p->post_content,$p->post_excerpt,$p->post_status,$p->post_password,$p->post_author,$p->post_date_gmt,$p->post_modified_gmt,$meta]));
         return ['id'=>'wp:'.$p->ID,'source'=>'wordpress','sourceId'=>$p->ID,'publicId'=>$uuid,'resource'=>$resource,'title'=>wp_strip_all_tags($p->post_title),
             'status'=>$p->post_status,'category'=>$p->post_type==='weact_story'?CmsCategory::category($p):null,'author'=>$author instanceof \WP_User?$author->display_name:null,
             'createdAt'=>self::iso($p->post_date_gmt),'modifiedAt'=>self::iso($p->post_modified_gmt),'publishedAt'=>$published,'publicUrl'=>$isPublic?$public:null,
-            'version'=>'sha256:'.$version,'operations'=>self::ops()];
+            'version'=>self::version($p),'operations'=>self::ops($p)];
+    }
+    public static function version(\WP_Post $p): string
+    {
+        $meta=[];foreach(['_weact_public_id','_weact_board_tab','_weact_content_kind','_weact_source_url','_weact_cms_import_source_url','_weact_source_published_at','_weact_cms_imported','_weact_next_cms_version']as$key)$meta[$key]=get_post_meta($p->ID,$key,true);
+        return 'sha256:'.hash('sha256',serialize([$p->ID,$p->post_type,$p->post_name,$p->post_title,$p->post_content,$p->post_excerpt,$p->post_status,$p->post_password,$p->post_author,$p->post_date_gmt,$p->post_modified_gmt,$meta]));
+    }
+    public static function postFor(string $resource,int $id,string $operation='view'): \WP_Post|\WP_Error
+    {
+        $session=self::session();if($session instanceof \WP_Error)return$session;
+        if(!in_array($operation,['view','edit'],true) || !self::allowed($resource,$operation))return self::error('FORBIDDEN',403);
+        $post=get_post($id);if(!$post instanceof \WP_Post || !self::readable($post,$resource))return self::error('NOT_FOUND',404);
+        if($operation==='edit' && !in_array('weact_client',(array)get_userdata(get_current_user_id())->roles,true)
+            && !current_user_can('edit_post',$id))return self::error('FORBIDDEN',403);
+        return$post;
     }
     public static function items(array $query)
     {
@@ -159,6 +174,18 @@ final class CmsBridge
         });
         $total=count($rows);$offset=($page-1)*$perPage;
         return ['items'=>array_slice($rows,$offset,$perPage),'total'=>$total,'page'=>$page,'perPage'=>$perPage,'hasMore'=>$offset+$perPage<$total];
+    }
+    public static function revisions(array $query): array|\WP_Error
+    {
+        if(array_diff(array_keys($query),['resource','id']))return self::error('INVALID_REQUEST',400);
+        $resource=$query['resource']??null;$id=filter_var($query['id']??null,FILTER_VALIDATE_INT);
+        if(!is_string($resource) || $id===false || $id<1)return self::error('INVALID_REQUEST',400);
+        $post=self::postFor($resource,$id);if($post instanceof \WP_Error)return$post;
+        $rows=[];foreach(wp_get_post_revisions($id,['numberposts'=>20])as$revision){
+            $rows[]=['id'=>(int)$revision->ID,'parentId'=>$id,'title'=>wp_strip_all_tags($revision->post_title),
+                'modifiedAt'=>self::iso($revision->post_modified_gmt)];
+        }
+        return ['contentId'=>'wp:'.$id,'items'=>$rows];
     }
     public static function detail(array $query)
     {

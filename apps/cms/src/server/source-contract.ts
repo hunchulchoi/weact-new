@@ -21,18 +21,18 @@ export function actorValue(v: unknown): { id: number; label: string } {
   if (!Number.isSafeInteger(row.id) || (row.id as number) < 1) throw new Error('Invalid source actor');
   return { id: row.id as number, label: textValue(row.label, 200) };
 }
-function operations(v: unknown) {
+function operations(v: unknown, allowWrite = false) {
   const row = record(v);
   if (row.view !== true || ['create','edit','delete'].some(k => typeof row[k] !== 'boolean')) throw new Error('Invalid source permission');
-  return { view: true, create: false, edit: false, delete: false };
+  return { view: true, create: false, edit: allowWrite && row.edit === true, delete: false };
 }
 function publicLocation(id: string): string {
   if (id.startsWith('stories.') && id !== 'stories.intro') return PUBLIC_ORIGIN + '/?view=stories&tab=' + id.slice(8);
   return PUBLIC_ORIGIN + '/?view=' + (id === 'stories.intro' ? 'stories' : id);
 }
-export function workspaceValue(v: unknown) {
+export function workspaceValue(v: unknown, allowWrite = false) {
   const row = record(v);
-  if (!Array.isArray(row.resources) || row.resources.length > RESOURCE_IDS.length || row.writesEnabled !== false) throw new Error('Invalid source workspace');
+  if (!Array.isArray(row.resources) || row.resources.length > RESOURCE_IDS.length || typeof row.writesEnabled !== 'boolean') throw new Error('Invalid source workspace');
   const ids = new Set<string>();
   const resources: CmsResource[] = row.resources.map(value => {
     const r = record(value); const id = resourceId(r.id);
@@ -40,9 +40,9 @@ export function workspaceValue(v: unknown) {
     const type = id.startsWith('stories.') && id !== 'stories.intro' ? 'stories' : 'page';
     if (r.type !== type) throw new Error('Invalid source resource type');
     return { id, label: textValue(r.label, 200), group: textValue(r.group, 200), type, placement: textValue(r.placement, 500),
-      publicUrl: publicLocation(id), operations: operations(r.operations) };
+      publicUrl: publicLocation(id), operations: operations(r.operations, allowWrite) };
   });
-  return { actor: actorValue(row.actor), resources, writesEnabled: false as const };
+  return { actor: actorValue(row.actor), resources, writesEnabled: allowWrite && row.writesEnabled === true };
 }
 function dateValue(v: unknown): string | null {
   if (v === null) return null;
@@ -50,7 +50,7 @@ function dateValue(v: unknown): string | null {
     || new Date(v).toISOString().replace('.000Z','Z') !== v) throw new Error('Invalid source date');
   return v;
 }
-export function summaryValue(v: unknown, expectedResource: string): ContentSummary {
+export function summaryValue(v: unknown, expectedResource: string, allowWrite = false): ContentSummary {
   const row = record(v); const resource = resourceId(row.resource);
   if (resource !== expectedResource || row.source !== 'wordpress' || !Number.isSafeInteger(row.sourceId) || (row.sourceId as number) < 1
     || row.id !== `wp:${row.sourceId}` || !STATUSES.includes(row.status as CmsStatus)) throw new Error('Invalid source identity');
@@ -65,13 +65,13 @@ export function summaryValue(v: unknown, expectedResource: string): ContentSumma
   return { id: row.id as string, source: 'wordpress', sourceId: row.sourceId as number, publicId: publicId as string | null, resource,
     title: textValue(row.title, 10000), status: row.status as CmsStatus, category, author: row.author === null ? null : textValue(row.author, 200),
     createdAt: dateValue(row.createdAt), modifiedAt: dateValue(row.modifiedAt), publishedAt: dateValue(row.publishedAt),
-    publicUrl, version: row.version, operations: operations(row.operations) };
+    publicUrl, version: row.version, operations: operations(row.operations, allowWrite) };
 }
-export function pageValue(v: unknown, resource: string, page: number, perPage: number): ContentPage {
+export function pageValue(v: unknown, resource: string, page: number, perPage: number, allowWrite = false): ContentPage {
   const row = record(v);
   if (!Array.isArray(row.items) || row.items.length > perPage || !Number.isSafeInteger(row.total) || (row.total as number) < 0
     || row.page !== page || row.perPage !== perPage || row.hasMore !== (page * perPage < (row.total as number))) throw new Error('Invalid source pagination');
-  const items = row.items.map(item => summaryValue(item, resource));
+  const items = row.items.map(item => summaryValue(item, resource, allowWrite));
   if (new Set(items.map(item => item.id)).size !== items.length || items.length !== Math.min(perPage, Math.max(0,(row.total as number) - (page-1)*perPage))) throw new Error('Invalid source page length');
   return { items, total: row.total as number, page, perPage, hasMore: row.hasMore as boolean };
 }

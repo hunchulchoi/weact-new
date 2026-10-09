@@ -244,7 +244,7 @@ final class Cms
             && wp_verify_nonce($_GET['weact_preview_nonce'],'weact_cms_preview_'.$post->ID);
         return class_exists(CmsMedia::class)?CmsMedia::renderBody($html,$post->ID,(bool)$preview):$html;
     }
-    public static function syncPost(int $id,\WP_Post $post,bool $update): void
+    public static function syncPost(int $id,\WP_Post $post,bool $update,bool $strict=false): void
     {
         if(!in_array($post->post_type,self::TYPES,true) || wp_is_post_revision($id) || wp_is_post_autosave($id))return;
         $uuid=get_post_meta($id,'_weact_public_id',true);
@@ -264,10 +264,11 @@ final class Cms
         // Scheduled publishing/REST meta changes are both synchronized again below.
         $result=$row?$wpdb->update($table,$data,['id'=>$row['id']]):$wpdb->insert($table,$data);
         if($result===false){
+            if($strict)throw new \RuntimeException('CMS projection write failed');
             // Fail closed: an old public projection must not survive a hiding edit.
             if($row)$wpdb->update($table,['publication_status'=>'hidden'],['id'=>$row['id']]);
             update_option('weact_cms_sync_error',true,false);
-        }else{delete_option('weact_cms_sync_error');}
+        }elseif(!$strict){delete_option('weact_cms_sync_error');}
     }
     public static function removeProjection(int $id,$post): void
     {

@@ -6,6 +6,7 @@ import sanitizeHtml from 'sanitize-html';
 import type { BlogEditorProps, EditorSaveInput, StoryCategory } from '@/contracts/cms';
 import { buildExtensions } from '@/lib/editor/extensions';
 import { CATEGORIES, isStoryResource, statusLabel } from '@/lib/editor/document';
+import { editorErrorMessage } from '@/lib/editor/request-error';
 import { normalizeCmsMediaUrl } from '@/lib/media-url';
 import './blog-editor.css';
 
@@ -114,7 +115,7 @@ export function BlogEditor(props: BlogEditorProps) {
         return await run();
       } catch (cause) {
         // Input state is kept as-is; publishing UI reverts because the document never changes.
-        setError(cause instanceof Error ? '처리하지 못했습니다. 잠시 후 다시 시도해 주세요. 입력은 그대로 유지됩니다.' : '작업에 실패했습니다. 입력은 그대로 유지됩니다.');
+        setError(editorErrorMessage(cause));
         return undefined;
       } finally {
         busyRef.current = false;
@@ -324,9 +325,9 @@ export function BlogEditor(props: BlogEditorProps) {
           <button type="button" className="be-secondary" disabled={!onPreview || busy !== null} title={onPreview ? undefined : '미리보기는 아직 연결되지 않았습니다'} onClick={preview}>
             {busy === 'preview' ? '불러오는 중…' : '미리보기'}
           </button>
-          <button type="button" className="be-primary" disabled={saveDisabled} onClick={() => save('publish')}>
+          {props.allowPublish !== false && <button type="button" className="be-primary" disabled={saveDisabled} onClick={() => save('publish')}>
             {busy === 'publish' ? '게시 중…' : '게시'}
-          </button>
+          </button>}
         </div>
       </div>
 

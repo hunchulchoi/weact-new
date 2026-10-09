@@ -3,7 +3,7 @@ import 'server-only';
 export class ConfigError extends Error {
   constructor() { super('CMS 서버 설정을 확인해 주세요.'); this.name = 'ConfigError'; }
 }
-export type CmsConfig = { sourceOrigin: string; writesEnabled: false; prototypeEnabled: boolean };
+export type CmsConfig = { sourceOrigin: string; writesEnabled: boolean; prototypeEnabled: boolean; publicOrigin: string };
 type Environment = Record<string, string | undefined>;
 function flag(value: string | undefined): boolean {
   if (value === undefined || value === '0') return false;
@@ -21,7 +21,9 @@ export function loadConfig(env: Environment = process.env): CmsConfig {
     && ['development', 'test'].includes(env.NODE_ENV ?? '') && url.port === '18080';
   const stage = env.WEACT_CMS_ALLOW_STAGE_HTTP === '1' && url.origin === 'http://weact-new-nginx-1';
   if (!publicSource && !loopback && !stage) throw new ConfigError();
-  // Auth/session + atomic revision enforcement are prerequisite to real mutations.
-  if (flag(env.WEACT_CMS_WRITE_ENABLED)) throw new ConfigError();
-  return { sourceOrigin: url.origin, writesEnabled: false, prototypeEnabled: flag(env.WEACT_CMS_PROTOTYPE_ENABLED) };
+  const writesEnabled = flag(env.WEACT_CMS_WRITE_ENABLED);
+  const publicOrigin = env.WEACT_CMS_PUBLIC_ORIGIN ?? (loopback ? `http://${url.hostname}:18081` : 'https://weact-new.devfor.link');
+  if (publicOrigin !== 'https://weact-new.devfor.link' && !((loopback || stage) && /^http:\/\/(?:localhost|127\.0\.0\.1):1808[12]$/.test(publicOrigin))) throw new ConfigError();
+  if (writesEnabled && (env.WEACT_CMS_WRITE_SCOPE !== 'fixture' || !(loopback || stage) || publicOrigin === 'https://weact-new.devfor.link')) throw new ConfigError();
+  return { sourceOrigin: url.origin, publicOrigin, writesEnabled, prototypeEnabled: flag(env.WEACT_CMS_PROTOTYPE_ENABLED) };
 }
