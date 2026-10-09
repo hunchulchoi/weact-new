@@ -13,6 +13,7 @@ final class CmsMedia
     private const VARIANTS=['card_320','card_640','detail_960','detail_1600'];
     private $storageFactory;
     private array $validated=[];
+    private static ?array $bridgeCreation=null;
     public function __construct(?callable $storageFactory=null)
     {
         $this->storageFactory=$storageFactory??static fn()=>new Storage();
@@ -75,6 +76,7 @@ final class CmsMedia
     {
         $post=get_post($id);
         if(!$post || $post->post_type!=='attachment')return;
+        if(self::$bridgeCreation!==null && $this->matchesBridgeCreation($post))return;
         $file=get_attached_file($id,true);
         $uploads=wp_get_upload_dir();$base=realpath($uploads['basedir']??'');$path=is_string($file)?realpath($file):false;
         if(!$base || !$path || !str_starts_with($path,$base.DIRECTORY_SEPARATOR) || is_link($file))throw new \RuntimeException('CMS image file unavailable');
@@ -84,19 +86,8 @@ final class CmsMedia
             $mime=(new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
             $variants=$this->validated[$hash]??ImageProcessor::process($bytes,$mime);
             unset($this->validated[$hash]);
-            $uuid=wp_generate_uuid4();$version=1;
-            if(!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D',$uuid))throw new \RuntimeException();
-            $ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$mime]??null;
-            if($ext===null)throw new \DomainException();
-            $store=($this->storageFactory)();
-            $original="cms/originals/$uuid/v$version/source.$ext";
-            $store->put('originals',$original,$bytes,$mime);
-            $manifest=['uuid'=>$uuid,'version'=>$version,'original'=>['key'=>$original,'sha256'=>$hash,'mime'=>$mime,'bytes'=>strlen($bytes)],'variants'=>[]];
-            foreach(self::VARIANTS as$name){
-                $v=$variants[$name];$key="cms/derivatives/$uuid/v$version/".ImageProcessor::VERSION."/$name.webp";
-                $store->put('derivatives',$key,$v['bytes'],'image/webp');
-                $manifest['variants'][$name]=['key'=>$key,'sha256'=>$v['sha256'],'width'=>$v['width'],'height'=>$v['height'],'bytes'=>strlen($v['bytes']),'mime'=>'image/webp'];
-            }
+            $manifest=$this->storePrepared($bytes,$mime,wp_generate_uuid4(),$variants,($this->storageFactory)());
+            $uuid=$manifest['uuid'];$version=$manifest['version'];
             update_post_meta($id,self::META,$manifest);
             if(get_post_meta($id,self::META,true)!==$manifest)throw new \RuntimeException();
             $marker='weact-cms-private/'.$uuid.'/v'.$version.'/detail_1600.webp';
@@ -111,6 +102,74 @@ final class CmsMedia
             // Never leave originals/static derivatives in the upload directory.
             if(is_file($path) && !unlink($path))throw new \RuntimeException('CMS image local cleanup failed');
         }
+    }
+    /** Trusted PHP storage kernel shared by native uploads and the fixture bridge. */
+    public function storePrepared(string $bytes,string $mime,string $uuid,array $variants,object $store): array
+    {
+        if(!preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/D',$uuid))throw new \RuntimeException('Invalid media identity');
+        $ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$mime]??null;
+        if($ext===null || strlen($bytes)<12 || strlen($bytes)>ImageProcessor::LIMIT)throw new \DomainException('Invalid image');
+        // Validate the prepared output before the first object mutation.
+        foreach(self::VARIANTS as$name){
+            $v=$variants[$name]??null;
+            if(!is_array($v) || !is_string($v['bytes']??null) || strlen($v['bytes'])<12 || strlen($v['bytes'])>ImageProcessor::LIMIT
+                || ($v['mime']??null)!=='image/webp' || hash('sha256',$v['bytes'])!==($v['sha256']??null)
+                || !is_int($v['width']??null) || !is_int($v['height']??null) || $v['width']<1 || $v['width']>1600 || $v['height']<1 || $v['height']>16384)
+                throw new \RuntimeException('Invalid prepared image');
+        }
+        $original="cms/originals/$uuid/v1/source.$ext";
+        $manifest=['uuid'=>$uuid,'version'=>1,'original'=>['key'=>$original,'sha256'=>hash('sha256',$bytes),'mime'=>$mime,'bytes'=>strlen($bytes)],'variants'=>[]];
+        $store->put('originals',$original,$bytes,$mime);
+        foreach(self::VARIANTS as$name){
+            $v=$variants[$name];$key="cms/derivatives/$uuid/v1/".ImageProcessor::VERSION."/$name.webp";
+            $store->put('derivatives',$key,$v['bytes'],'image/webp');
+            $manifest['variants'][$name]=['key'=>$key,'sha256'=>$v['sha256'],'width'=>$v['width'],'height'=>$v['height'],'bytes'=>strlen($v['bytes']),'mime'=>'image/webp'];
+        }
+        return $manifest;
+    }
+    private function matchesBridgeCreation(\WP_Post $post): bool
+    {
+        $context=self::$bridgeCreation;
+        return $context!==null && $post->post_type==='attachment' && $post->post_status==='inherit'
+            && ($post->post_name??null)===$context['name'] && ($post->post_mime_type??null)===$context['mime']
+            && (int)$post->post_parent===$context['owner'] && (int)$post->post_author===$context['actor']
+            && get_current_user_id()===$context['actor'] && get_post_meta($post->ID,self::META,true)===$context['manifest']
+            && get_post_meta($post->ID,'_weact_next_cms_pending_media',true)===$context['pending']
+            && get_post_meta($post->ID,'_wp_attached_file',true)===$context['marker'] && $this->manifest((int)$post->ID)!==null;
+    }
+    /** Called only inside CmsUpload's owner transaction. No local original is created. */
+    public function insertBridgeAttachment(\WP_Post $owner,string $resource,array $manifest,array $pending,int &$createdId): int
+    {
+        if(self::$bridgeCreation!==null || (int)$owner->post_author!==get_current_user_id()
+            || ($pending['owner']??null)!==(int)$owner->ID || ($pending['actor']??null)!==get_current_user_id()
+            || ($pending['resource']??null)!==$resource)throw new \DomainException('Invalid upload binding');
+        $marker='weact-cms-private/'.$manifest['uuid'].'/v'.$manifest['version'].'/detail_1600.webp';
+        self::$bridgeCreation=['owner'=>(int)$owner->ID,'actor'=>get_current_user_id(),'manifest'=>$manifest,'pending'=>$pending,'marker'=>$marker,'name'=>'next-cms-upload-'.$manifest['uuid'],'mime'=>$manifest['original']['mime']];
+        $tracker=function($id)use(&$createdId):void{$post=get_post($id);if($post instanceof \WP_Post && $this->matchesBridgeCreation($post))$createdId=(int)$id;};
+        add_action('add_attachment',$tracker,PHP_INT_MIN);
+        try {
+            $id=wp_insert_attachment(wp_slash(['post_title'=>'Next CMS 사진','post_name'=>'next-cms-upload-'.$manifest['uuid'],
+                'post_status'=>'inherit','post_author'=>get_current_user_id(),'post_mime_type'=>$manifest['original']['mime'],
+                'meta_input'=>[self::META=>$manifest,'_weact_next_cms_pending_media'=>$pending,'_wp_attached_file'=>$marker]]),false,(int)$owner->ID,true);
+            if(is_wp_error($id) || !is_int($id) || $id<1 || !$this->matchesBridgeCreation(get_post($id)))throw new \RuntimeException('Attachment write failed');
+            $createdId=$id;$metadata=$this->metadata([],$id);update_post_meta($id,'_wp_attachment_metadata',$metadata);
+            if(get_post_meta($id,'_wp_attachment_metadata',true)!==$metadata)throw new \RuntimeException('Attachment metadata failed');
+            return $id;
+        } finally { remove_action('add_attachment',$tracker,PHP_INT_MIN);self::$bridgeCreation=null; }
+    }
+    /** Returns derivative identities only; the caller owns authorization. */
+    public function bridgeAsset(\WP_Post $owner,string $resource,int $id): ?array
+    {
+        $m=$this->manifest($id);if(!$m || $m['variants']['detail_960']['width']>960)return null;
+        $identity=static fn(string $variant)=>['resource'=>$resource,'id'=>'wp:'.$owner->ID,'attachment'=>$id,
+            'uuid'=>$m['uuid'],'version'=>$m['version'],'sha'=>$m['variants'][$variant]['sha256'],'variant'=>$variant];
+        $image=$m['variants']['detail_960'];
+        return ['id'=>$id,'alt'=>'','caption'=>'','width'=>$image['width'],'height'=>$image['height'],
+            'thumbnail'=>$identity('card_320'),'image'=>$identity('detail_960')];
+    }
+    private function bridgeUses(\WP_Post $post,int $id,string $resource): bool
+    {
+        return $this->uses($post,$id) || (class_exists(CmsUpload::class) && CmsUpload::mayReadPending($post,$id,$resource));
     }
     public function fence(int $id): void
     {
@@ -437,7 +496,7 @@ final class CmsMedia
         if($post instanceof \WP_Error)return $post;
         $m=$this->manifest($id);$v=$m['variants'][$query['variant']]??null;
         if($post->post_status==='trash' || !$m || !$v || (string)$m['version']!==$query['version']
-            || $m['uuid']!==$query['uuid'] || $v['sha256']!==$query['sha'] || !$this->uses($post,$id))return $missing();
+            || $m['uuid']!==$query['uuid'] || $v['sha256']!==$query['sha'] || !$this->bridgeUses($post,$id,$query['resource']))return $missing();
         try {
             $bytes=(($this->storageFactory)())->get('derivatives',$v['key']);
             if(strlen($bytes)!==$v['bytes'] || hash('sha256',$bytes)!==$v['sha256']
@@ -449,7 +508,7 @@ final class CmsMedia
         $session=CmsBridge::refreshSession();if($session instanceof \WP_Error)return $session;
         $this->fresh($id,$owner);$post=CmsBridge::postFor($query['resource'],$owner);
         if($post instanceof \WP_Error)return $post;
-        if($post->post_status==='trash' || $this->manifest($id)!==$m || !$this->uses($post,$id))return $missing();
+        if($post->post_status==='trash' || $this->manifest($id)!==$m || !$this->bridgeUses($post,$id,$query['resource']))return $missing();
         return new \WP_REST_Response($bytes,200,['Content-Type'=>'image/webp','Cache-Control'=>'private, no-store',
             'Vary'=>'Cookie','X-Content-Type-Options'=>'nosniff','Content-Length'=>(string)strlen($bytes)]);
     }

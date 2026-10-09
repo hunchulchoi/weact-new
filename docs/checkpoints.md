@@ -583,3 +583,42 @@
   테스트 계정/글/첨부/프로젝션/옵션 잔여0, S3 PUT/DELETE와 업로드0이다.
 - CP58→CP59 후 census 생성시각 외 동일. ID/상태/매체 checksum/16DDL의 부분 검증이다.
 - stage 쓰기 플래그는 계속 닫혀 있다.59 전체, 고객 쓰기와 main/G4/G5 전환은 미완료다.
+
+## CP60 — fixture 사진 업로드·비공개 임시 사진·재시도 (2026-10-10)
+
+- #59/#53/#57/#58, `feat/next-cms`. 기존 stage MariaDB/S3와 CmsMedia/ImageProcessor 재사용.
+  별도 DB/버킷/로컬 업로드 디렉터리 파일을 만들지 않았다. 실제 고객 자료의 쓰기는 닫혀 있다.
+- TDD RED: PHP 입력/서비스/공통 저장 함수 및 Next source/UI 부재, workspace 연결 부재,
+  같은 UUID에서 MIME 변경409 및 READ COMMITTED 설정 누락을 먼저 재현했다.
+- 정확한4query+raw MIME3/12..20MiB 전송, 공개 Origin·온라인 쿠키·nonce·fixture 버전 검사.
+  Next60초/JSON64KiB 제한과 취소 전파. 응답은 owner에 묶인 derivative identity만 반환한다.
+- owner 행 잠금과 다음 트랜잭션만 READ COMMITTED로 지정하여 외부 연결의 권한 철회를 확인한다.
+  새 UUID의 두 namespace가 비어 있는지 검사한 뒤 기존 native 경로에 원본1개/WebP4개를 저장한다.
+  native attachment 생성의 일시적 offload 예외는 owner/actor/name/MIME/manifest/pending/file marker
+  전체가 일치하는 동기 호출에만 적용한다. 전역 edit/upload capability는 추가하지 않았다.
+- 동일 actor/version/File/mutation UUID 재시도는 같은 attachment/만료 시간을 반환하고 PUT하지 않는다.
+  다른 파일/MIME/버전은409. 글당20개 영수증을 보존하며21번째 신규 요청은400으로 거절한다.
+- pending 사진은 current owner/actor/resource/fixture·30분 만료·현재 버전의 receipt와 편집 권한을
+  검사하며 storage 조회 뒤에도 재검사한다. 기존 global native gateway나 저장된 사진 목록에
+  추가하지 않는다. 업로드는 원문의 제목/본문/시간/버전/리비전/도메인 프로젝션을 변경하지 않는다.
+- 여러 파일의 순차 처리·spinner·취소·동일 UUID 재시도·비공개 썸네일·이미지 실패 안내를 연결했다.
+  소유 문서 변경/권한 철회/늦은 응답을 처리하고 입력 File을 실패·취소 재시도에 보존한다.
+  현재 본문 삽입은 제공하지 않는다. canonical 사진/캡션/순서/대표 사진 저장은 후속이다.
+- pinned Node24.21.0 전체24파일387 tests GREEN, production build/TypeScript GREEN.
+  pinned PHP8.2 입력166/업로드82/공통 매체22 assertions와 기존 native125/bridge30/
+  media30/library31/mutation27/mutation-input34 회귀 GREEN.
+- 실제 stage proof88.648초 GREEN: API1+375px/1440px 브라우저 각1=3attachments/15objects,
+  native/BFF 동일 요청 replay 및 주입 Storage PUT0, WebP GET/HEAD SHA/길이,
+  원본 익명 접근 차단·기존 gateway404·고객 자료 업로드403·만료/차단/편집/계정/토큰5fences.
+  두 번째 real PUT 실패503 및 첫 real PUT 후 별도 DB 연결의 정책 철회403에서 새 namespace0,
+  native attachment/receipt/원문·버전·이력·프로젝션 불변을 확인했다.
+- Stage 크기 경계는 Content-Length20MiB+1 헤더만 보내400을 확인했다. 과대 body 전체를 전송한
+  검증으로 주장하지 않는다. 실제 stream 경계는 Next 단위 테스트에서 확인했다.
+- 초기 proof의 복수 Vary 헤더 읽기, 조기400과 urllib 전송 충돌, 소유 fixture 목록 필터 누락을
+  테스트 코드에서 수정했다. 세 실패 시도 모두 소유 fixture DB/S3 잔여6종0으로 정리했다.
+- COMMIT 이전 실패 시 계획된 신규5키만 삭제를 시도한다. DELETE 실패 또는 COMMIT 응답 손실에는
+  비공개 객체를 보존한다. 모호한 COMMIT의 성공 receipt 재시도 회수는 순수 테스트로 확인했으며
+  네트워크 COMMIT 손실의 실제 stage 주입이나 완전 orphan 재처리는 #63 후속이다.
+- CP59 후→CP60 전, CP60 전후 census는 generated_at 외 동일. 식별자/상태/매체 checksum/DDL의
+  부분 보존 검증이며 전체 원문 백업이 아니다. 테스트 후 WP WRITE_SCOPE=disabled,
+  Next WRITE_ENABLED=0으로 복구했다. #59 전체 완료나 main/G4/G5 전환을 주장하지 않는다.

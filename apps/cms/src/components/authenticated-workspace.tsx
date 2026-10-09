@@ -6,6 +6,7 @@ import { WorkspacePanel } from './workspace-panel';
 import { ContentGrid } from './content-grid';
 import { BlogEditor } from './blog-editor';
 import { DocumentMedia } from './document-media';
+import { PendingMediaUploads } from './PendingMediaUploads';
 import { EditorRequestError } from '@/lib/editor/request-error';
 const ERRORS: Record<string,string> = { AUTH_REQUIRED:'로그인이 필요합니다.', FORBIDDEN:'접근 권한이 없습니다.', NOT_FOUND:'자료를 찾을 수 없습니다.' };
 async function read<T>(path:string,signal:AbortSignal):Promise<T> {
@@ -76,6 +77,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
         {historyError && <p role="alert">{historyError}</p>}
         {history && <section aria-label="수정 이력 목록"><h2>수정 이력</h2>{history.length?<ol>{history.map(row=><li key={row.id}><strong>{row.title}</strong> · {row.modifiedAt?new Date(row.modifiedAt).toLocaleString('ko-KR'):'시간 정보 없음'}</li>)}</ol>:<p>저장된 수정 이력이 없습니다.</p>}</section>}
         <DocumentMedia key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id}/>
+        {document.operations.edit && document.compatibility.editable && <PendingMediaUploads key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} version={document.version} enabled={true}/>}
         <BlogEditor key={document.id} initialDocument={document} allowPublish={false} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable?save:undefined}/>
       </div>:<WorkspacePanel resource={resource}><ContentGrid resource={resource} result={result} loading={loading} error={error}
         filters={filters} onFiltersChange={f=>{if(!leave())return;setFilters(f);setPage(1);}} onPageChange={n=>{if(leave())setPage(n);}} onRetry={()=>{if(leave())setRetry(n=>n+1);}} onEdit={open}/></WorkspacePanel>}

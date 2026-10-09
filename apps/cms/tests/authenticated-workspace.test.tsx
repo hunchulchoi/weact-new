@@ -13,7 +13,15 @@ describe('real read-only workspace',()=>{
   expect(screen.getByText('실제 원문')).toBeTruthy();expect(screen.queryByText(/예시입니다/)).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'보기'}));
   await waitFor(()=>expect(screen.getByText('확인할 원문')).toBeTruthy());
-  expect(screen.queryByRole('textbox', {name:'제목'})).toBeNull();expect(screen.queryByRole('button',{name:'게시'})).toBeNull();
+  expect(screen.queryByLabelText('사진 파일 선택')).toBeNull();expect(screen.queryByRole('textbox', {name:'제목'})).toBeNull();expect(screen.queryByRole('button',{name:'게시'})).toBeNull();
+ });
+ it('offers pending uploads only on the editable fixture detail',async()=>{
+  const editable={...item,status:'draft',operations:{...operations,edit:true},html:'<p>초안</p>',compatibility:{editable:true,warnings:[]}};
+  vi.stubGlobal('fetch',vi.fn(async()=>Response.json(editable)));
+  render(<AuthenticatedWorkspace actorLabel="운영자" resources={[resource]} initialResourceId={resource.id} initialPage={initialPage}/>);
+  fireEvent.click(screen.getByRole('button',{name:'보기'}));
+  await waitFor(()=>expect(screen.getByLabelText('사진 파일 선택')).toBeTruthy());
+  expect(screen.getByRole('button',{name:'사진 선택'}).hasAttribute('disabled')).toBe(false);
  });
  it('clears visible data when the source denies access after permission or session changes',async()=>{
   vi.stubGlobal('fetch',vi.fn(async()=>Response.json({error:{code:'AUTH_REQUIRED',message:'로그인이 필요합니다.'}},{status:401})));
