@@ -1,0 +1,13 @@
+{
+  "excluded_initial_snapshot_records": 400,
+  "source_records": 391,
+  "upstream_sha256": {
+    "artifacts/cms-details-apply-initial.json": "cbdaa21c502a470cdaea1059ef663d90e4a90780583c1fd5c57a0d27b962a98f",
+    "collection/cms-posts-detail-enrichment.json": "6f4444b6dceb2de0c0bbb2f9f4c2f468fa80bdcf5f8bc0bc271d653ec27cf56b",
+    "collection/cms-posts-details-next.json": "e1e1e04a4c411c906a705c3b37f61fd8cbea2e0b74337d93873b5a39aba871ca",
+    "collection/cms-posts-full.json": "10051b506ae3b7de2f58c96edb62fa1d9c837a53f78d5a5a6d7046199279b30c",
+    "collection/cms-posts.json": "b3e4983aee650b0606fd915a67353f257c6a99d872ff6cc5f1590fd3a5b77173",
+    "collection/cms-press-details.json": "aa18bc4fcbfab3a294a3afe4bc76c04d669849706e6bfcf500a56e95f69d9e64",
+    "collection/cms-press-list.json": "346e8a9494fa88d17f367f49c365ec8868d91b660effec62efca260aeed456cd"
+  }
+}

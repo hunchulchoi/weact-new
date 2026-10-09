@@ -17,11 +17,12 @@ SCRIPT = ROOT / 'scripts/migration/prepare_cms_details.py'
 
 def record(index=417, board=16, title='합성 수집 제목'):
     path = {16: '/base/board/act_read.php', 18: '/base/board/thehome_read.php',
-            7: '/base/board/news_read.php', 8: '/default/board/donateHistory_read.php'}[board]
+            7: '/base/board/news_read.php', 8: '/default/board/donateHistory_read.php',
+            19: '/base/board/press_read.php'}[board]
     summary = f'공식 위액트 {title} 활동 기록입니다. 자세한 내용은 공식 링크를 참조해 주세요.'
     return {
         'collection_level': 'verified_detail', 'title': title,
-        'kind': {16: 'story', 18: 'story', 7: 'notice', 8: 'report'}[board],
+        'kind': {16: 'story', 18: 'story', 7: 'notice', 8: 'report', 19: 'story'}[board],
         'source_url': f'https://weactkorea.org{path}?com_board_basic=read_form&com_board_idx={index}&com_board_id={board}',
         'summary': summary, 'body_html': '<p>' + html.escape(summary) + '</p>',
         'observed_at': '2026-10-08T14:20:52.166596+00:00',
@@ -65,6 +66,39 @@ class CmsDetailSnapshotTests(unittest.TestCase):
     def test_all_board_kinds_and_paths_are_supported(self):
         items = [record(board=board) for board in (16, 18, 7, 8)]
         self.assertEqual(len(self.prepare(items)['records']), 4)
+
+    def test_press_source_and_owned_media_are_supported_without_board_override(self):
+        item = record(board=19)
+        output = self.prepare([item])['records'][0]
+        self.assertEqual(output['kind'], 'story')
+        self.assertEqual(self.module.source_identity(output['source_url']), ('19', '417'))
+        self.assertEqual(output['media_urls'], item['media_urls'])
+        self.assertNotIn('board_tab', output)
+        self.assertNotIn('_weact_board_tab', output)
+        for bad_url in [item['source_url'].replace('press_read.php','act_read.php'),
+                        item['source_url'].replace('com_board_id=19','com_board_id=16')]:
+            bad = copy.deepcopy(item); bad['source_url'] = bad_url
+            with self.subTest(url=bad_url), self.assertRaises(ValueError): self.prepare([bad])
+        bad = copy.deepcopy(item); bad['kind'] = 'notice'
+        with self.assertRaises(ValueError): self.prepare([bad])
+
+    def test_photo_only_collector_guidance_is_not_labeled_original_excerpt(self):
+        item = record(board=19)
+        guide = '원문 본문이 현장 사진 및 보도 이미지 중심으로 구성된 자료입니다.'
+        item.update(summary=guide, body_html='<p>' + guide + '</p>')
+        result = self.module.prepare({'records': [item]}, {'records': [item]}, {'records': []},
+                                     enrichment={'records': [copy.deepcopy(item)]})['records'][0]
+        self.assertEqual(result['content_quality'], 'source_linked_summary')
+        self.assertNotIn(guide, result['body_html'])
+
+    def test_literal_scraper_metadata_is_omitted_from_press_excerpt(self):
+        item = record(board=19); enriched = copy.deepcopy(item)
+        enriched.update(summary='수집 문장 __<meta __name="nate-note" content="원문 제목">',
+                        body_html='<p>수집된 제목입니다.</p><p>__&lt;meta name=&quot;nate-note&quot;&gt;</p>')
+        output = self.module.prepare({'records': [item]}, {'records': [item]}, {'records': []},
+                                     enrichment={'records': [enriched]})['records'][0]
+        self.assertEqual(output['content_quality'], 'source_linked_summary')
+        self.assertNotIn('nate-note', output['summary'] + output['body_html'])
 
     def test_exact_media_allowlist_dedup_and_record_ownership(self):
         item = record(); base = item['media_urls'][0]['url']; original = item['media_urls'][0]

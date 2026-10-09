@@ -23,6 +23,7 @@ BOARDS = {
     '18': ('story', '/base/board/thehome_read.php'),
     '7': ('notice', '/base/board/news_read.php'),
     '8': ('report', '/default/board/donateHistory_read.php'),
+    '19': ('story', '/base/board/press_read.php'),
 }
 DATE = re.compile(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})\Z')
 MEDIA = re.compile(r'/base/component/board/board_([0-9]+)/u_image/([0-9]+)/([^/]+)\.(jpg|jpeg|png|webp)\Z', re.I)
@@ -111,6 +112,7 @@ def _is_template(record):
     texts = {
         f'공식 위액트 {title} 구조 및 활동 기록입니다. 자세한 내용은 공식 링크를 참조해 주세요.',
         f'공식 위액트 {title} 활동 기록입니다. 자세한 내용은 공식 링크를 참조해 주세요.',
+        '원문 본문이 현장 사진 및 보도 이미지 중심으로 구성된 자료입니다.',
     }
     body = record['body_html']
     return record['summary'] in texts and re.fullmatch(r'<p>[^<]*</p>', body) is not None and html.unescape(body[3:-4]) == record['summary']
@@ -171,12 +173,16 @@ def _enriched(record, enriched, neutral, audit):
     if len(enriched['summary']) > 2000 or len(body.encode('utf-8')) > 60000 or not re.fullmatch(r'(?:<p>[^<]*</p>)+', body):
         raise ValueError('Source excerpt requires safe text-only paragraphs')
     if _is_template(enriched):
+        audit['collector_guidance_omitted'] += 1
         return neutral
     paragraphs = [html.unescape(p).strip() for p in re.findall(r'<p>([^<]*)</p>', body)]
     first = next((p for p in paragraphs if p), '')
     summary = enriched['summary'].strip()
     if not first or not summary or any(ord(c) < 32 and c not in '\n\r\t' for c in first + summary):
         raise ValueError('Missing safe source excerpt text')
+    if re.search(r'<\s*(?:meta|script|style|iframe|html|head)\b|__name\s*=|nate-note', first + summary, re.I):
+        audit['scraper_artifacts_omitted'] += 1
+        return neutral
     omitted = bool(SENSITIVE.search(first) or SENSITIVE.search(summary))
     if omitted:
         audit['sensitive_excerpts_omitted'] += 1
@@ -197,7 +203,8 @@ def prepare(payload, full, seed, *, enrichment=None):
     audit = {'records_observed': len(records), 'records_prepared': 0, 'duplicate_records': 0,
              'seed_preserved': 0, 'media_filtered': 0, 'media_duplicates': 0,
              'media_retained': 0, 'records_without_media': 0, 'unknown_publication_dates': 0,
-             'source_excerpts': 0, 'sensitive_excerpts_omitted': 0}
+             'source_excerpts': 0, 'sensitive_excerpts_omitted': 0,
+             'collector_guidance_omitted': 0, 'scraper_artifacts_omitted': 0}
     output = []
     seen = {}
     for record in records:

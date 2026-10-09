@@ -139,13 +139,29 @@ if($suite==='postbatch' || $suite==='all'){
     foreach([null,123,'list_only','source_full_article',' source_linked_summary ']as$value){$bad=$r;$bad['content_quality']=$value;rejectBatch(['records'=>[$bad]],'Unsupported content quality marker accepted');}
     foreach([
         ['/base/board/act_read.php',16,'story'],['/base/board/thehome_read.php',18,'story'],
-        ['/base/board/news_read.php',7,'notice'],['/default/board/donateHistory_read.php',8,'report']
+        ['/base/board/news_read.php',7,'notice'],['/default/board/donateHistory_read.php',8,'report'],
+        ['/base/board/press_read.php',19,'story']
     ]as[$path,$board,$kind]){
         $candidate=$r;$candidate['kind']=$kind;$candidate['source_url']='https://weactkorea.org'.$path.'?com_board_basic=read_form&com_board_idx=1&com_board_id='.$board;
         $candidate['media_urls'][0]['url']='https://weactkorea.org/base/component/board/board_'.$board.'/u_image/1/photo.webp';
         check(Weact\CmsImport::postBatch(['records'=>[$candidate]])[0]['kind']===$kind,'Approved source board and corresponding media rejected');
         $candidate['kind']=$kind==='notice'?'story':'notice';rejectBatch(['records'=>[$candidate]],'Source board and content kind mismatch accepted');
     }
+    $press=$r;$press['kind']='story';$press['content_quality']='source_excerpt';
+    $press['source_url']='https://weactkorea.org/base/board/press_read.php?com_board_basic=read_form&com_board_idx=70&com_board_id=19';
+    $press['media_urls']=[['url'=>'https://weactkorea.org/base/component/board/board_19/u_image/70/press-photo.png','alt'=>'검증된 보도 사진']];
+    $approved=Weact\CmsImport::postBatch(['records'=>[$press]])[0];
+    check($approved['source_url']===$press['source_url'],'Press canonical source identity changed');
+    check($approved['media_urls']===$press['media_urls'],'Press owned media reference changed');
+    check(!isset($approved['board_tab']) && !isset($approved['_weact_board_tab']),'Press must be inferable without category override');
+    foreach([
+        str_replace('com_board_id=19','com_board_id=16',$press['source_url']),
+        str_replace('press_read.php','act_read.php',$press['source_url']),
+        str_replace('https:','http:',$press['source_url']),
+        str_replace('weactkorea.org','user:password@weactkorea.org',$press['source_url']),
+        $press['source_url'].'&extra=1'
+    ]as$url){$bad=$press;$bad['source_url']=$url;rejectBatch(['records'=>[$bad]],'Unsafe or mismatched press source accepted');}
+    $bad=$press;$bad['media_urls'][0]['url']=str_replace('board_19','board_16',$bad['media_urls'][0]['url']);rejectBatch(['records'=>[$bad]],'Press source accepted other-board media');
     foreach([
         'http://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7',
         'https://evil.test/base/board/news_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=7',

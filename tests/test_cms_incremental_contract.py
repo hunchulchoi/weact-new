@@ -2,6 +2,12 @@
 import pathlib,unittest
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 class CmsIncrementalContractTests(unittest.TestCase):
+ def test_press_is_validated_before_runtime_and_photo_sampling_remains_bounded(self):
+  source=(ROOT/'scripts/migration/import-cms.php').read_text()
+  validation=(ROOT/'wp-content/plugins/weact-core/src/CmsImport.php').read_text()
+  self.assertIn("'/base/board/press_read.php'=>['19','story']",validation)
+  self.assertLess(source.index('CmsImport::postBatch'),source.index('wp_insert_post'))
+  self.assertIn("array_slice($r['media_urls']??[],0,2)",source)
  def test_incremental_input_is_prevalidated_and_initial_seed_stays_separate(self):
   source=(ROOT/'scripts/migration/import-cms.php').read_text()
   self.assertIn('WEACT_CMS_POSTS_FILE',source)

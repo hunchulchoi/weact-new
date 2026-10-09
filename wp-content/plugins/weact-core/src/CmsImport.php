@@ -11,7 +11,8 @@ final class CmsImport
         if(array_keys($payload)!==['records'] || !is_array($payload['records']) || !array_is_list($payload['records'])
             || count($payload['records'])<1 || count($payload['records'])>40)throw new \DomainException('Invalid CMS detail batch');
         $routes=['/base/board/act_read.php'=>['16','story'],'/base/board/thehome_read.php'=>['18','story'],
-            '/base/board/news_read.php'=>['7','notice'],'/default/board/donateHistory_read.php'=>['8','report']];
+            '/base/board/news_read.php'=>['7','notice'],'/default/board/donateHistory_read.php'=>['8','report'],
+            '/base/board/press_read.php'=>['19','story']];
         $seen=[];$out=[];
         foreach($payload['records']as$r){
             if(!is_array($r) || ($r['collection_level']??null)!=='verified_detail'

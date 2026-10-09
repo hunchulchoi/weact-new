@@ -1,0 +1,76 @@
+{
+  "audit": {
+    "collector_guidance_omitted": 0,
+    "duplicate_records": 0,
+    "media_duplicates": 0,
+    "media_filtered": 391,
+    "media_retained": 4065,
+    "records_observed": 391,
+    "records_prepared": 391,
+    "records_without_media": 0,
+    "scraper_artifacts_omitted": 0,
+    "seed_preserved": 0,
+    "sensitive_excerpts_omitted": 8,
+    "source_excerpts": 383,
+    "unknown_publication_dates": 391
+  },
+  "batch_size": 40,
+  "batches": [
+    {
+      "file": "batch-001.json",
+      "records": 40,
+      "sha256": "0004e9afc04e9ae44387897b7735be8cd7922f5ded68bd3a2ef7473865a6a5a1"
+    },
+    {
+      "file": "batch-002.json",
+      "records": 40,
+      "sha256": "108037a7d6d07d149f841841f530324cd30394753936abf7e9bd3bd32eec7758"
+    },
+    {
+      "file": "batch-003.json",
+      "records": 40,
+      "sha256": "8a943f83d59c4b45b10b4b6803fac346e7dd11bb31ed252b57b12ae2b2e9c083"
+    },
+    {
+      "file": "batch-004.json",
+      "records": 40,
+      "sha256": "f239f810fb8c56c866dc1aeefdc9cd1b1a9333901e44761142cbee3b0030b769"
+    },
+    {
+      "file": "batch-005.json",
+      "records": 40,
+      "sha256": "3fc7199200bf36e387b0dfd9dfb55664a699e7d72255d84512395b64d4a0969b"
+    },
+    {
+      "file": "batch-006.json",
+      "records": 40,
+      "sha256": "7bc3c3f13bea3d1fece1d367bd2069e240fd1a90798dbd1055f0db3a34a23006"
+    },
+    {
+      "file": "batch-007.json",
+      "records": 40,
+      "sha256": "452216978e57f279ddb3990925289b90bf5268108d2aed706542dceda6bbda66"
+    },
+    {
+      "file": "batch-008.json",
+      "records": 40,
+      "sha256": "a9a071849eeb2e32a5404011c820acf75b58c2cc99732e57cae38f3ed5583e39"
+    },
+    {
+      "file": "batch-009.json",
+      "records": 40,
+      "sha256": "563a7c7f4ea70faa4a9e05e29bc1c62ce4147f8943fe8108a62701e93076fa91"
+    },
+    {
+      "file": "batch-010.json",
+      "records": 31,
+      "sha256": "188d64f3d7940d45421fb06ab146f4910e2322713ac7cb30e9b1528789d983da"
+    }
+  ],
+  "input_sha256": {
+    "enrichment": "d8afa77d110b61d308a89cfcc193bd3a7dcfa1f4e0e8911e42a286a4cbadf2c0",
+    "full": "b7d96eed7b9ecfd25dd9a3e7ce366dd260ebd0f351ea3eb445d19045d81c3594",
+    "input": "a7b4f7dd04ed6d3300ba5518e71fbcf2fbba6a80936ff753cdf9b97bbfa14668",
+    "seed": "2e121d5b8fa9709bfd23872f42fd0d9209f1108d06ab17a8ab64f60d0fde0139"
+  }
+}

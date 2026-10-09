@@ -1,0 +1,36 @@
+{
+  "audit": {
+    "collector_guidance_omitted": 1,
+    "duplicate_records": 0,
+    "media_duplicates": 0,
+    "media_filtered": 0,
+    "media_retained": 120,
+    "records_observed": 55,
+    "records_prepared": 55,
+    "records_without_media": 23,
+    "scraper_artifacts_omitted": 1,
+    "seed_preserved": 0,
+    "sensitive_excerpts_omitted": 0,
+    "source_excerpts": 53,
+    "unknown_publication_dates": 55
+  },
+  "batch_size": 40,
+  "batches": [
+    {
+      "file": "batch-001.json",
+      "records": 40,
+      "sha256": "703524f06f61ed96b825d2a554a42b0f9926276be609b9dbd8ff9da64e177a1c"
+    },
+    {
+      "file": "batch-002.json",
+      "records": 15,
+      "sha256": "8b75724af3a830f1238f0b00c6554c62dc632158ea7e1d3e7cff16dcd3627051"
+    }
+  ],
+  "input_sha256": {
+    "enrichment": "50c354470def9ca12855c58f1845e402c1594f454d5054325a3f233798888dcc",
+    "full": "8d34ba67cedfe9b877be5164bfb6906a911990ac8ef8604b5e2647d405adc30b",
+    "input": "50c354470def9ca12855c58f1845e402c1594f454d5054325a3f233798888dcc",
+    "seed": "2e121d5b8fa9709bfd23872f42fd0d9209f1108d06ab17a8ab64f60d0fde0139"
+  }
+}
