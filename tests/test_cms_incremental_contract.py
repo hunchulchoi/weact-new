@@ -24,4 +24,8 @@ class CmsIncrementalContractTests(unittest.TestCase):
    self.assertIn(marker,source)
   self.assertNotIn('SELECT * FROM {$wpdb->prefix}users',source)
   self.assertNotIn('SELECT * FROM {$wpdb->prefix}options',source)
+ def test_report_tracks_incremental_completeness_and_duplicates(self):
+  source=(ROOT/'scripts/migration/cms-report.php').read_text()
+  for key in ['story_kinds','content_quality','incomplete_imports','duplicate_import_sources']:
+   self.assertIn(key,source)
 if __name__=='__main__':unittest.main(verbosity=2)

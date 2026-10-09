@@ -22,7 +22,7 @@ final class CmsRole
     public function has_cap(string $cap): bool{return $this->capabilities[$cap]??false;}
 }
 $types=[];$metas=[];$actions=[];$filters=[];$caps=[];$capCalls=[];
-$queryResults=[];$postQueries=[];$postMeta=[];$autosaves=[];$nonceValid=false;$options=[];
+$queryResults=[];$postQueries=[];$postMeta=[];$autosaves=[];$nonceValid=false;$restNonceValid=false;$options=[];
 $roles=['administrator'=>new CmsRole(),'weact_operator'=>new CmsRole(),'editor'=>new CmsRole()];
 function register_post_type(string $name,array $args){global$types;$types[$name]=$args;return(object)$args;}
 function register_post_meta(string $type,string $key,array $args): bool{global$metas;$metas[$type][$key]=$args;return true;}
@@ -43,7 +43,7 @@ function wp_is_post_revision($post){return false;}
 function wp_is_post_autosave($post){return false;}
 function get_current_user_id(): int{return 0;}
 function is_preview(): bool{return false;}
-function wp_verify_nonce($nonce,$action){global$nonceValid;return$nonceValid && $nonce==='synthetic-cms-nonce' && $action==='weact_cms_preview_1';}
+function wp_verify_nonce($nonce,$action){global$nonceValid,$restNonceValid;return($nonceValid && $nonce==='synthetic-cms-nonce' && $action==='weact_cms_preview_1') || ($restNonceValid && $nonce==='synthetic-rest-nonce' && $action==='wp_rest');}
 function wp_get_post_autosave($id,$user){global$autosaves;return$autosaves[$id]??false;}
 function get_posts(array $args): array{global$queryResults,$postQueries;$postQueries[]=$args;return$queryResults;}
 function get_post_meta($id,$key,$single=true){global$postMeta;return$postMeta[$id][$key]??'';}
@@ -216,5 +216,69 @@ check($postMeta[2]['_weact_public_id']==='77777777-7777-4777-8777-777777777777',
 check($wpdb->writes[0]['data']['version']===1 && !isset($options['weact_cms_sync_error']),'New native story creates its public read model');
 $wpdb=new CmsDb();\Weact\Cms::syncPost(1,new WP_Post(['post_type'=>'post']),true);
 check($wpdb->writes===[],'Unrelated WordPress posts must not sync into WEACT content');
+
+// Test native REST response wiring independently from CmsMedia's processor/
+// storage suite: the media double binds only the fixture's saved image ID.
+eval(<<<'PHP'
+namespace Weact;
+final class CmsMedia {
+    public static array $renderCalls=[];
+    public static array $editorCalls=[];
+    public static function renderBody(string $html,int $id,bool $preview=false): string {
+        self::$renderCalls[]=[$html,$id,$preview];
+        return preg_replace_callback('~/cms-media/0/([0-9]+)/~',static fn($m)=>$m[1]==='7'?'/cms-media/'.$id.'/7/':'',$html);
+    }
+    public static function editorContent(string $raw,int $id): string {
+        self::$editorCalls[]=[$raw,$id];return $raw.'<!-- transient editor nonce -->';
+    }
+}
+PHP);
+final class CmsRestResponse {
+    public function __construct(private array $data){}
+    public function get_data(): array{return $this->data;}
+    public function set_data(array $data): void{$this->data=$data;}
+}
+final class CmsRestRequest {
+    public function __construct(private string $context='view',private string $nonce='',private bool $queryNonce=false){}
+    public function get_header(string $name): string{return $name==='x_wp_nonce' && !$this->queryNonce?$this->nonce:'';}
+    public function get_param(string $name){return $name==='context'?$this->context:($name==='_wpnonce' && $this->queryNonce?$this->nonce:null);}
+}
+$rendered='<figure><img src="https://example.test/wp-json/weact/v1/cms-media/0/7/fixture.webp"></figure>';
+$restData=['content'=>['rendered'=>$rendered,'raw'=>'<!-- wp:image {"id":7} -->'.$rendered.'<!-- /wp:image -->'],'title'=>['rendered'=>'unchanged']];
+foreach(['weact_page','weact_story']as$type){
+    $post=new WP_Post(['ID'=>42,'post_type'=>$type,'post_content'=>$restData['content']['raw']]);$callback=$filters['rest_prepare_'.$type][0][0];
+    $caps=[];$restNonceValid=false;\Weact\CmsMedia::$renderCalls=[];\Weact\CmsMedia::$editorCalls=[];
+    $result=$callback(new CmsRestResponse($restData),$post,new CmsRestRequest());$data=$result->get_data();
+    check(str_contains($data['content']['rendered'],'/cms-media/42/7/') && !str_contains($data['content']['rendered'],'/cms-media/0/'),'Native public REST HTML must bind the authorized saved attachment owner');
+    check($data['content']['raw']===$restData['content']['raw'] && $data['title']===$restData['title'],'Public REST normalization must preserve raw content and other fields');
+    check(count(\Weact\CmsMedia::$renderCalls)===1 && \Weact\CmsMedia::$renderCalls[0][2]===false && \Weact\CmsMedia::$editorCalls===[],'Public native HTML must use public media binding only');
+    foreach(['draft','private','pending','future','trash']as$status){
+        $post->post_status=$status;\Weact\CmsMedia::$renderCalls=[];
+        $result=$callback(new CmsRestResponse($restData),$post,new CmsRestRequest());
+        check(\Weact\CmsMedia::$renderCalls===[] && $result->get_data()===$restData,'REST normalization must not authorize hidden native content');
+    }
+    $post->post_status='publish';
+    foreach([['post_password','protected'],['post_date_gmt','2999-01-01 00:00:00']]as[$key,$value]){
+        $old=$post->$key;$post->$key=$value;\Weact\CmsMedia::$renderCalls=[];$callback(new CmsRestResponse($restData),$post,new CmsRestRequest());
+        check(\Weact\CmsMedia::$renderCalls===[],'Password/future native HTML must not gain public media URLs');$post->$key=$old;
+    }
+    $post->post_status='draft';
+    foreach([[[],true], [['edit_weact_contents'=>true],true], [['edit_weact_contents'=>true,'edit_post'=>true],false]]as[$permissions,$nonceOK]){
+        $caps=$permissions;$restNonceValid=$nonceOK;\Weact\CmsMedia::$editorCalls=[];
+        $result=$callback(new CmsRestResponse($restData),$post,new CmsRestRequest('edit','synthetic-rest-nonce'));
+        check(\Weact\CmsMedia::$editorCalls===[] && $result->get_data()===$restData,'Editor raw normalization must retain both capabilities and nonce requirements');
+    }
+    $caps=['edit_weact_contents'=>true,'edit_post'=>true];$restNonceValid=true;
+    foreach([false,true]as$queryNonce){\Weact\CmsMedia::$editorCalls=[];\Weact\CmsMedia::$renderCalls=[];
+        $result=$callback(new CmsRestResponse($restData),$post,new CmsRestRequest('edit','synthetic-rest-nonce',$queryNonce));
+        check(count(\Weact\CmsMedia::$editorCalls)===1 && str_contains($result->get_data()['content']['raw'],'transient editor nonce'),'Authorized editor raw runtime conversion changed');
+        check(\Weact\CmsMedia::$renderCalls===[] && $result->get_data()['content']['rendered']===$rendered,'Draft editor rendered HTML must not gain public binding');
+    }
+    $post->post_status='publish';\Weact\CmsMedia::$editorCalls=[];\Weact\CmsMedia::$renderCalls=[];
+    $result=$callback(new CmsRestResponse($restData),$post,new CmsRestRequest('edit','synthetic-rest-nonce'));
+    check(count(\Weact\CmsMedia::$editorCalls)===1 && count(\Weact\CmsMedia::$renderCalls)===1 && \Weact\CmsMedia::$renderCalls[0][2]===false,'Published edit response must preserve raw runtime preview and public rendered media');
+    $withoutRendered=['content'=>['raw'=>'unchanged']];$result=$callback(new CmsRestResponse($withoutRendered),$post,new CmsRestRequest());
+    check($result->get_data()===$withoutRendered,'Sparse REST fields must remain sparse');
+}
 
 echo "CMS contract assertions passed: $assertions\n";

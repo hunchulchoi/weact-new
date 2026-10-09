@@ -45,6 +45,11 @@ class CmsThemeTests(unittest.TestCase):
    self.assertIn('.cms-'+layout,styles)
   self.assertIn('<table',layouts)
   self.assertIn('aria-label="소식 목록"',layouts)
+ def test_activity_board_does_not_repeat_imported_page_body_below_listing(self):
+  template=(ROOT/'wp-content/themes/weact/cms-template.php').read_text()
+  self.assertNotIn('cms-board-intro',template)
+  self.assertNotIn('위액트 활동 안내',template)
+  self.assertIn("if($view!=='stories')",template)
  def test_uploads_have_no_static_original_bypass(self):
   nginx=(ROOT/'docker/nginx/default.conf').read_text()
   self.assertIn('location ^~ /wp-content/uploads/',nginx)

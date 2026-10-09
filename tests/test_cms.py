@@ -1,4 +1,4 @@
-"""Offline native WordPress CMS registration, permissions and public fences."""
+"""Offline native CMS permissions, public fences and REST image owner binding."""
 import pathlib
 import subprocess
 import unittest

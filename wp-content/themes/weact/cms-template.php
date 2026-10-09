@@ -20,6 +20,5 @@ $cms=$config['cms']??null;$cmsStories=$config['cms_stories']??[];
 <?php if($cmsStories): require __DIR__.'/cms-story-layout.php'; else: ?><p class="news-empty">새로운 활동 소식을 준비하고 있어요.</p><?php endif; ?>
 <?php $page=(int)($config['cms_page']??1);$kind=$config['cms_kind']??''; if($page>1 || !empty($config['cms_has_next'])): ?><nav class="cms-pagination" aria-label="소식 페이지"><?php if($page>1): ?><a class="text-link" href="<?= $e($home) ?>?view=stories&amp;tab=<?= $e($kind) ?>&amp;page=<?= $page-1 ?>">← 이전</a><?php endif; ?><span><?= $page ?> 페이지</span><?php if(!empty($config['cms_has_next'])): ?><a class="text-link" href="<?= $e($home) ?>?view=stories&amp;tab=<?= $e($kind) ?>&amp;page=<?= $page+1 ?>">다음 →</a><?php endif; ?></nav><?php endif; ?>
 </section>
-<?php if($cms): ?><section class="cms-board-intro" aria-label="위액트 활동 안내"><div class="cms-body"><?= $cms['body_html'] ?></div><?php if(!empty($cms['source_reference'])): ?><p class="cms-source"><a class="text-link" href="<?= $e($cms['source_reference']['url']) ?>" target="_blank" rel="noopener noreferrer">위액트 공식 안내에서 확인하기 ↗</a></p><?php endif; ?></section><?php endif; ?>
 <?php endif; ?>
 </div>

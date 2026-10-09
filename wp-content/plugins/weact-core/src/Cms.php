@@ -25,13 +25,17 @@ final class Cms
         foreach(self::TYPES as$type){
             add_filter('rest_pre_insert_'.$type,[self::class,'validateBlocks'],10,2);
             add_filter('rest_prepare_'.$type,static function($response,$post,$request){
+                if(!class_exists(CmsMedia::class))return $response;
+                $data=$response->get_data();
+                if(self::isPublicPost($post) && isset($data['content']['rendered']) && is_string($data['content']['rendered'])){
+                    $data['content']['rendered']=CmsMedia::renderBody($data['content']['rendered'],$post->ID,false);
+                }
                 $nonce=$request->get_header('x_wp_nonce')?:$request->get_param('_wpnonce');
                 if($request->get_param('context')==='edit' && self::canManage() && current_user_can('edit_post',$post->ID)
-                    && is_string($nonce) && wp_verify_nonce($nonce,'wp_rest') && class_exists(CmsMedia::class)){
-                    $data=$response->get_data();
+                    && is_string($nonce) && wp_verify_nonce($nonce,'wp_rest')){
                     if(isset($data['content']['raw']))$data['content']['raw']=CmsMedia::editorContent($data['content']['raw'],$post->ID);
-                    $response->set_data($data);
                 }
+                $response->set_data($data);
                 return $response;
             },20,3);
             add_action('rest_after_insert_'.$type,static fn($post,$request,$creating)=>self::syncPost($post->ID,$post,!$creating),30,3);
