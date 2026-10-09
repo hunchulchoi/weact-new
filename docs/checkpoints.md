@@ -382,3 +382,20 @@
 - stage baseline animals155/assets139/variants556/contents3, cache/GC/user0,
   무작위 receipt fixture table0 확인. 로컬 DB/MinIO는 실행하지 않았다.
   #22의 backup/per-item intent/apply/retry/rollback은 후속 작업으로 In Progress다.
+
+## CP49 · 합성 자료 삭제와 실제 사진 대표 이미지
+
+- 사용자 요청으로 stage 합성 fixture UUID를 정확히 대조한 개체155건·소식3건을
+  삭제 처리했다. 비공개 baseline SHA·출처 없음·native CMS 투영 없음 확인 후
+  한 트랜잭션에서 deleted_at/감사 이력/재실행 receipt를 기록했다.
+- 직전16개 domain 테이블의 일관된 스냅샷을 ignored artifacts에0600으로 보관했다.
+  재실행은 추가 삭제0건이며, 비대상 행과 미디어 테이블은 전체 직렬화 비교로 불변이다.
+  복구용 사진·연결·기존 이력은 보존하고 S3 객체를 삭제하지 않았다.
+- 현재 관리 개체155건, 공개 소식655건. 관리자 공개 탭과 방문자 목록의 UUID/정렬을
+  전 페이지 비교: 가족 대기43/만남 준비29/입양 완료77/명예6, 모두 일치한다.
+- 홈의 합성 PNG/WebP를 제거하고 실제 출처·공개·권리 확인·처리 완료 조건을 통과한
+  개체 사진의 revocable detail_1600 파생 URL을 사용한다. 사진이 없으면 초록 배경으로 표시한다.
+- TDD: 삭제 스크립트17 시나리오, 공유 공개 조건/삭제 접근 차단, 실제 대표 이미지와
+  템플릿 검사를 통과했다. 커밋 대상 snapshot3 Python tests GREEN 및 관리 목록52 assertions GREEN.
+- 진행 중인 관리자 CMS 변경은 별도 작업으로 유지한다. 이 체크포인트는 합성 삭제/실제
+  대표 이미지/기존 관리자 공개 탭 비교 기능만 포함한다.

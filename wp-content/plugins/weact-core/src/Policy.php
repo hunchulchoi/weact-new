@@ -10,8 +10,29 @@ final class Policy
             ($animal['protection_status'] ?? '') === 'in_care' && empty($animal['deleted_at']);
     }
 
+    /** Shared membership for public tabs, administrator comparisons and dashboard counts. */
+    public static function publicTab(array $animal): ?string
+    {
+        if(!self::isPublic($animal))return null;
+        if(!empty($animal['is_hall_of_fame']))return 'honorary';
+        if(($animal['adoption_status']??'')==='adopted')return 'adopted';
+        if(($animal['adoption_status']??'')!=='available')return null;
+        return ($animal['application_status']??'')==='open'?'available':'preparing';
+    }
+    public static function publicTabWhere(string $tab,string $alias='a'): string
+    {
+        if(!in_array($tab,['available','preparing','adopted','honorary'],true) || !preg_match('/^[a-z][a-z0-9_]*$/D',$alias))throw new \DomainException('Invalid public animal tab');
+        $where="$alias.publication_status='published' AND $alias.protection_status='in_care' AND $alias.deleted_at IS NULL AND $alias.is_hall_of_fame=".($tab==='honorary'?'1':'0');
+        if($tab!=='honorary'){
+            $where.=" AND $alias.adoption_status='".($tab==='adopted'?'adopted':'available')."'";
+            if($tab!=='adopted')$where.=" AND $alias.application_status".($tab==='available'?"='open'":"<>'open'");
+        }
+        return $where;
+    }
+
     public static function canRead(string $role, array $animal): bool
     {
+        if(!empty($animal['deleted_at']))return false;
         if ($role === 'admin') { return true; }
         if ($role === 'operator') { return ($animal['protection_status'] ?? '') !== 'deceased'; }
         return $role === 'guest' && self::isPublic($animal);

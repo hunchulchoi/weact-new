@@ -45,7 +45,10 @@ final class Admin
         $title=$simple?'간편 개체 관리':'개체 관리';
         $lead=$simple?'이름·사진·공개 상태만 빠르게 다룹니다. 자세한 항목은 아래에서 펼칠 수 있어요.':'매일의 돌봄이 새로운 가족과의 만남으로 이어지도록.';
         $html='<div id="weact-admin" class="wa-app'.($simple?' wa-simple':'').'"><header class="wa-header"><div><span class="wa-kicker">'.($simple?'WEACT · 클라이언트 관리자':'WEACT · 돌봄 기록').'</span><h1>'.$title.'</h1><p>'.$lead.'</p></div><button type="button" id="wa-new" class="wa-primary">새 개체 등록</button></header><p id="wa-message" role="status" aria-live="polite"></p>';
-        $html.='<section id="wa-list" aria-label="개체 목록"><form id="wa-search"><label for="wa-query">이름 검색</label><input id="wa-query" type="search" maxlength="120"><button>검색</button></form><div id="wa-records" class="wa-records"></div><button type="button" id="wa-more" hidden>24개 더 보기</button></section>';
+        $publicTabs=[''=>'관리 전체','available'=>'가족을 기다려요 (공개)','preparing'=>'만남을 준비해요 (공개)','adopted'=>'가족을 만났어요 (공개)','honorary'=>'명예의 전당 (공개)'];
+        $html.='<section id="wa-list" aria-label="개체 목록"><form id="wa-search"><label for="wa-query">이름 검색</label><input id="wa-query" type="search" maxlength="120"><label for="wa-public-tab">공개 화면 기준</label><select id="wa-public-tab">';
+        foreach($publicTabs as$value=>$text)$html.='<option value="'.$value.'">'.$text.'</option>';
+        $html.='</select><button>검색</button><p class="wa-hint">관리 전체는 비공개 초안과 진행 중 상태까지 포함한 운영 목록입니다. 공개 기준을 고르면 방문자 화면과 같은 조건으로 이름순으로 확인합니다.</p></form><div id="wa-records" class="wa-records"></div><button type="button" id="wa-more" hidden>24개 더 보기</button></section>';
         $html.='<section id="wa-editor" hidden><button type="button" id="wa-back">← 목록으로</button><form id="wa-form"><div class="wa-edit-heading"><div><span class="wa-kicker" id="wa-saved-state">새 기록 · 비공개 초안</span><h2 id="wa-editor-title">새 개체 등록</h2></div><span id="wa-dirty" aria-live="polite"></span></div><div class="wa-columns"><div class="wa-main">';
         $html.='<fieldset><legend>01 · 기본 정보</legend><div class="wa-fields">';
         $html.=$field('name','이름','text',[],'공개 화면에 표시할 이름',true).$field('species_code','종','select',['dog'=>'개','cat'=>'고양이','rabbit'=>'토끼','goat'=>'염소'],'',true);

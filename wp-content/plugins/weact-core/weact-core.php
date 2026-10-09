@@ -7,7 +7,7 @@
  */
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
-foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','CmsOrder','Cms','SearchText','Nori','CmsSearch','CmsRedirect','CmsBoard','CmsMedia','Contents','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Maintenance','Collector','GarbageCollector','HtmlCache','ImageCache','MigrationManifest','MigrationDryRun','AdminChrome','DemoLogin','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','CmsOrder','Cms','SearchText','Nori','CmsSearch','CmsRedirect','CmsBoard','CmsMedia','Contents','PublicHero','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Maintenance','Collector','GarbageCollector','HtmlCache','ImageCache','MigrationManifest','MigrationDryRun','AdminChrome','DemoLogin','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
 \Weact\AdminChrome::register();
 \Weact\DemoLogin::register();
 \Weact\Admin::register();

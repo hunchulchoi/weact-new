@@ -141,15 +141,9 @@ final class Repository
             $max=str_ends_with($key,'weight')?999.999:65535;
             if((!is_int($value) && !is_float($value) && !is_string($value)) || !is_numeric($value) || !is_finite((float)$value) || (float)$value<0 || (float)$value>$max)throw new \DomainException('Invalid numeric filter');
         }
-        $where=["a.publication_status='published'","a.protection_status='in_care'","a.deleted_at IS NULL"];
-        $args=[];
         $tab=$filters['tab']??'available';
-        if (!in_array($tab,['available','preparing','adopted','honorary'],true)) { throw new \DomainException('Invalid tab'); }
-        $where[]='a.is_hall_of_fame='.($tab==='honorary'?'1':'0');
-        if($tab!=='honorary'){
-            $where[]=$tab==='adopted'?"a.adoption_status='adopted'":"a.adoption_status='available'";
-            if ($tab!=='adopted') { $where[]=$tab==='available'?"a.application_status='open'":"a.application_status<>'open'"; }
-        }
+        if(!is_string($tab))throw new \DomainException('Invalid tab');
+        $where=[Policy::publicTabWhere($tab)];$args=[];
         foreach (['species'=>'s.code','sex'=>'a.sex'] as $key=>$column) {
             if (!empty($filters[$key])) { $where[]="$column=%s"; $args[]=$filters[$key]; }
         }
@@ -179,13 +173,28 @@ final class Repository
     public function manageList(string $role,array $filters): array
     {
         if(!in_array($role,['operator','admin'],true))throw new \DomainException('List forbidden');
+        if(isset($filters['q']) && !is_string($filters['q']))throw new \DomainException('Invalid name filter');
         $where="a.deleted_at IS NULL";
         if($role==='operator')$where.=" AND a.protection_status<>'deceased'";
         if(!empty($filters['q']))$where.=$this->db->prepare(' AND a.name LIKE %s','%'.$this->db->esc_like(mb_substr((string)$filters['q'],0,120)).'%');
+        foreach(Animal::AXES as$key=>$values){
+            if(!isset($filters[$key]) || $filters[$key]==='')continue;
+            if(!is_string($filters[$key]) || !in_array($filters[$key],$values,true))throw new \DomainException('Invalid list filter');
+            $where.=$this->db->prepare(' AND a.'.$key.'=%s',$filters[$key]);
+        }
+        $publicTab=$filters['public_tab']??'';
+        if($publicTab!=='' && $publicTab!==null){
+            if(!is_string($publicTab) || !in_array(trim($publicTab),['all','available','preparing','adopted','honorary'],true))throw new \DomainException('Invalid public tab');
+            $publicTab=trim($publicTab);
+        }else $publicTab='';
+        if($publicTab!=='' && $publicTab!=='all')$where.=' AND ('.\Weact\Policy::publicTabWhere($publicTab,'a').')';
         $limit=24;$offset=max(0,(int)($filters['offset']??0));
-        $from=" FROM {$this->prefix}animals a WHERE $where";
+        $from=" FROM {$this->prefix}animals a JOIN {$this->prefix}species s ON s.id=a.species_id WHERE $where";
         $total=(int)$this->db->get_var('SELECT COUNT(*)'.$from);
-        $items=$this->db->get_results('SELECT a.public_id,a.name,a.species_id,a.protection_status,a.adoption_status,a.application_status,a.publication_status,a.version'.$from.$this->db->prepare(' ORDER BY a.updated_at DESC,a.id DESC LIMIT %d OFFSET %d',$limit,$offset),ARRAY_A);
+        if($this->db->last_error)throw new \RuntimeException('Manage list query failed');
+        $orderBy=$publicTab!=='' && $publicTab!=='all'?'a.name,a.id':'a.updated_at DESC,a.id DESC';
+        $items=$this->db->get_results('SELECT a.public_id,a.name,a.species_id,a.protection_status,a.adoption_status,a.application_status,a.publication_status,a.is_hall_of_fame,a.version,a.updated_at,s.code species_code'.$from.$this->db->prepare(' ORDER BY '.$orderBy.' LIMIT %d OFFSET %d',$limit,$offset),ARRAY_A);
+        if($items===null || $this->db->last_error)throw new \RuntimeException('Manage list query failed');
         return ['items'=>$items,'total'=>$total,'has_more'=>$offset+count($items)<$total];
     }
 }

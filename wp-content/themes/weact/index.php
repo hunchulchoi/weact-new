@@ -92,9 +92,10 @@ if($view==='adopt'){
         $filterBounds=['age'=>[max(0,$amin),max($amin+1,$amax)],'weight'=>[max(0.0,$wmin),max($wmin+0.5,$wmax)]];
     }
 }
+$heroImage=$view==='home' && class_exists('Weact\\PublicHero')?\Weact\PublicHero::image($wpdb):null;
 $config = ['view'=>$view,'asset_url'=>get_template_directory_uri().'/assets',
            'asset_versions'=>weact_asset_versions(__DIR__),
-           'home_url'=>home_url('/'),'api_url'=>rest_url('weact/v1/animals'),
+           'hero_image'=>$heroImage,'home_url'=>home_url('/'),'api_url'=>rest_url('weact/v1/animals'),
            'is_demo'=>getenv('WEACT_DEMO')!=='0' && !get_option('weact_collection_live'), 'real_data'=>(bool)get_option('weact_collection_live'),'animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news,'cms'=>$cms,'cms_stories'=>$cmsStories,'cms_preview'=>$cmsPreview,'cms_page'=>$cmsPage,'cms_has_next'=>$cmsHasNext,'cms_tab'=>$cmsTab,'cms_layout'=>$cmsLayout,'filter_bounds'=>$filterBounds,'search'=>$search,'search_error'=>$searchError,'search_query'=>$searchQuery,'search_page'=>$searchPage,'search_api_url'=>rest_url('weact/v1/search')];
 $render=static function()use($config): string {
     ob_start();

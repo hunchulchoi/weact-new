@@ -79,7 +79,7 @@
   async function load(uuid) { const data=await request('manage/animals/'+uuid);editor(data);navigate(uuid); }
   async function list(append=false) {
     const sequence=++listSequence;if(!append)offset=0;
-    const data=await request('manage/animals','GET',null,{q:$('#wa-query').value,offset});
+    const data=await request('manage/animals','GET',null,{q:$('#wa-query').value,offset,public_tab:$('#wa-public-tab')?.value || ''});
     if(sequence!==listSequence)return;
     if(!append)$('#wa-records').replaceChildren();
     for(const row of data.items){
@@ -196,6 +196,7 @@
   $('#wa-new').addEventListener('click',()=>{if(!busy && (!(dirty || galleryDirty) || confirm('저장하지 않은 변경을 버리고 새 기록을 만들까요?'))){editor(null);navigate(null);}});
   $('#wa-back').addEventListener('click',()=>{if(!(dirty || galleryDirty) || confirm('저장하지 않은 변경을 버리고 목록으로 돌아갈까요?'))action(async()=>{$('#wa-editor').hidden=true;$('#wa-list').hidden=false;clean();galleryDirty=false;navigate(null);await list();});});
   $('#wa-search').addEventListener('submit',e=>{e.preventDefault();action(()=>list());});$('#wa-more').addEventListener('click',()=>action(()=>list(true)));
+  $('#wa-public-tab')?.addEventListener('change',()=>action(()=>list()));
   $('#wa-gallery-save').addEventListener('click',()=>action(saveGallery));
   $('#wa-files').addEventListener('change',e=>{const files=[...e.target.files];e.target.value='';action(()=>upload(files));});
   $('#wa-drop').addEventListener('dragover',e=>{e.preventDefault();$('#wa-drop').classList.add('wa-drag');});$('#wa-drop').addEventListener('dragleave',()=>$('#wa-drop').classList.remove('wa-drag'));$('#wa-drop').addEventListener('drop',e=>{e.preventDefault();$('#wa-drop').classList.remove('wa-drag');action(()=>upload([...e.dataTransfer.files]));});
