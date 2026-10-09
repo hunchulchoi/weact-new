@@ -5,6 +5,14 @@ if(wp_get_environment_type()!=='staging' || getenv('WEACT_STAGE_TEST_ALLOW')!=='
 $p=$wpdb->prefix.'weact_';$actor='cache-gallery:'.$run;$slug='cache-gallery-'.$run;
 $repo=new \Weact\Repository($wpdb);$storage=new \Weact\Storage();$media=new \Weact\Media($wpdb,$storage);
 function gallery_cache_check($result){if($result===false)throw new RuntimeException('Gallery cache fixture database operation failed');}
+function gallery_cache_delete($storage,$kind,$key){
+    // Only exact owned keys reach this helper. Retried DELETE is idempotent;
+    // persistent failure remains visible and leaves the asset manifest for retry.
+    for($attempt=1;$attempt<=3;$attempt++){
+        try{$storage->delete($kind,$key);return;}
+        catch(RuntimeException $e){if($attempt===3)throw $e;}
+    }
+}
 function gallery_cache_cleanup($wpdb,$p,$run,$storage,$repo){
     $actor='cache-gallery:'.$run;$slug='cache-gallery-'.$run;
     $uuid=$wpdb->get_var($wpdb->prepare("SELECT public_id FROM {$p}animals WHERE slug=%s",$slug));
@@ -21,8 +29,8 @@ function gallery_cache_cleanup($wpdb,$p,$run,$storage,$repo){
         if($asset['original_filename']!=='cache-gallery-'.$run.'.png' || !str_starts_with($asset['original_key'],'originals/'.$asset['public_id'].'/'))throw new RuntimeException('Gallery cache asset ownership failed');
         foreach(['animal_media','content_media']as$table)if((int)$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$p}{$table} WHERE asset_id=%d",$asset['id']))>0 || $wpdb->last_error)throw new RuntimeException('Gallery cache shared asset protected');
         $keys=$wpdb->get_col($wpdb->prepare("SELECT object_key FROM {$p}media_variants WHERE asset_id=%d",$asset['id']));if($wpdb->last_error)throw new RuntimeException('Gallery cache manifest query failed');
-        foreach($keys as$key){if(!str_starts_with($key,'derivatives/'.$asset['public_id'].'/'))throw new RuntimeException('Gallery cache object scope failed');$storage->delete('derivatives',$key);}
-        $storage->delete('originals',$asset['original_key']);
+        foreach($keys as$key){if(!str_starts_with($key,'derivatives/'.$asset['public_id'].'/'))throw new RuntimeException('Gallery cache object scope failed');gallery_cache_delete($storage,'derivatives',$key);}
+        gallery_cache_delete($storage,'originals',$asset['original_key']);
         foreach(['media_variants','media_jobs','upload_sessions']as$table)gallery_cache_check($wpdb->delete($p.$table,['asset_id'=>$asset['id']]));
         gallery_cache_check($wpdb->delete($p.'media_assets',['id'=>$asset['id'],'uploaded_by_ref'=>$actor]));
     }

@@ -87,3 +87,19 @@ DB·MinIO는 사용자 지정 stage.devfor.link만 사용한다. 기존 .env와 
 - internal image_cache_review: source read-only review. nonce 헤더 누락, REST query의
   path override, animal/manifest 두 조회 사이 상태 변경을 발견해 root TDD로 수정했다.
 - Devin c344의 기존 개발 산출물은 CP20에서 동결한다.
+
+## CP22 최신 분담과 stage 검수 직렬화
+
+- root: 모든 REST path identity 보강·private preview exact path/SHA/최종 DB gate,
+  실제 stage 읽기·쓰기 및 원본 경로/체크섬/revision race·fixture delete retry TDD.
+  각 stage 실행 완료를 확인한 후 다음 fixture를 실행한다. 전체 회귀·Plane·커밋을 맡는다.
+- agy e159: NEW 순수 callback 계약36 assertions·runner·문서. network-none mock은
+  identity를 검증하며 actual permission 검수와 구분한다. 최종 GREEN 후 동결했다.
+- Cursor 4070: NEW security-gap-audit.md를 tracked source 읽기만으로 작성했다.
+  실제 env/비밀·stage/network 검수 없이 구현/미검수/미구현을 구분하며 이후 동결한다.
+- internal review: source/test cleanup read-only 검수. 새 개체 cleanup 실패가 gallery
+  cleanup을 건너뛰는 문제를 발견했고 root가 nested finally로 보강했다.
+- CP21 회귀에서 late 외부 gallery probe가 public4탭 총수를156으로 늘렸고,
+  실패한 DELETE 뒤 orphan1건도 확인했다. exact 소유·참조/진행작업0을 검사해 정리했다.
+  모든 worker의 stage 동결 보고를 받은 뒤 기본 데이터 감사와 통합166 회귀를 시작한다.
+  개발 파일 작업은 병렬로 유지하고, 공용 stage fixture 검수는 root 한 실행으로 제한한다.

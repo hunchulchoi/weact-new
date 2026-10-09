@@ -303,3 +303,33 @@
   baseline animals155/assets139/variants556/contents3, cache/GC/user 잔여0 확인.
   source 결함과 공유 stage fixture 간섭을 구분하며 전체 회귀 재실행은 CP22와 통합한다.
   새 CP22 테스트는162 discovery 뒤 작성되어 이 실행에는 포함되지 않았다.
+
+## CP22 · REST 경로 대상 고정과 private preview 무결성
+
+- agy offline callback RED→모든 남은 콘텐츠/동물/관리/업로드/process/rights/
+  gallery/history/preview identity를 URL capture로 고정했다. query/JSON의 다른
+  uuid/owner/asset/version/revision/variant가 대상을 바꾸거나 list/create와
+  detail/update를 뒤집지 못한다.36 assertions GREEN(root 재검사0.197s).
+  업로드의 is_uploaded_file 제약은 정적 계약이며 다른 callback은 실제 실행한다.
+- root stage 실제 API 읽기/쓰기 RED→GREEN(2.829s, 후속 재검사2.714s):
+  public/manage/preview/history/processing/rights/gallery/update/create 경로,
+  잘못된 query/JSON 대상·stale preview revision 거절·기존 대상 보존 확인.
+  기존 관리자 ID를 메모리에서만 설정하고 finally 원사용자로 복원한다.
+- private preview의 original path 허용 RED→exact path/mime/현재 SHA 검증.
+  fresh WebP magic/checksum을 검사하고 cache를 사용하지 않는다. 마지막 manifest
+  조회가 animal revision/미삭제/operator 비사망을 함께 JOIN해 committed 변경을 거절한다.
+  본인 합성 manifest의 original path/checksum 변경과 두 조회 사이 revision 변경 GREEN.
+- test cleanup review의 nested finally 누락을 보강해 새 개체 정리 실패에도 별도
+  gallery cleanup을 시도한다. 실제 DELETE timeout 주입 RED→exact owned5키의
+  최대3회 retry(이 테스트는 재시도1회)·최종 asset잔여0을 확인했다.
+  preview/cleanup2 GREEN(4.442s). 지속 실패는 manifest를 유지하고 오류를 보고한다.
+- 집중 기존 회귀: image delivery+permissions3 GREEN(11.007s), queue1 GREEN(3.865s),
+  domain10 GREEN(1.648s). source review에서 경로/preview gate의 새 결함 없음.
+- Cursor tracked source security-gap audit를 작성했다. 실제 env/비밀은 읽지 않았다.
+  저장 콘텐츠 XSS escape regression은 존재하며 전체 fuzz coverage는 주장하지 않는다.
+  #20의 HTTPS/쿠키/로그인 제한/세션 폐기 검수는 후속 작업으로 In Progress 유지한다.
+- worker stage fixture를 동결하고 직렬로 실행한 최종 전체 회귀166건
+  GREEN(439.385s, 기존 단일 사진 fixture 검사1건 생략). CP21의 병렬 fixture
+  총수 간섭 검사도 이번 실행에서 통과했다. 결과: artifacts/full-cp22.txt.
+- 최종 stage audit: animals155/assets139/variants556/contents3,
+  cache animal/asset/user 및 GC asset 잔여0. 로컬 DB/MinIO는 실행하지 않았다.

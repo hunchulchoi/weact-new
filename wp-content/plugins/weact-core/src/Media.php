@@ -177,8 +177,7 @@ final class Media
         if($this->db->last_error)throw new \RuntimeException('Photo query failed');
         if(!$row || $row['mime_type']!=='image/webp' || !preg_match('/^[0-9a-f]{64}$/D',$row['sha256'])
             || ($digest!==null && !hash_equals($row['sha256'],$digest)))throw new \DomainException('Photo unavailable');
-        $path='~^derivatives/'.preg_quote($assetId,'~').'/v'.$version.'/webp-v[1-9][0-9]{0,5}/'.preg_quote($variant,'~').'\\.webp$~D';
-        if(!preg_match('/^[0-9a-f-]{36}$/D',$assetId) || !preg_match($path,$row['object_key']))throw new \DomainException('Photo unavailable');
+        self::validateDerivative($row,$assetId,$variant,$version);
         // Every request reaches the current database gates before a private byte-cache lookup.
         // Current digest, association revision and exact derivative path form its identity.
         $loader=fn()=>$this->storage->get('derivatives',$row['object_key']);
@@ -194,6 +193,13 @@ final class Media
         return ['bytes'=>$image['bytes'],'mime'=>'image/webp','cache_status'=>$image['status'],'etag'=>$row['sha256']];
     }
 
+    private static function validateDerivative(array $row,string $assetId,string $variant,int $version): void
+    {
+        $path='~^derivatives/'.preg_quote($assetId,'~').'/v'.$version.'/webp-v[1-9][0-9]{0,5}/'.preg_quote($variant,'~').'\\.webp$~D';
+        if($version<1 || !preg_match('/^[0-9a-f-]{36}$/D',$assetId)
+            || $row['mime_type']!=='image/webp' || !preg_match('/^[0-9a-f]{64}$/D',$row['sha256'])
+            || !preg_match($path,$row['object_key']))throw new \DomainException('Photo unavailable');
+    }
     public static function summary(array $asset): array
     {
         return array_intersect_key($asset,array_flip(['public_id','mime_type','byte_size','width_px','height_px','asset_version','processing_status','rights_status']));
@@ -223,8 +229,13 @@ final class Media
         if(!$animal || !in_array($role,['operator','admin'],true) || !Policy::canRead($role,$animal) || $animal['version']!==$revision)throw new \DomainException('Preview unavailable');
         if(!in_array($variant,['card_320','card_640','detail_960','detail_1600'],true))throw new \DomainException('Preview unavailable');
         $owned=$role==='admin'?'':$this->db->prepare(' AND m.uploaded_by_ref=%s',$actor);
-        $row=$this->db->get_row($this->db->prepare("SELECT v.object_key FROM {$this->prefix}media_assets m JOIN {$this->prefix}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version WHERE m.public_id=%s AND m.asset_version=%d AND v.variant=%s AND m.processing_status='ready' AND m.deleted_at IS NULL AND (EXISTS (SELECT 1 FROM {$this->prefix}animal_media am WHERE am.animal_id=%d AND am.asset_id=m.id) OR EXISTS (SELECT 1 FROM {$this->prefix}upload_sessions u WHERE u.asset_id=m.id AND u.owner_animal_id=%d AND u.state='accepted' AND u.linked_at IS NULL $owned))",$assetId,$version,$variant,$animal['id'],$animal['id']),ARRAY_A);
+        $roleGate=$role==='admin'?'':" AND a.protection_status<>'deceased'";
+        $row=$this->db->get_row($this->db->prepare("SELECT v.object_key,v.sha256,v.mime_type FROM {$this->prefix}media_assets m JOIN {$this->prefix}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version JOIN {$this->prefix}animals a ON a.id=%d AND a.version=%d AND a.deleted_at IS NULL $roleGate WHERE m.public_id=%s AND m.asset_version=%d AND v.variant=%s AND m.processing_status='ready' AND m.deleted_at IS NULL AND (EXISTS (SELECT 1 FROM {$this->prefix}animal_media am WHERE am.animal_id=%d AND am.asset_id=m.id) OR EXISTS (SELECT 1 FROM {$this->prefix}upload_sessions u WHERE u.asset_id=m.id AND u.owner_animal_id=%d AND u.state='accepted' AND u.linked_at IS NULL $owned))",$animal['id'],$revision,$assetId,$version,$variant,$animal['id'],$animal['id']),ARRAY_A);
+        if($this->db->last_error)throw new \RuntimeException('Preview query failed');
         if(!$row)throw new \DomainException('Preview unavailable');
-        return ['bytes'=>$this->storage->get('derivatives',$row['object_key']),'mime'=>'image/webp'];
+        self::validateDerivative($row,$assetId,$variant,$version);
+        $bytes=$this->storage->get('derivatives',$row['object_key']);
+        if(!ImageCache::valid($bytes,$row['sha256']))throw new \RuntimeException('Derivative checksum or format mismatch');
+        return ['bytes'=>$bytes,'mime'=>'image/webp'];
     }
 }
