@@ -47,6 +47,15 @@ class CmsThemeTests(unittest.TestCase):
    self.assertIn('.cms-'+layout,styles)
   self.assertIn('<table',layouts)
   self.assertIn('aria-label="소식 목록"',layouts)
+ def test_feed_uses_compact_thumbnail_and_readable_copy(self):
+  rendered=self.render_stories('feed')
+  self.assertIn('class="cms-feed-copy"',rendered)
+  styles=(ROOT/'wp-content/themes/weact/style.css').read_text()
+  self.assertIn('grid-template-columns:240px minmax(0,1fr)',styles)
+  self.assertIn('.cms-feed-image { height:180px;',styles)
+  self.assertIn('.cms-feed-image { height:220px;',styles)
+  self.assertIn('object-fit:contain',styles)
+  self.assertIn('cms-feed-without-image',rendered)
  def test_activity_board_does_not_repeat_imported_page_body_below_listing(self):
   template=(ROOT/'wp-content/themes/weact/cms-template.php').read_text()
   self.assertNotIn('cms-board-intro',template)
@@ -60,7 +69,7 @@ class CmsThemeTests(unittest.TestCase):
   fixture={'view':'stories','cms_tab':tab,'cms_layout':layout,'cms_page':2,'cms_has_next':True,
    'cms_stories':[{'public_id':'00000000-0000-4000-8000-000000000001','kind':'story','board_tab':'animal_updates',
    'title':'합성 동물 근황','summary':'검토용 소식 요약','published_at':None,'image':None}]}
-  php=r'''namespace Weact { final class CmsCategory { public const TABS=['all'=>'전체','rescue'=>'구조 소식','animal_updates'=>'구조 동물 소식','press'=>'언론 보도','notice'=>'공지사항','report'=>'활동 보고']; public static function normalizeTab($tab){return $tab===''?'all':($tab==='story'?'rescue':$tab);} } } namespace { $config=json_decode(base64_decode($argv[1]),true);$view='stories';$home='/';$e=fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES);function weact_detail_date($v){return $v?:'게시일 미상';}require '/app/wp-content/themes/weact/cms-template.php'; }'''
+  php=r'''namespace Weact { final class CmsCategory { public const TABS=['rescue'=>'구조 소식','animal_updates'=>'구조 동물 소식','press'=>'언론 보도','notice'=>'공지사항','report'=>'활동 보고']; public static function normalizeTab($tab){return $tab===''?'all':($tab==='story'?'rescue':$tab);} } } namespace { $config=json_decode(base64_decode($argv[1]),true);$view='stories';$home='/';$e=fn($v)=>htmlspecialchars((string)$v,ENT_QUOTES);function weact_detail_date($v){return $v?:'게시일 미상';}require '/app/wp-content/themes/weact/cms-template.php'; }'''
   import base64
   encoded=base64.b64encode(json.dumps(fixture,ensure_ascii=False).encode()).decode()
   result=subprocess.run(['docker','run','--rm','--network','none','--entrypoint','php','-v',f'{ROOT}:/app:ro','-w','/app',
@@ -69,13 +78,15 @@ class CmsThemeTests(unittest.TestCase):
   return result.stdout
  def test_canonical_tabs_and_pagination_render(self):
   rendered=self.render_stories()
-  for tab,label in [('all','전체'),('rescue','구조 소식'),('animal_updates','구조 동물 소식'),('press','언론 보도'),('notice','공지사항'),('report','활동 보고')]:
+  for tab,label in [('rescue','구조 소식'),('animal_updates','구조 동물 소식'),('press','언론 보도'),('notice','공지사항'),('report','활동 보고')]:
    self.assertIn('?view=stories&amp;tab='+tab,rendered)
    self.assertIn('>'+label+'</a>',rendered)
   self.assertIn('tab=animal_updates" aria-current="page"',rendered)
   self.assertIn('tab=animal_updates&amp;page=1',rendered)
   self.assertIn('tab=animal_updates&amp;page=3',rendered)
   self.assertNotIn('tab=story',rendered)
+  self.assertNotIn('tab=all',rendered)
+  self.assertNotIn('>전체</a>',rendered)
  def test_category_labels_in_all_three_layouts(self):
   for layout in ['gallery','board','feed']:
    with self.subTest(layout=layout):
@@ -93,13 +104,13 @@ class CmsThemeTests(unittest.TestCase):
   self.assertNotIn("['','story','notice','report']",source)
  def test_index_category_aliases_and_invalid_requests_execute_offline(self):
   php=r'''namespace Weact {
-   final class CmsCategory {public const TABS=['all'=>'전체','rescue'=>'구조 소식','animal_updates'=>'구조 동물 소식','press'=>'언론 보도','notice'=>'공지사항','report'=>'활동 보고'];public static function normalizeTab($tab){return $tab===''?'all':($tab==='story'?'rescue':$tab);}}
-   final class CmsBoard {public static function layout($tab){$GLOBALS['layoutTab']=$tab;return ['rescue'=>'feed','animal_updates'=>'feed','press'=>'gallery'][$tab]??'board';}}
+   final class CmsCategory {public const TABS=['rescue'=>'구조 소식','animal_updates'=>'구조 동물 소식','press'=>'언론 보도','notice'=>'공지사항','report'=>'활동 보고'];public static function normalizeTab($tab){return $tab===''?'all':($tab==='story'?'rescue':$tab);}}
+   final class CmsBoard {public static function layout($tab){$GLOBALS['layoutTab']=$tab;return ['rescue'=>'gallery','animal_updates'=>'feed','press'=>'feed'][$tab]??'board';}}
    final class Cms {public static function publicStories($limit,$offset,$tab){$GLOBALS['query']=[$limit,$offset,$tab];return [['public_id'=>'synthetic']];}public static function projection($post,$body){return $post;}public static function storyImage($post,$variant){$GLOBALS['imageVariant']=$variant;return null;}}
   } namespace {
    function status_header($status){$GLOBALS['status']=$status;}
    $source=file_get_contents('/app/wp-content/themes/weact/index.php');$start=strpos($source,"    if(\$view==='stories'){");$end=strpos($source,"    if(\$view==='home'){",$start);if($start===false||$end===false)throw new \RuntimeException('Story branch missing');$branch=substr($source,$start,$end-$start);
-   foreach([''=>'all','all'=>'all','story'=>'rescue','rescue'=>'rescue','animal_updates'=>'animal_updates','press'=>'press','notice'=>'notice','report'=>'report']as$input=>$expected){$_GET=['tab'=>$input,'page'=>'2'];$view='stories';$cmsTab='all';$cmsPage=1;$cmsLayout='board';$cmsStories=[];$GLOBALS['status']=200;eval($branch);if($cmsTab!==$expected||$GLOBALS['query']!==[25,24,$expected]||$GLOBALS['layoutTab']!==$expected||$view!=='stories')throw new \RuntimeException('Canonical query mismatch');}
+   foreach([''=>'rescue','all'=>'rescue','story'=>'rescue','rescue'=>'rescue','animal_updates'=>'animal_updates','press'=>'press','notice'=>'notice','report'=>'report']as$input=>$expected){$_GET=['tab'=>$input,'page'=>'2'];$view='stories';$cmsTab='all';$cmsPage=1;$cmsLayout='board';$cmsStories=[];$GLOBALS['status']=200;eval($branch);if($cmsTab!==$expected||$GLOBALS['query']!==[25,24,$expected]||$GLOBALS['layoutTab']!==$expected||$view!=='stories')throw new \RuntimeException('Canonical query mismatch');}
    foreach([['tab'=>'unknown'],['tab'=>['press']],['tab'=>'press','page'=>'0'],['tab'=>'press','page'=>'10001'],['tab'=>'press','page'=>['1']]]as$input){$_GET=$input;$view='stories';$GLOBALS['status']=200;unset($GLOBALS['query']);eval($branch);if($view!=='missing'||$GLOBALS['status']!==404||isset($GLOBALS['query']))throw new \RuntimeException('Invalid request queried stories');}
    echo 'Canonical index requests passed';
   }'''

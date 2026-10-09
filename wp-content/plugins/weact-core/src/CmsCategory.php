@@ -5,13 +5,13 @@ namespace Weact;
 /** Editorial boards retain the source distinction independently of display mode. */
 final class CmsCategory
 {
-    public const TABS=['all'=>'전체','rescue'=>'구조 소식','animal_updates'=>'구조 동물 소식','press'=>'언론 보도','notice'=>'공지사항','report'=>'활동 보고'];
+    public const TABS=['rescue'=>'구조 소식','animal_updates'=>'구조 동물 소식','press'=>'언론 보도','notice'=>'공지사항','report'=>'활동 보고'];
     private const SOURCES=['rescue'=>['/base/board/act_read.php',16],'animal_updates'=>['/base/board/thehome_read.php',18],
         'press'=>['/base/board/press_read.php',19],'notice'=>['/base/board/news_read.php',7],'report'=>['/default/board/donateHistory_read.php',8]];
     public static function normalizeTab(string $tab): string
     {
         $tab=[''=>'all','story'=>'rescue','donations'=>'report'][$tab]??$tab;
-        if(!isset(self::TABS[$tab]))throw new \DomainException('Invalid CMS board category');
+        if($tab!=='all' && !isset(self::TABS[$tab]))throw new \DomainException('Invalid CMS board category');
         return $tab;
     }
     private static function patterns(): array

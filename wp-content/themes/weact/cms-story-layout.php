@@ -21,10 +21,10 @@ $storyUrl=static fn($item)=>$home.'?content='.rawurlencode($item['public_id']);
 </tbody></table></div>
 <?php elseif($layout==='feed'): ?>
 <div class="cms-feed" aria-label="소식 목록">
-<?php foreach($cmsStories as$item): $image=$item['image']??null; ?><article class="cms-feed-item"><a class="news-row" href="<?= $e($storyUrl($item)) ?>">
-<header><p class="cms-list-meta"><span><?= $e($categoryLabel($item)) ?></span><time><?= $e(weact_detail_date($item['published_at'])) ?></time></p><h3><?= $e($item['title']) ?></h3></header>
-<?php if($image): ?><div class="cms-feed-image"><img src="<?= $e($image['url']) ?>" srcset="<?= $e($image['srcset']) ?>" sizes="(max-width:760px) 92vw, 850px" width="<?= $e($image['width']) ?>" height="<?= $e($image['height']) ?>" alt="<?= $e($image['alt']?:$item['title']) ?>" loading="lazy" decoding="async"></div><?php endif; ?>
-<p class="cms-list-summary"><?= $e(mb_substr($item['summary'],0,500)) ?></p><span class="cms-read-more">자세히 보기 <span aria-hidden="true">↗</span></span>
+<?php foreach($cmsStories as$item): $image=$item['image']??null; ?><article class="cms-feed-item"><a class="news-row<?= $image?'':' cms-feed-without-image' ?>" href="<?= $e($storyUrl($item)) ?>">
+<?php if($image): ?><div class="cms-feed-image"><img src="<?= $e($image['url']) ?>" srcset="<?= $e($image['srcset']) ?>" sizes="(max-width:760px) 92vw, 240px" width="<?= $e($image['width']) ?>" height="<?= $e($image['height']) ?>" alt="<?= $e($image['alt']?:$item['title']) ?>" loading="lazy" decoding="async"></div><?php endif; ?>
+<div class="cms-feed-copy"><header><p class="cms-list-meta"><span><?= $e($categoryLabel($item)) ?></span><time><?= $e(weact_detail_date($item['published_at'])) ?></time></p><h3><?= $e($item['title']) ?></h3></header>
+<p class="cms-list-summary"><?= $e(mb_substr($item['summary'],0,500)) ?></p><span class="cms-read-more">자세히 보기 <span aria-hidden="true">↗</span></span></div>
 </a></article><?php endforeach; ?>
 </div>
 <?php endif; ?>

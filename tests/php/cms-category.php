@@ -5,7 +5,7 @@ $meta=[];function get_post_meta($id,$key,$single=true){global$meta;return$meta[$
 require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsCategory.php';
 function check($ok,$message){if(!$ok)throw new RuntimeException($message);}
 use Weact\CmsCategory as C;
-check(array_keys(C::TABS)===['all','rescue','animal_updates','press','notice','report'],'Original board taxonomy');
+check(array_keys(C::TABS)===['rescue','animal_updates','press','notice','report'],'Original board taxonomy');
 foreach([''=>'all','all'=>'all','story'=>'rescue','donations'=>'report']as$in=>$out)check(C::normalizeTab($in)===$out,'Canonical aliases');
 foreach(array_keys(C::TABS)as$tab)check(C::normalizeTab($tab)===$tab,'Canonical tab unchanged');
 try{C::normalizeTab('unknown');throw new RuntimeException('Unknown tab accepted');}catch(DomainException $expected){}

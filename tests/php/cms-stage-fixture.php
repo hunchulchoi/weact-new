@@ -69,7 +69,7 @@ if($mode==='setup-board'){
     update_option($key,$state,false);
     $counts=[];foreach(\Weact\CmsBoard::TABS as$tab=>$label)$counts[$tab]=count(\Weact\Cms::publicStories(24,0,$tab));
     echo 'WEACT_CMS_FIXTURE_JSON='.wp_json_encode(['user'=>['username'=>$tag,'password'=>$password],'fixture_tag'=>$tag,
-        'board_baseline'=>$state['board_baseline'],'category_counts'=>$counts])."\n";return;
+        'board_baseline'=>$state['board_baseline'],'board_tabs'=>array_keys(\Weact\CmsBoard::TABS),'category_counts'=>$counts])."\n";return;
 }
 $postId=wp_insert_post(['post_type'=>'weact_story','post_status'=>'draft','post_title'=>$tag.' story',
     'post_content'=>'<!-- wp:paragraph --><p>합성 CMS 본문</p><!-- /wp:paragraph -->','post_author'=>$uid,'meta_input'=>['_weact_fixture_tag'=>$tag]],true);

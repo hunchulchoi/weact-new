@@ -7,7 +7,7 @@ final class CmsBoard
 {
     public const TABS=CmsCategory::TABS;
     public const LAYOUTS=['gallery','board','feed'];
-    public const DEFAULTS=['all'=>'board','rescue'=>'feed','animal_updates'=>'feed','press'=>'gallery','notice'=>'board','report'=>'board'];
+    public const DEFAULTS=['rescue'=>'gallery','animal_updates'=>'feed','press'=>'feed','notice'=>'board','report'=>'board'];
     private const OPTION='weact_board_layouts';
     public static function register(): void
     {
@@ -33,18 +33,27 @@ final class CmsBoard
         $value=get_option(self::OPTION,[]);
         try{return self::sanitize($value);}
         catch(\DomainException $e){
+            // Previous six-tab choices remain readable; removed all has no display setting.
+            $sixKeys=['all','rescue','animal_updates','press','notice','report'];
+            if(is_array($value) && count($value)===6 && !array_diff(array_keys($value),$sixKeys)
+                && !array_diff($sixKeys,array_keys($value))){
+                foreach($value as$layout)if(!is_string($layout) || !in_array($layout,self::LAYOUTS,true))return self::DEFAULTS;
+                unset($value['all']);
+                return self::sanitize($value);
+            }
             // Four-tab choices remain readable without changing operator storage.
             $keys=['all','story','notice','report'];
             if(!is_array($value) || count($value)!==4 || array_diff(array_keys($value),$keys)
                 || array_diff($keys,array_keys($value)))return self::DEFAULTS;
             foreach($value as$layout)if(!is_string($layout) || !in_array($layout,self::LAYOUTS,true))return self::DEFAULTS;
-            return ['all'=>$value['all'],'rescue'=>$value['story'],'animal_updates'=>$value['story'],
+            return ['rescue'=>$value['story'],'animal_updates'=>$value['story'],
                 'press'=>self::DEFAULTS['press'],'notice'=>$value['notice'],'report'=>$value['report']];
         }
     }
     public static function layout(string $tab): string
     {
         $key=CmsCategory::normalizeTab($tab);
+        if($key==='all')$key='rescue';
         return self::layouts()[$key];
     }
     public static function save(): void
@@ -71,7 +80,7 @@ final class CmsBoard
         <?php foreach(self::TABS as$key=>$label): ?><tr><th scope="row"><label for="weact-layout-<?= esc_attr($key) ?>"><?= esc_html($label) ?></label></th><td>
         <select id="weact-layout-<?= esc_attr($key) ?>" name="layouts[<?= esc_attr($key) ?>]">
         <?php foreach($names as$value=>$name): ?><option value="<?= esc_attr($value) ?>"<?= $layouts[$key]===$value?' selected':'' ?>><?= esc_html($name) ?></option><?php endforeach; ?>
-        </select> <a href="<?= esc_url(add_query_arg(['view'=>'stories','tab'=>$key==='all'?'':$key],home_url('/'))) ?>" target="_blank" rel="noopener noreferrer">이 탭 보기 ↗</a></td></tr><?php endforeach; ?>
+        </select> <a href="<?= esc_url(add_query_arg(['view'=>'stories','tab'=>$key],home_url('/'))) ?>" target="_blank" rel="noopener noreferrer">이 탭 보기 ↗</a></td></tr><?php endforeach; ?>
         </tbody></table>
         <p><strong>갤러리형</strong>: 사진 카드와 제목 · <strong>게시판형</strong>: 제목과 분류, 날짜 목록 · <strong>피드형</strong>: 사진과 요약을 이어서 표시</p>
         <?php submit_button('표시 설정 저장'); ?>

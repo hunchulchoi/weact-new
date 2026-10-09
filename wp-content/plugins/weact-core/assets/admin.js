@@ -98,15 +98,11 @@
       if(input.name==='age_observed_months')data[input.name]=value ? Number(value) : null;
       if(input.name==='weight_kg')data[input.name]=value ? Number(value) : null;
     }
-    let hasVideoFields=false;data.videos=[];
+    data.videos=[];
     for(let i=0;i<3;i++){
-      const urlEl=form.elements['video_url_'+i], labelEl=form.elements['video_label_'+i];
-      if(!urlEl || !labelEl)continue;
-      hasVideoFields=true;
-      const url=urlEl.value.trim(), label=labelEl.value.trim();
+      const url=form.elements['video_url_'+i].value.trim(), label=form.elements['video_label_'+i].value.trim();
       if(url)data.videos.push({url,label});else if(label)throw new Error('영상 설명을 입력했다면 영상 링크도 입력해 주세요.');
     }
-    if(!hasVideoFields)delete data.videos;
     return data;
   }
   async function save(mode='save') {
@@ -176,7 +172,7 @@
       await attempt();
     }
   }
-  async function history(){const target=$('#wa-history');if(!target)return;target.replaceChildren();if(!record)return;const id=record.public_id;const entries=await request('manage/animals/'+id+'/history');if(record?.public_id!==id)return;for(const entry of entries)target.append(el('li',(labels[entry.old_value] || entry.old_value)+' → '+(labels[entry.new_value] || entry.new_value)+' · '+entry.reason+' · '+entry.occurred_at+' UTC'));if(!entries.length)target.append(el('li','아직 상태 변경 이력이 없습니다.'));}
+  async function history(){const target=$('#wa-history');target.replaceChildren();if(!record)return;const id=record.public_id;const entries=await request('manage/animals/'+id+'/history');if(record?.public_id!==id)return;for(const entry of entries)target.append(el('li',(labels[entry.old_value] || entry.old_value)+' → '+(labels[entry.new_value] || entry.new_value)+' · '+entry.reason+' · '+entry.occurred_at+' UTC'));if(!entries.length)target.append(el('li','아직 상태 변경 이력이 없습니다.'));}
   async function preview(){
     if(dirty || galleryDirty || !record)await save();
     const data=await request('manage/animals/'+record.public_id+'/preview');$('#wa-preview-title').textContent=data.name;const target=$('#wa-preview-body');target.replaceChildren();

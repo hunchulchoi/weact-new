@@ -32,7 +32,7 @@ if(isset($_GET['content'])){
 if($view==='home' && class_exists('Weact\Contents')){
     global $wpdb;$news=(new \Weact\Contents($wpdb))->publicList(3)['items'];
 }
-$cms=null;$cmsStories=[];$cmsPage=1;$cmsHasNext=false;$cmsTab='all';$cmsLayout='board';$cmsPreview=isset($_GET['weact_preview']);
+$cms=null;$cmsStories=[];$cmsPage=1;$cmsHasNext=false;$cmsTab='rescue';$cmsLayout='gallery';$cmsPreview=isset($_GET['weact_preview']);
 if(class_exists('Weact\\Cms')){
     if(isset($_GET['content']) && is_string($_GET['content']) && !isset($_GET['animal'])){
         $native=\Weact\Cms::findStory(wp_unslash($_GET['content']));
@@ -57,13 +57,13 @@ if(class_exists('Weact\\Cms')){
     if($view==='stories'){
         $rawPage=$_GET['page']??'1';$rawTab=$_GET['tab']??'';
         if(!is_string($rawPage) || !ctype_digit($rawPage) || (int)$rawPage<1 || (int)$rawPage>10000
-            || !is_string($rawTab) || (!array_key_exists($rawTab,\Weact\CmsCategory::TABS) && !in_array($rawTab,['','story'],true))){
+            || !is_string($rawTab) || (!array_key_exists($rawTab,\Weact\CmsCategory::TABS) && !in_array($rawTab,['','all','story'],true))){
             status_header(404);$view='missing';
         }else{
-            $cmsPage=(int)$rawPage;$cmsTab=\Weact\CmsCategory::normalizeTab($rawTab);
+            $cmsPage=(int)$rawPage;$cmsTab=\Weact\CmsCategory::normalizeTab(in_array($rawTab,['','all'],true)?'rescue':$rawTab);
             $cmsLayout=\Weact\CmsBoard::layout($cmsTab);
             $posts=\Weact\Cms::publicStories(25,($cmsPage-1)*24,$cmsTab);$cmsHasNext=count($posts)>24;
-            $cmsStories=array_map(static fn($p)=>\Weact\Cms::projection($p,false)+['image'=>$cmsLayout==='board'?null:\Weact\Cms::storyImage($p,$cmsLayout==='gallery'?'card_640':'detail_960')],array_slice($posts,0,24));
+            $cmsStories=array_map(static fn($p)=>\Weact\Cms::projection($p,false)+['image'=>$cmsLayout==='board'?null:\Weact\Cms::storyImage($p,'card_640')],array_slice($posts,0,24));
             if(!$cmsStories && $cmsPage>1){status_header(404);$view='missing';}
         }
     }
