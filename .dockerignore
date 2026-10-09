@@ -1,0 +1,9 @@
+.git
+.venv
+artifacts
+tests
+docs
+collection
+**/__pycache__
+.env
+.env.*
