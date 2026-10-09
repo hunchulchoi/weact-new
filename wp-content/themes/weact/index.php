@@ -63,7 +63,7 @@ if(class_exists('Weact\\Cms')){
             $cmsPage=(int)$rawPage;$cmsTab=\Weact\CmsCategory::normalizeTab(in_array($rawTab,['','all'],true)?'rescue':$rawTab);
             $cmsLayout=\Weact\CmsBoard::layout($cmsTab);
             $posts=\Weact\Cms::publicStories(25,($cmsPage-1)*24,$cmsTab);$cmsHasNext=count($posts)>24;
-            $cmsStories=array_map(static fn($p)=>\Weact\Cms::projection($p,false)+['image'=>$cmsLayout==='board'?null:\Weact\Cms::storyImage($p,'card_640')],array_slice($posts,0,24));
+            $cmsStories=array_map(static fn($p)=>\Weact\Cms::projection($p,false)+['image'=>$cmsLayout==='board'?null:\Weact\Cms::storyImage($p,$cmsLayout==='gallery'?'card_640':'detail_960')],array_slice($posts,0,24));
             if(!$cmsStories && $cmsPage>1){status_header(404);$view='missing';}
         }
     }
