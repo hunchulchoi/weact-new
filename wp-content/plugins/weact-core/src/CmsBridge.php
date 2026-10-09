@@ -17,6 +17,8 @@ final class CmsBridge
                     try { return $name==='workspace'?self::workspace():self::$name($r->get_query_params()); }
                     catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
                 }]);
+            register_rest_route('weact/v1','/next-cms/media',['methods'=>'GET','permission_callback'=>[self::class,'permission'],
+                'callback'=>static function($r){try {return (new CmsMedia())->readForBridge($r->get_query_params());}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
             register_rest_route('weact/v1','/next-cms/save',['methods'=>'POST','permission_callback'=>[self::class,'permission'],
                 'callback'=>static function($r){try {$input=$r->get_json_params();return is_array($input)?CmsMutation::save($input):self::error('INVALID_REQUEST',400);}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
         });
@@ -57,6 +59,14 @@ final class CmsBridge
         $hasView=false;foreach(array_keys(self::catalog())as$resource)if(self::allowed($resource)){$hasView=true;break;}
         if(!$hasView)return self::error('FORBIDDEN',403);
         return ['actor'=>['id'=>(int)$id,'label'=>$user->display_name], 'restNonce'=>wp_create_nonce('wp_rest'),'expiresAt'=>(int)$expiry*1000];
+    }
+    /** Discard policy and token caches after a potentially slow private object read. */
+    public static function refreshSession()
+    {
+        $actor=get_current_user_id();
+        if($actor>0){clean_user_cache($actor);wp_cache_delete($actor,'user_meta');}
+        wp_set_current_user(0);
+        return self::session();
     }
     public static function bootstrap(): void
     {

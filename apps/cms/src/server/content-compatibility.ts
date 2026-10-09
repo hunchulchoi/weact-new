@@ -4,6 +4,7 @@ import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import sanitizeHtml from 'sanitize-html';
 import type { ContentCompatibility } from '@/contracts/cms';
 import { normalizeCmsMediaUrl } from '@/lib/media-url';
+import { editorMediaUrl } from '@/lib/cms-editor-media-url';
 
 type Node = DefaultTreeAdapterMap['node'];
 const editableTags = new Set(['p', 'h2', 'h3', 'strong', 'b', 'em', 'i', 'u', 's', 'a', 'br', 'ul', 'ol', 'li', 'blockquote', 'hr', 'table', 'tbody', 'tr', 'td', 'th']);
@@ -29,7 +30,7 @@ function safeLinkUrl(raw: string): boolean {
 }
 
 /** Never return an editable document when Tiptap could silently discard source structure. */
-export function prepareForEditor(raw: string): { html: string; compatibility: ContentCompatibility; sourceSha256: string } {
+export function prepareForEditor(raw: string, context?: { resource: string; id: string }): { html: string; compatibility: ContentCompatibility; sourceSha256: string } {
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > 2 * 1024 * 1024) throw new Error('본문 형식을 확인해 주세요.');
   let protectedSource = false;
   const walk = (node: Node): void => {
@@ -53,9 +54,14 @@ export function prepareForEditor(raw: string): { html: string; compatibility: Co
     allowedClasses: { img: [/^wp-image-\d+$/], figure: ['wp-block-gallery', 'wp-block-image'] },
     allowedSchemes: ['http', 'https'], allowProtocolRelative: false,
     transformTags: {
-      a: (tagName, attrs): sanitizeHtml.Tag => ({ tagName, attribs: attrs.href && safeLinkUrl(attrs.href) ? { href: attrs.href } : {} }),
+      a: (tagName, attrs): sanitizeHtml.Tag => {
+        const href=attrs.href;
+        const mediaLink=context && href && /^(?:https:\/\/weact-new\.devfor\.link)?\/wp-json\/weact\/v1\/cms-media\//.test(href);
+        const safe=mediaLink ? editorMediaUrl(href!,context!) : href && safeLinkUrl(href) ? href : null;
+        return {tagName,attribs:safe ? {href:safe} : {}};
+      },
       img: (tagName, attrs) => {
-        const src = attrs.src ? normalizeCmsMediaUrl(attrs.src) : null;
+        const src = attrs.src ? (context ? editorMediaUrl(attrs.src, context) : normalizeCmsMediaUrl(attrs.src)) : null;
         const { src: _source, ...identity } = attrs;
         return { tagName, attribs: src ? { ...identity, src } : identity };
       },

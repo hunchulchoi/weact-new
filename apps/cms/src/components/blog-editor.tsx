@@ -8,6 +8,7 @@ import { buildExtensions } from '@/lib/editor/extensions';
 import { CATEGORIES, isStoryResource, statusLabel } from '@/lib/editor/document';
 import { editorErrorMessage } from '@/lib/editor/request-error';
 import { normalizeCmsMediaUrl } from '@/lib/media-url';
+import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import './blog-editor.css';
 
 type BusyKind = 'draft' | 'save' | 'publish' | 'preview' | 'upload' | null;
@@ -33,7 +34,7 @@ export function sanitizeLegacy(html: string): string {
     disallowedTagsMode: 'discard',
     transformTags: {
       img: (tagName, attrs) => {
-        const src = attrs.src ? normalizeCmsMediaUrl(attrs.src) : null;
+        const src = attrs.src ? (normalizeEditorMediaUrl(attrs.src) ?? normalizeCmsMediaUrl(attrs.src)) : null;
         const { src: _source, ...identity } = attrs;
         return { tagName, attribs: src ? { ...identity, src } : identity };
       },

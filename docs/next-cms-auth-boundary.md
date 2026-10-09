@@ -1,6 +1,6 @@
 # Next CMS 인증과 읽기 권한
 
-Plane M10 #53/#57 · `feat/next-cms` · CP57
+Plane M10 #53/#57 · `feat/next-cms` · CP58
 
 ## 계정과 세션
 
@@ -56,8 +56,9 @@ Next 로그인 링크는 내부 Docker 원천 주소와 독립된 공개 주소�
 구체적인 범위와 트랜잭션은 [저장 경로](next-cms-write-paths.md)에 기록했다.
 
 공개 사진은 `CmsMedia::renderBody`로 실제 글 owner에 맞춰 재바인딩한다.
-원본 저장 바이트를 바꾸지 않는다. 비공개 사진은 nonce를 브라우저에 노출하지 않으므로
-아직 표시를 보장하지 않으며 #59의 인증 프록시가 필요하다.
+원본 저장 바이트를 바꾸지 않는다. 보호된 본문의 공개·비공개 CMS 사진은 승인된
+resource.view와 저장 참조를 확인하는 Next 인증 프록시로 표시한다. nonce를 브라우저에
+보내지 않고 저장소 조회 후 철회를 재검사한다. [사진 조회 계약](next-cms-private-media.md)을 따른다.
 
 `ClientPolicy`, `ClientAccounts`, `ClientGuard` 등 기존 untracked WIP는 현재 안정 bootstrap에 등록되지 않았다.
 이들 계정 비활성화/위임 UI의 존재를 배포된 기능으로 취급하지 않는다.
@@ -72,4 +73,4 @@ PHP8.2의 30개 assertion, Next 단위 테스트, 실제 stage DB를 사용하�
 
 repo 코드와 활성 플러그인 조사에서는 passkey 실행 기능을 찾지 못했다.
 DB 전체에 passkey 정보가 없다고 단정하지 않는다. RP ID·credential·복구·기기 정책은 #57의 후속 범위다.
-실제 로그인 복구/계정 위임, 고객 자료 저장과 전체 상태 전환, 비공개 미디어, 전체 고객 본문 왕복과 cutover 게이트가 남아 있다.
+실제 로그인 복구/계정 위임, 고객 자료 저장과 전체 상태 전환, 미디어 업로드·편집 왕복, 전체 고객 본문 왕복과 cutover 게이트가 남아 있다.

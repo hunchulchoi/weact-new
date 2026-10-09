@@ -50,7 +50,7 @@ function delete_post_meta($id,$key){unset($GLOBALS['meta'][$id][$key]);return tr
 function esc_url($s){return htmlspecialchars($s,ENT_QUOTES);}
 class WP_Error {public function __construct(public $code,public $message,public $data=[]){} }
 class WP_REST_Response {public function __construct(public $data=[],public $status=200,public $headers=[]){} public function get_data(){return $this->data;}public function set_data($v){$this->data=$v;}public function get_headers(){return $this->headers;}public function get_status(){return $this->status;} }
-class Request {public function __construct(public $params,public $headers=[]){ }public function get_url_params(){return $this->params;}public function get_header($key){return $this->headers[$key]??'';}public function get_param($key){return $key==='_wpnonce'?$GLOBALS['nonce']:null;}public function get_route(){return '/weact/v1/cms-media/test';} }
+class Request {public function __construct(public $params,public $headers=[],public $method='GET',public $route='/weact/v1/cms-media/test'){ }public function get_method(){return $this->method;}public function get_url_params(){return $this->params;}public function get_header($key){return $this->headers[$key]??'';}public function get_param($key){return $key==='_wpnonce'?$GLOBALS['nonce']:null;}public function get_route(){return $this->route;} }
 class Store {public $objects=[];public $fail=false;public $onGet=null;public $gets=0;public function put($kind,$key,$bytes,$mime){if($this->fail)throw new RuntimeException('secret');$this->objects[$kind.'/'.$key]=$bytes;}public function get($kind,$key){$this->gets++;if($this->onGet)($this->onGet)();return $this->objects[$kind.'/'.$key];}}
 require '/app/wp-content/plugins/weact-core/src/ImageProcessor.php';
 require '/app/wp-content/plugins/weact-core/src/CmsMedia.php';
@@ -90,6 +90,10 @@ ok($media->serve(new Request($params)) instanceof WP_Error,'published parent alo
 $GLOBALS['posts'][10]->post_content=json_encode([['blockName'=>'core/image','attrs'=>['id'=>1],'innerBlocks'=>[]]]);
 $response=$media->serve(new Request($params));ok($response instanceof WP_REST_Response,'saved public image reference');ok($response->headers['Cache-Control']==='private, no-store','public revocation no-store');
 ob_start();$served=($GLOBALS['hooks']['rest_pre_serve_request'][0])(false,$response,new Request($params));$raw=ob_get_clean();ok($served===true && $raw===$response->data,'raw REST bytes without JSON encoding');
+foreach(['/weact/v1/cms-media/test','/weact/v1/next-cms/media']as$route){
+    ob_start();$served=($GLOBALS['hooks']['rest_pre_serve_request'][0])(false,$response,new Request($params,[],'HEAD',$route));$raw=ob_get_clean();
+    ok($served===true && $raw==='','HEAD validates but emits no binary body');
+}
 $GLOBALS['posts'][10]->post_password='protected';ok($media->serve(new Request($params)) instanceof WP_Error,'password fence');$GLOBALS['posts'][10]->post_password='';
 $GLOBALS['posts'][10]->post_date_gmt='2999-01-01 00:00:00';ok($media->serve(new Request($params)) instanceof WP_Error,'future fence');$GLOBALS['posts'][10]->post_date_gmt='2020-01-01 00:00:00';
 $GLOBALS['posts'][1]->post_parent=0;$GLOBALS['posts'][10]->post_content='[]';ok($media->serve(new Request($params)) instanceof WP_Error,'unassociated denied');

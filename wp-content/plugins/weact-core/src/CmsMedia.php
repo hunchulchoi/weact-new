@@ -39,9 +39,9 @@ final class CmsMedia
             ]);
         });
         add_filter('rest_pre_serve_request',function($served,$result,$request){
-            if(!$served && str_starts_with($request->get_route(),'/weact/v1/cms-media/')
+            if(!$served && (str_starts_with($request->get_route(),'/weact/v1/cms-media/') || $request->get_route()==='/weact/v1/next-cms/media')
                 && $result->get_status()===200 && ($result->get_headers()['Content-Type']??'')==='image/webp'){
-                echo $result->get_data();return true;
+                if($request->get_method()!=='HEAD')echo $result->get_data();return true;
             }
             return $served;
         },20,3);
@@ -348,6 +348,43 @@ final class CmsMedia
     {
         clean_post_cache($id);wp_cache_delete($id,'post_meta');
         if($owner){clean_post_cache($owner);wp_cache_delete($owner,'post_meta');}
+    }
+    /** Read-only bridge: saved references and resource view permission, never native edit permission. */
+    public function readForBridge(array $query)
+    {
+        $invalid=static fn()=>new \WP_Error('INVALID_REQUEST','요청 형식을 확인해 주세요.',['status'=>400]);
+        $missing=static fn()=>new \WP_Error('NOT_FOUND','자료를 찾을 수 없습니다.',['status'=>404]);
+        $keys=['resource','id','attachment','uuid','version','sha','variant'];
+        if(count($query)!==count($keys) || array_diff(array_keys($query),$keys))return $invalid();
+        foreach($keys as$key)if(!is_string($query[$key]??null))return $invalid();
+        foreach(['id','attachment','version']as$key){
+            $value=$query[$key];
+            if(!preg_match('/^[1-9][0-9]{0,15}$/D',$value) || (strlen($value)===16 && strcmp($value,'9007199254740991')>0))return $invalid();
+        }
+        if(!in_array($query['resource'],['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report'],true)
+            || !preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/D',$query['uuid'])
+            || !preg_match('/^[0-9a-f]{64}$/D',$query['sha']) || !in_array($query['variant'],self::VARIANTS,true))return $invalid();
+        $id=(int)$query['attachment'];$owner=(int)$query['id'];
+        $this->fresh($id,$owner);
+        $post=CmsBridge::postFor($query['resource'],$owner);
+        if($post instanceof \WP_Error)return $post;
+        $m=$this->manifest($id);$v=$m['variants'][$query['variant']]??null;
+        if($post->post_status==='trash' || !$m || !$v || (string)$m['version']!==$query['version']
+            || $m['uuid']!==$query['uuid'] || $v['sha256']!==$query['sha'] || !$this->uses($post,$id))return $missing();
+        try {
+            $bytes=(($this->storageFactory)())->get('derivatives',$v['key']);
+            if(strlen($bytes)!==$v['bytes'] || hash('sha256',$bytes)!==$v['sha256']
+                || (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes)!=='image/webp')return $missing();
+            $info=@getimagesizefromstring($bytes);
+            if(!$info || $info[0]!==$v['width'] || $info[1]!==$v['height'])return $missing();
+        }catch(\Throwable $e){return new \WP_Error('SOURCE_UNAVAILABLE','자료를 불러올 수 없습니다.',['status'=>503]);}
+        // Revalidate tokens, policy, canonical owner and attachment after storage latency.
+        $session=CmsBridge::refreshSession();if($session instanceof \WP_Error)return $session;
+        $this->fresh($id,$owner);$post=CmsBridge::postFor($query['resource'],$owner);
+        if($post instanceof \WP_Error)return $post;
+        if($post->post_status==='trash' || $this->manifest($id)!==$m || !$this->uses($post,$id))return $missing();
+        return new \WP_REST_Response($bytes,200,['Content-Type'=>'image/webp','Cache-Control'=>'private, no-store',
+            'Vary'=>'Cookie','X-Content-Type-Options'=>'nosniff','Content-Length'=>(string)strlen($bytes)]);
     }
     public function serve($request)
     {

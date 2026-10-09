@@ -113,7 +113,7 @@ export class WordPressSource {
     try {
       const summary = summaryValue(data, resource, this.writesEnabled); if (summary.id !== id) throw new Error();
       const raw = record(data).html; if (typeof raw !== 'string') throw new Error();
-      const prepared = prepareForEditor(raw);
+      const prepared = prepareForEditor(raw, { resource: summary.resource, id: summary.id });
       const editable = summary.operations.edit && prepared.compatibility.editable;
       return { ...summary, html: prepared.html, compatibility: { editable,
         warnings: editable ? prepared.compatibility.warnings : [...prepared.compatibility.warnings, '기존 자료를 읽기 전용으로 확인하고 있습니다. 저장 연결을 준비 중입니다.'] } };

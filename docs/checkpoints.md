@@ -526,3 +526,32 @@
 - 병렬 미디어 조사에서 현재 private gateway가 native 편집 권한을 요구하는
   것을 확인했다.59 후속은 resource.view + 정확한 저장 참조 + WebP 무결성의
   별도 조회 경로와 인증정보 없는 Next binary proxy를 구현하는 것으로 정리했다.
+
+## CP58 — 조회 권한으로 비공개 사진 표시 (2026-10-10)
+
+- Plane59를 In Progress로 전환했다. 병렬 agent가 고정 원천의 인증 binary
+  proxy 및 저장 URL 검증을 구현했고 Root가 PHP 조회와 에디터 표시를 연결했다.
+- resource.view, 정본 owner, 정확한 saved attachment 참조와 manifest를 확인한다.
+  편집 권한이나 attachment parent만으로 사진을 공개하지 않는다.
+- 기존 derivatives만 읽고, 원본·S3 키·nonce를 브라우저에 보내지 않는다.
+  길이·SHA·MIME·치수 검사 뒤 온라인 세션·정책·참조·첨부 차단을 재검사한다.
+- GET/HEAD에 동일 인증·무결성 검사와 private/no-store를 적용했다.
+  리뷰에서 발견한 native HEAD binary echo를 막고 기존/native 두 경로를 회귀 검사했다.
+- 사진·캡션은 계속 읽기 전용이다. URL 재바인딩은 정본 저장 바이트를 바꾸지 않는다.
+  저장된 이미지 링크의 nonce도 제거했다.
+- TDD: missing method/import, 표시 URL과 링크 RED 후 GREEN.
+  Node24.21.0 pinned CP58 단위247개, 새 PHP30개 및 native media125개 assertions,
+  기존 bridge30·mutation27·input34개 통과. production build·타입 검사 통과.
+- stage 실제 파생 파일·MariaDB·Next BFF·375/1440 브라우저37.496초 GREEN:
+  GET/HEAD SHA·길이, 익명401, 미승인403, 미연결404, 기존 비공개 경로404,
+  실제 Storage GET 직후 정책403/토큰401/첨부 차단404/참조 제거404 및 바이트 미반환.
+- stage 모바일에서 긴 제목의 가로 넘침을 재현하고 읽기 전용 제목 줄바꿈과
+  본문 내부 스크롤로 수정했다. 최종375/1440에서 넘침·runtime 오류 없이 사진을 디코딩했다.
+- 기존 조회 계정 브라우저17.598초 및 합성 에디터1.494초 회귀도 통과했다.
+  실제 OS IME나 업로드 검증은 아니다.
+- 임시 계정·글·첨부·프로젝션·옵션 잔여0. 테스트의 원문·리비전·프로젝션과
+  재사용한 원본 attachment row/meta hash 보존을 확인했다. S3 PUT/DELETE는 하지 않았다.
+- CP57 후/CP58 전 및 CP58 전후 census는 생성 시각 외 같았다.
+  이 census는 ID/상태/매체 checksum/16DDL의 부분 검증이며 전체 원문 백업은 아니다.
+- 쓰기 플래그는 닫혀 있다. 업로드·사진 편집 왕복·라이브러리 선택·고객 쓰기·
+  G4/G5 전환은 완료하지 않았으며59 전체를 Done으로 바꾸지 않는다.

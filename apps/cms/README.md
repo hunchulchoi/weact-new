@@ -78,3 +78,18 @@ WEACT_NEXT_CMS_MUTATION_BROWSER=1 .venv/bin/python -m unittest tests.test_next_c
 이 명령은 저장·동시성·재시도·리비전·연결 단절·메타 실패·권한 및 토큰 회수와
 375/1440px 브라우저 저장/충돌을 검사하고 소유 테스트 자료를 finally에서 정리한다.
 검증 후 WP 쓰기 범위와 Next 쓰기 플래그를 기본값으로 되돌린다.
+
+## CP58 비공개 사진 조회 검증
+
+기존 stage 저장소의 파생 파일을 재사용한다. 임시 조회 계정·초안·첨부 메타만 생성하고
+종료 시 정리한다. 고객 원문/첨부와 S3 객체는 변경하지 않는다. 쓰기 플래그는 닫힌 상태다.
+
+```sh
+WEACT_STAGE_TEST_ALLOW=1 WEACT_NEXT_CMS_MEDIA_TEST_ALLOW=1 \
+WEACT_NEXT_CMS_MEDIA_TEST_URL=http://localhost:18082 \
+.venv/bin/python -m unittest tests.test_next_cms_media_stage -v
+```
+
+검증은 실제 파생 WebP·SHA, 인증 GET/HEAD, 저장소 조회 중 권한/토큰/참조 철회,
+375/1440px 읽기 전용 표시를 포함한다. 업로드·사진 편집 저장 검증은 포함하지 않는다.
+[사진 조회 계약](../../docs/next-cms-private-media.md)을 따른다.
