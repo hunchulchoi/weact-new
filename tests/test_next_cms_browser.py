@@ -58,7 +58,7 @@ class NextCmsBrowserTests(unittest.TestCase):
                         self.assertEqual(page.get_by_label('제목', exact=True).input_value(), '한글 편집 검증 예시')
                         self.assertEqual(page.locator('.ProseMirror table').count(), 1)
                         self.assertEqual(errors, [], 'no hydration/runtime errors')
-                        reports.append({'width': width, 'sticky': box, 'overflow': horizontal, 'errors': errors, 'native_ime_verified': False})
+                        reports.append({'base_url': BASE, 'width': width, 'sticky': box, 'overflow': horizontal, 'errors': errors, 'native_ime_verified': False})
                         context.close()
             finally:
                 browser.close()

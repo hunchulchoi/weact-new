@@ -108,4 +108,3 @@ describe('ContentGrid', () => {
     expect(screen.getByRole('button', { name: '새 글 작성' })).toBeTruthy();
   });
 });
-
