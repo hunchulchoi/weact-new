@@ -26,6 +26,7 @@ services:
         define('WP_SITEURL', 'http://localhost:${WEBPORT}');
       WEACT_WORKER_ENABLED: ${WEACT_WORKER_ENABLED:-0}
       WEACT_DATA_SCOPE: weact-new
+      WEACT_SEARCH_ENDPOINT: "${SEARCH_ENDPOINT:-}"
       WEACT_SCHEMA_PATH: /workspace/db/schema.sql
       WEACT_HTTP_PORT: ${WEBPORT:?set in .env.runtime}
       WEACT_S3_ENDPOINT: ${S3_ENDPOINT:?set in .env}
@@ -93,6 +94,7 @@ services:
       WP_ADMIN_EMAIL: ${WP_ADMIN_EMAIL:?set in .env.runtime}
       WEACT_WORKER_ENABLED: ${WEACT_WORKER_ENABLED:-0}
       WEACT_DATA_SCOPE: weact-new
+      WEACT_SEARCH_ENDPOINT: "${SEARCH_ENDPOINT:-}"
       WEACT_SCHEMA_PATH: /workspace/db/schema.sql
       WEACT_HTTP_PORT: ${WEBPORT:?set in .env.runtime}
       WEACT_S3_ENDPOINT: ${S3_ENDPOINT:?set in .env}

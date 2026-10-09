@@ -41,6 +41,7 @@ x-weact-env: &weact-env
   WP_URL: "${WP_URL:-https://weact-new.devfor.link}"
   WEACT_WORKER_ENABLED: "${WEACT_WORKER_ENABLED:-0}"
   WEACT_DATA_SCOPE: weact-new
+  WEACT_SEARCH_ENDPOINT: "${SEARCH_ENDPOINT:?set in stack env}"
   WEACT_SCHEMA_PATH: /workspace/db/schema.sql
   WEACT_HTTP_PORT: "${WEACT_HTTP_PORT:-80}"
   # Pin this in Portainer stack Environment (stage: http://minio:9000).
@@ -73,6 +74,7 @@ services:
         aliases: ["weact-new-php"]
       mariadb:
       minio:
+      opensearch:
     labels:
       sablier.enable: "true"
       sablier.group: weact-new
@@ -136,6 +138,7 @@ services:
     networks:
       - mariadb
       - minio
+      - opensearch
     environment:
       <<: *weact-env
       WP_ADMIN_USER: "${WP_ADMIN_USER:-}"
@@ -161,3 +164,7 @@ networks:
   minio:
     external: true
     name: minio_default
+
+  opensearch:
+    external: true
+    name: opensearch_opensearch-net
