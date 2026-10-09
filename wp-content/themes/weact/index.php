@@ -72,10 +72,20 @@ if(class_exists('Weact\\Cms')){
         if($nativeNews)$news=array_map(static fn($p)=>\Weact\Cms::projection($p,false),$nativeNews);
     }
 }
+$filterBounds=null;
+if($view==='adopt'){
+    $today=(new \DateTimeImmutable('now',new \DateTimeZone('Asia/Seoul')))->format('Y-m-d');
+    $b=$wpdb->get_row($wpdb->prepare("SELECT MIN(t.age) amin, MAX(t.age) amax, MIN(t.w) wmin, MAX(t.w) wmax FROM (SELECT CASE WHEN a.birth_date IS NOT NULL THEN TIMESTAMPDIFF(MONTH,a.birth_date,%s) WHEN a.age_observed_on IS NOT NULL THEN a.age_observed_months+TIMESTAMPDIFF(MONTH,a.age_observed_on,%s) ELSE NULL END AS age, a.weight_kg AS w FROM {$wpdb->prefix}weact_animals a WHERE a.publication_status='published' AND a.protection_status='in_care' AND a.deleted_at IS NULL) t",$today,$today),ARRAY_A);
+    if($b){
+        $amin=$b['amin']!==null?(int)floor((float)$b['amin']):0; $amax=$b['amax']!==null?(int)ceil((float)$b['amax']):240;
+        $wmin=$b['wmin']!==null?floor((float)$b['wmin']*2)/2:0.0; $wmax=$b['wmax']!==null?ceil((float)$b['wmax']*2)/2:50.0;
+        $filterBounds=['age'=>[max(0,$amin),max($amin+1,$amax)],'weight'=>[max(0.0,$wmin),max($wmin+0.5,$wmax)]];
+    }
+}
 $config = ['view'=>$view,'asset_url'=>get_template_directory_uri().'/assets',
            'asset_versions'=>weact_asset_versions(__DIR__),
            'home_url'=>home_url('/'),'api_url'=>rest_url('weact/v1/animals'),
-           'is_demo'=>getenv('WEACT_DEMO')!=='0' && !get_option('weact_collection_live'), 'real_data'=>(bool)get_option('weact_collection_live'),'animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news,'cms'=>$cms,'cms_stories'=>$cmsStories,'cms_preview'=>$cmsPreview,'cms_page'=>$cmsPage,'cms_has_next'=>$cmsHasNext,'cms_tab'=>$cmsTab,'cms_layout'=>$cmsLayout];
+           'is_demo'=>getenv('WEACT_DEMO')!=='0' && !get_option('weact_collection_live'), 'real_data'=>(bool)get_option('weact_collection_live'),'animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news,'cms'=>$cms,'cms_stories'=>$cmsStories,'cms_preview'=>$cmsPreview,'cms_page'=>$cmsPage,'cms_has_next'=>$cmsHasNext,'cms_tab'=>$cmsTab,'cms_layout'=>$cmsLayout,'filter_bounds'=>$filterBounds];
 $render=static function()use($config): string {
     ob_start();
     try{require __DIR__.'/template.php';return (string)ob_get_clean();}

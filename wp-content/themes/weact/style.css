@@ -236,3 +236,6 @@ Requires PHP: 8.2
 .range-thumb:focus-visible{outline:none}
 .range-thumb:focus-visible::-webkit-slider-thumb{outline:3px solid var(--accent);outline-offset:2px}
 .range-thumb:focus-visible::-moz-range-thumb{outline:3px solid var(--accent);outline-offset:2px}
+
+/* Keep the menu toggle clickable above the open mobile nav panel */
+.menu-toggle{position:relative;z-index:6}
