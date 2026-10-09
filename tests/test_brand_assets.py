@@ -10,12 +10,15 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 THEME = ROOT / 'wp-content/themes/weact'
 
 class BrandAssetsTests(unittest.TestCase):
-    def test_warm_burgundy_palette(self):
+    def test_official_weact_green_palette(self):
         css = (THEME / 'style.css').read_text()
-        self.assertIn('--brand:#713b49', css)
-        self.assertNotIn('--green:', css)
-        for old in ['#245541', '#20392f', '#497b50', '#183c2c']:
+        for token in ['--brand:#086872', '--brand-hover:#005b69', '--accent:#146d63',
+                      '--paper:#fdfdfd', '--surface:#f1f6f4', '--brand-soft:#e5f1ee']:
+            self.assertIn(token, css)
+        for old in ['#713b49', '#542b36', '#f8f3ec', '#f0e8e3', '#eedcdf', '#dfa479',
+                    '#e8ddd7', '#402c35', '#deced1', 'rgba(44,22,32', 'rgba(42,19,29']:
             self.assertNotIn(old, css)
+        self.assertIn('name="theme-color" content="#086872"', (THEME / 'template.php').read_text())
 
     def test_accessible_brand_contrast(self):
         css = (THEME / 'style.css').read_text()

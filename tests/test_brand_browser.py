@@ -12,12 +12,30 @@ class BrandBrowserTests(unittest.TestCase):
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True)
             try:
-                for width in (375, 1440):
+                for width in (375, 768, 1440):
                     context = browser.new_context(viewport={'width':width,'height':960})
                     context.route('**/*', test_public_browser.PublicBrowserTests._local_only)
                     page = context.new_page()
                     page.goto(f'http://localhost:{test_public_browser.nginx_port()}/', wait_until='networkidle')
-                    self.assertEqual(page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()"), '#713b49')
+                    self.assertEqual(page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--brand').trim()"), '#086872')
+                    self.assertEqual(page.locator('meta[name=theme-color]').get_attribute('content'), '#086872')
+                    self.assertEqual(page.locator('body').evaluate('e => getComputedStyle(e).backgroundColor'), 'rgb(253, 253, 253)')
+                    self.assertEqual(page.locator('.closing').evaluate('e => getComputedStyle(e).backgroundColor'), 'rgb(8, 104, 114)')
+                    self.assertEqual(page.locator('.animal-section').evaluate('e => getComputedStyle(e).backgroundColor'), 'rgb(241, 246, 244)')
+                    self.assertEqual(page.locator('.intro h2').evaluate('e => getComputedStyle(e).color'), 'rgb(8, 104, 114)')
+                    # A green focus ring disappears against the green CTA section.
+                    page.keyboard.press('Tab')
+                    closing_cta = page.locator('.closing .button')
+                    closing_cta.focus()
+                    self.assertTrue(closing_cta.evaluate("e => e.matches(':focus-visible')"))
+                    self.assertEqual(closing_cta.evaluate('e => getComputedStyle(e).outlineColor'), 'rgb(255, 255, 255)')
+                    closing_cta.evaluate('e => e.blur()')
+                    donate = page.locator('.nav-donate')
+                    self.assertEqual(donate.evaluate('e => getComputedStyle(e).backgroundColor'), 'rgb(8, 104, 114)')
+                    if width > 760:
+                        donate.hover()
+                        self.assertEqual(donate.evaluate('e => getComputedStyle(e).color'), 'rgb(255, 255, 255)')
+                        page.mouse.move(0, 0)
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
                     href = page.locator('link[rel=icon]').get_attribute('href')
                     response = context.request.get(href)
@@ -46,6 +64,11 @@ class BrandBrowserTests(unittest.TestCase):
                         self.assertGreater(photo.evaluate('e => e.naturalWidth'), 0)
                     page.evaluate('window.scrollTo(0,0)')
                     page.screenshot(path=str(ROOT/'artifacts'/f'brand-{width}.png'), full_page=True)
+                    page.goto(f'http://localhost:{test_public_browser.nginx_port()}/?view=adopt', wait_until='networkidle')
+                    self.assertEqual(page.locator('.tab[aria-pressed=true]').evaluate('e => getComputedStyle(e).color'), 'rgb(8, 104, 114)')
+                    self.assertEqual(page.locator('.filters').evaluate('e => getComputedStyle(e).backgroundColor'), 'rgb(241, 246, 244)')
+                    self.assertEqual(page.locator('.filters input').first.evaluate('e => getComputedStyle(e).borderTopColor'), 'rgb(8, 104, 114)')
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
                     context.close()
             finally:
                 browser.close()
