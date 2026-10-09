@@ -197,7 +197,7 @@ final class Cms
         $tab=CmsCategory::normalizeTab($kind);
         $args=['post_type'=>'weact_story','post_status'=>'publish','has_password'=>false,
             'date_query'=>[['column'=>'post_date_gmt','after'=>'1000-01-01 00:00:00','before'=>gmdate('Y-m-d H:i:s'),'inclusive'=>true]],
-            'numberposts'=>$limit,'offset'=>$offset,'orderby'=>['date'=>'DESC','ID'=>'DESC'],'suppress_filters'=>false];
+            'numberposts'=>$limit,'offset'=>$offset,'weact_cms_public_order'=>'source-v1','orderby'=>['date'=>'DESC','ID'=>'DESC'],'suppress_filters'=>false];
         if($tab!=='all')$args['post__in']=CmsCategory::matchingIds($tab)?:[0];
         return array_values(array_filter(get_posts($args),[self::class,'isPublicPost']));
     }

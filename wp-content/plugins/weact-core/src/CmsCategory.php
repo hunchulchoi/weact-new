@@ -14,7 +14,7 @@ final class CmsCategory
         if($tab!=='all' && !isset(self::TABS[$tab]))throw new \DomainException('Invalid CMS board category');
         return $tab;
     }
-    private static function patterns(): array
+    public static function sourcePatterns(): array
     {
         $out=[];
         foreach(self::SOURCES as$tab=>[$path,$board]){
@@ -26,8 +26,19 @@ final class CmsCategory
     }
     public static function fromSource(string $url): ?string
     {
-        foreach(self::patterns()as$tab=>$pattern)if(preg_match('~'.$pattern.'~D',$url))return$tab;
+        foreach(self::sourcePatterns()as$tab=>$pattern)if(preg_match('~'.$pattern.'~D',$url))return$tab;
         return null;
+    }
+    /** Exact composite identity; idx alone is shared by unrelated boards. */
+    public static function sourceIdentity(string $url): ?array
+    {
+        $tab=self::fromSource($url);
+        if($tab===null)return null;
+        parse_str((string)parse_url($url,PHP_URL_QUERY),$query);
+        $idx=filter_var($query['com_board_idx']??null,FILTER_VALIDATE_INT);
+        if($idx===false || $idx<1)return null;
+        [$path,$board]=self::SOURCES[$tab];
+        return ['board'=>$board,'idx'=>$idx,'url'=>'https://weactkorea.org'.$path.'?com_board_basic=read_form&com_board_idx='.$idx.'&com_board_id='.$board];
     }
     public static function category(\WP_Post $post): string
     {
@@ -54,7 +65,7 @@ final class CmsCategory
         $posts=$wpdb->prefix.'posts';$meta=$wpdb->prefix.'postmeta';
         $url="COALESCE(NULLIF(import_source.meta_value,''),source.meta_value,'')";
         $sourceCase="CASE";$params=[];
-        foreach(self::patterns()as$key=>$pattern){$sourceCase.=" WHEN BINARY $url REGEXP %s THEN %s";$params[]=$pattern;$params[]=$key;}
+        foreach(self::sourcePatterns()as$key=>$pattern){$sourceCase.=" WHEN BINARY $url REGEXP %s THEN %s";$params[]=$pattern;$params[]=$key;}
         $sourceCase.=" ELSE CASE WHEN BINARY kind.meta_value IN ('notice','report') THEN kind.meta_value ELSE 'rescue' END END";
         $category="CASE WHEN BINARY board.meta_value IN ('rescue','animal_updates','press','notice','report') THEN board.meta_value ELSE $sourceCase END";
         $sql="SELECT DISTINCT p.ID FROM $posts p LEFT JOIN $meta board ON board.post_id=p.ID AND board.meta_key='_weact_board_tab' LEFT JOIN $meta import_source ON import_source.post_id=p.ID AND import_source.meta_key='_weact_cms_import_source_url' LEFT JOIN $meta source ON source.post_id=p.ID AND source.meta_key='_weact_source_url' LEFT JOIN $meta kind ON kind.post_id=p.ID AND kind.meta_key='_weact_content_kind' WHERE p.post_type='weact_story' AND $category=%s";

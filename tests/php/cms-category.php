@@ -18,6 +18,10 @@ foreach([['act',16,'rescue','base'],['thehome',18,'animal_updates','base'],['pre
  $meta[1]['_weact_cms_import_source_url']=$u;$meta[1]['_weact_source_url']='';check(C::category(new WP_Post())===$tab,'Immutable import source survives cleared public link');
  $meta[1]['_weact_board_tab']='notice';check(C::category(new WP_Post())==='notice','Editorial category overrides source');
 }
+$canonical='https://weactkorea.org/base/board/press_read.php?com_board_basic=read_form&com_board_idx=70&com_board_id=19';
+check(C::sourceIdentity($canonical)===['board'=>19,'idx'=>70,'url'=>$canonical],'Exact composite source identity');
+check(C::sourceIdentity('https://weactkorea.org/base/board/press_read.php?com_board_id=19&com_board_idx=70&com_board_basic=read_form')===['board'=>19,'idx'=>70,'url'=>$canonical],'Canonical query identity independent of order');
+foreach([$canonical.'&com_board_idx=1',str_replace('idx=70','idx=01',$canonical),str_replace('idx=70','idx='.str_repeat('9',50),$canonical)]as$bad)check(C::sourceIdentity($bad)===null,'Invalid composite source identity');
 foreach(['story'=>'rescue','notice'=>'notice','report'=>'report',''=>'rescue']as$kind=>$tab){$meta[1]=['_weact_content_kind'=>$kind];check(C::category(new WP_Post())===$tab,'Legacy kind fallback');}
 foreach(['rescue'=>'story','animal_updates'=>'story','press'=>'story','notice'=>'notice','report'=>'report']as$tab=>$kind)check(C::kind($tab)===$kind,'Compatible read model kind');
 class FakeDb {public string $prefix='synthetic_';public string $last_error='';public string $query='';public $rows=['1','2','2'];function prepare($q,...$values){foreach($values as$v)$q=preg_replace('/%s/',"'".str_replace("'","''",$v)."'",$q,1);return$q;}function get_col($q){$this->query=$q;return$this->rows;}}
