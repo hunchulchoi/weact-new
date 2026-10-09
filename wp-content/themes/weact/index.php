@@ -6,7 +6,7 @@ global $wpdb;
 $view = isset($_GET['view']) && is_string($_GET['view']) ? sanitize_key(wp_unslash($_GET['view'])) : (isset($_GET['view'])?'missing':'home');
 nocache_headers();
 if ($view==='donation') { $view='donate'; }
-if (!in_array($view,['home','adopt','about','stories','volunteer','donate'],true)) {
+if (!in_array($view,['home','adopt','about','stories','volunteer','donate','search'],true)) {
     status_header(404); $view='missing';
 }
 $animal = null;
@@ -72,6 +72,16 @@ if(class_exists('Weact\\Cms')){
         if($nativeNews)$news=array_map(static fn($p)=>\Weact\Cms::projection($p,false),$nativeNews);
     }
 }
+$search=null;$searchError='';$searchQuery='';$searchPage=1;
+if($view==='search' && isset($_GET['q'])){
+    try{
+        $searchQuery=\Weact\SearchText::query(is_string($_GET['q'])?wp_unslash($_GET['q']):$_GET['q']);
+        $rawPage=$_GET['page']??'1';
+        if(!is_string($rawPage) || !preg_match('/^[1-9][0-9]{0,3}$/D',$rawPage))throw new \DomainException('Invalid page');
+        $searchPage=(int)$rawPage;$search=\Weact\CmsSearch::service()->search($searchQuery,$searchPage,'results');
+    }catch(\DomainException $error){status_header(400);$searchError='120자 이내의 검색어와 페이지를 확인해 주세요.';}
+    catch(\Throwable $error){status_header(503);$searchError='검색을 잠시 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.';}
+}
 $filterBounds=null;
 if($view==='adopt'){
     $today=(new \DateTimeImmutable('now',new \DateTimeZone('Asia/Seoul')))->format('Y-m-d');
@@ -85,7 +95,7 @@ if($view==='adopt'){
 $config = ['view'=>$view,'asset_url'=>get_template_directory_uri().'/assets',
            'asset_versions'=>weact_asset_versions(__DIR__),
            'home_url'=>home_url('/'),'api_url'=>rest_url('weact/v1/animals'),
-           'is_demo'=>getenv('WEACT_DEMO')!=='0' && !get_option('weact_collection_live'), 'real_data'=>(bool)get_option('weact_collection_live'),'animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news,'cms'=>$cms,'cms_stories'=>$cmsStories,'cms_preview'=>$cmsPreview,'cms_page'=>$cmsPage,'cms_has_next'=>$cmsHasNext,'cms_tab'=>$cmsTab,'cms_layout'=>$cmsLayout,'filter_bounds'=>$filterBounds];
+           'is_demo'=>getenv('WEACT_DEMO')!=='0' && !get_option('weact_collection_live'), 'real_data'=>(bool)get_option('weact_collection_live'),'animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news,'cms'=>$cms,'cms_stories'=>$cmsStories,'cms_preview'=>$cmsPreview,'cms_page'=>$cmsPage,'cms_has_next'=>$cmsHasNext,'cms_tab'=>$cmsTab,'cms_layout'=>$cmsLayout,'filter_bounds'=>$filterBounds,'search'=>$search,'search_error'=>$searchError,'search_query'=>$searchQuery,'search_page'=>$searchPage,'search_api_url'=>rest_url('weact/v1/search')];
 $render=static function()use($config): string {
     ob_start();
     try{require __DIR__.'/template.php';return (string)ob_get_clean();}

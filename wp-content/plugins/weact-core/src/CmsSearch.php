@@ -84,6 +84,7 @@ final class CmsSearch
         if($wpdb->last_error)throw new \RuntimeException('Search index unavailable');
         foreach($posts as$post){
             $id=(int)$post->ID;$relevanssi_post_array[$id]=$post;
+            $relevanssi_post_array[get_current_blog_id().'|'.$id]=$post;wp_cache_set($id,$post,'posts');
             $uuid=get_post_meta($id,'_weact_public_id',true);$digest=get_post_meta($id,'_weact_search_digest',true);
             $validUuid=$post->post_type!=='weact_story' || (is_string($uuid) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D',$uuid));
             $this->verified[$id]=Cms::isPublicPost($post) && $validUuid && is_string($digest) && hash_equals(self::digest($post),$digest);

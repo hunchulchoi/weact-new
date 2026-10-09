@@ -15,7 +15,7 @@ if(!class_exists(\Weact\CmsSearch::class) || !function_exists('relevanssi_index_
 $version=get_file_data(WP_PLUGIN_DIR.'/relevanssi/relevanssi.php',['Version'=>'Version']);
 if(($version['Version']??'')!=='4.28.4')throw new RuntimeException('Native search vendor version mismatch');
 $tag='weactsearchfixture'.strtr(str_replace('-','',$run),'0123456789abcdef','abcdefghijklmnop');
-$uid=0;$owned=[];$assertions=0;$originalUser=get_current_user_id();$oldSuppress=$wpdb->suppress_errors(true);
+$uid=0;$owned=[];$assertions=0;$broadQueries=0;$broadItems=0;$originalUser=get_current_user_id();$oldSuppress=$wpdb->suppress_errors(true);
 $check=static function(bool $ok,string $message)use(&$assertions){++$assertions;if(!$ok)throw new RuntimeException($message);};
 $scalar=static function(string $sql)use($wpdb){$value=$wpdb->get_var($sql);if($wpdb->last_error || $value===null)throw new RuntimeException('Native search fixture query failed');return$value;};
 $syncSnapshot=static function()use($wpdb){$row=$wpdb->get_row($wpdb->prepare("SELECT * FROM {$wpdb->options} WHERE BINARY option_name=%s",'weact_cms_sync_error'),ARRAY_A);if($wpdb->last_error)throw new RuntimeException('Native search sync snapshot failed');return$row;};
@@ -85,6 +85,12 @@ try{
     $check(count($after)===2,'Fresh native hide affected unrelated public fixture results');
     $check($indexOwned($hide)===false,'Hidden native post index was retained');
     $check(get_post_meta($hide,'_weact_search_digest',true)==='','Hidden native search marker retained');
+    // Use the full public corpus so per-candidate queries cannot hide behind the small fixture set.
+    $beforeQueries=(int)$wpdb->num_queries;
+    $broad=$search->search('구조',1,'suggest');
+    $broadQueries=(int)$wpdb->num_queries-$beforeQueries;$broadItems=count($broad['items']);
+    $check($broadQueries<80,'Native broad search regressed to per-candidate SQL');
+    $check($broadItems>0 && $broadItems<=6,'Native broad autocomplete result bound failed');
 }finally{
     $cleanupError=null;
     try{
@@ -126,4 +132,4 @@ try{
     finally{wp_set_current_user($originalUser);$wpdb->suppress_errors($oldSuppress);}
     if($cleanupError)throw new RuntimeException('Native search fixture cleanup refused; preserve owned records for audit');
 }
-echo 'Native search smoke assertions passed: '.$assertions.' fixtures='.count($owned)." cleanup=0posts/0projections/0users\n";
+echo 'Native search smoke assertions passed: '.$assertions.' fixtures='.count($owned).' cleanup=0posts/0projections/0users broad_queries='.$broadQueries.' broad_items='.$broadItems."\n";
