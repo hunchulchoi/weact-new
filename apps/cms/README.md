@@ -52,5 +52,11 @@ docker run --rm --name weact-next-cms-preview -p 127.0.0.1:18081:3000 \
 ## 검증의 범위
 
 단위 테스트는 서버 경계, 한국어 목록, 권한에 따른 화면 노출, 예시 저장 상태와 편집 동작을 검증합니다.
+브라우저 검증은 repo 루트에서 명시적으로 실행합니다. 기본 테스트 탐색에서는 건너뜁니다.
+
+```sh
+WEACT_NEXT_CMS_TEST_URL=http://127.0.0.1:18081 .venv/bin/python -m unittest tests.test_next_cms_browser -v
+```
+
 실제 OS 한국어 IME, 고객 원문 전수 왕복, 승인 계정/패스키, 사진 파이프라인, 전환 후 데이터 복구는
 별도 Plane 검수 대상입니다. 합성 예시 결과로 이 항목들을 완료 처리하지 않습니다.

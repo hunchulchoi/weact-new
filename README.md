@@ -4,6 +4,14 @@ WordPress 관리 화면과 개체·상태·사진을 관리하는 독립 도메�
 크림/녹색 테마 시안, 공개 목록·상세 API, 비공개 이미지 저장·WebP 변환을 구현했다.
 관리자 UI와 이전·캐시·부하 검증은 진행 중이다.
 
+## Next.js CMS 전환
+
+Plane M10 / WK158999-50–65에 따라 `feat/next-cms` 브랜치에서 Next.js 커스텀 CMS로 전환 중이다.
+[CMS 실행·검증 방법](apps/cms/README.md), [전환 설계](docs/next-cms/architecture.md),
+[Stage 원천 조사](docs/next-cms/inventory.md)를 참고한다.
+현재 한국어 목록과 블로그 편집기의 합성 예시 화면을 구현했다. 실제 계정·저장·사진 연결은 후속 작업이며
+기존 운영 서비스는 WordPress를 정본으로 유지한다.
+
 ## 실행 환경
 
 DB와 MinIO는 **stage.devfor.link**의 기존 프로젝트 자원을 사용한다.

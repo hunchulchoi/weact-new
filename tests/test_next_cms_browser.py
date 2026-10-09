@@ -6,9 +6,10 @@ import unittest
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = os.environ.get('WEACT_NEXT_CMS_TEST_URL', 'http://127.0.0.1:18081')
+BASE = os.environ.get('WEACT_NEXT_CMS_TEST_URL')
 
 
+@unittest.skipUnless(BASE, 'Set WEACT_NEXT_CMS_TEST_URL for explicit Next browser integration')
 class NextCmsBrowserTests(unittest.TestCase):
     def test_hydration_editing_preservation_and_sticky_toolbar(self):
         reports = []

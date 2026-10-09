@@ -434,3 +434,22 @@
   관리 개체155건/공개 소식655건을 유지한다. 로컬 DB/MinIO를 실행하지 않았다.
 - 진행 중인 전체 CMS workspace/개인별 권한/새 글 최초 저장 기능은 별도 변경으로
   보존한다. Plane #43에는 이번 고정 메뉴 검증을 기록하고 전체 수용 검수는 이어간다.
+
+
+## CP52–CP54 — Next.js CMS 전환 기반 (feat/next-cms)
+
+- CP52 `275825a`: Node24.21.0/Next16.4.0/React19.3.0/Tiptap3.31.4,
+  lockfile, standalone 컨테이너, 서버 전용 설정과 원천 어댑터, 한국어 진입 화면 및 원래 로고/파비콘.
+- CP53 `a4062c9`: 한국어 업무 목록과 Tiptap 고정 편집 메뉴를 합성 예시 화면에 연결.
+  모바일 고정 메뉴 높이165px, 데스크톱127px; 실제 컨테이너 375/1440 hydration·표·목록 왕복 검증 GREEN.
+  Gutenberg metadata/bindings·사진 묶음·캡션·표 머리/꼬리 그룹은 원문 손실을 막기 위해 읽기 전용.
+  공유 사진 URL 정책은 정확한 CmsMedia 파생 경로만 허용하며 원격 이미지와 nonce/서명 query를 거절.
+- CP54 `8ebb2e2`: 읽기 전용 일관 스냅샷 조사와 PHP8.2 고정 이미지의16개 오프라인 시나리오 GREEN.
+  소식655, 안내 페이지4, 리비전660, WP첨부1196(사진manifest1195/fenced1), 도메인사진1012.
+  개체 활성155+tombstone155, contents655매핑+tombstone3. UUID충돌 및 상태 불일치0.
+  분류203/393/55/2/2. 두 차례 실측에서16DDL hash와 명시한ID/상태/미디어 checksum동일.
+- Node 고정 builder의 clean npm ci/build 및 단위60개 GREEN. 프로세스 live/기존 원천 ready200,
+  기본 prototype404, private API401/no-store, root 아닌 node 사용자, 재기동 성공.
+- 원천 DB/MinIO/Nori를 재사용하며 운영 main은 전환하지 않았다.
+  실제 auth/인가·원자적 revision·고객 원문 왕복·미디어·native OS IME·G4/G5 cutover는 후속 작업이다.
+  합성 예시 결과를 고객 원문 이전 완료로 취급하지 않는다. Plane M10 #50–65에 진행과 범위를 기록한다.
