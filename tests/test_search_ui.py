@@ -14,6 +14,13 @@ class SearchUiTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_loading_spinner_and_reduced_motion_styles(self):
+        css = (ROOT / 'wp-content/themes/weact/assets/search.css').read_text()
+        self.assertIn('[aria-busy="true"]', css)
+        self.assertIn('@keyframes search-spin', css)
+        self.assertIn('prefers-reduced-motion: reduce', css)
+        self.assertIn('visibility:hidden', css)
+
     def test_responsive_search_styles(self):
         css = (ROOT / 'wp-content/themes/weact/assets/search.css').read_text()
         for selector in ['[data-cms-search]', '.search-popover', '.cms-search-results',

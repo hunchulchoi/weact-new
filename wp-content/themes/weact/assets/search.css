@@ -50,3 +50,12 @@
 }
 
 .search-input-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Replace the search icon while waiting, keeping the submit button's size and action. */
+[data-cms-search] button[type="submit"]{position:relative}
+[data-cms-search][aria-busy="true"] button[type="submit"] svg{visibility:hidden}
+[data-cms-search][aria-busy="true"] button[type="submit"]::after{content:"";position:absolute;width:16px;height:16px;box-sizing:border-box;border:2px solid var(--brand-soft,#e9f2ec);border-top-color:currentColor;border-right-color:currentColor;border-radius:50%;animation:search-spin .7s linear infinite}
+@keyframes search-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){
+  [data-cms-search][aria-busy="true"] button[type="submit"]::after{animation:none}
+}

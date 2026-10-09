@@ -95,6 +95,11 @@
     let active = -1;
     let options = [];
     let renderedQuery = '';
+    const loading = busy => {
+      wrapper.setAttribute('aria-busy', String(busy));
+      list.setAttribute('aria-busy', String(busy));
+    };
+    loading(false);
 
     const activeOption = index => {
       active = index;
@@ -109,6 +114,7 @@
     };
     const cancel = () => {
       sequence++;
+      loading(false);
       if (timer !== null) win.clearTimeout(timer);
       timer = null;
       if (controller) controller.abort();
@@ -150,6 +156,7 @@
       }
       viewAll.href = fullSearch(query);
       viewAll.textContent = '전체 검색 결과 보기';
+      loading(true);
       announce('검색 중…');
       open();
       const requestSequence = sequence;
@@ -200,6 +207,7 @@
           announce('검색을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
           open();
         } finally {
+          if (sequence === requestSequence) loading(false);
           if (controller === requestController) controller = null;
         }
       }, 250);

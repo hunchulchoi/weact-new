@@ -107,6 +107,55 @@ class SearchBrowserTests(unittest.TestCase):
                 self.assertEqual(self.page.url, first_url)
                 self.assertNotEqual(self.page.locator('main').inner_text().strip(), '')
 
+    def test_loading_spinner_success_failure_cancel_and_reduced_motion(self):
+        self.page.add_init_script(r"""
+            const spinnerFetch = window.fetch.bind(window);
+            window.__spinnerRequest = null;
+            window.fetch = (input, options) => {
+              const url = new URL(String(input), location.href);
+              if (url.pathname.includes('/weact/v1/search') || url.searchParams.get('rest_route') === '/weact/v1/search') {
+                return new Promise((resolve, reject) => {
+                  window.__spinnerRequest = {resolve, reject, query:url.searchParams.get('q')};
+                });
+              }
+              return spinnerFetch(input, options);
+            };
+        """)
+        for width in (375, 1440):
+            self.page.set_viewport_size({'width':width,'height':1000})
+            search, input_box = self.open_header()
+            expect(search).to_have_attribute('aria-busy','false')
+            input_box.fill('스피너테스트')
+            expect(search).to_have_attribute('aria-busy','true')
+            self.page.wait_for_function('window.__spinnerRequest !== null')
+            button = search.locator('button[type="submit"]')
+            self.assertEqual(button.locator('svg').evaluate('(svg)=>getComputedStyle(svg).visibility'),'hidden')
+            self.assertEqual(button.evaluate('(button)=>getComputedStyle(button,"::after").animationName'),'search-spin')
+            self.assertTrue(self.page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+            self.page.emulate_media(reduced_motion='reduce')
+            self.assertEqual(button.evaluate('(button)=>getComputedStyle(button,"::after").animationName'),'none')
+            self.page.emulate_media(reduced_motion='no-preference')
+            self.page.evaluate("window.__spinnerRequest.resolve({ok:true,json:async()=>({query:window.__spinnerRequest.query,items:[]})})")
+            expect(search).to_have_attribute('aria-busy','false')
+            expect(search.locator('.search-status')).to_contain_text('검색 결과가 없습니다')
+            self.assertEqual(button.locator('svg').evaluate('(svg)=>getComputedStyle(svg).visibility'),'visible')
+            self.page.evaluate('window.__spinnerRequest = null')
+            input_box.fill('오류테스트')
+            self.page.wait_for_function('window.__spinnerRequest !== null')
+            expect(search).to_have_attribute('aria-busy','true')
+            self.page.evaluate("window.__spinnerRequest.reject(new Error('Controlled failure'))")
+            expect(search).to_have_attribute('aria-busy','false')
+            expect(search.locator('.search-status')).to_contain_text('다시 시도')
+            self.page.evaluate('window.__spinnerRequest = null')
+            input_box.fill('취소테스트')
+            expect(search).to_have_attribute('aria-busy','true')
+            input_box.press('Escape')
+            expect(search).to_have_attribute('aria-busy','false')
+            input_box.fill('지움테스트')
+            expect(search).to_have_attribute('aria-busy','true')
+            input_box.fill('')
+            expect(search).to_have_attribute('aria-busy','false')
+
     def test_ime_composition_does_not_request_partial_input(self):
         _, input_box = self.open_header()
         requests = []
