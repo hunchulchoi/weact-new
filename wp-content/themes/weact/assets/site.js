@@ -148,6 +148,7 @@
       const field = form.elements[key];
       if (field) field.value = params.get(key) || '';
     });
+    syncRangesRef.fn();
   }
   function pushUrlState() {
     if (!isAdopt) return;
@@ -204,8 +205,47 @@
   form?.addEventListener('reset',event => {
     event.preventDefault(); cancelSearch();
     STATE_KEYS.forEach(key => { if(form.elements[key])form.elements[key].value = ''; });
+    syncRangesRef.fn();
     pushUrlState();load(true);
   });
+  const syncRangesRef = { fn: () => {} };
+  if (form) {
+    const formatRange = (unit, months) => {
+      const v = Number(months);
+      if (unit === 'kg') return v + 'kg';
+      const y = Math.floor(v / 12), m = v % 12;
+      return y ? y + '살' + (m ? ' ' + m + '개월' : '') : m + '개월';
+    };
+    form.querySelectorAll('.range-filter').forEach(block => {
+      const minT = block.querySelector('.range-min'), maxT = block.querySelector('.range-max');
+      const lo = block.querySelector('input[name^=min_]'), hi = block.querySelector('input[name^=max_]');
+      const out = block.querySelector('.range-values'), fill = block.querySelector('.range-fill');
+      const loBound = +minT.min, hiBound = +maxT.max, unit = block.dataset.unit;
+      const paint = () => {
+        let a = +minT.value, b = +maxT.value;
+        if (a > b) { if (document.activeElement === maxT) minT.value = a = b; else maxT.value = b = a; }
+        lo.value = a > loBound ? String(a) : '';
+        hi.value = b < hiBound ? String(b) : '';
+        fill.style.left = (a / hiBound * 100) + '%';
+        fill.style.right = (100 - b / hiBound * 100) + '%';
+        out.textContent = (lo.value || hi.value)
+          ? (lo.value ? formatRange(unit, a) : formatRange(unit, loBound)) + ' ~ ' + (hi.value ? formatRange(unit, b) : formatRange(unit, hiBound))
+          : '제한 없음';
+      };
+      block._pull = () => {
+        minT.value = lo.value !== '' && !isNaN(+lo.value) ? Math.min(Math.max(+lo.value, loBound), hiBound) : loBound;
+        maxT.value = hi.value !== '' && !isNaN(+hi.value) ? Math.min(Math.max(+hi.value, loBound), hiBound) : hiBound;
+        paint();
+      };
+      [minT, maxT].forEach(t => {
+        t.addEventListener('input', paint);
+        t.addEventListener('pointerdown', () => { minT.style.zIndex = ''; maxT.style.zIndex = ''; t.style.zIndex = '2'; });
+        t.addEventListener('change', () => { paint(); pushUrlState(); load(true); });
+      });
+      block._pull();
+    });
+    syncRangesRef.fn = () => form.querySelectorAll('.range-filter').forEach(b => b._pull());
+  }
   window.addEventListener('popstate', () => {
     if (!isAdopt) return;
     cancelSearch();
