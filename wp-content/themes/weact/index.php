@@ -32,10 +32,49 @@ if(isset($_GET['content'])){
 if($view==='home' && class_exists('Weact\Contents')){
     global $wpdb;$news=(new \Weact\Contents($wpdb))->publicList(3)['items'];
 }
+$cms=null;$cmsStories=[];$cmsPage=1;$cmsHasNext=false;$cmsKind='';$cmsPreview=isset($_GET['weact_preview']);
+if(class_exists('Weact\\Cms')){
+    if(isset($_GET['content']) && is_string($_GET['content']) && !isset($_GET['animal'])){
+        $native=\Weact\Cms::findStory(wp_unslash($_GET['content']));
+        if($native){
+            $native=\Weact\Cms::resolve($native,$cmsPreview);
+            $content=$native?\Weact\Cms::projection($native):null;
+            $view=$native?'content':'missing';status_header($native?200:404);
+        }
+    }
+    if(in_array($view,\Weact\Cms::PAGE_KEYS,true)){
+        $post=\Weact\Cms::page($view,$cmsPreview);
+        if($post)$cms=\Weact\Cms::projection($post);
+        elseif($cmsPreview){status_header(404);$view='missing';}
+    }
+    if(isset($_GET['cms_page'])){
+        $id=is_string($_GET['cms_page']) && ctype_digit($_GET['cms_page'])?(int)$_GET['cms_page']:0;
+        $post=$id?get_post($id):null;
+        $post=$post && $post->post_type==='weact_page'?\Weact\Cms::resolve($post,$cmsPreview):null;
+        if($post){$cms=\Weact\Cms::projection($post);$view='cms-page';status_header(200);}
+        else{status_header(404);$view='missing';}
+    }
+    if($view==='stories'){
+        $rawPage=$_GET['page']??'1';$rawKind=$_GET['tab']??'';
+        if(!is_string($rawPage) || !ctype_digit($rawPage) || (int)$rawPage<1 || (int)$rawPage>10000
+            || !is_string($rawKind) || !in_array($rawKind,['','story','notice','report'],true)){
+            status_header(404);$view='missing';
+        }else{
+            $cmsPage=(int)$rawPage;$cmsKind=$rawKind;
+            $posts=\Weact\Cms::publicStories(25,($cmsPage-1)*24,$cmsKind);$cmsHasNext=count($posts)>24;
+            $cmsStories=array_map(static fn($p)=>\Weact\Cms::projection($p,false),array_slice($posts,0,24));
+            if(!$cmsStories && $cmsPage>1){status_header(404);$view='missing';}
+        }
+    }
+    if($view==='home'){
+        $nativeNews=\Weact\Cms::publicStories(3);
+        if($nativeNews)$news=array_map(static fn($p)=>\Weact\Cms::projection($p,false),$nativeNews);
+    }
+}
 $config = ['view'=>$view,'asset_url'=>get_template_directory_uri().'/assets',
            'asset_versions'=>weact_asset_versions(__DIR__),
            'home_url'=>home_url('/'),'api_url'=>rest_url('weact/v1/animals'),
-           'is_demo'=>getenv('WEACT_DEMO')!=='0' && !get_option('weact_collection_live'), 'real_data'=>(bool)get_option('weact_collection_live'),'animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news];
+           'is_demo'=>getenv('WEACT_DEMO')!=='0' && !get_option('weact_collection_live'), 'real_data'=>(bool)get_option('weact_collection_live'),'animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news,'cms'=>$cms,'cms_stories'=>$cmsStories,'cms_preview'=>$cmsPreview,'cms_page'=>$cmsPage,'cms_has_next'=>$cmsHasNext,'cms_kind'=>$cmsKind];
 $render=static function()use($config): string {
     ob_start();
     try{require __DIR__.'/template.php';return (string)ob_get_clean();}
@@ -43,11 +82,12 @@ $render=static function()use($config): string {
 };
 $cacheStatus='BYPASS';
 if(class_exists('Weact\\HtmlCache') && $view!=='missing'
+    && !$cmsPreview
     && \Weact\HtmlCache::eligible($_SERVER,$_GET,is_user_logged_in(),http_response_code()?:200)){
     // No permission data is cached. The freshly resolved public projection above fences
     // hidden/deceased records, current application state, photo rights and related stories.
     try{
-        $key=\Weact\HtmlCache::key($_GET,$config,hash_file('sha256',__DIR__.'/template.php').hash_file('sha256',__FILE__));
+        $key=\Weact\HtmlCache::key($_GET,$config,hash_file('sha256',__DIR__.'/template.php').hash_file('sha256',__DIR__.'/cms-template.php').hash_file('sha256',__FILE__));
         $directory=sys_get_temp_dir().'/weact-html-'.hash('sha256',ABSPATH.'|'.$wpdb->prefix.'|'.home_url('/'));
         $result=(new \Weact\HtmlCache($directory))->remember($key,$render);
         $html=$result['body'];$cacheStatus=$result['status'];

@@ -44,7 +44,9 @@ final class Contents
     }
     private function publicWhere(): string
     {
-        return "c.publication_status='published' AND c.deleted_at IS NULL AND c.kind IN ('story','notice','report') AND COALESCE(c.source_published_at,c.created_at)<=UTC_TIMESTAMP(6)";
+        $posts=$this->db->prefix.'posts';$meta=$this->db->prefix.'postmeta';
+        $authority="(c.author_ref IS NULL OR c.author_ref NOT LIKE 'wp:%' OR EXISTS (SELECT 1 FROM $posts native JOIN $meta identity ON identity.post_id=native.ID AND identity.meta_key='_weact_public_id' AND identity.meta_value=c.public_id WHERE native.post_type='weact_story' AND native.post_status='publish' AND native.post_password='' AND native.post_date_gmt>'0000-00-00 00:00:00' AND native.post_date_gmt<=UTC_TIMESTAMP()))";
+        return $authority." AND c.publication_status='published' AND c.deleted_at IS NULL AND c.kind IN ('story','notice','report') AND COALESCE(c.source_published_at,c.created_at)<=UTC_TIMESTAMP(6)";
     }
     private function rows(string $query): array
     {

@@ -1,0 +1,343 @@
+<?php
+declare(strict_types=1);
+namespace Weact;
+
+/** Native WP attachments backed by private S3 objects, never upload-directory URLs.
+ * The web server must deny /wp-content/uploads/ (including the short native move
+ * before add_attachment). Object retention is independent of WP attachment life.
+ */
+final class CmsMedia
+{
+    public const META='_weact_cms_media';
+    private const FENCE='_weact_cms_media_fenced';
+    private const VARIANTS=['card_320','card_640','detail_960','detail_1600'];
+    private $storageFactory;
+    private array $validated=[];
+    public function __construct(?callable $storageFactory=null)
+    {
+        $this->storageFactory=$storageFactory??static fn()=>new Storage();
+    }
+    public function register(): void
+    {
+        add_filter('wp_handle_upload_prefilter',[$this,'prefilter']);
+        add_filter('wp_handle_sideload_prefilter',[$this,'prefilter']);
+        add_action('add_attachment',[$this,'offload']);
+        add_filter('wp_generate_attachment_metadata',[$this,'metadata'],20,3);
+        add_filter('wp_get_attachment_url',[$this,'attachmentUrl'],20,2);
+        add_filter('image_downsize',[$this,'downsize'],20,3);
+        add_filter('wp_calculate_image_srcset',[$this,'srcset'],20,5);
+        add_filter('wp_calculate_image_srcset_meta',[$this,'srcsetMeta'],20,4);
+        add_filter('rest_prepare_attachment',[$this,'restAttachment'],20,3);
+        add_filter('wp_prepare_attachment_for_js',[$this,'jsAttachment'],20,3);
+        add_filter('wp_insert_post_data',[$this,'stripSavedNonces'],20);
+        add_action('delete_attachment',[$this,'fence']);
+        add_action('wp_trash_post',[$this,'fence']);
+        add_filter('map_meta_cap',[$this,'attachmentCaps'],20,4);
+        add_action('rest_api_init',function():void {
+            register_rest_route('weact/v1','/cms-media/(?P<owner>0|[1-9][0-9]*)/(?P<attachment>[1-9][0-9]*)/(?P<uuid>[0-9a-f-]{36})/v(?P<version>[1-9][0-9]*)/(?P<sha>[0-9a-f]{64})/(?P<variant>card_320|card_640|detail_960|detail_1600)\.webp',[
+                'methods'=>'GET','permission_callback'=>'__return_true','callback'=>[$this,'serve']
+            ]);
+        });
+        add_filter('rest_pre_serve_request',function($served,$result,$request){
+            if(!$served && str_starts_with($request->get_route(),'/weact/v1/cms-media/')
+                && $result->get_status()===200 && ($result->get_headers()['Content-Type']??'')==='image/webp'){
+                echo $result->get_data();return true;
+            }
+            return $served;
+        },20,3);
+    }
+    public function prefilter(array $file): array
+    {
+        if(!empty($file['error']))return $file;
+        try{
+            if(!Cms::canManage() || !current_user_can('upload_files'))throw new \DomainException();
+            $size=$file['size']??0;
+            if(!is_int($size) || $size<12 || $size>ImageProcessor::LIMIT)throw new \DomainException();
+            $bytes=$this->readFile((string)($file['tmp_name']??''));
+            if(strlen($bytes)!==$size)throw new \DomainException();
+            $mime=(string)($file['type']??'');
+            $ext=strtolower(pathinfo((string)($file['name']??''),PATHINFO_EXTENSION));
+            if(!in_array($ext,['jpg','jpeg','png','webp'],true))throw new \DomainException();
+            $variants=ImageProcessor::process($bytes,$mime);
+            // Reuse the bounded decoding result only for the exact accepted bytes.
+            $this->validated[hash('sha256',$bytes)]=$variants;
+        }catch(\Throwable $e){$file['error']='CMS images require a valid JPEG, PNG or WebP up to 20 MB and upload permission.';}
+        return $file;
+    }
+    private function readFile(string $file): string
+    {
+        if($file==='' || !is_file($file) || !is_readable($file) || is_link($file))throw new \RuntimeException('CMS image file unavailable');
+        $bytes=file_get_contents($file,false,null,0,ImageProcessor::LIMIT+1);
+        if($bytes===false || strlen($bytes)>ImageProcessor::LIMIT)throw new \RuntimeException('CMS image byte limit');
+        return $bytes;
+    }
+    public function offload(int $id): void
+    {
+        $post=get_post($id);
+        if(!$post || $post->post_type!=='attachment')return;
+        $file=get_attached_file($id,true);
+        $uploads=wp_get_upload_dir();$base=realpath($uploads['basedir']??'');$path=is_string($file)?realpath($file):false;
+        if(!$base || !$path || !str_starts_with($path,$base.DIRECTORY_SEPARATOR) || is_link($file))throw new \RuntimeException('CMS image file unavailable');
+        try{
+            if(!Cms::canManage() || !current_user_can('upload_files'))throw new \DomainException();
+            $bytes=$this->readFile($path);$hash=hash('sha256',$bytes);
+            $mime=(new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes);
+            $variants=$this->validated[$hash]??ImageProcessor::process($bytes,$mime);
+            unset($this->validated[$hash]);
+            $uuid=wp_generate_uuid4();$version=1;
+            if(!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D',$uuid))throw new \RuntimeException();
+            $ext=['image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp'][$mime]??null;
+            if($ext===null)throw new \DomainException();
+            $store=($this->storageFactory)();
+            $original="cms/originals/$uuid/v$version/source.$ext";
+            $store->put('originals',$original,$bytes,$mime);
+            $manifest=['uuid'=>$uuid,'version'=>$version,'original'=>['key'=>$original,'sha256'=>$hash,'mime'=>$mime,'bytes'=>strlen($bytes)],'variants'=>[]];
+            foreach(self::VARIANTS as$name){
+                $v=$variants[$name];$key="cms/derivatives/$uuid/v$version/".ImageProcessor::VERSION."/$name.webp";
+                $store->put('derivatives',$key,$v['bytes'],'image/webp');
+                $manifest['variants'][$name]=['key'=>$key,'sha256'=>$v['sha256'],'width'=>$v['width'],'height'=>$v['height'],'bytes'=>strlen($v['bytes']),'mime'=>'image/webp'];
+            }
+            update_post_meta($id,self::META,$manifest);
+            if(get_post_meta($id,self::META,true)!==$manifest)throw new \RuntimeException();
+            $marker='weact-cms-private/'.$uuid.'/v'.$version.'/detail_1600.webp';
+            update_post_meta($id,'_wp_attached_file',$marker);
+            if(get_post_meta($id,'_wp_attached_file',true)!==$marker)throw new \RuntimeException();
+        }catch(\Throwable $e){
+            update_post_meta($id,self::FENCE,'1');
+            // add_attachment is synchronous: an exception prevents native REST or
+            // media_handle_upload from returning a successful attachment response.
+            throw new \RuntimeException('CMS image upload failed');
+        }finally{
+            // Never leave originals/static derivatives in the upload directory.
+            if(is_file($path) && !unlink($path))throw new \RuntimeException('CMS image local cleanup failed');
+        }
+    }
+    public function fence(int $id): void
+    {
+        $post=get_post($id);
+        if($post && $post->post_type==='attachment'){
+            update_post_meta($id,self::FENCE,'1');
+            if(get_post_meta($id,self::FENCE,true)!=='1')throw new \RuntimeException('CMS image access fence failed');
+        }
+    }
+    public function attachmentCaps(array $caps,string $cap,int $userId,array $args): array
+    {
+        if(in_array($cap,['edit_post','delete_post'],true) && !empty($args[0]) && $this->manifest((int)$args[0],true))return ['edit_weact_contents'];
+        return $caps;
+    }
+    private function manifest(int $id,bool $includeFenced=false): ?array
+    {
+        $post=get_post($id);
+        if(!$post || $post->post_type!=='attachment' || (!$includeFenced && ($post->post_status==='trash' || get_post_meta($id,self::FENCE,true)!=='')))return null;
+        $m=get_post_meta($id,self::META,true);
+        if(!is_array($m) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D',$m['uuid']??'') || !is_int($m['version']??null) || $m['version']<1)return null;
+        if(get_post_meta($id,'_wp_attached_file',true)!=='weact-cms-private/'.$m['uuid'].'/v'.$m['version'].'/detail_1600.webp')return null;
+        foreach(self::VARIANTS as$name){
+            $v=$m['variants'][$name]??null;
+            if(!is_array($v) || ($v['key']??null)!=="cms/derivatives/{$m['uuid']}/v{$m['version']}/".ImageProcessor::VERSION."/$name.webp"
+                || ($v['mime']??null)!=='image/webp' || !preg_match('/^[0-9a-f]{64}$/D',$v['sha256']??'')
+                || !is_int($v['width']??null) || !is_int($v['height']??null) || $v['width']<1 || $v['height']<1 || $v['width']>1600 || $v['height']>16384
+                || !is_int($v['bytes']??null) || $v['bytes']<12 || $v['bytes']>ImageProcessor::LIMIT)return null;
+        }
+        return $m;
+    }
+    public function metadata($metadata,int $id,$context=null): array
+    {
+        $m=$this->manifest($id);if(!$m)return [];
+        $main=$m['variants']['detail_1600'];$sizes=[];
+        foreach(['thumbnail'=>'card_320','medium'=>'card_640','large'=>'detail_960','full'=>'detail_1600']as$size=>$variant){
+            $v=$m['variants'][$variant];$sizes[$size]=['file'=>$variant.'.webp','width'=>$v['width'],'height'=>$v['height'],'mime-type'=>'image/webp','filesize'=>$v['bytes']];
+        }
+        return ['width'=>$main['width'],'height'=>$main['height'],'file'=>'weact-cms-private/'.$m['uuid'].'/v'.$m['version'].'/detail_1600.webp','filesize'=>$main['bytes'],'sizes'=>$sizes,'image_meta'=>[]];
+    }
+    private function uses($post,int $id,bool $parentFallback=false): bool
+    {
+        if(!$post || !in_array($post->post_type,Cms::TYPES,true))return false;
+        $attachment=get_post($id);
+        if($parentFallback && $attachment && (int)$attachment->post_parent===(int)$post->ID)return true;
+        if((int)get_post_thumbnail_id($post->ID)===$id)return true;
+        $walk=function(array $blocks)use(&$walk,$id):bool{
+            foreach($blocks as$b){
+                if(($b['blockName']??'')==='core/image' && (int)($b['attrs']['id']??0)===$id)return true;
+                if(($b['blockName']??'')==='core/cover' && (int)($b['attrs']['id']??0)===$id)return true;
+                if(($b['blockName']??'')==='core/media-text' && (int)($b['attrs']['mediaId']??0)===$id)return true;
+                if(($b['blockName']??'')==='core/gallery' && is_array($b['attrs']['ids']??null) && in_array($id,array_map('intval',$b['attrs']['ids']),true))return true;
+                if(!empty($b['innerBlocks']) && $walk($b['innerBlocks']))return true;
+            }
+            return false;
+        };
+        return $walk(parse_blocks($post->post_content));
+    }
+    private function owner(int $id,?int $preferred=null): int
+    {
+        if($preferred!==null){$p=get_post($preferred);return Cms::isPublicPost($p) && $this->uses($p,$id)?$preferred:0;}
+        $attachment=get_post($id);$parent=$attachment?(int)$attachment->post_parent:0;
+        if($parent && Cms::isPublicPost(get_post($parent)) && $this->uses(get_post($parent),$id))return $parent;
+        // URL discovery is bounded; the explicit renderBody owner path has no
+        // discovery limit. Every generated URL is authorized again when served.
+        foreach(get_posts(['post_type'=>Cms::TYPES,'post_status'=>'publish','posts_per_page'=>200,'orderby'=>'ID','order'=>'DESC','no_found_rows'=>true])as$p){
+            if(Cms::isPublicPost($p) && $this->uses($p,$id))return (int)$p->ID;
+        }
+        return 0;
+    }
+    private function url(int $id,string $variant,?int $owner=null,bool $private=false): string
+    {
+        $m=$this->manifest($id);if(!$m || !isset($m['variants'][$variant]))return '';
+        $owner=$owner??$this->owner($id);
+        $v=$m['variants'][$variant];
+        $url=rest_url("weact/v1/cms-media/$owner/$id/{$m['uuid']}/v{$m['version']}/{$v['sha256']}/$variant.webp");
+        if($private)$url.=(str_contains($url,'?')?'&':'?').'_wpnonce='.rawurlencode(wp_create_nonce('wp_rest'));
+        return $url;
+    }
+    public function attachmentUrl($original,int $id): string
+    {
+        $private=Cms::canManage();$owner=$this->owner($id);
+        return $owner || $private?$this->url($id,'detail_1600',$owner,$private):'';
+    }
+    private static function variant($size): string
+    {
+        if(is_array($size))return max((int)($size[0]??0),(int)($size[1]??0))<=640?'card_640':'detail_1600';
+        return ['thumbnail'=>'card_320','medium'=>'card_640','medium_large'=>'detail_960','large'=>'detail_960','full'=>'detail_1600'][$size]??(in_array($size,self::VARIANTS,true)?$size:'detail_1600');
+    }
+    public function downsize($original,int $id,$size)
+    {
+        $m=$this->manifest($id);if(!$m)return false;
+        $name=self::variant($size);$v=$m['variants'][$name];$private=Cms::canManage();$owner=$this->owner($id);
+        if(!$owner && !$private)return false;
+        return [$this->url($id,$name,$owner,$private),$v['width'],$v['height'],true];
+    }
+    public function srcset($sources,array $size,string $src,$metadata,int $id)
+    {
+        $m=$this->manifest($id);if(!$m)return false;
+        $private=Cms::canManage();$owner=$this->owner($id);
+        if(!$owner && !$private)return false;
+        $square=(bool)preg_match('~/card_(?:320|640)\.webp(?:[?&]|$)~',$src);$result=[];
+        foreach($square?['card_320','card_640']:['detail_960','detail_1600']as$name){
+            $v=$m['variants'][$name];$result[$v['width']]=['url'=>$this->url($id,$name,$owner,$private),'descriptor'=>'w','value'=>$v['width']];
+        }
+        return $result;
+    }
+    public function srcsetMeta($metadata,array $size,string $src,int $id)
+    {
+        if(!$this->manifest($id))return $metadata;
+        $metadata=$this->metadata([], $id);
+        // Core checks dirname + filename against src before accepting srcset.
+        // Our routes have SHA segments, so only the derivative basename applies.
+        $metadata['file']='detail_1600.webp';
+        return $metadata;
+    }
+    private function nativeData(int $id,bool $private): array
+    {
+        $m=$this->manifest($id);if(!$m)return ['source_url'=>'','guid'=>['raw'=>'','rendered'=>''],'media_details'=>[],'mime_type'=>'image/webp','missing_image_sizes'=>[]];
+        $owner=$this->owner($id);$md=$this->metadata([], $id);
+        foreach(['thumbnail'=>'card_320','medium'=>'card_640','large'=>'detail_960','full'=>'detail_1600']as$size=>$name){
+            $md['sizes'][$size]['source_url']=$owner || $private?$this->url($id,$name,$owner,$private):'';
+            $md['sizes'][$size]['mime_type']='image/webp';unset($md['sizes'][$size]['mime-type']);
+        }
+        $url=$owner || $private?$this->url($id,'detail_1600',$owner,$private):'';
+        return ['source_url'=>$url,'guid'=>['raw'=>$url,'rendered'=>$url],'media_details'=>$md,'mime_type'=>'image/webp','missing_image_sizes'=>[]];
+    }
+    public function restAttachment($response,$post,$request)
+    {
+        $private=Cms::canManage() && $this->nonceValid($request);
+        $response->set_data(array_replace($response->get_data(),$this->nativeData((int)$post->ID,$private)));
+        return $response;
+    }
+    public function jsAttachment($data,$post,$meta): array
+    {
+        $native=$this->nativeData((int)$post->ID,Cms::canManage());$md=$native['media_details'];$sizes=[];
+        foreach($md['sizes']??[]as$name=>$v)$sizes[$name]=['url'=>$v['source_url'],'width'=>$v['width'],'height'=>$v['height'],'orientation'=>$v['width']>$v['height']?'landscape':'portrait'];
+        return array_replace($data,['url'=>$native['source_url'],'sizes'=>$sizes,'width'=>$md['width']??0,'height'=>$md['height']??0,'mime'=>'image/webp','type'=>'image','subtype'=>'webp','filesizeInBytes'=>$md['filesize']??0]);
+    }
+    public function stripSavedNonces(array $data): array
+    {
+        foreach(['post_content','post_excerpt']as$key)if(isset($data[$key])){
+            // Core stores image URLs in both serialized block attrs and HTML.
+            $data[$key]=preg_replace_callback('~(\?|&amp;|&#0?38;|&|\\\\u0026)_wpnonce=[A-Za-z0-9%_-]+(?:(\?|&amp;|&#0?38;|&|\\\\u0026))?~',static function($m){
+                return $m[1]==='?'?(!empty($m[2])?'?':''):($m[2]??'');
+            },$data[$key]);
+        }
+        return $data;
+    }
+    /** For the authenticated context=edit CPT REST response only. The caller
+     * verifies its REST nonce; wp_insert_post_data removes transient tokens on
+     * every save. Use raw URLs here because serialized block attrs are JSON.
+     */
+    public static function editorContent(string $raw,int $postId): string
+    {
+        $self=new self();$post=get_post($postId);
+        if(!Cms::canManage() || !current_user_can('edit_post',$postId))return $raw;
+        $raw=$self->stripSavedNonces(['post_content'=>$raw])['post_content'];
+        return preg_replace_callback('~(?:https?://[^\s"<>]+)?/(?:wp-json/|\?rest_route=/)weact/v1/cms-media/(?:0|[1-9][0-9]*)/([1-9][0-9]*)/[0-9a-f-]{36}/v[1-9][0-9]*/[0-9a-f]{64}/(card_320|card_640|detail_960|detail_1600)\.webp(?:[?&][^\s"<>]*)?~',function($match)use($self,$post,$postId){
+            $id=(int)$match[1];return $self->uses($post,$id,true) || current_user_can('edit_post',$id)?$self->url($id,$match[2],$postId,true):'';
+        },$raw);
+    }
+    /** Bind saved media URLs to their actual rendered CPT owner. Nonces exist
+     * only in this returned HTML, never in stored block attributes/markup.
+     */
+    public static function renderBody(string $html,int $postId,bool $preview=false): string
+    {
+        $self=new self();$post=get_post($postId);
+        $private=($preview || !Cms::isPublicPost($post)) && Cms::canManage() && current_user_can('edit_post',$postId);
+        $html=$self->stripSavedNonces(['post_content'=>$html])['post_content'];
+        $html=preg_replace_callback('~(?:https?://[^\s"<>]+)?/(?:wp-json/|\?rest_route=/)weact/v1/cms-media/(?:0|[1-9][0-9]*)/([1-9][0-9]*)/[0-9a-f-]{36}/v[1-9][0-9]*/[0-9a-f]{64}/(card_320|card_640|detail_960|detail_1600)\.webp(?:[?&][^\s"<>]*)?~',function($match)use($self,$post,$postId,$private){
+            $id=(int)$match[1];
+            if(!$self->uses($post,$id,$private) && !($private && current_user_can('edit_post',$id)))return '';
+            if(!Cms::isPublicPost($post) && !$private)return '';
+            return esc_url($self->url($id,$match[2],$postId,$private));
+        },$html);
+        if(class_exists('WP_HTML_Tag_Processor')){
+            $tags=new \WP_HTML_Tag_Processor($html);
+            while($tags->next_tag('IMG')){
+                $src=$tags->get_attribute('src');
+                if(!is_string($src) || !preg_match('~/weact/v1/cms-media/[0-9]+/([1-9][0-9]*)/[0-9a-f-]{36}/v[1-9][0-9]*/[0-9a-f]{64}/(card_320|card_640|detail_960|detail_1600)\.webp~',$src,$match))continue;
+                $id=(int)$match[1];$m=$self->manifest($id);
+                if(!$m || (!$self->uses($post,$id,$private) && !($private && current_user_can('edit_post',$id))) || (!Cms::isPublicPost($post) && !$private))continue;
+                $variants=str_starts_with($match[2],'card_')?['card_320','card_640']:['detail_960','detail_1600'];$set=[];
+                foreach($variants as$name){$v=$m['variants'][$name];$set[$v['width']]=$self->url($id,$name,$postId,$private).' '.$v['width'].'w';}
+                if(count($set)>1){$tags->set_attribute('srcset',implode(', ',$set));$tags->set_attribute('sizes','(max-width: 960px) 100vw, 960px');}
+                else{$tags->remove_attribute('srcset');$tags->remove_attribute('sizes');}
+            }
+            $html=$tags->get_updated_html();
+        }
+        return $html;
+    }
+    private function nonceValid($request): bool
+    {
+        $nonce=$request->get_header('x_wp_nonce')?:$request->get_param('_wpnonce');
+        return is_string($nonce) && $nonce!=='' && (bool)wp_verify_nonce($nonce,'wp_rest');
+    }
+    private function allowed(int $id,int $owner,bool $private): bool
+    {
+        $attachment=get_post($id);if(!$attachment || $attachment->post_type!=='attachment' || $attachment->post_status==='trash')return false;
+        if($private){
+            if(!Cms::canManage() || !current_user_can('edit_post',$id))return false;
+            $post=$owner?get_post($owner):null;
+            return $owner===0 || ($post && in_array($post->post_type,Cms::TYPES,true) && current_user_can('edit_post',$owner));
+        }
+        return $owner>0 && Cms::isPublicPost(get_post($owner)) && $this->uses(get_post($owner),$id);
+    }
+    private function fresh(int $id,int $owner): void
+    {
+        clean_post_cache($id);wp_cache_delete($id,'post_meta');
+        if($owner){clean_post_cache($owner);wp_cache_delete($owner,'post_meta');}
+    }
+    public function serve($request)
+    {
+        try{
+            $p=$request->get_url_params();$id=(int)($p['attachment']??0);$owner=(int)($p['owner']??0);
+            if($id<1 || $owner<0 || (string)$id!==($p['attachment']??null) || (string)$owner!==($p['owner']??null))throw new \DomainException();
+            $this->fresh($id,$owner);$private=$this->nonceValid($request) && Cms::canManage();
+            $m=$this->manifest($id);$variant=$p['variant']??'';$v=$m['variants'][$variant]??null;
+            if(!$m || !$v || (string)$m['version']!==($p['version']??null) || $m['uuid']!==($p['uuid']??null) || $v['sha256']!==($p['sha']??null) || !$this->allowed($id,$owner,$private))throw new \DomainException();
+            $bytes=(($this->storageFactory)())->get('derivatives',$v['key']);
+            if(strlen($bytes)!==$v['bytes'] || hash('sha256',$bytes)!==$v['sha256'] || (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes)!=='image/webp')throw new \DomainException();
+            $info=@getimagesizefromstring($bytes);
+            if(!$info || $info[0]!==$v['width'] || $info[1]!==$v['height'])throw new \DomainException();
+            // Fetch latency must not allow a revoked post/attachment to escape.
+            $this->fresh($id,$owner);
+            if($this->manifest($id)!==$m || !$this->allowed($id,$owner,$private))throw new \DomainException();
+            return new \WP_REST_Response($bytes,200,['Content-Type'=>'image/webp','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff','Content-Length'=>(string)strlen($bytes)]);
+        }catch(\Throwable $e){return new \WP_Error('weact_cms_media_unavailable','Image unavailable.',['status'=>404]);}
+    }
+}

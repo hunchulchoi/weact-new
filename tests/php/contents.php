@@ -19,4 +19,12 @@ $actual=Contents::projection($input);
 if(($actual['source_reference']['url']??null)!==$input['collection_source_url'] || $actual['published_at']!==null)throw new RuntimeException('Source link/unknown publication date lost');
 $input['collection_source_url']='javascript:alert(1)';
 if(isset(Contents::projection($input)['source_reference']))throw new RuntimeException('Unsafe source URL exposed');
+$probe=new class {
+    public string $prefix='weact_test_'; public string $last_error=''; public string $query='';
+    public function prepare($query,...$values){foreach($values as$value)$query=preg_replace('/%[ds]/',is_int($value)?(string)$value:"'".$value."'",$query,1);return $query;}
+    public function get_results($query,$format){$this->query=$query;return [];}
+};
+if(!defined('ARRAY_A'))define('ARRAY_A','ARRAY_A');
+(new Contents($probe))->publicList(3);
+foreach(["c.author_ref NOT LIKE 'wp:%'",'weact_test_posts','weact_test_postmeta',"native.post_status='publish'","native.post_password=''","identity.meta_key='_weact_public_id'",'identity.meta_value=c.public_id','native.post_date_gmt<=UTC_TIMESTAMP()']as$fence)if(!str_contains($probe->query,$fence))throw new RuntimeException('Native CMS authority fence missing: '.$fence);
 echo "contents assertions passed\n";

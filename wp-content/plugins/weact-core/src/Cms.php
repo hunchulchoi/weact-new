@@ -24,6 +24,16 @@ final class Cms
         },10,2);
         foreach(self::TYPES as$type){
             add_filter('rest_pre_insert_'.$type,[self::class,'validateBlocks'],10,2);
+            add_filter('rest_prepare_'.$type,static function($response,$post,$request){
+                $nonce=$request->get_header('x_wp_nonce')?:$request->get_param('_wpnonce');
+                if($request->get_param('context')==='edit' && self::canManage() && current_user_can('edit_post',$post->ID)
+                    && is_string($nonce) && wp_verify_nonce($nonce,'wp_rest') && class_exists(CmsMedia::class)){
+                    $data=$response->get_data();
+                    if(isset($data['content']['raw']))$data['content']['raw']=CmsMedia::editorContent($data['content']['raw'],$post->ID);
+                    $response->set_data($data);
+                }
+                return $response;
+            },20,3);
             add_action('rest_after_insert_'.$type,static fn($post,$request,$creating)=>self::syncPost($post->ID,$post,!$creating),30,3);
             add_filter('rest_'.$type.'_query',static function($args,$request){
                 if(!self::canManage())$args['has_password']=false;return $args;
@@ -45,6 +55,16 @@ final class Cms
                     return ['url'=>get_preview_post_link($post)];
                 }]);
         });
+        // Core's internal preload requests have no REST nonce. Fetch only the
+        // editable CMS document over the authenticated REST channel so its
+        // transient private image URLs are present when reopening Gutenberg.
+        add_filter('block_editor_rest_api_preload_paths',static function($paths,$context){
+            if(!isset($context->post) || !in_array($context->post->post_type,self::TYPES,true))return $paths;
+            return array_values(array_filter($paths,static function($path){
+                $url=is_array($path)?($path[0]??''):$path;
+                return !is_string($url) || !preg_match('#^/wp/v2/weact-(?:pages|stories)/[1-9][0-9]*(?:\?|$)#',$url);
+            }));
+        },10,2);
         add_action('enqueue_block_editor_assets',[self::class,'editorAssets']);
         add_action('admin_notices',static function(){
             if(get_option('weact_cms_sync_error') && self::canManage())echo '<div class="notice notice-error"><p>소식의 공개 화면 반영에 실패했습니다. 글을 다시 저장해 주세요.</p></div>';
@@ -134,19 +154,25 @@ final class Cms
     public static function projection(\WP_Post $post,bool $includeBody=true): array
     {
         $source=self::sourceUrl(get_post_meta($post->ID,'_weact_source_url',true));
+        $published=get_post_meta($post->ID,'_weact_cms_imported',true)?(get_post_meta($post->ID,'_weact_source_published_at',true)?:null):$post->post_date_gmt;
         $row=['public_id'=>(string)get_post_meta($post->ID,'_weact_public_id',true),
             'kind'=>get_post_meta($post->ID,'_weact_content_kind',true)?:'story','title'=>$post->post_title,
             'summary'=>wp_strip_all_tags($post->post_excerpt),'body_text'=>wp_strip_all_tags($post->post_content),
-            'published_at'=>$post->post_date_gmt,'body_html'=>$includeBody?self::renderBody($post):'',
+            'published_at'=>$published,'body_html'=>$includeBody?self::renderBody($post):'',
             'cms_id'=>$post->ID,'modified_at'=>$post->post_modified_gmt??$post->post_date_gmt];
         if($source)$row['source_reference']=['url'=>$source,'observed_at'=>get_post_meta($post->ID,'_weact_source_observed_at',true)?:null];
         return $row;
     }
-    public static function publicStories(int $limit=24,int $offset=0): array
+    public static function publicStories(int $limit=24,int $offset=0,string $kind=''): array
     {
-        if($limit<1 || $limit>100 || $offset<0)throw new \DomainException('Invalid CMS pagination');
-        return array_values(array_filter(get_posts(['post_type'=>'weact_story','post_status'=>'publish',
-            'numberposts'=>$limit,'offset'=>$offset,'orderby'=>'date','order'=>'DESC','suppress_filters'=>false]),[self::class,'isPublicPost']));
+        if($limit<1 || $limit>100 || $offset<0 || !in_array($kind,['','story','notice','report'],true))throw new \DomainException('Invalid CMS pagination');
+        $args=['post_type'=>'weact_story','post_status'=>'publish','has_password'=>false,
+            'date_query'=>[['column'=>'post_date_gmt','after'=>'1000-01-01 00:00:00','before'=>gmdate('Y-m-d H:i:s'),'inclusive'=>true]],
+            'numberposts'=>$limit,'offset'=>$offset,'orderby'=>['date'=>'DESC','ID'=>'DESC'],'suppress_filters'=>false];
+        if($kind)$args['meta_query']=$kind==='story'
+            ? ['relation'=>'OR',['key'=>'_weact_content_kind','value'=>'story'],['key'=>'_weact_content_kind','compare'=>'NOT EXISTS']]
+            : [['key'=>'_weact_content_kind','value'=>$kind]];
+        return array_values(array_filter(get_posts($args),[self::class,'isPublicPost']));
     }
     public static function resolve($post,bool $preview=false): ?\WP_Post
     {
@@ -185,7 +211,11 @@ final class Cms
         };
         $html=do_blocks(serialize_blocks($clean(parse_blocks($post->post_content))));
         $html=wp_kses_post($html);
-        return class_exists(CmsMedia::class)?CmsMedia::renderBody($html,$post->ID):$html;
+        $preview=isset($_GET['weact_preview'],$_GET['weact_preview_nonce'])
+            && is_string($_GET['weact_preview']) && (int)$_GET['weact_preview']===$post->ID
+            && is_string($_GET['weact_preview_nonce']) && self::canManage() && current_user_can('edit_post',$post->ID)
+            && wp_verify_nonce($_GET['weact_preview_nonce'],'weact_cms_preview_'.$post->ID);
+        return class_exists(CmsMedia::class)?CmsMedia::renderBody($html,$post->ID,(bool)$preview):$html;
     }
     public static function syncPost(int $id,\WP_Post $post,bool $update): void
     {
@@ -201,7 +231,7 @@ final class Cms
             'slug'=>$row['slug']??'cms-'.$uuid,'title'=>$post->post_title,'body_html'=>wp_kses_post($post->post_content),
             'summary'=>wp_strip_all_tags($post->post_excerpt),
             'publication_status'=>self::isPublicPost($post)?'published':($post->post_status==='trash'?'archived':'draft'),
-            'source_published_at'=>$post->post_date_gmt==='0000-00-00 00:00:00'?null:$post->post_date_gmt,
+            'source_published_at'=>get_post_meta($id,'_weact_cms_imported',true)?(get_post_meta($id,'_weact_source_published_at',true)?:null):($post->post_date_gmt==='0000-00-00 00:00:00'?null:$post->post_date_gmt),
             'author_ref'=>'wp:'.$post->post_author,'updated_at'=>gmdate('Y-m-d H:i:s'),'deleted_at'=>null,
             'version'=>$row?(int)$row['version']+1:1];
         // Scheduled publishing/REST meta changes are both synchronized again below.
