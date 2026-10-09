@@ -11,7 +11,7 @@
       (meta._weact_content_kind === 'notice' || meta._weact_content_kind === 'report' ? meta._weact_content_kind : 'rescue');
     return el(wp.editPost.PluginDocumentSettingPanel, {name:'weact-details', title:'WEACT 게시 설정'},
       type === 'weact_story' ? el(wp.components.SelectControl, {label:'소식 분류', value:category,
-        options:[{label:'구조 소식',value:'rescue'},{label:'구조 동물 소식',value:'animal_updates'},{label:'언론 보도',value:'press'},{label:'공지사항',value:'notice'},{label:'활동 보고',value:'report'}],
+        options:(window.WEACTCmsEditor && Array.isArray(window.WEACTCmsEditor.categories) ? window.WEACTCmsEditor.categories : [{label:'구조 소식',value:'rescue'},{label:'구조 동물 소식',value:'animal_updates'},{label:'언론 보도',value:'press'},{label:'공지사항',value:'notice'},{label:'활동 보고',value:'report'}]),
         onChange:function (value) {
           if (!Object.prototype.hasOwnProperty.call(categoryKinds, value)) return;
           edit({meta:Object.assign({},meta,{_weact_board_tab:value,_weact_content_kind:categoryKinds[value]})});
