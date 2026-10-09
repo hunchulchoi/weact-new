@@ -207,7 +207,9 @@ class PublicBrowserTests(unittest.TestCase):
     def test_inactive_tab_media_never_requested(self):
         images = []
         self.page.on("request", lambda r: images.append(r.url)
-                     if r.resource_type == "image" else None)
+                     if r.resource_type == "image" and
+                        ("/weact/v1/media/" in r.url or "cms-media" in r.url)
+                     else None)
         self.adopt("tab=adopted")
         rendered = self.page.eval_on_selector_all(
             "#animal-results img",

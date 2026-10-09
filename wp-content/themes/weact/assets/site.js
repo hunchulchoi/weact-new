@@ -41,7 +41,13 @@
   const more = document.querySelector('#load-more');
   const TABS = ['available', 'preparing', 'adopted', 'honorary'];
   const STATE_KEYS = ['q', 'species', 'sex', 'min_age', 'max_age', 'min_weight', 'max_weight'];
-  let offset = 0, tab = 'available', abort, sequence = 0, searchTimer;
+  let offset = 0, tab = 'available', abort, sequence = 0, searchTimer, hasMore = false, pending = false;
+  let homePrev, homeNext;
+  const updateHomeNav = () => {
+    if (!homePrev) return;
+    homePrev.disabled = results.scrollLeft < 10;
+    homeNext.disabled = !hasMore && results.scrollLeft + results.clientWidth >= results.scrollWidth - 10;
+  };
   const cancelSearch = () => clearTimeout(searchTimer);
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
   function card(animal) {
@@ -89,24 +95,31 @@
   }
   async function load(reset) {
     const turn = ++sequence; abort?.abort(); abort = new AbortController();
+    pending = true;
     if (reset) { offset = 0; results.replaceChildren(); }
     if (more) more.hidden = true;
     message.textContent = '친구들의 소식을 불러오고 있어요.';
     const url = new URL(document.body.dataset.api, location.origin);
-    url.searchParams.set('tab',tab); url.searchParams.set('offset',String(offset)); url.searchParams.set('limit',isHome?'4':'24');
+    url.searchParams.set('tab',tab); url.searchParams.set('offset',String(offset)); url.searchParams.set('limit',isHome?'8':'24');
     if (form) for (const [key,value] of new FormData(form)) if (value) url.searchParams.set(key,value);
     try {
       const response = await fetch(url,{signal:abort.signal,credentials:'same-origin'});
       if (!response.ok) throw new Error('request'); const data = await response.json();
       if (turn !== sequence) return;
+      pending = false;
+      hasMore = data.has_more;
       data.items.forEach(animal => results.append(card(animal))); offset += data.items.length;
       message.textContent = offset ? '' : '조건에 맞는 친구가 아직 없어요. 다른 조건으로 찾아보세요.';
       const count = document.querySelector('#result-count'); if (count) count.textContent = `총 ${data.total}마리의 친구`;
       if (more) { more.hidden = !data.has_more; more.textContent = '친구들 더 만나기 ↓'; }
+      updateHomeNav();
     } catch (error) {
       if (error.name === 'AbortError' || turn !== sequence) return;
+      pending = false;
       message.textContent = '소식을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.';
       if (more) { more.hidden = false; more.textContent = '다시 불러오기'; }
+      if (isHome) hasMore = true;
+      updateHomeNav();
     }
   }
   document.querySelectorAll('[data-tab]').forEach(button => button.addEventListener('click', () => {
@@ -133,6 +146,33 @@
     load(true);
   });
   more?.addEventListener('click',() => load(false));
+  if (isHome) {
+    const nav = node('div', 'home-nav');
+    homePrev = node('button', '', '←'); homeNext = node('button', '', '→');
+    homePrev.type = homeNext.type = 'button';
+    homePrev.setAttribute('aria-label', '이전 친구들'); homeNext.setAttribute('aria-label', '다음 친구들');
+    const slide = dir => {
+      const cardWidth = results.querySelector('.animal-card')?.offsetWidth || 300;
+      results.scrollBy({left: dir * (cardWidth + 22) * 2, behavior: 'smooth'});
+    };
+    homePrev.addEventListener('click', () => slide(-1));
+    homeNext.addEventListener('click', () => slide(1));
+    nav.append(homePrev, homeNext);
+    results.after(nav);
+    let scrollTick = false;
+    results.addEventListener('scroll', () => {
+      if (scrollTick) return; scrollTick = true;
+      requestAnimationFrame(() => {
+        scrollTick = false;
+        updateHomeNav();
+        if (hasMore && !pending &&
+            results.scrollLeft + results.clientWidth >= results.scrollWidth - 240) {
+          load(false);
+        }
+      });
+    });
+    window.addEventListener('resize', updateHomeNav);
+  }
   if (isAdopt) applyUrlState();
   load(true);
 })();
