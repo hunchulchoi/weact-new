@@ -151,9 +151,9 @@
     homePrev = node('button', '', '←'); homeNext = node('button', '', '→');
     homePrev.type = homeNext.type = 'button';
     homePrev.setAttribute('aria-label', '이전 친구들'); homeNext.setAttribute('aria-label', '다음 친구들');
-    const slide = dir => {
+    const slide = (dir, count = 2) => {
       const cardWidth = results.querySelector('.animal-card')?.offsetWidth || 300;
-      results.scrollBy({left: dir * (cardWidth + 22) * 2, behavior: 'smooth'});
+      results.scrollBy({left: dir * (cardWidth + 22) * count, behavior: 'smooth'});
     };
     homePrev.addEventListener('click', () => slide(-1));
     homeNext.addEventListener('click', () => slide(1));
@@ -172,6 +172,26 @@
       });
     });
     window.addEventListener('resize', updateHomeNav);
+    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    let autoTimer;
+    const schedule = () => { clearTimeout(autoTimer); autoTimer = setTimeout(autoStep, 4500); };
+    const autoStep = () => {
+      if (document.hidden) { schedule(); return; }
+      const atEnd = results.scrollLeft + results.clientWidth >= results.scrollWidth - 10;
+      if (atEnd && hasMore) { if (!pending) load(false); schedule(); return; }
+      if (atEnd) results.scrollTo({left: 0, behavior: 'smooth'});
+      else slide(1, 1);
+      schedule();
+    };
+    const pause = () => clearTimeout(autoTimer);
+    const resume = () => { if (!reducedMotion.matches) schedule(); };
+    [results, nav].forEach(el => {
+      el.addEventListener('pointerenter', pause);
+      el.addEventListener('pointerleave', resume);
+      el.addEventListener('focusin', pause);
+      el.addEventListener('focusout', resume);
+    });
+    resume();
   }
   if (isAdopt) applyUrlState();
   load(true);
