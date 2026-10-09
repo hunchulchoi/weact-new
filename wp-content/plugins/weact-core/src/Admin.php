@@ -16,15 +16,25 @@ final class Admin
             wp_enqueue_script('weact-admin',$base.'admin.js',[],(string)filemtime(dirname(__DIR__).'/assets/admin.js'),true);
             wp_add_inline_script('weact-admin','window.WEACTAdmin='.wp_json_encode([
                 'api'=>rest_url('weact/v1/'),'nonce'=>wp_create_nonce('wp_rest'),'role'=>weact_role(),
-                'simple'=>AdminChrome::isClient(),
+                'simple'=>AdminChrome::isClient(),'operations'=>self::operations(),
+                'workspace'=>admin_url('admin.php?page=weact-workspace'),
             ],JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT).';','before');
         });
+    }
+    /** Per-person 'adopt' permissions for the current viewer; full for native staff. */
+    public static function operations($user=null): array
+    {
+        $ops=['view'=>true,'create'=>true,'edit'=>true,'delete'=>true];
+        if(class_exists(ClientPolicy::class) && ClientPolicy::isClient($user)){
+            foreach(ClientPolicy::OPS as$op)$ops[$op]=ClientPolicy::allows('adopt',$op,$user);
+        }
+        return $ops;
     }
     public static function render(): void
     {
         if(!current_user_can('weact_manage'))wp_die('접근 권한이 없습니다.',403);
         nocache_headers();
-        echo self::markup(weact_role(),AdminChrome::isClient());
+        echo self::markup(weact_role(),AdminChrome::isClient(),self::operations());
     }
     private static function field(string $name,string $label,string $type='text',array $options=[],string $help='',bool $required=false): string
     {
@@ -38,13 +48,15 @@ final class Admin
         else $html.='<input'.$attr.' type="'.$type.'"'.($type==='number'?' min="0" step="'.($name==='weight_kg'?'0.001':'1').'"':($type==='text'?' maxlength="'.($name==='name'?'120':($name==='rescue_location'?'255':($name==='rescue_project'?'191':(str_starts_with($name,'video_label_')?'255':'64')))).'"':'')).'>';
         return $html.($help?'<small>'.$help.'</small>':'').'</label>';
     }
-    public static function markup(string $role,bool $simple=false): string
+    public static function markup(string $role,bool $simple=false,array $ops=[]): string
     {
         if(!in_array($role,['operator','admin'],true))throw new \DomainException('Admin screen forbidden');
+        $ops+=['view'=>true,'create'=>true,'edit'=>true,'delete'=>true];
+        if(!$ops['view'] && !$ops['create'] && !$ops['edit'])throw new \DomainException('Admin screen forbidden');
         $field=[self::class,'field'];
         $title=$simple?'간편 개체 관리':'개체 관리';
         $lead=$simple?'이름·사진·공개 상태만 빠르게 다룹니다. 자세한 항목은 아래에서 펼칠 수 있어요.':'매일의 돌봄이 새로운 가족과의 만남으로 이어지도록.';
-        $html='<div id="weact-admin" class="wa-app'.($simple?' wa-simple':'').'"><header class="wa-header"><div><span class="wa-kicker">'.($simple?'WEACT · 클라이언트 관리자':'WEACT · 돌봄 기록').'</span><h1>'.$title.'</h1><p>'.$lead.'</p></div><button type="button" id="wa-new" class="wa-primary">새 개체 등록</button></header><p id="wa-message" role="status" aria-live="polite"></p>';
+        $html='<div id="weact-admin" class="wa-app'.($simple?' wa-simple':'').'" data-ops="'.implode(',',array_keys(array_filter($ops))).'"><header class="wa-header"><div><span class="wa-kicker">'.($simple?'WEACT · 클라이언트 관리자':'WEACT · 돌봄 기록').'</span><h1>'.$title.'</h1><p>'.$lead.'</p></div>'.($ops['create']?'<button type="button" id="wa-new" class="wa-primary">새 개체 등록</button>':'').'</header><p id="wa-message" role="status" aria-live="polite"></p>';
         $publicTabs=[''=>'관리 전체','available'=>'가족을 기다려요 (공개)','preparing'=>'만남을 준비해요 (공개)','adopted'=>'가족을 만났어요 (공개)','honorary'=>'명예의 전당 (공개)'];
         $html.='<section id="wa-list" aria-label="개체 목록"><form id="wa-search"><label for="wa-query">이름 검색</label><input id="wa-query" type="search" maxlength="120"><label for="wa-public-tab">공개 화면 기준</label><select id="wa-public-tab">';
         foreach($publicTabs as$value=>$text)$html.='<option value="'.$value.'">'.$text.'</option>';
@@ -70,7 +82,7 @@ final class Admin
             $html.=$field('rescue_date','구조일','date').$field('rescue_location','구조 장소').$field('rescue_project','구조 프로젝트');
             $html.='</div>'.$field('rescue_background','구조 배경','textarea').$field('health_text','건강 상태','textarea').$field('personality_text','성격','textarea').$field('care_notes','돌봄 안내','textarea').'</fieldset>';
         }
-        $html.='<fieldset><legend>'.($simple?'02':'03').' · 사진</legend><p>JPEG·PNG·WebP, 파일당 최대 20MB. 첫 번째 사진이 대표 사진입니다. 사진 설명과 순서를 저장해 주세요.</p><label id="wa-drop" class="wa-drop">사진을 끌어 놓거나 파일 선택<input id="wa-files" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="wa-uploads" aria-live="polite"></div><ol id="wa-gallery" class="wa-gallery"></ol><button type="button" id="wa-gallery-save">사진 순서·설명 저장</button></fieldset>';
+        if($ops['edit'])$html.='<fieldset><legend>'.($simple?'02':'03').' · 사진</legend><p>JPEG·PNG·WebP, 파일당 최대 20MB. 첫 번째 사진이 대표 사진입니다. 사진 설명과 순서를 저장해 주세요.</p><label id="wa-drop" class="wa-drop">사진을 끌어 놓거나 파일 선택<input id="wa-files" type="file" accept="image/jpeg,image/png,image/webp" multiple></label><div id="wa-uploads" aria-live="polite"></div><ol id="wa-gallery" class="wa-gallery"></ol><button type="button" id="wa-gallery-save">사진 순서·설명 저장</button></fieldset>';
         if(!$simple){
             $html.='<fieldset><legend>04 · 관련 영상</legend><p>최대 3개의 YouTube·Vimeo 링크를 연결할 수 있습니다. 공개 화면에서는 방문자가 선택할 때 영상을 불러옵니다.</p><div class="wa-fields">';
             for($i=0;$i<3;$i++)$html.=$field('video_url_'.$i,'영상 '.($i+1).' 링크','url',[],'HTTPS YouTube·Vimeo 영상 주소').$field('video_label_'.$i,'영상 '.($i+1).' 설명');
@@ -80,18 +92,26 @@ final class Admin
             $html.='<details class="wa-more"><summary>상태 변경 이력 보기</summary><fieldset><legend>이력</legend><ol id="wa-history" class="wa-history"></ol></fieldset></details>';
         }
         $html.='</div><aside class="wa-sidebar"><fieldset><legend>공개와 신청</legend>';
-        $protection=['in_care'=>'보호 중'];if($role==='admin')$protection['deceased']='사망 (비공개 전환)';
-        $html.=$field('protection_status','보호 상태','select',$protection,$simple?'':'사망 기록은 관리자만 수정할 수 있습니다.');
+        if($ops['edit']){
+            $protection=['in_care'=>'보호 중'];if($role==='admin')$protection['deceased']='사망 (비공개 전환)';
+            $html.=$field('protection_status','보호 상태','select',$protection,$simple?'':'사망 기록은 관리자만 수정할 수 있습니다.');
+        }else{
+            $html.='<input type="hidden" name="protection_status" id="weact-protection_status" value="in_care">';
+        }
         if(!$simple)$html.=$field('is_hall_of_fame','명예의 전당 분류','select',['0'=>'일반 분류','1'=>'명예의 전당'], '입양·보호·신청 상태는 각각 별도로 설정합니다.');
         else $html.='<input type="hidden" name="is_hall_of_fame" id="weact-is_hall_of_fame" value="0">';
-        $html.=$field('adoption_status','입양 상태','select',['available'=>'가족 기다리는 중','adopted'=>'입양 완료']);
-        $html.=$field('application_status','신청 상태','select',['closed'=>'닫힘','open'=>'접수 중','under_review'=>'심사 중']);
-        $html.=$field('publication_status','공개 상태','select',['draft'=>'초안 · 비공개','published'=>'공개','hidden'=>'숨김','archived'=>'보관']);
+        if($ops['edit']){
+            $html.=$field('adoption_status','입양 상태','select',['available'=>'가족 기다리는 중','adopted'=>'입양 완료']);
+            $html.=$field('application_status','신청 상태','select',['closed'=>'닫힘','open'=>'접수 중','under_review'=>'심사 중']);
+            $html.=$field('publication_status','공개 상태','select',['draft'=>'초안 · 비공개','published'=>'공개','hidden'=>'숨김','archived'=>'보관']);
+        }else{
+            foreach(['adoption_status'=>'available','application_status'=>'closed','publication_status'=>'draft'] as$axis=>$initial)$html.='<input type="hidden" name="'.$axis.'" id="weact-'.$axis.'" value="'.$initial.'">';
+        }
         $html.=$field('adoption_application_url','입양 신청 링크','url',[],'HTTPS 링크만 허용');
         if(!$simple)$html.=$field('foster_application_url','임시보호 신청 링크','url');
         else $html.='<input type="hidden" name="foster_application_url" id="weact-foster_application_url" value="">';
-        $html.=$field('reason','변경 사유','textarea',[],'상태가 바뀔 때 필수. 이력에 기록됩니다.');
-        $html.='<div class="wa-actions"><button class="wa-primary" type="submit" id="wa-save">저장</button><button type="button" id="wa-draft">임시 저장</button><button type="button" id="wa-preview">미리보기</button></div><p class="wa-hint">공개 전 사진 처리와 사용 권리 확인이 필요합니다.</p></fieldset></aside></div></form></section>';
+        if($ops['edit'])$html.=$field('reason','변경 사유','textarea',[],'상태가 바뀔 때 필수. 이력에 기록됩니다.');
+        $html.='<div class="wa-actions">'.($ops['edit'] || $ops['create']?'<button class="wa-primary" type="submit" id="wa-save">'.($ops['edit']?'저장':'등록').'</button>':'').($ops['edit']?'<button type="button" id="wa-draft">임시 저장</button><button type="button" id="wa-preview">미리보기</button>':'').'</div>'.($ops['edit']?'<p class="wa-hint">공개 전 사진 처리와 사용 권리 확인이 필요합니다.</p>':'<p class="wa-hint">등록은 비공개 초안으로 저장됩니다. 사진과 공개 상태는 편집 권한이 있는 관리자가 이어서 확인합니다.</p>').'</fieldset></aside></div></form></section>';
         $html.='<dialog id="wa-preview-dialog" aria-labelledby="wa-preview-title"><div class="wa-preview-top"><span class="wa-kicker">비공개 미리보기</span><button type="button" id="wa-preview-close">닫기</button></div><h2 id="wa-preview-title"></h2><div id="wa-preview-body"></div></dialog></div>';
         return $html;
     }

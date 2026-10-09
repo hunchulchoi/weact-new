@@ -13,6 +13,7 @@
     syncCollapseLabel();
     new MutationObserver(syncCollapseLabel).observe(collapse, {attributes:true, attributeFilter:['aria-label']});
   }
+  const ops = Object.assign({view:true,create:true,edit:true,delete:true}, cfg.operations || {});
   const $ = s => root.querySelector(s), form = $('#wa-form');
   const axes = ['protection_status','adoption_status','application_status','publication_status'];
   const labels = {in_care:'보호 중',deceased:'사망',available:'가족 기다리는 중',adopted:'입양 완료',open:'접수 중',under_review:'심사 중',closed:'닫힘',draft:'초안',published:'공개',hidden:'숨김',archived:'보관'};
@@ -68,8 +69,10 @@
       const video=input.name.match(/^video_(url|label)_([0-2])$/);
       input.value=video ? data?.videos?.[Number(video[2])]?.[video[1]] ?? '' : input.name==='is_hall_of_fame' ? (data?.is_hall_of_fame ? '1' : '0') : data?.[input.name] ?? defaults[input.name] ?? '';
     }
-    // State changes always follow the first draft save.
-    for(const axis of axes)form.elements[axis].disabled=!data;
+    // State changes always follow the first draft save; edits need the edit op.
+    for(const axis of axes)if(form.elements[axis])form.elements[axis].disabled=!data || !ops.edit;
+    const saveBtn=$('#wa-save');
+    if(saveBtn){saveBtn.hidden=!!data && !ops.edit;saveBtn.textContent=data?'저장':'등록';}
     $('#wa-editor-title').textContent=data?.name || '새 개체 등록';
     $('#wa-saved-state').textContent=data ? labels[data.publication_status]+' · 저장된 기록' : '새 기록 · 비공개 초안';
     $('#wa-list').hidden=true;$('#wa-editor').hidden=false;clean();message(galleryDirty?'저장하지 않은 업로드 사진을 복구했습니다. 처리와 권리를 확인한 뒤 사진 목록을 저장해 주세요.':'');renderGallery();history();
@@ -85,9 +88,9 @@
     for(const row of data.items){
       const card=el('article',undefined,'wa-record');card.append(el('h2',row.name));
       const badges=el('div',undefined,'wa-badges');for(const axis of axes)badges.append(el('span',labels[row[axis]] || row[axis],'wa-badge'));card.append(badges);
-      const button=el('button','편집');button.type='button';button.addEventListener('click',()=>action(()=>load(row.public_id)));card.append(button);$('#wa-records').append(card);
+      if(ops.edit){const button=el('button','편집');button.type='button';button.addEventListener('click',()=>action(()=>load(row.public_id)));card.append(button);}$('#wa-records').append(card);
     }
-    if(!data.items.length && !append)$('#wa-records').append(el('p','검색 결과가 없습니다. 새 개체를 등록할 수 있습니다.'));
+    if(!data.items.length && !append)$('#wa-records').append(el('p',ops.create?'검색 결과가 없습니다. 새 개체를 등록할 수 있습니다.':'검색 결과가 없습니다.'));
     offset+=data.items.length;$('#wa-more').hidden=!data.has_more;
   }
   function inputData() {
@@ -113,20 +116,26 @@
     const data=inputData();
     if(!record)Object.assign(data,{protection_status:'in_care',adoption_status:'available',application_status:'closed',publication_status:'draft'});
     if(mode==='draft')data.publication_status='draft';
-    const reason=form.elements.reason.value.trim() || (mode==='draft'?'임시 저장':'');
+    const reason=(form.elements.reason?.value ?? '').trim() || (mode==='draft'?'임시 저장':'');
+    const creating=!record;
     // Attach new photos while the saved record is still private. Publishing must
     // validate the complete gallery, including photos selected in this session.
     if(record && galleryDirty)await saveGallery();
     const result=await request('manage/animals'+(record?'/'+record.public_id:''),'POST',{animal:data,expected_version:record?.version ?? null,reason});
     record=result;navigate(result.public_id);clean();$('#wa-editor-title').textContent=result.name;$('#wa-saved-state').textContent=labels[result.publication_status]+' · 저장 완료';
-    for(const axis of axes){form.elements[axis].disabled=false;form.elements[axis].value=result[axis];}
-    form.elements.reason.value='';
+    for(const axis of axes)if(form.elements[axis]){form.elements[axis].disabled=false;form.elements[axis].value=result[axis];}
+    if(form.elements.reason)form.elements.reason.value='';
+    if(creating && !ops.edit){
+      message('등록했습니다. 사진과 공개 상태는 편집 권한이 있는 관리자가 이어서 확인합니다.');
+      setTimeout(()=>{location.href=cfg.workspace;},1200);
+      return result;
+    }
     if(galleryDirty)await saveGallery();else {photos=(await request('manage/animals/'+record.public_id)).gallery;renderGallery();}
     await history();message('저장했습니다.');return result;
   }
   function privateUrl(value) { const u=new URL(value,location.origin);u.searchParams.set('_wpnonce',cfg.nonce);return u.href; }
   function renderGallery() {
-    const host=$('#wa-gallery');host.replaceChildren();
+    const host=$('#wa-gallery');if(!host)return;host.replaceChildren();
     photos.forEach((photo,index)=>{
       const item=el('li',undefined,'wa-photo');item.draggable=true;item.dataset.index=index;
       if(photo.url){const image=el('img');image.src=photo.url.startsWith('blob:')?photo.url:privateUrl(photo.url);image.alt=photo.alt || '';item.append(image);}else item.append(el('span','사진 처리 중'));
@@ -191,15 +200,16 @@
   }
   form.addEventListener('input',e=>{if(e.target.name){e.target.removeAttribute('aria-invalid');e.target.removeAttribute('aria-describedby');markDirty();}});form.addEventListener('change',e=>{if(e.target.name)markDirty();});
   form.addEventListener('submit',e=>{e.preventDefault();action(()=>save());});
-  $('#wa-draft').addEventListener('click',()=>action(()=>save('draft')));$('#wa-preview').addEventListener('click',()=>action(preview));
-  $('#wa-preview-close').addEventListener('click',()=>$('#wa-preview-dialog').close());
-  $('#wa-new').addEventListener('click',()=>{if(!busy && (!(dirty || galleryDirty) || confirm('저장하지 않은 변경을 버리고 새 기록을 만들까요?'))){editor(null);navigate(null);}});
-  $('#wa-back').addEventListener('click',()=>{if(!(dirty || galleryDirty) || confirm('저장하지 않은 변경을 버리고 목록으로 돌아갈까요?'))action(async()=>{$('#wa-editor').hidden=true;$('#wa-list').hidden=false;clean();galleryDirty=false;navigate(null);await list();});});
-  $('#wa-search').addEventListener('submit',e=>{e.preventDefault();action(()=>list());});$('#wa-more').addEventListener('click',()=>action(()=>list(true)));
+  $('#wa-draft')?.addEventListener('click',()=>action(()=>save('draft')));$('#wa-preview')?.addEventListener('click',()=>action(preview));
+  $('#wa-preview-close')?.addEventListener('click',()=>$('#wa-preview-dialog')?.close());
+  $('#wa-new')?.addEventListener('click',()=>{if(!busy && ops.create && (!(dirty || galleryDirty) || confirm('저장하지 않은 변경을 버리고 새 기록을 만들까요?'))){editor(null);navigate(null);}});
+  $('#wa-back')?.addEventListener('click',()=>{if(!(dirty || galleryDirty) || confirm('저장하지 않은 변경을 버리고 목록으로 돌아갈까요?'))action(async()=>{$('#wa-editor').hidden=true;$('#wa-list').hidden=false;clean();galleryDirty=false;navigate(null);await list();});});
+  $('#wa-search')?.addEventListener('submit',e=>{e.preventDefault();action(()=>list());});$('#wa-more')?.addEventListener('click',()=>action(()=>list(true)));
   $('#wa-public-tab')?.addEventListener('change',()=>action(()=>list()));
-  $('#wa-gallery-save').addEventListener('click',()=>action(saveGallery));
-  $('#wa-files').addEventListener('change',e=>{const files=[...e.target.files];e.target.value='';action(()=>upload(files));});
-  $('#wa-drop').addEventListener('dragover',e=>{e.preventDefault();$('#wa-drop').classList.add('wa-drag');});$('#wa-drop').addEventListener('dragleave',()=>$('#wa-drop').classList.remove('wa-drag'));$('#wa-drop').addEventListener('drop',e=>{e.preventDefault();$('#wa-drop').classList.remove('wa-drag');action(()=>upload([...e.dataTransfer.files]));});
+  $('#wa-gallery-save')?.addEventListener('click',()=>action(saveGallery));
+  $('#wa-files')?.addEventListener('change',e=>{const files=[...e.target.files];e.target.value='';action(()=>upload(files));});
+  const drop=$('#wa-drop');
+  if(drop){drop.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('wa-drag');});drop.addEventListener('dragleave',()=>drop.classList.remove('wa-drag'));drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('wa-drag');action(()=>upload([...e.dataTransfer.files]));});}
   window.addEventListener('beforeunload',e=>{if(dirty || galleryDirty || busy){e.preventDefault();e.returnValue='';}});
   action(async()=>{const uuid=new URL(location.href).searchParams.get('animal');if(uuid && /^[0-9a-f-]{36}$/i.test(uuid))await load(uuid);else await list();});
 })();

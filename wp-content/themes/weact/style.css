@@ -227,7 +227,7 @@ Requires PHP: 8.2
 .range-track{position:relative;height:34px;margin-top:6px}
 .range-track:before{content:"";position:absolute;left:0;right:0;top:50%;height:6px;transform:translateY(-50%);background:var(--line);border-radius:999px}
 .range-fill{position:absolute;top:50%;height:6px;transform:translateY(-50%);background:var(--brand);border-radius:999px;left:0;right:0}
-.range-thumb{position:absolute;inset:0;width:100%;margin:0;padding:0;border:0;background:none;appearance:none;-webkit-appearance:none;pointer-events:none;min-height:0}
+.filters input.range-thumb{position:absolute;inset:0;width:100%;margin:0;padding:0;border:0;border-radius:0;background:none;appearance:none;-webkit-appearance:none;pointer-events:none;min-height:0;display:block}
 .range-thumb::-webkit-slider-runnable-track{background:none;height:34px}
 .range-thumb::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;pointer-events:auto;width:22px;height:22px;border-radius:50%;background:var(--white);border:2px solid var(--brand);cursor:grab;margin-top:6px}
 .range-thumb::-webkit-slider-thumb:active{cursor:grabbing}
