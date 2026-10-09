@@ -1,6 +1,7 @@
 """Read-only browser identity checks against the running stage-backed site."""
 import pathlib
 import hashlib
+from urllib.parse import urlsplit, parse_qs
 import unittest
 from playwright.sync_api import sync_playwright
 from tests import test_public_browser
@@ -37,6 +38,14 @@ class BrandBrowserTests(unittest.TestCase):
                         self.assertEqual(donate.evaluate('e => getComputedStyle(e).color'), 'rgb(255, 255, 255)')
                         page.mouse.move(0, 0)
                     self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'), width)
+                    for selector, filename in [('link[rel=stylesheet]', 'style.css'), ('script[src*="/site.js"]', 'assets/site.js')]:
+                        resource = page.locator(selector)
+                        url = resource.get_attribute('href' if filename == 'style.css' else 'src')
+                        expected = hashlib.sha256((ROOT/'wp-content/themes/weact'/filename).read_bytes()).hexdigest()
+                        self.assertEqual(parse_qs(urlsplit(url).query).get('v'), [expected])
+                        fetched = context.request.get(url)
+                        self.assertEqual(fetched.status, 200)
+                        self.assertEqual(hashlib.sha256(fetched.body()).hexdigest(), expected)
                     href = page.locator('link[rel=icon]').get_attribute('href')
                     response = context.request.get(href)
                     self.assertEqual(response.status, 200)

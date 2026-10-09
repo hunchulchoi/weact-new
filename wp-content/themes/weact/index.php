@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
+require_once __DIR__.'/asset-versions.php';
 global $wpdb;
 $view = isset($_GET['view']) && is_string($_GET['view']) ? sanitize_key(wp_unslash($_GET['view'])) : (isset($_GET['view'])?'missing':'home');
 nocache_headers();
@@ -32,6 +33,7 @@ if($view==='home' && class_exists('Weact\Contents')){
     global $wpdb;$news=(new \Weact\Contents($wpdb))->publicList(3)['items'];
 }
 $config = ['view'=>$view,'asset_url'=>get_template_directory_uri().'/assets',
+           'asset_versions'=>weact_asset_versions(__DIR__),
            'home_url'=>home_url('/'),'api_url'=>rest_url('weact/v1/animals'),
            'is_demo'=>getenv('WEACT_DEMO')!=='0' && !get_option('weact_collection_live'), 'real_data'=>(bool)get_option('weact_collection_live'),'animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news];
 $render=static function()use($config): string {
