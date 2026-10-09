@@ -191,7 +191,17 @@ class CmsBrowserTests(unittest.TestCase):
                     # A published page's preview must include the operator's
                     # unsaved autosave, while guests still see the saved version.
                     autosave_text = '미공개 수정 ' + run
-                    autosave_content = content.replace(paragraph, autosave_text)
+                    new_upload = operator.request.post(base + '/wp-json/wp/v2/media', headers={'X-WP-Nonce': nonce},
+                        multipart={'post': str(story_id), 'title': data['fixture_tag'] + ' autosave upload',
+                                   'file': {'name': data['fixture_tag'] + '-autosave.png', 'mimeType': 'image/png',
+                                            'buffer': base64.b64decode(data['test_image_base64'])}})
+                    self.assertEqual(new_upload.status, 201)
+                    new_media = new_upload.json()
+                    self.assertIn(anonymous.request.get(new_media['source_url']).status, (403, 404), 'Uninserted upload under a public parent leaked')
+                    new_image = ('<!-- wp:image {"id":' + str(new_media['id']) + ',"sizeSlug":"large"} -->'
+                        '<figure class="wp-block-image size-large"><img src="' + new_media['source_url'] + '" '
+                        'alt="미공개 수정 사진" class="wp-image-' + str(new_media['id']) + '"/></figure><!-- /wp:image -->')
+                    autosave_content = content.replace(paragraph, autosave_text) + new_image
                     phase = 'published autosave'
                     autosave = operator.request.post(endpoint + '/autosaves', headers=headers,
                         data=json.dumps({'title': title, 'content': autosave_content, 'excerpt': '미공개 요약'}))

@@ -5,3 +5,4 @@ COPY db /workspace/db
 COPY contracts /workspace/contracts
 COPY scripts /workspace/scripts
 COPY fixtures /workspace/fixtures
+COPY collection/cms-pages.json collection/cms-posts.json /workspace/collection/

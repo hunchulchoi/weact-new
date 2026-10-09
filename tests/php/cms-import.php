@@ -1,0 +1,111 @@
+<?php
+declare(strict_types=1);
+// Real pinned WordPress KSES, escaping, JSON and block parser; no WP bootstrap.
+define('ABSPATH','/usr/src/wordpress/');define('WPINC','wp-includes');
+require ABSPATH.WPINC.'/compat.php';
+require ABSPATH.WPINC.'/utf8.php';
+require ABSPATH.WPINC.'/plugin.php';
+require ABSPATH.WPINC.'/functions.php';
+require ABSPATH.WPINC.'/formatting.php';
+require ABSPATH.WPINC.'/class-wp-token-map.php';
+foreach(['html5-named-character-references.php','class-wp-html-attribute-token.php',
+    'class-wp-html-span.php','class-wp-html-doctype-info.php','class-wp-html-text-replacement.php',
+    'class-wp-html-decoder.php','class-wp-html-tag-processor.php']as$file){
+    require ABSPATH.WPINC.'/html-api/'.$file;
+}
+require ABSPATH.WPINC.'/kses.php';
+require ABSPATH.WPINC.'/class-wp-block-parser-block.php';
+require ABSPATH.WPINC.'/class-wp-block-parser-frame.php';
+require ABSPATH.WPINC.'/class-wp-block-parser.php';
+require ABSPATH.WPINC.'/blocks.php';
+add_filter('pre_option_blog_charset',static fn()=>'UTF-8');
+final class NoDatabase {
+    public function __call($name,$args){throw new RuntimeException('Offline CMS import must not access a database');}
+}
+$wpdb=new NoDatabase();
+require __DIR__.'/../../wp-content/plugins/weact-core/src/Cms.php';
+require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsImport.php';
+$assertions=0;
+function check(bool $ok,string $message): void{global$assertions;++$assertions;if(!$ok)throw new RuntimeException($message);}
+function rejected(callable $operation,string $message): void{
+    try{$operation();}catch(DomainException $expected){check(true,$message);return;}
+    throw new RuntimeException($message);
+}
+function record(): array{
+    return ['title'=>'한글 제목','summary'=>'관찰 자료 요약','body_html'=>'<p>한글 &amp; <strong>안전한 본문</strong></p>',
+        'source_url'=>'https://weactkorea.org/base/board/news.php?com_board_idx=1&com_board_id=7',
+        'observed_at'=>'2026-10-09T04:51:23.123456Z','published_at'=>'2026-10-08T12:30:45+09:00','kind'=>'notice'];
+}
+$suite=$argv[1]??'all';
+if($suite==='blocks' || $suite==='all'){
+    $html='<h2>한글 제목</h2><p>문단 &amp; <strong>강조</strong></p><h3>소제목</h3>'
+        .'<ul><li>첫째</li><li>둘째</li></ul><ol><li>순서 하나</li></ol>'
+        .'<table><thead><tr><th>항목</th></tr></thead><tbody><tr><td>설명</td></tr></tbody></table>';
+    $converted=Weact\CmsImport::blocks($html);$blocks=parse_blocks($converted);
+    check(array_column($blocks,'blockName')===['core/heading','core/paragraph','core/heading','core/list','core/list','core/table'],'Import must produce supported editable native blocks');
+    check($blocks[0]['attrs']['level']===2 && $blocks[2]['attrs']['level']===3,'Heading level changed');
+    check(str_contains($blocks[0]['innerHTML'],'class="wp-block-heading"'),'Heading needs native save class');
+    check(str_contains($blocks[1]['innerHTML'],'문단') && str_contains($blocks[1]['innerHTML'],'&amp;') && str_contains($blocks[1]['innerHTML'],'<strong>'),'Paragraph rich text/UTF8 escaping changed');
+    check(count($blocks[3]['innerBlocks'])===2 && $blocks[3]['innerBlocks'][0]['blockName']==='core/list-item','List items must be native child blocks');
+    check(($blocks[4]['attrs']['ordered']??false)===true && $blocks[4]['innerBlocks'][0]['blockName']==='core/list-item','Ordered list conversion changed');
+    check(str_contains($blocks[5]['innerHTML'],'<figure class="wp-block-table">') && str_contains($blocks[5]['innerHTML'],'<tbody>'),'Table must retain native figure and row sections');
+    check(($blocks[5]['attrs']['hasFixedLayout']??null)===false,'Imported table must match the native nonfixed save markup');
+    $nested=parse_blocks(Weact\CmsImport::blocks('<ul><li>부모<ol><li>자식</li></ol></li></ul>'));
+    $child=$nested[0]['innerBlocks'][0]['innerBlocks'][0]??null;
+    check(is_array($child) && $child['blockName']==='core/list' && ($child['attrs']['ordered']??false)===true,'Nested lists must remain editable native child blocks');
+    check(($child['innerBlocks'][0]['blockName']??null)==='core/list-item','Nested list item was flattened');
+    $bareTable=parse_blocks(Weact\CmsImport::blocks('<table><tr><td>표 내용</td></tr></table>'))[0];
+    check(str_contains($bareTable['innerHTML'],'<tbody>') && str_contains($bareTable['innerHTML'],'표 내용'),'Table without explicit tbody must become valid native table markup');
+    foreach([2,3,4,5,6]as$level){
+        $block=parse_blocks(Weact\CmsImport::blocks('<h'.$level.'>표제</h'.$level.'>'))[0];
+        check($block['blockName']==='core/heading' && $block['attrs']['level']===$level,'Supported heading level lost');
+    }
+    $safe=Weact\CmsImport::blocks('<p onclick="alert(1)">안전 <a href="javascript:alert(1)">링크</a></p><script>alert(1)</script><iframe src="https://evil.test"></iframe><div>텍스트</div>');
+    check(!str_contains($safe,'onclick=') && !str_contains($safe,'javascript:') && !str_contains($safe,'<script') && !str_contains($safe,'<iframe'),'Real WordPress KSES must remove executable HTML');
+    foreach(parse_blocks($safe)as$block)check(in_array($block['blockName'],['core/paragraph','core/heading','core/list','core/table'],true),'Unsupported source HTML must not become arbitrary native blocks');
+    check(Weact\CmsImport::blocks('')==='','Empty import body should remain empty');
+}
+if($suite==='records' || $suite==='all'){
+    $valid=Weact\CmsImport::record(record(),false);
+    check($valid['published_at']==='2026-10-08 03:30:45','Published offset timestamp must normalize to UTC');
+    check(parse_blocks($valid['body_html'])[0]['blockName']==='core/paragraph','Record body must be converted to native blocks');
+    check($valid['source_url']===record()['source_url'],'Source attribution URL changed');
+    foreach(['2026-02-30T04:51:23Z','2026-13-09T04:51:23Z','2026-10-09T25:51:23Z',
+        '2026-10-09T04:60:23Z','2026-10-09T04:51:60Z','2026-10-09T04:51:23+25:00',
+        '2026-10-09Tgarbage','2026-10-09T04:51:23Zjunk','0000-10-09T04:51:23Z','2026-10-09']as$date){
+        $r=record();$r['observed_at']=$date;
+        rejected(fn()=>Weact\CmsImport::record($r,false),'Malformed or impossible observation timestamp accepted');
+    }
+    foreach(['2026-02-30T04:51:23Z','2026-13-09T04:51:23Z','2026-10-09T25:51:23Z',
+        '2026-10-09T04:60:23Z','2026-10-09T04:51:60Z','2026-10-09T04:51:23+25:00',
+        '2026-10-09T04:51:23Zjunk','0000-10-09T04:51:23Z','2026-10-09','not-date']as$date){
+        $r=record();$r['published_at']=$date;
+        rejected(fn()=>Weact\CmsImport::record($r,false),'Malformed or impossible publication timestamp accepted');
+    }
+    foreach(['2024-02-29T23:59:59Z','2026-10-09T04:51:23+09:00','2026-10-09T04:51:23.123456Z']as$date){
+        $r=record();$r['observed_at']=$date;check(Weact\CmsImport::record($r,false)['observed_at']===$date,'Valid observed RFC3339 timestamp rejected');
+    }
+    foreach(['http://weactkorea.org/base/news.php','https://evil.test/','https://weactkorea.org.evil.test/',
+        'https://user:password@weactkorea.org/base/news.php','https://weactkorea.org:443/base/news.php',
+        'https://weactkorea.org/base/news.php#fragment','javascript:alert(1)','/relative/news.php']as$url){
+        $r=record();$r['source_url']=$url;
+        rejected(fn()=>Weact\CmsImport::record($r,false),'Unapproved source host/credentials/URL accepted');
+    }
+    foreach(['title','summary','body_html','source_url','observed_at']as$field){
+        $r=record();unset($r[$field]);rejected(fn()=>Weact\CmsImport::record($r,false),'Missing source field accepted');
+        $r=record();$r[$field]=null;rejected(fn()=>Weact\CmsImport::record($r,false),'Null source field accepted');
+        $r=record();$r[$field]=123;rejected(fn()=>Weact\CmsImport::record($r,false),'Nonstring source field accepted');
+    }
+    foreach([['title',''],['title',str_repeat('한',256)],['summary',str_repeat('한',2001)],['body_html',str_repeat('x',60001)]]as[$field,$value]){
+        $r=record();$r[$field]=$value;rejected(fn()=>Weact\CmsImport::record($r,false),'Out-of-range source field size accepted');
+    }
+    $r=record();$r['title']=str_repeat('한',255);$r['summary']=str_repeat('한',2000);$r['body_html']=str_repeat('x',60000);
+    check(strlen(Weact\CmsImport::record($r,false)['title'])===765,'Field limits must count Korean titles as characters');
+    foreach(['story','notice','report']as$kind){$r=record();$r['kind']=$kind;check(Weact\CmsImport::record($r,false)['kind']===$kind,'Supported content kind rejected');}
+    foreach(['page','faq','unknown',null,123]as$kind){$r=record();$r['kind']=$kind;rejected(fn()=>Weact\CmsImport::record($r,false),'Unsupported story kind accepted');}
+    foreach(['about','volunteer','donate','stories']as$slug){$r=record();$r['slug']=$slug;unset($r['kind']);check(Weact\CmsImport::record($r,true)['slug']===$slug,'Supported CMS page route rejected');}
+    foreach(['home','unknown','../about','About',null,123]as$slug){$r=record();$r['slug']=$slug;rejected(fn()=>Weact\CmsImport::record($r,true),'Unsupported CMS page route accepted');}
+    $r=record();unset($r['slug']);rejected(fn()=>Weact\CmsImport::record($r,true),'Missing page route accepted');
+    $r=record();$r['published_at']=null;check(Weact\CmsImport::record($r,false)['published_at']===null,'Unknown publication date must remain null');
+}
+echo "CMS import $suite assertions passed: $assertions\n";

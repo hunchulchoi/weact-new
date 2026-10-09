@@ -23,6 +23,10 @@ class CmsThemeTests(unittest.TestCase):
   self.assertIn("'cms_has_next'",index)
   self.assertIn('aria-label="소식 페이지"',template)
   self.assertIn('aria-label="소식 분류"',template)
+ def test_deployment_includes_reviewed_cms_seed(self):
+  for name in ['Dockerfile','docker/wpcli/Dockerfile']:
+   source=(ROOT/name).read_text()
+   self.assertIn('COPY collection/cms-pages.json collection/cms-posts.json /workspace/collection/',source)
  def test_uploads_have_no_static_original_bypass(self):
   nginx=(ROOT/'docker/nginx/default.conf').read_text()
   self.assertIn('location ^~ /wp-content/uploads/',nginx)
