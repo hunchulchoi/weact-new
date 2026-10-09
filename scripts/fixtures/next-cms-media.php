@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** CP58: owned native fixtures, existing S3 derivatives are GET-only and retained. */
+/** CP58/59: owned native fixtures, existing S3 derivatives are GET-only and retained. */
 final class NextCmsMediaFixture
 {
     private const MARKER='_weact_next_cms_media_fixture';
@@ -125,7 +125,8 @@ final class NextCmsMediaFixture
             self::saveState($key,$state);
             $callbacks=self::callbacks(true);self::check(count($callbacks)>0);
             try{foreach(['bound','unbound']as$kind){
-                $attachment=wp_insert_attachment(['post_status'=>'inherit','post_parent'=>$post,'post_author'=>$user,'post_title'=>$tag.' '.$kind,'post_mime_type'=>'image/webp'],'',$post,true);
+                $attachment=wp_insert_attachment(['post_status'=>'inherit','post_parent'=>$post,'post_author'=>$user,'post_title'=>$tag.' '.$kind,
+                    'post_excerpt'=>'라이브러리 첨부 검증 캡션','post_mime_type'=>'image/webp'],'',$post,true);
                 self::check(is_int($attachment) && $attachment>0);$state['attachments'][$kind]=$attachment;
                 update_post_meta($attachment,self::MARKER,$run);update_post_meta($attachment,\Weact\CmsMedia::META,wp_slash($manifest));
                 update_post_meta($attachment,'_wp_attached_file',$state['privateMarker']);update_post_meta($attachment,'_wp_attachment_image_alt','읽기 전용 검증 사진');
@@ -138,6 +139,8 @@ final class NextCmsMediaFixture
             $expiry=time()+1800;$token=WP_Session_Tokens::get_instance($user)->create($expiry);
             self::emit(['run'=>$run,'user'=>$user,'post'=>$post,'publicId'=>$state['publicId'],'title'=>$tag.' draft','attachments'=>$state['attachments'],
                 'source'=>$source,'sourceUnchanged'=>true,'bodyHash'=>$state['bodyHash'],'query'=>self::query($state,$attachment),
+                'library'=>['alt'=>'읽기 전용 검증 사진','caption'=>'라이브러리 첨부 검증 캡션',
+                    'width'=>$v['width'],'height'=>$v['height'],'thumbnailSha'=>$manifest['variants']['card_320']['sha256']],
                 'nativeEditCap'=>user_can($user,'edit_weact_contents'),'cookieName'=>LOGGED_IN_COOKIE,'cookieValue'=>wp_generate_auth_cookie($user,$expiry,'logged_in',$token)]);return;
         }
         $state=get_option($key,null);
@@ -147,27 +150,43 @@ final class NextCmsMediaFixture
             self::emit(['run'=>$run,'sourceUnchanged'=>true,'bodyUnchanged'=>hash('sha256',get_post($state['post'])->post_content)===$state['bodyHash'],
                 'nativeEditCap'=>user_can($state['user'],'edit_weact_contents')]);return;
         }
-        if(in_array($mode,['policy-race','token-race','fence-race','reference-race'],true)){
+        $library=is_string($mode) && str_starts_with($mode,'library-');$race=$library?substr($mode,8):$mode;
+        if(in_array($race,['policy-race','token-race','fence-race','reference-race'],true)){
             $user=$state['user'];$post=$state['post'];$attachment=$state['attachments']['bound'];
             $oldTokens=get_user_meta($user,'session_tokens',true);$oldPolicy=get_user_meta($user,'_weact_client_permissions',true);$oldBody=get_post($post)->post_content;
             $oldFence=get_post_meta($attachment,'_weact_cms_media_fenced',true);
             $preserved=self::preservationHash($state);
             $expiry=time()+300;$token=WP_Session_Tokens::get_instance($user)->create($expiry);
             $_COOKIE[LOGGED_IN_COOKIE]=wp_generate_auth_cookie($user,$expiry,'logged_in',$token);wp_set_current_user($user);$reads=0;
-            $proxy=new class(new \Weact\Storage(),static function()use($mode,$user,$post,$attachment,&$reads){
+            $afterRead=static function()use($race,$user,$post,$attachment,&$reads){
                 $reads++;
-                if($mode==='policy-race')update_user_meta($user,'_weact_client_permissions',['version'=>1,'resources'=>['stories.rescue'=>['view'=>false,'edit'=>false]]]);
-                elseif($mode==='token-race')delete_user_meta($user,'session_tokens');
-                elseif($mode==='fence-race')update_post_meta($attachment,'_weact_cms_media_fenced','1');
+                if($race==='policy-race')update_user_meta($user,'_weact_client_permissions',['version'=>1,'resources'=>['stories.rescue'=>['view'=>false,'edit'=>false]]]);
+                elseif($race==='token-race')delete_user_meta($user,'session_tokens');
+                elseif($race==='fence-race')update_post_meta($attachment,'_weact_cms_media_fenced','1');
                 else NextCmsMediaFixture::changeReference($post,'<p>이미지 참조를 제거한 소유 테스트 초안</p>');
-            }){
-                public function __construct(private \Weact\Storage $store,private $afterRead){}
-                public function get(string $kind,string $key): string {$bytes=$this->store->get($kind,$key);($this->afterRead)();return$bytes;}
             };
-            try{$result=(new \Weact\CmsMedia(static fn()=>$proxy))->readForBridge(self::query($state,$attachment));
-                $status=is_wp_error($result)?($result->get_error_data()['status']??null):$result->get_status();
-                self::emit(['run'=>$run,'reads'=>$reads,'status'=>$status,'bytesReturned'=>!is_wp_error($result)]);
+            $metadataHook=null;
+            try{
+                if($library){
+                    $metadataHook=static function($value,$objectId,$metaKey,$single)use($attachment,$afterRead,&$reads){
+                        if((int)$objectId===$attachment && $metaKey==='_wp_attachment_image_alt' && $reads===0)$afterRead();
+                        return $value;
+                    };
+                    add_filter('get_post_metadata',$metadataHook,PHP_INT_MAX,4);
+                    $result=(new \Weact\CmsMedia())->libraryForBridge(['resource'=>'stories.rescue','id'=>(string)$post,'page'=>'1','perPage'=>'20']);
+                    $status=is_wp_error($result)?($result->get_error_data()['status']??null):200;
+                    self::emit(['run'=>$run,'metadataReads'=>$reads,'status'=>$status,'rowsReturned'=>!is_wp_error($result)]);
+                }else{
+                    $proxy=new class(new \Weact\Storage(),$afterRead){
+                        public function __construct(private \Weact\Storage $store,private $afterRead){}
+                        public function get(string $kind,string $key): string {$bytes=$this->store->get($kind,$key);($this->afterRead)();return$bytes;}
+                    };
+                    $result=(new \Weact\CmsMedia(static fn()=>$proxy))->readForBridge(self::query($state,$attachment));
+                    $status=is_wp_error($result)?($result->get_error_data()['status']??null):$result->get_status();
+                    self::emit(['run'=>$run,'reads'=>$reads,'status'=>$status,'bytesReturned'=>!is_wp_error($result)]);
+                }
             }finally{
+                if($metadataHook!==null)remove_filter('get_post_metadata',$metadataHook,PHP_INT_MAX);
                 wp_set_current_user(0);update_user_meta($user,'session_tokens',wp_slash($oldTokens));update_user_meta($user,'_weact_client_permissions',wp_slash($oldPolicy));
                 if($oldFence==='')delete_post_meta($attachment,'_weact_cms_media_fenced');else update_post_meta($attachment,'_weact_cms_media_fenced',$oldFence);
                 if(get_post($post)->post_content!==$oldBody)self::changeReference($post,$oldBody);

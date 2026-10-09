@@ -130,12 +130,12 @@ final class CmsMedia
         $post=get_post($id);
         if(!$post || $post->post_type!=='attachment' || (!$includeFenced && ($post->post_status==='trash' || get_post_meta($id,self::FENCE,true)!=='')))return null;
         $m=get_post_meta($id,self::META,true);
-        if(!is_array($m) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D',$m['uuid']??'') || !is_int($m['version']??null) || $m['version']<1)return null;
+        if(!is_array($m) || !is_string($m['uuid']??null) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D',$m['uuid']??'') || !is_int($m['version']??null) || $m['version']<1)return null;
         if(get_post_meta($id,'_wp_attached_file',true)!=='weact-cms-private/'.$m['uuid'].'/v'.$m['version'].'/detail_1600.webp')return null;
         foreach(self::VARIANTS as$name){
             $v=$m['variants'][$name]??null;
             if(!is_array($v) || ($v['key']??null)!=="cms/derivatives/{$m['uuid']}/v{$m['version']}/".ImageProcessor::VERSION."/$name.webp"
-                || ($v['mime']??null)!=='image/webp' || !preg_match('/^[0-9a-f]{64}$/D',$v['sha256']??'')
+                || ($v['mime']??null)!=='image/webp' || !is_string($v['sha256']??null) || !preg_match('/^[0-9a-f]{64}$/D',$v['sha256']??'')
                 || !is_int($v['width']??null) || !is_int($v['height']??null) || $v['width']<1 || $v['height']<1 || $v['width']>1600 || $v['height']>16384
                 || !is_int($v['bytes']??null) || $v['bytes']<12 || $v['bytes']>ImageProcessor::LIMIT)return null;
         }
@@ -346,8 +346,75 @@ final class CmsMedia
     }
     private function fresh(int $id,int $owner): void
     {
-        clean_post_cache($id);wp_cache_delete($id,'post_meta');
+        if($id){clean_post_cache($id);wp_cache_delete($id,'post_meta');}
         if($owner){clean_post_cache($owner);wp_cache_delete($owner,'post_meta');}
+    }
+    /** Only saved owner references are listed; native global media inventory stays private. */
+    public function libraryForBridge(array $query)
+    {
+        $invalid=static fn()=>new \WP_Error('INVALID_REQUEST','요청 형식을 확인해 주세요.',['status'=>400]);
+        $missing=static fn()=>new \WP_Error('NOT_FOUND','자료를 찾을 수 없습니다.',['status'=>404]);
+        $keys=['resource','id','page','perPage'];
+        if(count($query)!==4 || array_diff(array_keys($query),$keys))return $invalid();
+        foreach($keys as$key)if(!is_string($query[$key]??null))return $invalid();
+        foreach(['id'=>9007199254740991,'page'=>100000,'perPage'=>50]as$key=>$maximum){
+            $value=$query[$key];
+            if(!preg_match('/^[1-9][0-9]{0,15}$/D',$value) || (string)(int)$value!==$value || (int)$value>$maximum)return $invalid();
+        }
+        if(!in_array($query['resource'],['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report'],true))return $invalid();
+        $owner=(int)$query['id'];$this->fresh(0,$owner);
+        $post=CmsBridge::postFor($query['resource'],$owner);if($post instanceof \WP_Error)return $post;
+        if($post->post_status==='trash')return $missing();
+        $rows=$this->libraryRows($post,$query['resource']);
+        // Metadata reads may cross a concurrent account, content or attachment policy change.
+        $session=CmsBridge::refreshSession();if($session instanceof \WP_Error)return $session;
+        $this->fresh(0,$owner);$post=CmsBridge::postFor($query['resource'],$owner);
+        if($post instanceof \WP_Error)return $post;
+        $verifiedBody=$post->post_content;$verifiedThumbnail=get_post_thumbnail_id($owner);
+        if($post->post_status==='trash' || $this->libraryRows($post,$query['resource'])!==$rows)return $missing();
+        // The second metadata scan can also be slow: close the actor/owner gate after it.
+        $session=CmsBridge::refreshSession();if($session instanceof \WP_Error)return $session;
+        $this->fresh(0,$owner);$post=CmsBridge::postFor($query['resource'],$owner);
+        if($post instanceof \WP_Error)return $post;
+        if($post->post_status==='trash' || $post->post_content!==$verifiedBody || get_post_thumbnail_id($owner)!==$verifiedThumbnail)return $missing();
+        $page=(int)$query['page'];$perPage=(int)$query['perPage'];$total=count($rows);$offset=($page-1)*$perPage;
+        return ['resource'=>$query['resource'],'id'=>'wp:'.$owner,'items'=>array_slice($rows,$offset,$perPage),
+            'page'=>$page,'perPage'=>$perPage,'total'=>$total,'hasMore'=>$offset+$perPage<$total];
+    }
+    private function libraryRows(\WP_Post $post,string $resource): array
+    {
+        $ids=[];$add=static function($value)use(&$ids):void {
+            $id=(int)$value;if($id<1)return;$ids[$id]=$id;
+            if(count($ids)>1000)throw new \RuntimeException('Media reference capacity exceeded');
+        };
+        $add(get_post_thumbnail_id($post->ID));
+        $walk=static function(array $blocks)use(&$walk,$add):void {
+            foreach($blocks as$block){
+                $name=$block['blockName']??'';$attrs=$block['attrs']??[];
+                if(in_array($name,['core/image','core/cover'],true))$add($attrs['id']??0);
+                if($name==='core/media-text')$add($attrs['mediaId']??0);
+                if($name==='core/gallery' && is_array($attrs['ids']??null))foreach($attrs['ids']as$id)$add($id);
+                if(!empty($block['innerBlocks']))$walk($block['innerBlocks']);
+            }
+        };
+        $walk(parse_blocks($post->post_content));$rows=[];
+        $display=static function($text,int $limit):string {
+            $text=preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/','',wp_strip_all_tags(is_string($text)?$text:''));
+            // JS contract limits count UTF-16 units, including emoji surrogate pairs.
+            $utf16=mb_convert_encoding($text,'UTF-16LE','UTF-8');
+            return mb_convert_encoding(mb_strcut($utf16,0,$limit*2,'UTF-16LE'),'UTF-8','UTF-16LE');
+        };
+        foreach($ids as$id){
+            $this->fresh($id,0);$m=$this->manifest($id);$attachment=get_post($id);
+            if(!$m || !$attachment || $m['variants']['detail_960']['width']>960)continue;
+            $identity=static fn(string $variant)=>['resource'=>$resource,'id'=>'wp:'.$post->ID,'attachment'=>$id,
+                'uuid'=>$m['uuid'],'version'=>$m['version'],'sha'=>$m['variants'][$variant]['sha256'],'variant'=>$variant];
+            $image=$m['variants']['detail_960'];
+            $rows[]=['id'=>$id,'alt'=>$display(get_post_meta($id,'_wp_attachment_image_alt',true),2000),
+                'caption'=>$display($attachment->post_excerpt??'',4000),'width'=>$image['width'],'height'=>$image['height'],
+                'thumbnail'=>$identity('card_320'),'image'=>$identity('detail_960')];
+        }
+        return $rows;
     }
     /** Read-only bridge: saved references and resource view permission, never native edit permission. */
     public function readForBridge(array $query)

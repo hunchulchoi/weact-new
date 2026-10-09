@@ -93,3 +93,6 @@ WEACT_NEXT_CMS_MEDIA_TEST_URL=http://localhost:18082 \
 검증은 실제 파생 WebP·SHA, 인증 GET/HEAD, 저장소 조회 중 권한/토큰/참조 철회,
 375/1440px 읽기 전용 표시를 포함한다. 업로드·사진 편집 저장 검증은 포함하지 않는다.
 [사진 조회 계약](../../docs/next-cms-private-media.md)을 따른다.
+
+CP59의 저장된 사진 목록·썸네일·메타 조회 중 철회 검증을 함께 실행하려면 위 명령에
+`WEACT_NEXT_CMS_MEDIA_LIBRARY_TEST=1`을 추가한다. 전체 첨부 목록과 업로드를 공개하지 않는다.

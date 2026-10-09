@@ -555,3 +555,31 @@
   이 census는 ID/상태/매체 checksum/16DDL의 부분 검증이며 전체 원문 백업은 아니다.
 - 쓰기 플래그는 닫혀 있다. 업로드·사진 편집 왕복·라이브러리 선택·고객 쓰기·
   G4/G5 전환은 완료하지 않았으며59 전체를 Done으로 바꾸지 않는다.
+
+## CP59 — 문서에 저장된 사진 목록과 썸네일 (2026-10-10)
+
+- Plane59의 다음 단계로 정본 문서에 저장된 사진만 반환하는 library를 연결했다.
+  parent-only/다른 문서/차단·휴지통·잘못된 manifest는 목록에 포함하지 않는다.
+- 대표 사진과 image/gallery/cover/media-text/중첩 참조를 순서대로 수집하고 중복을
+  제거한다. 최대1000개, 페이지당50개이며 전체 native media 목록을 열지 않는다.
+- 반환 값은 승인 owner/resource에 묶인 card_320/detail_960 identity와 안전한
+  alt/첨부 설명·치수·페이지 정보다. filename/guid/원본/저장소 키/nonce를 반환하지 않는다.
+  UTF-16 길이 제한은 emoji surrogate를 보존한다. 잘못된 UUID/SHA scalar 타입도 제외한다.
+- 메타 목록을 재수집한 뒤 토큰·권한·정본 본문·대표 사진을 최종 확인한다.
+  두 번째 수집 중 토큰·참조·대표 사진 철회도 RED로 재현해 차단했다.
+- 조회 API의 GET/HEAD 및 실패 응답은 private/no-store/Vary Cookie/nosniff다.
+  Next는 고정 원천·JSON2MiB·5초 한도와 owner/첨부 쌍·UUID/버전·총계 계약을 검사한다.
+- 화면의 사진 목록에 로딩·재시도·빈 목록·썸네일 실패 안내·페이지 이동을 제공한다.
+  요청 취소와 문서별 key로 이전 응답/페이지를 새 문서에 표시하지 않는다. 편집 입력을 유지한다.
+- TDD: library import/method 및 썸네일 오류, 두 번째 메타 수집 철회·대표 사진 변경·
+  잘못된 manifest 타입 RED→GREEN. Node24.21.0 pinned22파일322테스트 및 build/타입 검사 통과.
+  pinned PHP library31(+media30), native media125, bridge30, mutation27, input34 assertions 통과.
+- 병렬 stage 검증73.906초 GREEN: CP58 binary 회귀 및 native/BFF library GET/HEAD,
+  정확한 saved1건/미연결 제외, page2빈 목록,401/403/400, 메타 읽기 중4회수403/401/404/404,
+  375/1440px 실제 썸네일·설명·닫기/새 조회·가로 넘침/runtime 오류 없음.
+- 실제 stage의 블록 범위는 core/image1건이다. 다른 블록 종류와 중복·순서는 오프라인
+  테스트로 검증했다. 실제 OS IME, 업로드·삽입·사진 편집 왕복은 검증하지 않았다.
+- fixture 원문·리비전·프로젝션, 원본 첨부 row/meta hash 보존을 확인했다.
+  테스트 계정/글/첨부/프로젝션/옵션 잔여0, S3 PUT/DELETE와 업로드0이다.
+- CP58→CP59 후 census 생성시각 외 동일. ID/상태/매체 checksum/16DDL의 부분 검증이다.
+- stage 쓰기 플래그는 계속 닫혀 있다.59 전체, 고객 쓰기와 main/G4/G5 전환은 미완료다.

@@ -1,0 +1,11 @@
+.dm section { margin: 16px 0; padding: 18px; border: 1px solid #dbe2dc; border-radius: 12px; background: #fff; }
+.dm h2 { font-size: 17px; margin: 0 0 16px; }
+.dm-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 16px; }
+.dm-grid li { min-width: 0; }
+.dm figure { margin: 0; }
+.dm img { display: block; width: 100%; max-height: 160px; aspect-ratio: 4 / 3; object-fit: contain; background: #f4f6f3; border-radius: 8px; }
+.dm figcaption { font-size: 14px; line-height: 1.6; margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dm nav { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.dm-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #dbe2dc; border-top-color: #35633d; border-radius: 50%; margin-right: 8px; vertical-align: middle; animation: dm-spin 0.8s linear infinite; }
+@keyframes dm-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .dm-spinner { animation: none; } }

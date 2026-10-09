@@ -10,6 +10,12 @@ final class CmsBridge
     {
         if(getenv('WEACT_NEXT_CMS_BRIDGE_ENABLED')!=='1')return;
         foreach(['admin_post_','admin_post_nopriv_']as$prefix)add_action($prefix.'weact_cms_session',[self::class,'bootstrap']);
+        add_filter('rest_post_dispatch',static function($response,$server,$request){
+            if($response instanceof \WP_REST_Response && in_array($request->get_route(),['/weact/v1/next-cms/media','/weact/v1/next-cms/media-library'],true)){
+                foreach(['Cache-Control'=>'private, no-store','Vary'=>'Cookie','X-Content-Type-Options'=>'nosniff']as$key=>$value)$response->header($key,$value);
+            }
+            return $response;
+        },20,3);
         add_action('rest_api_init',static function(){
             foreach(['workspace','items','detail','revisions']as$name)register_rest_route('weact/v1','/next-cms/'.$name,[
                 'methods'=>'GET','permission_callback'=>[self::class,'permission'],
@@ -17,6 +23,8 @@ final class CmsBridge
                     try { return $name==='workspace'?self::workspace():self::$name($r->get_query_params()); }
                     catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
                 }]);
+            register_rest_route('weact/v1','/next-cms/media-library',['methods'=>'GET','permission_callback'=>[self::class,'permission'],
+                'callback'=>static function($r){try {return (new CmsMedia())->libraryForBridge($r->get_query_params());}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
             register_rest_route('weact/v1','/next-cms/media',['methods'=>'GET','permission_callback'=>[self::class,'permission'],
                 'callback'=>static function($r){try {return (new CmsMedia())->readForBridge($r->get_query_params());}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
             register_rest_route('weact/v1','/next-cms/save',['methods'=>'POST','permission_callback'=>[self::class,'permission'],

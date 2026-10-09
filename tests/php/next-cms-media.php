@@ -6,7 +6,7 @@ class WP_Post {function __construct(public int $ID,public string $post_type,publ
 class WP_Error {function __construct(public string $code,public string $message,public array $data=[]){} }
 class WP_REST_Response {function __construct(public $data,public int $status,public array $headers){} }
 $posts=[10=>new WP_Post(10,'weact_story'),3=>new WP_Post(3,'attachment','inherit',10)];$meta=[];$authorized=true;$checks=0;
-function get_post($id){return $GLOBALS['posts'][$id]??null;}function get_post_meta($id,$key,$single=true){return$GLOBALS['meta'][$id][$key]??'';}
+function get_post($id){return $GLOBALS['posts'][$id]??null;}function get_post_meta($id,$key,$single=true){if(isset($GLOBALS['media_meta_hook']))($GLOBALS['media_meta_hook'])($id,$key);return$GLOBALS['meta'][$id][$key]??'';}
 function get_post_thumbnail_id($id){return (int)get_post_meta($id,'_thumbnail_id');}function parse_blocks($html){return json_decode($html,true)??[];}
 function clean_post_cache($id){}function wp_cache_delete($id,$group){}
 function check($ok,$name){$GLOBALS['checks']++;if(!$ok)throw new RuntimeException($name);}
