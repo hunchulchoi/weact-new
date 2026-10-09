@@ -24,6 +24,10 @@ class CmsThemeTests(unittest.TestCase):
   self.assertIn('aria-label="소식 페이지"',template)
   self.assertIn('aria-label="소식 분류"',template)
  def test_deployment_includes_reviewed_cms_seed(self):
+  ignore=(ROOT/'.dockerignore').read_text().splitlines()
+  self.assertNotIn('collection',ignore)
+  self.assertIn('!collection/cms-pages.json',ignore)
+  self.assertIn('!collection/cms-posts.json',ignore)
   for name in ['Dockerfile','docker/wpcli/Dockerfile']:
    source=(ROOT/name).read_text()
    self.assertIn('COPY collection/cms-pages.json collection/cms-posts.json /workspace/collection/',source)

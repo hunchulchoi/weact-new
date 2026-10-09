@@ -3,7 +3,9 @@
 artifacts
 tests
 docs
-collection
+collection/*
+!collection/cms-pages.json
+!collection/cms-posts.json
 **/__pycache__
 .env
 .env.*
