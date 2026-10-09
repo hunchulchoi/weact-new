@@ -40,6 +40,10 @@ WEACT_STAGE_TEST_ALLOW=1 .venv/bin/python -m unittest discover -s tests -p test_
 - [업로드 설계](docs/upload-design.md), [사진 구현](docs/media-implementation.md)
 - [도메인 구현](docs/domain-implementation.md), [체크포인트](docs/checkpoints.md)
 - [agy 수집 지침](docs/agy-collection-task.md), [수집 계약](contracts/collection.schema.json)
+- [합성 시험 이관 dry-run](docs/migration-dry-run.md), [이관 실행·복구 설계](docs/migration-trial-design.md)
+
+이관 dry-run은 관리자 CLI 전용이며 현재 DB 충돌을 읽기만 한다.
+합성25행 입력을 검사하고 기존 개체는 덮어쓰지 않는다. apply/retry/rollback은 후속 작업이다.
 
 ```sh
 .venv/bin/python scripts/validate_collection.py collection/records.jsonl

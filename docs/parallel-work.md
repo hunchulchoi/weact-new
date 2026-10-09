@@ -103,3 +103,15 @@ DB·MinIO는 사용자 지정 stage.devfor.link만 사용한다. 기존 .env와 
   실패한 DELETE 뒤 orphan1건도 확인했다. exact 소유·참조/진행작업0을 검사해 정리했다.
   모든 worker의 stage 동결 보고를 받은 뒤 기본 데이터 감사와 통합166 회귀를 시작한다.
   개발 파일 작업은 병렬로 유지하고, 공용 stage fixture 검수는 root 한 실행으로 제한한다.
+
+## CP23 · 이관 입력과 read-only dry-run
+
+- root: migration 계약/schema, Manifest/DryRun 코어·CLI, admin/path/충돌/비활성 종과
+  stage 쓰기0·반복 보고 검수. 실제 백업/apply/retry/rollback은 후속 범위다.
+- agy e159: 별도 합성25행 trial input 및 offline PHP306 assertions/runner를 실제 작성.
+  missing fields·원본 계약 혼입·enum/date/type·중복·source_key 공백 RED→GREEN 후3파일 동결.
+- internal review: 소스/설계 읽기만 수행. stored precision에서 weight가0이 되는 결함과
+  species 조회 누락·PAD SPACE source identity 위험을 발견. root 각각 RED→GREEN 보강.
+- domain16테이블을 정렬한 전체 row SHA로 dry-run 전후 비교했다. 관계 테이블은
+  단일 id를 가정하지 않는다. HTTP 차단/SELECT 강제로 dry-run 부작용을 검사한다.
+- worker stage 작업은 계속 동결하며 전체170 회귀는 root가 직렬 실행한다.

@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "WEACT synthetic migration trial 1.0",
+  "description": "Input shape, not an apply authorization. Runtime validates missing explicit fields, duplicate identities and Animal cross-field/date rules. Maximum raw input bytes 1048576.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "fixture_origin",
+    "manifest_version",
+    "records"
+  ],
+  "properties": {
+    "fixture_origin": {
+      "const": "synthetic"
+    },
+    "manifest_version": {
+      "const": "1.0"
+    },
+    "records": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_system",
+          "source_key",
+          "source_url",
+          "entity_kind",
+          "mapped"
+        ],
+        "properties": {
+          "source_system": {
+            "const": "synthetic_fixture"
+          },
+          "source_key": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 191,
+            "pattern": "^[^ \\u0000-\\u001f\\u007f](?:[^\\u0000-\\u001f\\u007f]*[^ \\u0000-\\u001f\\u007f])?$",
+            "description": "No ASCII edge spaces or control characters; preserves exact source identity under MariaDB PAD SPACE uniqueness."
+          },
+          "source_url": {
+            "type": "string",
+            "maxLength": 2048,
+            "pattern": "^https://example\\.org/synthetic/[^?#]*$"
+          },
+          "entity_kind": {
+            "enum": [
+              "animal",
+              "content",
+              "page"
+            ]
+          },
+          "mapped": {
+            "type": "object"
+          },
+          "media": {
+            "type": "array",
+            "description": "Nonempty media is needs_review; files and rights are not validated in CP23."
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "entity_kind": {
+                  "const": "animal"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "mapped": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "public_id": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                    },
+                    "slug": {
+                      "type": "string",
+                      "maxLength": 191,
+                      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "species_code": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+                    },
+                    "sex": {
+                      "enum": [
+                        "male",
+                        "female",
+                        "unknown"
+                      ]
+                    },
+                    "neuter_status": {
+                      "enum": [
+                        "neutered",
+                        "intact",
+                        "scheduled",
+                        "unknown"
+                      ]
+                    },
+                    "birth_precision": {
+                      "enum": [
+                        "exact",
+                        "month",
+                        "year",
+                        "estimated",
+                        "unknown"
+                      ]
+                    },
+                    "age_observed_months": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0,
+                      "maximum": 65535
+                    },
+                    "weight_kg": {
+                      "type": [
+                        "string",
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "is_hall_of_fame": {
+                      "type": "boolean"
+                    },
+                    "protection_status": {
+                      "enum": [
+                        "in_care",
+                        "deceased"
+                      ]
+                    },
+                    "adoption_status": {
+                      "enum": [
+                        "available",
+                        "adopted"
+                      ]
+                    },
+                    "application_status": {
+                      "enum": [
+                        "open",
+                        "under_review",
+                        "closed"
+                      ]
+                    },
+                    "publication_status": {
+                      "enum": [
+                        "draft",
+                        "published",
+                        "hidden",
+                        "archived"
+                      ]
+                    },
+                    "birth_date": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date"
+                    },
+                    "age_observed_on": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date"
+                    },
+                    "weight_measured_on": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date"
+                    },
+                    "rescue_date": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date"
+                    },
+                    "breed_label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 64
+                    },
+                    "size_label": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 64
+                    },
+                    "rescue_location": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 255
+                    },
+                    "rescue_project": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 191
+                    },
+                    "health_text": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 65535
+                    },
+                    "personality_text": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 65535
+                    },
+                    "care_notes": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 65535
+                    },
+                    "rescue_background": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 65535
+                    },
+                    "adoption_application_url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 65535
+                    },
+                    "foster_application_url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 65535
+                    }
+                  },
+                  "description": "Partial mapped objects remain needs_review. Runtime requires explicit identity/name/species/sex/4 axes/Hall before ready and applies Animal cross-field checks."
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

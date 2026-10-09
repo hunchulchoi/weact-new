@@ -76,6 +76,7 @@ final class Animal
                 throw new \DomainException('Weight must be positive kg');
             }
             $data['weight_kg'] = round((float)$data['weight_kg'],3);
+            if ($data['weight_kg']<=0) { throw new \DomainException('Weight must remain positive at stored precision'); }
         }
         foreach (['adoption_application_url','foster_application_url'] as $key) {
             if ($data[$key] !== null && !self::safeUrl($data[$key])) {

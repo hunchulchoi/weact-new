@@ -333,3 +333,27 @@
   총수 간섭 검사도 이번 실행에서 통과했다. 결과: artifacts/full-cp22.txt.
 - 최종 stage audit: animals155/assets139/variants556/contents3,
   cache animal/asset/user 및 GC asset 잔여0. 로컬 DB/MinIO는 실행하지 않았다.
+
+## CP23 · 합성 이관 입력과 관리자 read-only dry-run
+
+- 기존 collection 관찰 계약과 별도 trial1.0 계약/합성25행을 만들었다.
+  agy offline RED→입력1MiB/1000행·필수 명시 필드·enum/date/type·중복·원본 계약
+  혼입·unsupported content/media 검사를 구현,306 assertions GREEN(root0.375s).
+- root pure/admin/path/CLI/충돌/DB 오류 검사를 구현했다. 실제 WP-CLI에서 user 없는
+  실행은 거절하고 기존 관리자는 read_only=true/can_apply=false JSON을 받는다.
+  원본 URL fetch나 DB/S3 쓰기를 수행하지 않으며 apply 명령은 등록하지 않았다.
+- root stage2회 보고 동일, domain16테이블의 전체 row serialization SHA 불변,
+  HTTP 요청 차단 및 SELECT 외 SQL 거절 확인. 합성25행 offline ready25와 달리
+  stage의 기존 UUID/slug 충돌25는 needs_review다(ready0/rejected0). 덮어쓰지 않았다.
+  schema+offline+실제CLI/stage 집중3 GREEN(6.488s), 후속 stage7 assertions GREEN.
+- read-only review3건 RED→GREEN: 저장3자리에서0이 되는 weight0.0001을 domain에서
+  거절, 실제 active species SELECT 추가, source_key의 ASCII 앞뒤 공백을 거절.
+  stage utf8mb4_bin PAD SPACE 비교도 확인했다. domain10 GREEN(1.779s).
+- input/schema/현재 구현과 backup/durable intent/child 소유권/중단 reconciliation/
+  부분 rollback 계획을 구분했다. 초기 draft 생성 시 provenance를 Repository 소유
+  트랜잭션에 함께 commit해야 한다. #22 apply/retry/rollback 검수는 남아 In Progress다.
+- 최종 전체170 GREEN(449.281s, 기존 단일 사진 fixture 검사1건 생략),
+  artifacts/full-cp23.txt. CP21/22 캐시·경로·권한·preview 및 기존 브라우저/스키마/
+  S3 회귀와 새 이관4 tests를 통합했다. 모든 worker stage 작업은 동결 상태였다.
+- 최종 stage audit: animals155/assets139/variants556/contents3,
+  cache animal/asset/user 및 GC asset 잔여0. 로컬 DB/MinIO는 실행하지 않았다.
