@@ -1,5 +1,6 @@
 """Read-only browser identity checks against the running stage-backed site."""
 import pathlib
+import hashlib
 import unittest
 from playwright.sync_api import sync_playwright
 from tests import test_public_browser
@@ -21,8 +22,23 @@ class BrandBrowserTests(unittest.TestCase):
                     href = page.locator('link[rel=icon]').get_attribute('href')
                     response = context.request.get(href)
                     self.assertEqual(response.status, 200)
-                    self.assertIn('image/svg+xml', response.headers.get('content-type',''))
-                    self.assertIn('#713b49', response.text())
+                    self.assertTrue(href.endswith('/logo_favicon_32x32.ico'))
+                    self.assertIn('image/x-icon', response.headers.get('content-type',''))
+                    self.assertEqual(hashlib.sha256(response.body()).hexdigest(), '76b56e0fe2df905894c3f3c735b7fc3f2f96179c7995623d4c6f705f76afdb48')
+                    logos = page.locator('a.brand img.brand-logo')
+                    self.assertEqual(logos.count(), 2)
+                    for logo in logos.all():
+                        logo.evaluate('(e) => e.decode()')
+                        self.assertTrue(logo.get_attribute('src').endswith('/logo_c.svg'))
+                        self.assertEqual(logo.get_attribute('alt'), 'WEACT')
+                        box = logo.bounding_box()
+                        self.assertAlmostEqual(box['width']/box['height'], 149.24/80.8, places=2)
+                        self.assertGreater(box['height'], 35)
+                        self.assertEqual(logo.evaluate("e => getComputedStyle(e.parentElement, '::after').content"), 'none')
+                    self.assertEqual(page.get_by_role('link', name='WEACT 홈', exact=True).count(), 2)
+                    logo_response = context.request.get(logos.first.get_attribute('src'))
+                    self.assertEqual(logo_response.status, 200)
+                    self.assertEqual(hashlib.sha256(logo_response.body()).hexdigest(), 'c2cb8274fcadd332f69efc30f04e95f9a067260b199fea8ff5715c99c727383e')
                     # Trigger lazy card photographs before the full-page artifact.
                     for photo in page.locator('.animal-card img').all():
                         photo.scroll_into_view_if_needed()

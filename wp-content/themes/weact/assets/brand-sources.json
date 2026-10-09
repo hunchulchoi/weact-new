@@ -1,0 +1,18 @@
+{
+  "logo_c.svg": {
+    "source_url": "https://weactkorea.org/base/img/logo_c.svg",
+    "sha256": "c2cb8274fcadd332f69efc30f04e95f9a067260b199fea8ff5715c99c727383e",
+    "observed_at": "2026-10-09T03:04:13.283441+00:00",
+    "reference_page": "https://weactkorea.org/default/",
+    "reference": "/default/inc/layout.css: header .logo_color and footer .footerLogo",
+    "transformations": []
+  },
+  "logo_favicon_32x32.ico": {
+    "source_url": "https://weactkorea.org/base/img/logo_favicon_32x32.ico",
+    "sha256": "76b56e0fe2df905894c3f3c735b7fc3f2f96179c7995623d4c6f705f76afdb48",
+    "observed_at": "2026-10-09T03:04:13.284143+00:00",
+    "reference_page": "https://weactkorea.org/default/",
+    "reference": "HTML link[rel=\"shortcut icon\"]",
+    "transformations": []
+  }
+}
