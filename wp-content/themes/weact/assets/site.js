@@ -50,6 +50,25 @@
   };
   const cancelSearch = () => clearTimeout(searchTimer);
   const node = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const icon = (path) => '<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="'+path+'" fill="currentColor"/></svg>';
+  const ICONS = {
+    dog: icon('M8 1.6c-.7 0-1.3.4-1.6 1L5.2 5.1 2.8 4.4a.8.8 0 0 0-.9.5l-.4 1.2a.8.8 0 0 0 .5.9l2.2.8-.2 2.6c1 .7 2.2 1.1 3.5 1.1s2.5-.4 3.5-1.1l-.2-2.6 2.2-.8a.8.8 0 0 0 .5-.9l-.4-1.2a.8.8 0 0 0-.9-.5l-2.4.7L9.6 2.6A1.8 1.8 0 0 0 8 1.6Zm-2.2 9.2c-.5.5-.8 1.2-.8 2 0 .7.6 1.2 1.2 1.2h3.6c.6 0 1.2-.5 1.2-1.2 0-.8-.3-1.5-.8-2-.7.3-1.5.5-2.2.5s-1.5-.2-2.2-.5Z'),
+    cat: icon('M2.2 4.2 4.5 5.4A4.8 4.8 0 0 1 8 4.2c1.3 0 2.5.4 3.5 1.2l2.3-1.2.8 1.6-1.7 1A4.8 4.8 0 0 1 12.8 9c0 2.4-2.1 4.3-4.8 4.3S3.2 11.4 3.2 9c0-.8.2-1.6.5-2.2l-1.7-1 .2-1.6Zm3.3 4.3a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm5 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z'),
+    rabbit: icon('M5 1.5c-.8 0-1.5.9-1.5 2.2 0 .8.3 1.5.7 1.9A3.8 3.8 0 0 0 2.5 9c0 2.2 2.1 4 4.7 4h1.6c2.6 0 4.7-1.8 4.7-4a3.8 3.8 0 0 0-1.7-3.4c.4-.4.7-1.1.7-1.9 0-1.3-.7-2.2-1.5-2.2-.6 0-1.2.5-1.4 1.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C6.2 2 5.6 1.5 5 1.5ZM6.2 9.2a1 1 0 1 1-2 0 1 1 0 0 1 2 0Zm5.6 0a1 1 0 1 1-2 0 1 1 0 0 1 2 0Z'),
+    goat: icon('M3 5.2 1.6 3.4l1.4-.8L4.5 4c.9-.6 2-1 3.1-1.1V1.5h1.4v1.4c1.1.1 2.2.5 3.1 1.1l1.5-1.4 1.4.8L13 5.2c.6.9 1 2 1 3.1 0 2.8-2.5 5-5.5 5h-.5c-3 0-5.5-2.2-5.5-5 0-1.1.4-2.2 1-3.1Zm3.2 3.3a1.1 1.1 0 1 0-2.2 0 1.1 1.1 0 0 0 2.2 0Zm5.8 0a1.1 1.1 0 1 0-2.2 0 1.1 1.1 0 0 0 2.2 0Z'),
+    unknown: icon('M8 1.5A6.5 6.5 0 1 0 14.5 8 6.5 6.5 0 0 0 8 1.5Zm0 2.2a1.8 1.8 0 0 1 1.8 1.9c0 1.1-.6 1.6-1.2 2.1-.5.4-.8.7-.8 1.3v.4H6.7v-.5c0-1 .5-1.5 1.1-2 .6-.5.9-.8.9-1.3a.9.9 0 0 0-.9-.9.9.9 0 0 0-.9.9H5.2A2.8 2.8 0 0 1 8 3.7ZM8.8 11.8a.9.9 0 1 1-.9-.9.9.9 0 0 1 .9.9Z'),
+    female: icon('M8 1.5A4.2 4.2 0 1 0 9.7 9.3l1.1 1.1H12v1.5h-1.2v1.2H9.3v-1.2H7.5V10.4h1.2l-1-1A4.2 4.2 0 0 0 8 1.5Zm0 1.5a2.7 2.7 0 1 1 0 5.4 2.7 2.7 0 0 1 0-5.4Z'),
+    male: icon('M9.2 1.5h5.3V6.8h-1.5V4.6L10.5 7c.6.8 1 1.8 1 2.9A4.4 4.4 0 1 1 7.1 5.5c1.1 0 2.1.4 2.9 1l2.5-2.5H9.2V1.5ZM6.1 8.4a2.9 2.9 0 1 0 0 5.8 2.9 2.9 0 0 0 0-5.8Z'),
+    weight: icon('M3.2 3.5h9.6c.7 0 1.2.5 1.2 1.2v8.1c0 .7-.5 1.2-1.2 1.2H3.2c-.7 0-1.2-.5-1.2-1.2V4.7c0-.7.5-1.2 1.2-1.2Zm1.3 1.5v7.5h7V5H4.5Zm3.5-.2a1.2 1.2 0 1 1 0-2.4 1.2 1.2 0 0 1 0 2.4Zm0 2.6c-1.4 0-2.5 1-2.5 2.4h5c0-1.4-1.1-2.4-2.5-2.4Z'),
+  };
+  function chip(kind, iconKey, label) {
+    const el = node('span', 'animal-chip animal-chip--'+kind);
+    const mark = node('span', 'animal-chip-icon');
+    mark.setAttribute('aria-hidden', 'true');
+    mark.innerHTML = ICONS[iconKey] || ICONS.unknown;
+    el.append(mark, document.createTextNode(label));
+    return el;
+  }
   function card(animal) {
     const link = node('a', 'animal-card');
     const detail = new URL(home, location.origin); detail.searchParams.set('animal', animal.public_id); link.href = detail;
@@ -62,11 +81,20 @@
       image.sizes = '(max-width:760px) 45vw, 23vw'; photo.append(image);
     } else photo.append(node('div','image-fallback','사진을 준비하고 있어요'));
     photo.append(node('span','animal-badge',animal.is_hall_of_fame ? '명예의 전당' : animal.adoption_status === 'adopted' ? '입양 완료' : animal.application_status === 'open' ? '가족을 기다려요' : '만남을 준비해요'));
-    const meta = node('div','animal-meta');
-    const species = {dog:'개',cat:'고양이',rabbit:'토끼',goat:'염소',unknown:'종류 확인 중'}[animal.species_code] || animal.species_code;
-    const sex = {male:'남아',female:'여아',unknown:'성별 확인 중'}[animal.sex] || '성별 확인 중';
-    [species,sex,animal.weight_kg === null ? '체중 확인 중' : `${animal.weight_kg} kg`].forEach(text => meta.append(node('span','',text)));
-    link.append(photo,node('h3','',animal.name),meta); return link;
+    const foot = node('div', 'animal-card-foot');
+    foot.append(node('h3', '', animal.name));
+    const meta = node('div', 'animal-meta');
+    const speciesCode = ['dog','cat','rabbit','goat'].includes(animal.species_code) ? animal.species_code : 'unknown';
+    const species = {dog:'개',cat:'고양이',rabbit:'토끼',goat:'염소',unknown:'종류 확인 중'}[speciesCode];
+    const sexKey = ['male','female'].includes(animal.sex) ? animal.sex : 'unknown';
+    const sex = {male:'남아',female:'여아',unknown:'성별 확인 중'}[sexKey];
+    meta.append(
+      chip('species', speciesCode, species),
+      chip('sex', sexKey === 'unknown' ? 'unknown' : sexKey, sex),
+      chip('weight', 'weight', animal.weight_kg === null ? '체중 확인 중' : `${animal.weight_kg} kg`)
+    );
+    foot.append(meta);
+    link.append(photo, foot); return link;
   }
   function syncTabButtons() {
     document.querySelectorAll('[data-tab]').forEach(b =>
