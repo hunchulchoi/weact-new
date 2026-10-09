@@ -1,0 +1,223 @@
+.weact-workspace {
+  --ws-paper: #fdfdfd;
+  --ws-ink: #243c38;
+  --ws-muted: #596b66;
+  --ws-brand: #086872;
+  --ws-brand-hover: #005b69;
+  --ws-accent: #146d63;
+  --ws-line: #d8e3df;
+  --ws-surface: #f1f6f4;
+  --ws-brand-soft: #e5f1ee;
+  --ws-radius: 10px;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  min-height: 100vh;
+  background: var(--ws-paper);
+  color: var(--ws-ink);
+  font-family: "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  word-break: keep-all;
+}
+
+.weact-workspace * { box-sizing: border-box; }
+
+.weact-workspace__side {
+  border-right: 1px solid var(--ws-line);
+  background: var(--ws-surface);
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.weact-workspace__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.weact-workspace__brand img {
+  width: 110px;
+  height: auto;
+  display: block;
+}
+
+.weact-workspace__actor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ws-muted);
+}
+
+.weact-workspace__nav {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  overflow: auto;
+}
+
+.weact-workspace__group-label {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ws-muted);
+}
+
+.weact-workspace__group-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.weact-workspace__nav-btn {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--ws-ink);
+  border-radius: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.weact-workspace__nav-btn:hover,
+.weact-workspace__nav-btn[aria-current="page"] {
+  background: var(--ws-brand-soft);
+  color: var(--ws-brand);
+}
+
+.weact-workspace__main {
+  padding: 28px 32px;
+  min-width: 0;
+}
+
+.weact-workspace__logout,
+.weact-workspace__btn {
+  border: 1px solid var(--ws-line);
+  background: var(--ws-paper);
+  color: var(--ws-ink);
+  border-radius: 8px;
+  padding: 8px 12px;
+  cursor: pointer;
+  font: inherit;
+}
+
+.weact-workspace__btn--primary {
+  background: var(--ws-brand);
+  border-color: var(--ws-brand);
+  color: #fff;
+}
+
+.weact-workspace__btn--primary:hover { background: var(--ws-brand-hover); }
+
+.weact-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.weact-panel__title {
+  margin: 0 0 6px;
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.weact-panel__meta {
+  margin: 0;
+  color: var(--ws-muted);
+  font-size: 14px;
+}
+
+.weact-panel__link {
+  color: var(--ws-brand);
+  font-size: 14px;
+}
+
+.weact-grid__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+
+.weact-grid__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ws-muted);
+}
+
+.weact-grid__field input,
+.weact-grid__field select {
+  min-width: 160px;
+  border: 1px solid var(--ws-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #fff;
+  color: var(--ws-ink);
+  font: inherit;
+}
+
+.weact-grid__table-wrap {
+  overflow: auto;
+  border: 1px solid var(--ws-line);
+  border-radius: var(--ws-radius);
+  background: #fff;
+}
+
+.weact-grid__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.weact-grid__table th,
+.weact-grid__table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--ws-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.weact-grid__table th {
+  background: var(--ws-surface);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.weact-grid__state {
+  padding: 28px 16px;
+  text-align: center;
+  color: var(--ws-muted);
+}
+
+.weact-grid__state--error { color: #8a2f2f; }
+
+.weact-grid__pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--ws-muted);
+}
+
+.weact-grid__pager-actions { display: flex; gap: 8px; }
+
+@media (max-width: 900px) {
+  .weact-workspace { grid-template-columns: 1fr; }
+  .weact-workspace__side { border-right: 0; border-bottom: 1px solid var(--ws-line); }
+}

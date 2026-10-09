@@ -1,0 +1,344 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEditor, EditorContent } from '@tiptap/react';
+import sanitizeHtml from 'sanitize-html';
+import type { BlogEditorProps, EditorSaveInput, StoryCategory } from '@/contracts/cms';
+import { buildExtensions } from '@/lib/editor/extensions';
+import { CATEGORIES, isStoryResource, statusLabel } from '@/lib/editor/document';
+import { normalizeCmsMediaUrl } from '@/lib/media-url';
+import './blog-editor.css';
+
+type BusyKind = 'draft' | 'save' | 'publish' | 'preview' | 'upload' | null;
+
+const LEGACY_TAGS = [
+  'p','h1','h2','h3','h4','h5','h6','blockquote','ul','ol','li','a','img','figure','figcaption','caption',
+  'table','thead','tbody','tfoot','tr','th','td','strong','em','b','i','u','s','br','hr','div','span','pre','code',
+];
+const LEGACY_ATTRS = {
+  a: ['href'],
+  img: ['src', 'alt', 'width', 'height'],
+  td: ['colspan', 'rowspan'],
+  th: ['colspan', 'rowspan'],
+  '*': ['class'], // wp-image-* and layout classes identify existing media
+};
+
+/** Read-only bodies are only ever rendered after sanitize-html cleanup. */
+export function sanitizeLegacy(html: string): string {
+  return sanitizeHtml(html, {
+    allowedTags: LEGACY_TAGS,
+    allowedAttributes: LEGACY_ATTRS,
+    allowedSchemes: ['https', 'http'],
+    disallowedTagsMode: 'discard',
+    transformTags: {
+      img: (tagName, attrs) => {
+        const src = attrs.src ? normalizeCmsMediaUrl(attrs.src) : null;
+        const { src: _source, ...identity } = attrs;
+        return { tagName, attribs: src ? { ...identity, src } : identity };
+      },
+    },
+  });
+}
+
+export function BlogEditor(props: BlogEditorProps) {
+  const { initialDocument, onSave, onPreview, onUpload, media } = props;
+  const [document, setDocument] = useState(initialDocument);
+  const [title, setTitle] = useState(initialDocument.title);
+  const [category] = useState<StoryCategory | null>(initialDocument.category);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState<BusyKind>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [composing, setComposing] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const galleryRef = useRef<HTMLInputElement>(null);
+  const busyRef = useRef(false);
+  const changeRef = useRef(0);
+
+  const ops = initialDocument.operations;
+  const canView = ops.view;
+  const canEdit = ops.edit;
+  const editable = canView && canEdit && initialDocument.compatibility.editable;
+
+  const bump = useCallback(() => { changeRef.current += 1; setDirty(true); }, []);
+
+  const editor = useEditor({
+    extensions: buildExtensions(),
+    content: editable ? initialDocument.html : '',
+    immediatelyRender: false,
+    onUpdate: bump,
+  });
+
+  // Track IME composition without touching the editor's own input handling.
+  useEffect(() => {
+    const dom = editor?.view.dom;
+    if (!dom) return;
+    const start = () => setComposing(true);
+    const end = () => setComposing(false);
+    dom.addEventListener('compositionstart', start);
+    dom.addEventListener('compositionend', end);
+    return () => { dom.removeEventListener('compositionstart', start); dom.removeEventListener('compositionend', end); };
+  }, [editor]);
+
+  // Warn before leaving with unsaved changes.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const input = useCallback(
+    (intent: EditorSaveInput['intent']): EditorSaveInput & { changeCount: number } => ({
+      id: document.id,
+      resource: document.resource,
+      version: document.version,
+      title: title.trim(),
+      html: editor ? editor.getHTML() : initialDocument.html,
+      category,
+      intent,
+      changeCount: changeRef.current,
+    }),
+    [document, title, category, editor, initialDocument.html],
+  );
+
+  const guard = useCallback(
+    async <T,>(kind: Exclude<BusyKind, null>, run: () => Promise<T>): Promise<T | undefined> => {
+      if (busyRef.current) return undefined;
+      busyRef.current = true;
+      setBusy(kind);
+      setError('');
+      setNotice('');
+      try {
+        return await run();
+      } catch (cause) {
+        // Input state is kept as-is; publishing UI reverts because the document never changes.
+        setError(cause instanceof Error ? '처리하지 못했습니다. 잠시 후 다시 시도해 주세요. 입력은 그대로 유지됩니다.' : '작업에 실패했습니다. 입력은 그대로 유지됩니다.');
+        return undefined;
+      } finally {
+        busyRef.current = false;
+        setBusy(null);
+      }
+    },
+    [],
+  );
+
+  const save = useCallback(
+    (intent: 'draft' | 'save' | 'publish') =>
+      guard(intent, async () => {
+        if (!onSave) return;
+        const pending = input(intent);
+        const saved = await onSave(pending);
+        setDocument(saved);
+        setCategoryIfAllowed(saved.category);
+        // Only clear the dirty flag when nothing was typed after the save snapshot.
+        if (changeRef.current === pending.changeCount) setDirty(false);
+        setNotice(intent === 'publish' ? '게시했습니다.' : intent === 'draft' ? '임시 저장했습니다.' : '저장했습니다.');
+      }),
+    [guard, onSave, input],
+  );
+
+  // Category cannot leave the source's permitted set; the contract carries the
+  // current value only, so changes are blocked until an allow-list exists.
+  const setCategoryIfAllowed = useCallback((_next: StoryCategory | null) => {}, []);
+
+  const preview = useCallback(
+    () =>
+      guard('preview', async () => {
+        if (!onPreview) return;
+        const url = await onPreview(input('save'));
+        // The preview contract returns a URL; only same-origin pages may embed.
+        const parsed = new URL(url, window.location.origin);
+        if (parsed.origin !== window.location.origin || !/^https?:$/.test(parsed.protocol)) {
+          setError('미리보기 주소를 확인할 수 없습니다.');
+          return;
+        }
+        setPreviewUrl(parsed.href);
+      }),
+    [guard, onPreview, input],
+  );
+
+  const upload = useCallback(
+    (files: FileList | null) => {
+      if (!files?.length || !onUpload || !editor) return;
+      void guard('upload', async () => {
+        const assets = await onUpload([...files]);
+        const prepared = assets.map(asset => {
+          const src = normalizeCmsMediaUrl(asset.url);
+          if (!src) throw new Error('사진 주소를 확인해 주세요.');
+          return { ...asset, url: src };
+        });
+        for (const asset of prepared) {
+          editor.chain().focus().setImage({ src: asset.url, alt: asset.alt }).run();
+        }
+      });
+    },
+    [guard, onUpload, editor],
+  );
+
+  if (!canView) {
+    return (
+      <section className="blog-editor blog-editor--readonly" aria-label="열람 불가">
+        <div className="be-warn" role="alert">
+          <strong>이 글을 볼 권한이 없습니다.</strong>
+          <p>목록으로 돌아가 다른 글을 선택해 주세요.</p>
+        </div>
+      </section>
+    );
+  }
+
+  const readOnlyBody = (
+    <>
+      {initialDocument.compatibility.warnings.length > 0 && (
+        <div className="be-warn" role="alert">
+          <strong>{canEdit ? '이 글은 편집기로 열 수 없는 형식입니다.' : '읽기 전용입니다.'}</strong>
+          <ul>
+            {initialDocument.compatibility.warnings.map((warning, i) => (
+              <li key={i}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <article className="be-legacy" dangerouslySetInnerHTML={{ __html: sanitizeLegacy(initialDocument.html) }} />
+    </>
+  );
+
+  if (!editable) {
+    return (
+      <section className="blog-editor blog-editor--readonly" aria-label="읽기 전용 원문">
+        <div className="be-readonly-head">
+          <h2>{initialDocument.title}</h2>
+          <span className="be-status">{statusLabel(initialDocument)}</span>
+        </div>
+        {readOnlyBody}
+      </section>
+    );
+  }
+
+  const saveDisabled = busy !== null || composing || !onSave;
+  const draftable = document.status !== 'publish';
+
+  return (
+    <section className="blog-editor" aria-label="블로그 편집기">
+      <div className="be-sticky">
+      <div className="be-toolbar" role="toolbar" aria-label="문서 정보">
+        <label className="be-field be-title">
+          제목
+          <input value={title} maxLength={240} onChange={(e) => { setTitle(e.target.value); bump(); }} />
+        </label>
+        {isStoryResource(document) && (
+          <label className="be-field be-category">
+            분류
+            <select value={category ?? ''} disabled title="분류 이동은 권한 목록이 확정된 뒤 열립니다">
+              <option value={category ?? ''}>{category ? CATEGORIES[category] : '분류 없음'}</option>
+            </select>
+          </label>
+        )}
+        <span className="be-status">{statusLabel(document)}{dirty ? ' · 저장하지 않은 변경' : ''}</span>
+      </div>
+
+      <div className="be-toolbar be-toolbar--actions" role="toolbar" aria-label="서식 도구">
+        <button type="button" disabled={!editor} aria-pressed={editor?.isActive('bold')} onClick={() => editor?.chain().focus().toggleBold().run()}>굵게</button>
+        <button type="button" disabled={!editor} aria-pressed={editor?.isActive('italic')} onClick={() => editor?.chain().focus().toggleItalic().run()}>기울임</button>
+        <select
+          aria-label="글자 크기"
+          disabled={!editor}
+          value={editor?.isActive('heading', { level: 2 }) ? 'h2' : editor?.isActive('heading', { level: 3 }) ? 'h3' : 'p'}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === 'p') editor?.chain().focus().setParagraph().run();
+            else editor?.chain().focus().setHeading({ level: Number(v === 'h2' ? 2 : 3) as 2 | 3 }).run();
+          }}
+        >
+          <option value="p">본문</option>
+          <option value="h2">큰 제목</option>
+          <option value="h3">중간 제목</option>
+        </select>
+        <span className="be-sep" aria-hidden="true" />
+        <button type="button" disabled={!editor} aria-pressed={editor?.isActive({ textAlign: 'left' })} onClick={() => editor?.chain().focus().setTextAlign('left').run()}>왼쪽</button>
+        <button type="button" disabled={!editor} aria-pressed={editor?.isActive({ textAlign: 'center' })} onClick={() => editor?.chain().focus().setTextAlign('center').run()}>가운데</button>
+        <button type="button" disabled={!editor} aria-pressed={editor?.isActive({ textAlign: 'right' })} onClick={() => editor?.chain().focus().setTextAlign('right').run()}>오른쪽</button>
+        <span className="be-sep" aria-hidden="true" />
+        <button type="button" disabled={!editor} aria-pressed={editor?.isActive('bulletList')} onClick={() => editor?.chain().focus().toggleBulletList().run()}>· 목록</button>
+        <button type="button" disabled={!editor} aria-pressed={editor?.isActive('orderedList')} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1. 목록</button>
+        <span className="be-sep" aria-hidden="true" />
+        <button type="button" disabled={!editor || !onUpload} title={onUpload ? undefined : '사진 연결은 아직 준비되지 않았습니다'} onClick={() => fileRef.current?.click()}>사진</button>
+        <button type="button" disabled={!editor || !onUpload} title={onUpload ? undefined : '갤러리 연결은 아직 준비되지 않았습니다'} onClick={() => galleryRef.current?.click()}>갤러리</button>
+        <button type="button" disabled={!editor} onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>표</button>
+        <button
+          type="button"
+          disabled={!editor || !editor.schema.marks.link}
+          onClick={() => {
+            if (!editor) return;
+            const current = editor.getAttributes('link').href as string | undefined;
+            const url = window.prompt('링크 주소 (비우면 링크 해제)', current ?? 'https://');
+            if (url === null) return;
+            const trimmed = url.trim();
+            if (!trimmed) { editor.chain().focus().unsetLink().run(); return; }
+            let parsed: URL;
+            try { parsed = new URL(trimmed); } catch { setError('링크 주소를 확인해 주세요. http/https만 허용됩니다.'); return; }
+            if (!/^https?:$/.test(parsed.protocol)) { setError('링크는 http/https 주소만 사용할 수 있습니다.'); return; }
+            editor.chain().focus().extendMarkRange('link').setLink({ href: parsed.href }).run();
+          }}
+        >
+          링크
+        </button>
+      </div>
+      </div>
+
+      <EditorContent editor={editor} className="be-body" aria-label="본문" />
+
+      {media && media.length > 0 && canEdit && (
+        <div className="be-media" aria-label="미디어 보관함">
+          {media.map((asset) => (
+            <button
+              type="button"
+              key={asset.id}
+              className="be-media-item"
+              disabled={!normalizeCmsMediaUrl(asset.url)}
+              onClick={() => { const src = normalizeCmsMediaUrl(asset.url); if (src) editor?.chain().focus().setImage({ src, alt: asset.alt }).run(); }}
+              title={asset.caption || asset.alt}
+            >
+              {normalizeCmsMediaUrl(asset.url) ? <img src={normalizeCmsMediaUrl(asset.url)!} alt={asset.alt} width={asset.width} height={asset.height} /> : '사진 확인 필요'}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
+      <input ref={galleryRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
+
+      <div className="be-footer">
+        <p className="be-message" role="status" aria-live="polite">{error || notice}{composing ? ' · 입력 중…' : ''}</p>
+        <div className="be-actions">
+          {draftable ? (
+            <button type="button" className="be-secondary" disabled={saveDisabled} onClick={() => save('draft')}>
+              {busy === 'draft' ? '저장 중…' : '임시 저장'}
+            </button>
+          ) : (
+            <button type="button" className="be-secondary" disabled={saveDisabled} title="공개된 글은 임시 저장으로 내릴 수 없습니다" onClick={() => save('save')}>
+              {busy === 'save' ? '저장 중…' : '저장'}
+            </button>
+          )}
+          <button type="button" className="be-secondary" disabled={!onPreview || busy !== null} title={onPreview ? undefined : '미리보기는 아직 연결되지 않았습니다'} onClick={preview}>
+            {busy === 'preview' ? '불러오는 중…' : '미리보기'}
+          </button>
+          <button type="button" className="be-primary" disabled={saveDisabled} onClick={() => save('publish')}>
+            {busy === 'publish' ? '게시 중…' : '게시'}
+          </button>
+        </div>
+      </div>
+
+      {previewUrl !== null && (
+        <div className="be-preview" role="dialog" aria-label="미리보기">
+          <div className="be-preview-head">
+            <strong>비공개 미리보기</strong>
+            <button type="button" onClick={() => setPreviewUrl(null)}>닫기</button>
+          </div>
+          <iframe className="be-preview-frame" title="미리보기 페이지" sandbox="allow-same-origin" src={previewUrl} />
+        </div>
+      )}
+    </section>
+  );
+}
