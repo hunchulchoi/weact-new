@@ -1,4 +1,4 @@
-"""Offline CMS attachment pipeline and access fences."""
+"""Offline CMS attachment pipeline, public board images and access fences."""
 import unittest
 from tests import test_domain
 

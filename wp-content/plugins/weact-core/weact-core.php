@@ -7,9 +7,10 @@
  */
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
-foreach (['Animal','ExternalVideo','Policy','Schema','Cms','CmsMedia','Contents','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Maintenance','Collector','GarbageCollector','HtmlCache','ImageCache','MigrationManifest','MigrationDryRun','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+foreach (['Animal','ExternalVideo','Policy','Schema','Cms','CmsBoard','CmsMedia','Contents','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Maintenance','Collector','GarbageCollector','HtmlCache','ImageCache','MigrationManifest','MigrationDryRun','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
 \Weact\Admin::register();
 \Weact\Cms::register();
+\Weact\CmsBoard::register();
 (new \Weact\CmsMedia())->register();
 \Weact\Maintenance::register();
 \Weact\MigrationDryRun::register();

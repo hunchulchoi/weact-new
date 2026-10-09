@@ -163,6 +163,24 @@ final class Cms
         if($source)$row['source_reference']=['url'=>$source,'observed_at'=>get_post_meta($post->ID,'_weact_source_observed_at',true)?:null];
         return $row;
     }
+    public static function storyImage(\WP_Post $post,string $variant='card_640'): ?array
+    {
+        if(!self::isPublicPost($post) || !class_exists(CmsMedia::class))return null;
+        $id=(int)get_post_thumbnail_id($post->ID);
+        $first=static function(array $blocks)use(&$first):int{
+            foreach($blocks as$block){
+                $name=$block['blockName']??'';$attrs=$block['attrs']??[];
+                if(in_array($name,['core/image','core/cover'],true) && (int)($attrs['id']??0)>0)return (int)$attrs['id'];
+                if($name==='core/media-text' && (int)($attrs['mediaId']??0)>0)return (int)$attrs['mediaId'];
+                if($name==='core/gallery' && !empty($attrs['ids'][0]))return (int)$attrs['ids'][0];
+                $nested=$first($block['innerBlocks']??[]);if($nested)return $nested;
+            }
+            return 0;
+        };
+        if($id){$image=CmsMedia::publicImage($id,$post->ID,$variant);if($image)return $image;}
+        $id=$first(parse_blocks($post->post_content));
+        return $id?CmsMedia::publicImage($id,$post->ID,$variant):null;
+    }
     public static function publicStories(int $limit=24,int $offset=0,string $kind=''): array
     {
         if($limit<1 || $limit>100 || $offset<0 || !in_array($kind,['','story','notice','report'],true))throw new \DomainException('Invalid CMS pagination');

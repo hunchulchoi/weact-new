@@ -189,6 +189,31 @@ final class CmsMedia
         if($private)$url.=(str_contains($url,'?')?'&':'?').'_wpnonce='.rawurlencode(wp_create_nonce('wp_rest'));
         return $url;
     }
+    /** Public board projection; authentication never makes a draft eligible.
+     * URLs bind the exact saved owner and derivative identity. Bytes remain
+     * protected by serve()'s fresh publication/reference/integrity checks.
+     */
+    public static function publicImage(int $attachmentId,int $postId,string $variant='card_640'): ?array
+    {
+        if($attachmentId<1 || $postId<1 || !in_array($variant,self::VARIANTS,true))return null;
+        try{
+            $self=new self();$self->fresh($attachmentId,$postId);
+            $post=get_post($postId);$m=$self->manifest($attachmentId);
+            if(!$m || !Cms::isPublicPost($post) || !$self->uses($post,$attachmentId))return null;
+            $makeUrl=static function(string $name)use($attachmentId,$postId,$m):string{
+                $v=$m['variants'][$name];
+                return rest_url("weact/v1/cms-media/$postId/$attachmentId/{$m['uuid']}/v{$m['version']}/{$v['sha256']}/$name.webp");
+            };
+            $set=[];
+            foreach(str_starts_with($variant,'card_')?['card_320','card_640']:['detail_960','detail_1600']as$name){
+                $width=$m['variants'][$name]['width'];$set[$width]=$makeUrl($name).' '.$width.'w';
+            }
+            $alt=get_post_meta($attachmentId,'_wp_attachment_image_alt',true);
+            $alt=is_string($alt)?trim(function_exists('wp_strip_all_tags')?wp_strip_all_tags($alt):strip_tags($alt)):'';
+            $v=$m['variants'][$variant];
+            return ['url'=>$makeUrl($variant),'width'=>$v['width'],'height'=>$v['height'],'srcset'=>implode(', ',$set),'alt'=>$alt];
+        }catch(\Throwable $e){return null;}
+    }
     public function attachmentUrl($original,int $id): string
     {
         $private=Cms::canManage();$owner=$this->owner($id);
@@ -293,6 +318,8 @@ final class CmsMedia
                 if(!is_string($src) || !preg_match('~/weact/v1/cms-media/[0-9]+/([1-9][0-9]*)/[0-9a-f-]{36}/v[1-9][0-9]*/[0-9a-f]{64}/(card_320|card_640|detail_960|detail_1600)\.webp~',$src,$match))continue;
                 $id=(int)$match[1];$m=$self->manifest($id);
                 if(!$m || (!$self->uses($post,$id,$private) && !($private && current_user_can('edit_post',$id))) || (!Cms::isPublicPost($post) && !$private))continue;
+                $intrinsic=$m['variants'][$match[2]];
+                $tags->set_attribute('width',$intrinsic['width']);$tags->set_attribute('height',$intrinsic['height']);
                 $variants=str_starts_with($match[2],'card_')?['card_320','card_640']:['detail_960','detail_1600'];$set=[];
                 foreach($variants as$name){$v=$m['variants'][$name];$set[$v['width']]=$self->url($id,$name,$postId,$private).' '.$v['width'].'w';}
                 if(count($set)>1){$tags->set_attribute('srcset',implode(', ',$set));$tags->set_attribute('sizes','(max-width: 960px) 100vw, 960px');}

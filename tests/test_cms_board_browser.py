@@ -1,0 +1,72 @@
+"""Operator tab layout changes with owned account and guarded option restoration."""
+import json
+import os
+import pathlib
+import subprocess
+import unittest
+import urllib.parse
+import uuid
+from playwright.sync_api import expect,sync_playwright
+ROOT=pathlib.Path(__file__).resolve().parents[1]
+
+class CmsBoardBrowserTests(unittest.TestCase):
+ def test_operator_selects_independent_tab_layouts(self):
+  if os.getenv('WEACT_STAGE_TEST_ALLOW')!='1':self.skipTest('Stage layout writes require explicit opt-in')
+  settings=dict(l.split('=',1) for l in (ROOT/'.env.runtime').read_text().splitlines() if '=' in l and not l.lstrip().startswith('#'))
+  base='http://localhost:'+settings['WEBPORT'];run=str(uuid.uuid4())
+  command=['docker','compose','--env-file','.env','--env-file','.env.runtime','run','--rm','-T','--no-deps','--user','33:33','-e','WEACT_STAGE_TEST_ALLOW=1','-e','WEACT_TEST_RUN_ID='+run]
+  def fixture(mode,layouts=None):
+   env=['-e','WEACT_TEST_MODE='+mode]
+   if layouts is not None:env+=['-e','WEACT_TEST_BOARD_LAYOUTS='+json.dumps(layouts)]
+   r=subprocess.run(command+env+['wpcli','eval-file','/workspace/tests/php/cms-stage-fixture.php'],cwd=ROOT,capture_output=True,text=True,timeout=120)
+   if r.returncode:raise AssertionError('CMS board fixture '+mode+' failed; details withheld')
+   return r.stdout
+  phase='setup'
+  try:
+   raw=fixture('setup-board');data=json.loads(next(l.split('=',1)[1] for l in raw.splitlines() if l.startswith('WEACT_CMS_FIXTURE_JSON=')))
+   with sync_playwright() as p:
+    browser=p.chromium.launch(channel='chrome',headless=True)
+    operator=browser.new_context(viewport={'width':1440,'height':1000});public=browser.new_context(viewport={'width':1440,'height':1000})
+    for context in (operator,public):context.route('**/*',lambda r:r.continue_() if urllib.parse.urlparse(r.request.url).hostname=='localhost' else r.abort())
+    try:
+     operator.request.get(base+'/wp-login.php');operator.request.post(base+'/wp-login.php',form={'log':data['user']['username'],'pwd':data['user']['password'],'testcookie':'1'})
+     admin=operator.new_page();page=public.new_page();settings_url=base+'/wp-admin/edit.php?post_type=weact_story&page=weact-board-settings'
+     admin.goto(settings_url,wait_until='domcontentloaded');expect(admin.locator('h1')).to_have_text('게시판 표시 설정')
+     self.assertEqual(admin.locator('select[name^="layouts["]').count(),4)
+     # Nonce and layout validation must reject requests before any write.
+     bad_nonce=operator.request.post(base+'/wp-admin/admin-post.php',form={'action':'weact_board_layouts','_wpnonce':'invalid','layouts[all]':'gallery'})
+     self.assertEqual(bad_nonce.status,403)
+     baseline={key:admin.locator('[name="layouts['+key+']"]').input_value() for key in ['all','story','notice','report']}
+     nonce=admin.locator('[name="_wpnonce"]').input_value()
+     malformed={'action':'weact_board_layouts','_wpnonce':nonce}|{'layouts['+key+']':value for key,value in baseline.items()}
+     malformed['layouts[story]']='unsupported';self.assertEqual(operator.request.post(base+'/wp-admin/admin-post.php',form=malformed).status,400)
+     for selected in ['gallery','board','feed']:
+      phase='saving '+selected
+      desired={'all':selected,'story':'gallery','notice':'board','report':'feed'};fixture('board-mark',desired)
+      admin.goto(settings_url,wait_until='domcontentloaded')
+      for key,value in desired.items():admin.locator('[name="layouts['+key+']"]').select_option(value)
+      admin.get_by_role('button',name='표시 설정 저장').click();admin.wait_for_url('**updated=1')
+      expect(admin.locator('.notice-success')).to_contain_text('저장했습니다')
+      for key,value in desired.items():self.assertEqual(admin.locator('[name="layouts['+key+']"]').input_value(),value)
+      phase='rendering '+selected
+      for tab,layout,count in [('',selected,9),('story','gallery',5),('notice','board',2),('report','feed',2)]:
+       for width in [375,1440]:
+        page.set_viewport_size({'width':width,'height':1000});response=page.goto(base+'/?view=stories&tab='+tab,wait_until='domcontentloaded')
+        self.assertEqual(response.status,200)
+        area=page.locator('.cms-stories .cms-'+layout);expect(area).to_be_visible()
+        self.assertEqual(area.locator('.news-row').count(),count)
+        self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'),'Layout mobile overflow')
+        for image in area.locator('img').all():
+         self.assertNotIn('_wpnonce',image.get_attribute('src'))
+         image.scroll_into_view_if_needed();self.assertTrue(image.evaluate('async image=>{await image.decode();return image.naturalWidth>0}'))
+      page.goto(base+'/?view=stories',wait_until='domcontentloaded');page.locator('.cms-stories').scroll_into_view_if_needed()
+      for image in page.locator('.cms-stories img').all():
+       image.scroll_into_view_if_needed();self.assertTrue(image.evaluate('async image=>{await image.decode();return image.naturalWidth>0}'))
+      page.evaluate('document.activeElement.blur()')
+      page.screenshot(path=str(ROOT/'artifacts'/('cms-layout-'+selected+'.png')),full_page=True)
+    finally:operator.close();public.close();browser.close()
+  except AssertionError:raise
+  except Exception:raise AssertionError('CMS board browser failed during '+phase) from None
+  finally:fixture('cleanup')
+
+if __name__=='__main__':unittest.main(verbosity=2)

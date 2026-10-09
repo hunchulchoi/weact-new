@@ -40,7 +40,14 @@ final class Contents
     private function sourceColumns(): string
     {
         $source=$this->prefix.'source_records';
-        return ", (SELECT sr.source_url FROM $source sr WHERE sr.content_id=c.id AND sr.source_system='weact_public' AND sr.mapping_status='mapped' ORDER BY sr.id LIMIT 1) collection_source_url, (SELECT sr.observed_at FROM $source sr WHERE sr.content_id=c.id AND sr.source_system='weact_public' AND sr.mapping_status='mapped' ORDER BY sr.id LIMIT 1) collection_observed_at";
+        $posts=$this->db->prefix.'posts';$meta=$this->db->prefix.'postmeta';$columns='';
+        // Imported native documents own their editable provenance, including a cleared link.
+        foreach(['source_url'=>'_weact_source_url','observed_at'=>'_weact_source_observed_at'] as$field=>$key){
+            $native="(SELECT source_meta.meta_value FROM $posts source_post JOIN $meta identity ON identity.post_id=source_post.ID AND identity.meta_key='_weact_public_id' AND identity.meta_value=c.public_id JOIN $meta source_meta ON source_meta.post_id=source_post.ID AND source_meta.meta_key='$key' WHERE source_post.post_type='weact_story' AND source_post.post_status='publish' AND source_post.post_password='' ORDER BY source_post.ID LIMIT 1)";
+            $legacy="(SELECT sr.$field FROM $source sr WHERE sr.content_id=c.id AND sr.source_system='weact_public' AND sr.mapping_status='mapped' ORDER BY sr.id LIMIT 1)";
+            $columns.=", CASE WHEN c.author_ref LIKE 'wp:%' THEN $native ELSE $legacy END collection_$field";
+        }
+        return $columns;
     }
     private function publicWhere(): string
     {

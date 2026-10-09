@@ -32,7 +32,7 @@ if(isset($_GET['content'])){
 if($view==='home' && class_exists('Weact\Contents')){
     global $wpdb;$news=(new \Weact\Contents($wpdb))->publicList(3)['items'];
 }
-$cms=null;$cmsStories=[];$cmsPage=1;$cmsHasNext=false;$cmsKind='';$cmsPreview=isset($_GET['weact_preview']);
+$cms=null;$cmsStories=[];$cmsPage=1;$cmsHasNext=false;$cmsKind='';$cmsLayout='board';$cmsPreview=isset($_GET['weact_preview']);
 if(class_exists('Weact\\Cms')){
     if(isset($_GET['content']) && is_string($_GET['content']) && !isset($_GET['animal'])){
         $native=\Weact\Cms::findStory(wp_unslash($_GET['content']));
@@ -61,8 +61,9 @@ if(class_exists('Weact\\Cms')){
             status_header(404);$view='missing';
         }else{
             $cmsPage=(int)$rawPage;$cmsKind=$rawKind;
+            $cmsLayout=\Weact\CmsBoard::layout($cmsKind);
             $posts=\Weact\Cms::publicStories(25,($cmsPage-1)*24,$cmsKind);$cmsHasNext=count($posts)>24;
-            $cmsStories=array_map(static fn($p)=>\Weact\Cms::projection($p,false),array_slice($posts,0,24));
+            $cmsStories=array_map(static fn($p)=>\Weact\Cms::projection($p,false)+['image'=>$cmsLayout==='board'?null:\Weact\Cms::storyImage($p,$cmsLayout==='gallery'?'card_640':'detail_960')],array_slice($posts,0,24));
             if(!$cmsStories && $cmsPage>1){status_header(404);$view='missing';}
         }
     }
@@ -74,7 +75,7 @@ if(class_exists('Weact\\Cms')){
 $config = ['view'=>$view,'asset_url'=>get_template_directory_uri().'/assets',
            'asset_versions'=>weact_asset_versions(__DIR__),
            'home_url'=>home_url('/'),'api_url'=>rest_url('weact/v1/animals'),
-           'is_demo'=>getenv('WEACT_DEMO')!=='0' && !get_option('weact_collection_live'), 'real_data'=>(bool)get_option('weact_collection_live'),'animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news,'cms'=>$cms,'cms_stories'=>$cmsStories,'cms_preview'=>$cmsPreview,'cms_page'=>$cmsPage,'cms_has_next'=>$cmsHasNext,'cms_kind'=>$cmsKind];
+           'is_demo'=>getenv('WEACT_DEMO')!=='0' && !get_option('weact_collection_live'), 'real_data'=>(bool)get_option('weact_collection_live'),'animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news,'cms'=>$cms,'cms_stories'=>$cmsStories,'cms_preview'=>$cmsPreview,'cms_page'=>$cmsPage,'cms_has_next'=>$cmsHasNext,'cms_kind'=>$cmsKind,'cms_layout'=>$cmsLayout];
 $render=static function()use($config): string {
     ob_start();
     try{require __DIR__.'/template.php';return (string)ob_get_clean();}
@@ -87,7 +88,7 @@ if(class_exists('Weact\\HtmlCache') && $view!=='missing'
     // No permission data is cached. The freshly resolved public projection above fences
     // hidden/deceased records, current application state, photo rights and related stories.
     try{
-        $key=\Weact\HtmlCache::key($_GET,$config,hash_file('sha256',__DIR__.'/template.php').hash_file('sha256',__DIR__.'/cms-template.php').hash_file('sha256',__FILE__));
+        $key=\Weact\HtmlCache::key($_GET,$config,hash_file('sha256',__DIR__.'/template.php').hash_file('sha256',__DIR__.'/cms-template.php').hash_file('sha256',__DIR__.'/cms-story-layout.php').hash_file('sha256',__FILE__));
         $directory=sys_get_temp_dir().'/weact-html-'.hash('sha256',ABSPATH.'|'.$wpdb->prefix.'|'.home_url('/'));
         $result=(new \Weact\HtmlCache($directory))->remember($key,$render);
         $html=$result['body'];$cacheStatus=$result['status'];

@@ -31,6 +31,20 @@ class CmsThemeTests(unittest.TestCase):
   for name in ['Dockerfile','docker/wpcli/Dockerfile']:
    source=(ROOT/name).read_text()
    self.assertIn('COPY collection/cms-pages.json collection/cms-posts.json /workspace/collection/',source)
+ def test_tab_specific_gallery_board_and_feed_templates(self):
+  index=(ROOT/'wp-content/themes/weact/index.php').read_text()
+  template=(ROOT/'wp-content/themes/weact/cms-template.php').read_text()
+  styles=(ROOT/'wp-content/themes/weact/style.css').read_text()
+  self.assertIn('CmsBoard::layout',index)
+  self.assertIn("'cms_layout'",index)
+  self.assertIn('Cms::storyImage',index)
+  self.assertIn('cms-story-layout.php',template)
+  layouts=(ROOT/'wp-content/themes/weact/cms-story-layout.php').read_text()
+  for layout in ['gallery','board','feed']:
+   self.assertIn("$layout==='"+layout+"'",layouts)
+   self.assertIn('.cms-'+layout,styles)
+  self.assertIn('<table',layouts)
+  self.assertIn('aria-label="소식 목록"',layouts)
  def test_uploads_have_no_static_original_bypass(self):
   nginx=(ROOT/'docker/nginx/default.conf').read_text()
   self.assertIn('location ^~ /wp-content/uploads/',nginx)

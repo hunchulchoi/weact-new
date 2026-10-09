@@ -7,6 +7,12 @@ if(wp_get_environment_type()!=='staging' || getenv('WEACT_STAGE_TEST_ALLOW')!=='
     || !preg_match('/^[0-9a-f-]{36}$/D',$run?:''))throw new RuntimeException('Explicit CMS stage scope required');
 $tag='cms-test-'.substr(str_replace('-','',$run),0,16);$key='weact_fixture_'.$tag;
 $mode=getenv('WEACT_TEST_MODE')?:'setup';
+if($mode==='board-mark'){
+    $state=get_option($key);$user=$state?get_user_by('id',$state['user_id']):null;
+    if(!$user || $user->user_login!==$tag || !array_key_exists('board_original',$state))throw new RuntimeException('CMS board fixture ownership mismatch');
+    $value=\Weact\CmsBoard::sanitize(json_decode(getenv('WEACT_TEST_BOARD_LAYOUTS')?:'null',true));
+    $state['board_owned_values'][]=$value;update_option($key,$state,false);echo "CMS board fixture change marked\n";return;
+}
 if($mode==='cleanup'){
     $state=get_option($key);if(!$state){echo "CMS fixture already clean\n";return;}
     $user=get_user_by('id',$state['user_id']);
@@ -36,15 +42,29 @@ if($mode==='cleanup'){
         wp_delete_post($id,true);
         if($row)$wpdb->delete($wpdb->prefix.'weact_contents',['id'=>$row['id'],'author_ref'=>'wp:'.$state['user_id']]);
     }
+    if(array_key_exists('board_original',$state)){
+        $current=get_option('weact_board_layouts',null);
+        if($current!==$state['board_original'] && !in_array($current,$state['board_owned_values'],true))throw new RuntimeException('CMS board setting acquired external changes');
+        if($current!==$state['board_original']){
+            if($state['board_original']===null)delete_option('weact_board_layouts');
+            else update_option('weact_board_layouts',$state['board_original'],false);
+        }
+        if(get_option('weact_board_layouts',null)!==$state['board_original'])throw new RuntimeException('CMS board fixture restore failed');
+    }
     require_once ABSPATH.'wp-admin/includes/user.php';wp_delete_user($state['user_id']);delete_option($key);
     echo "CMS fixture cleanup complete\n";return;
 }
-if($mode!=='setup' || get_option($key) || username_exists($tag))throw new RuntimeException('CMS fixture duplicate/invalid mode');
+if(!in_array($mode,['setup','setup-board'],true) || get_option($key) || username_exists($tag))throw new RuntimeException('CMS fixture duplicate/invalid mode');
 \Weact\Cms::grantRoles();
 $password=wp_generate_password(28,true,true);$uid=wp_create_user($tag,$password,$tag.'@example.invalid');
 if(is_wp_error($uid))throw new RuntimeException('CMS fixture user creation failed');
 (new WP_User($uid))->set_role('weact_operator');wp_set_current_user($uid);
 $state=['user_id'=>(int)$uid,'posts'=>[],'attachment_id'=>0];update_option($key,$state,false);
+if($mode==='setup-board'){
+    $state['board_original']=get_option('weact_board_layouts',null);$state['board_owned_values']=[];
+    update_option($key,$state,false);
+    echo 'WEACT_CMS_FIXTURE_JSON='.wp_json_encode(['user'=>['username'=>$tag,'password'=>$password],'fixture_tag'=>$tag])."\n";return;
+}
 $postId=wp_insert_post(['post_type'=>'weact_story','post_status'=>'draft','post_title'=>$tag.' story',
     'post_content'=>'<!-- wp:paragraph --><p>합성 CMS 본문</p><!-- /wp:paragraph -->','post_author'=>$uid,'meta_input'=>['_weact_fixture_tag'=>$tag]],true);
 if(is_wp_error($postId))throw new RuntimeException('CMS fixture post creation failed');

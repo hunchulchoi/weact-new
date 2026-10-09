@@ -130,12 +130,37 @@ $source=wp_get_attachment_image_src(3,'full');$set=wp_calculate_image_srcset([$s
 ok(is_string($set) && str_contains($set,'960w') && str_contains($set,'1500w') && !str_contains($set,'uploads'),'real core responsive srcset');
 ok(str_contains(wp_get_attachment_image(3,'full'),'srcset='),'native image HTML srcset');
 $GLOBALS['posts'][10]->post_status='publish';$html=\Weact\CmsMedia::renderBody('<img src="'.$source[0].'">',10);
+ok(str_contains($html,'width="1500"') && str_contains($html,'height="900"'),'rendered image intrinsic dimensions reserve layout');
 ok(str_contains($html,'srcset=') && str_contains($html,'sizes=') && !str_contains($html,'_wpnonce'),'public rendered responsive HTML nonce free');
 $plain=str_replace('/wp-json/','/?rest_route=/',$source[0]);$html=\Weact\CmsMedia::renderBody('<img src="'.$plain.'">',10);ok(str_contains($html,'/cms-media/10/3/'),'plain permalink render binding');
 $GLOBALS['manager']=false;
+$projectionReads=$store->gets;
+$GLOBALS['meta'][3]['_wp_attachment_image_alt']='<b>구조</b> 사진';
+$card=\Weact\CmsMedia::publicImage(3,10);
+ok(is_array($card) && $card['width']===640 && $card['height']===640 && $card['alt']==='구조 사진','public card dimensions and text alt');
+ok(str_contains($card['url'],'/cms-media/10/3/') && str_contains($card['url'],'/'.$draftManifest['variants']['card_640']['sha256'].'/card_640.webp') && !str_contains(json_encode($card),'_wpnonce'),'public explicit owner and digest without nonce');
+ok(str_contains($card['srcset'],'320w') && str_contains($card['srcset'],'640w') && !str_contains($card['srcset'],'detail_'),'card srcset only square variants');
+$smallCard=\Weact\CmsMedia::publicImage(3,10,'card_320');ok($smallCard['width']===320 && $smallCard['height']===320 && str_contains($smallCard['url'],'card_320.webp'),'explicit 320 square projection');
+$GLOBALS['manager']=true;ok(!str_contains(json_encode(\Weact\CmsMedia::publicImage(3,10)),'_wpnonce'),'authenticated public helper still emits public URLs');$GLOBALS['manager']=false;
+foreach(['detail_960','detail_1600']as$name){$feed=\Weact\CmsMedia::publicImage(3,10,$name);ok($feed['width']===$draftManifest['variants'][$name]['width'] && $feed['height']===$draftManifest['variants'][$name]['height'] && str_contains($feed['srcset'],'960w') && str_contains($feed['srcset'],'1500w') && !str_contains($feed['srcset'],'card_'),'feed srcset original ratio');}
+foreach(['draft','private','future','trash']as$status){$GLOBALS['posts'][10]->post_status=$status;$GLOBALS['manager']=true;ok(\Weact\CmsMedia::publicImage(3,10)===null,'public helper never bypasses status for editors');}$GLOBALS['posts'][10]->post_status='publish';$GLOBALS['manager']=false;
+$GLOBALS['posts'][10]->post_password='protected';ok(\Weact\CmsMedia::publicImage(3,10)===null,'public helper password fence');$GLOBALS['posts'][10]->post_password='';
+$GLOBALS['posts'][10]->post_date_gmt='2999-01-01 00:00:00';ok(\Weact\CmsMedia::publicImage(3,10)===null,'public helper future date fence');$GLOBALS['posts'][10]->post_date_gmt='2020-01-01 00:00:00';
+unset($GLOBALS['meta'][10]['_thumbnail_id']);$GLOBALS['posts'][3]->post_parent=10;ok(\Weact\CmsMedia::publicImage(3,10)===null,'public helper rejects parent only');
+foreach([['blockName'=>'core/image','attrs'=>['id'=>3]],['blockName'=>'core/gallery','attrs'=>['ids'=>[3]]],['blockName'=>'core/gallery','innerBlocks'=>[['blockName'=>'core/image','attrs'=>['id'=>3]]]],['blockName'=>'core/cover','attrs'=>['id'=>3]],['blockName'=>'core/media-text','attrs'=>['mediaId'=>3]]]as$block){$GLOBALS['posts'][10]->post_content=json_encode([$block]);ok(\Weact\CmsMedia::publicImage(3,10)!==null,'public helper saved block references');}
+$GLOBALS['posts'][10]->post_content='[]';$GLOBALS['meta'][10]['_thumbnail_id']=3;
+ok(\Weact\CmsMedia::publicImage(3,10,'original')===null && \Weact\CmsMedia::publicImage(3,0)===null && \Weact\CmsMedia::publicImage(0,10)===null && \Weact\CmsMedia::publicImage(999,10)===null,'public helper invalid identities');
+$GLOBALS['posts'][3]->post_status='trash';ok(\Weact\CmsMedia::publicImage(3,10)===null,'public helper attachment trash fence');$GLOBALS['posts'][3]->post_status='inherit';
+$GLOBALS['meta'][3]['_weact_cms_media_fenced']='1';ok(\Weact\CmsMedia::publicImage(3,10)===null,'public helper deletion access fence');unset($GLOBALS['meta'][3]['_weact_cms_media_fenced']);
+$GLOBALS['meta'][3]['_wp_attachment_image_alt']=[];ok(\Weact\CmsMedia::publicImage(3,10)['alt']==='','invalid alt has empty fallback');
+unset($GLOBALS['meta'][1]['_weact_cms_media_fenced']);$GLOBALS['meta'][10]['_thumbnail_id']=1;$tiny=\Weact\CmsMedia::publicImage(1,10);ok(count(explode(', ',$tiny['srcset']))===1,'public srcset deduplicates tiny dimensions');$GLOBALS['meta'][1]['_weact_cms_media_fenced']='1';$GLOBALS['meta'][10]['_thumbnail_id']=3;
+$savedAttachment=$GLOBALS['posts'][3];unset($GLOBALS['posts'][3]);ok(\Weact\CmsMedia::publicImage(3,10)===null,'hard deleted attachment denied');$GLOBALS['posts'][3]=$savedAttachment;
+foreach([['version'=>0],['version'=>2],['variants'=>array_replace($draftManifest['variants'],['card_640'=>array_replace($draftManifest['variants']['card_640'],['sha256'=>'invalid'])])]]as$change){$GLOBALS['meta'][3][\Weact\CmsMedia::META]=array_replace($draftManifest,$change);ok(\Weact\CmsMedia::publicImage(3,10)===null,'public version and sha metadata fence');}$GLOBALS['meta'][3][\Weact\CmsMedia::META]=$draftManifest;
+ok($store->gets===$projectionReads,'public projection does not fetch objects');
 foreach([['key'=>'cms/originals/'.$draftManifest['uuid'].'/v1/source.png'],['mime'=>'image/png'],['width'=>'1500'],['height'=>0],['bytes'=>20971521],['sha256'=>str_repeat('f',64)]]as$change){
     $bad=$draftManifest;$bad['variants']['detail_1600']=array_replace($draftV,$change);$GLOBALS['meta'][3][\Weact\CmsMedia::META]=$bad;$before=$store->gets;
     ok($media->serve(new Request($draftParams)) instanceof WP_Error && $store->gets===$before,'invalid manifest blocked before storage');
+    if(($change['sha256']??null)!==str_repeat('f',64))ok(\Weact\CmsMedia::publicImage(3,10)===null,'public helper invalid manifest rejected');
 }
 $GLOBALS['meta'][3][\Weact\CmsMedia::META]=$draftManifest;
 $GLOBALS['meta'][3]['_wp_attached_file']='original.png';ok($media->serve(new Request($draftParams)) instanceof WP_Error,'attached-file drift denied');$GLOBALS['meta'][3]['_wp_attached_file']=$media->metadata([],3)['file']??'';

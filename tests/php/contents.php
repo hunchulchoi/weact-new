@@ -26,5 +26,5 @@ $probe=new class {
 };
 if(!defined('ARRAY_A'))define('ARRAY_A','ARRAY_A');
 (new Contents($probe))->publicList(3);
-foreach(["c.author_ref NOT LIKE 'wp:%'",'weact_test_posts','weact_test_postmeta',"native.post_status='publish'","native.post_password=''","identity.meta_key='_weact_public_id'",'identity.meta_value=c.public_id','native.post_date_gmt<=UTC_TIMESTAMP()']as$fence)if(!str_contains($probe->query,$fence))throw new RuntimeException('Native CMS authority fence missing: '.$fence);
+foreach(["c.author_ref NOT LIKE 'wp:%'",'weact_test_posts','weact_test_postmeta',"native.post_status='publish'","native.post_password=''","identity.meta_key='_weact_public_id'",'identity.meta_value=c.public_id','native.post_date_gmt<=UTC_TIMESTAMP()',"source_meta.meta_key='_weact_source_url'","source_meta.meta_key='_weact_source_observed_at'"]as$fence)if(!str_contains($probe->query,$fence))throw new RuntimeException('Native CMS authority fence missing: '.$fence);
 echo "contents assertions passed\n";
