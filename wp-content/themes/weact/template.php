@@ -24,7 +24,7 @@ $detailDescription=$animal ? (!empty($animal['is_hall_of_fame'])?'명예의 전�
 $pageTitle = $view==='adopt'?'입양하기':($view==='detail'&&$animal ? $animal['name'] : '함께, 생명을 지키는 일');
 if($view==='content' && $content)$pageTitle=$content['title'];
 ?>
-<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?= $e($pageTitle) ?> · WEACT</title><meta name="description" content="구조된 동물의 새로운 시작을 함께합니다. 입양과 임시보호, 후원과 봉사로 생명을 지키는 일에 함께해 주세요."><link rel="stylesheet" href="<?= $e($asset) ?>/../style.css">
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title><?= $e($pageTitle) ?> · WEACT</title><meta name="description" content="구조된 동물의 새로운 시작을 함께합니다. 입양과 임시보호, 후원과 봉사로 생명을 지키는 일에 함께해 주세요."><link rel="icon" type="image/svg+xml" href="<?= $e($asset) ?>/favicon.svg"><meta name="theme-color" content="#713b49"><link rel="stylesheet" href="<?= $e($asset) ?>/../style.css">
 <?php if ($canonical && $animal): ?>
 <link rel="canonical" href="<?= $e($canonical) ?>"><meta property="og:url" content="<?= $e($canonical) ?>"><meta property="og:type" content="website"><meta property="og:locale" content="ko_KR"><meta property="og:site_name" content="WEACT"><meta property="og:title" content="<?= $e($animal['name']) ?> · WEACT"><meta property="og:description" content="<?= $e($detailDescription) ?>">
 <?php if (!empty($animal['gallery'][0]['detail_url'])): $cover=$animal['gallery'][0]; ?>
