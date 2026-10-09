@@ -30,7 +30,7 @@ describe('HTTP health and private CMS route boundaries', () => {
 
   it('private cms catch-all denies every method with auth-required no-store Vary Cookie', async () => {
     for (const handler of [cmsGet, cmsPost, cmsPut, cmsPatch, cmsDelete]) {
-      const response = handler();
+      const response = await handler(new Request('https://weact-new.devfor.link/api/cms/workspace'));
       expect(response.status).toBe(401);
       expect(response.headers.get('Cache-Control')).toBe('private, no-store');
       expect(response.headers.get('Vary')).toBe('Cookie');

@@ -453,3 +453,25 @@
 - 원천 DB/MinIO/Nori를 재사용하며 운영 main은 전환하지 않았다.
   실제 auth/인가·원자적 revision·고객 원문 왕복·미디어·native OS IME·G4/G5 cutover는 후속 작업이다.
   합성 예시 결과를 고객 원문 이전 완료로 취급하지 않는다. Plane M10 #50–65에 진행과 범위를 기록한다.
+
+## CP55 · 기존 계정 인증과 실제 CMS 읽기
+
+- WordPress 계정·세션을 정본으로 사용한다. 서버 전용 GET bootstrap과 REST nonce로
+  Next workspace/items/detail을 연결하고, 날짜 미상 null·공개 UUID·native ID·읽기 지문을 구분한다.
+  응답은 형식을 검증하며 원천 쿠키/nonce/오류 본문을 브라우저에 전달하지 않는다.
+- 편집 capability가 없는 실제 `weact_client`도 read와 승인된 개인 resource view 정책으로
+  읽기 전용 진입이 가능하다. 객체/분류 권한을 적용한 뒤 목록 total을 계산하며 다른 분류의
+  객체 요청은404다. 만료·비활성·세션 철회는 요청마다 확인한다.
+- 기존 AdminChrome의 강제 이동을 정확한 활성 bootstrap GET에만 예외 처리했다.
+  로그인 복귀도 고정 공개 Next/admin 및 로컬 staging Next18081만 허용한다.
+  공개 사진은 실제 글 owner로 재바인딩한다. 비공개 사진 프록시·편집/저장은 후속이다.
+- Cursor는 API 계약, agy는 인증 문서, Devin은 에디터 보존 회귀6개를 담당했다.
+  별도 보안 검토에서 보기 전용 계정의 cap gate와 native redirect 차단을 찾아 TDD로 보완했다.
+- PHP8.2 고정 이미지30 assertions, Next 단위79 tests GREEN. 실제 stage MariaDB를 사용하는
+  테스트 소유 계정의401/403/404·목록/상세·disable/enable/revoke 및 production375/1440
+  hydration/overflow/읽기 전용 원문 검사 GREEN(16.733s). OS IME 검증은 포함하지 않는다.
+- 개발 서버에서는 이전 SSR 작업 버튼과 새 client 코드가 섞이는 hydration 오류를 관측했다.
+  깨끗한 production build에서 실제 자료 검증을 다시 수행해 통과했다. 테스트 계정은 정리했다.
+  조사 재실행의16DDL 및 명시한ID/상태/미디어 checksum·자료수·분류·역할 통계는 CP54와 같았다.
+- 브리지 기본값은 꺼짐이다. 운영 main은 전환하지 않았다. 실제 원자 저장·계정 위임/복구·
+  미디어·전체 원문 왕복·G4/G5 cutover를 완료한 것으로 취급하지 않는다.

@@ -33,6 +33,8 @@ final class AdminChrome
     public static function loginRedirect($redirect,$request,$user)
     {
         if($user instanceof \WP_User && in_array('weact_client',(array)$user->roles,true)){
+            $next=class_exists(CmsBridge::class)?CmsBridge::loginReturn($request):null;
+            if($next!==null)return$next;
             return admin_url('admin.php?page=weact-animals');
         }
         return $redirect;
@@ -41,6 +43,7 @@ final class AdminChrome
     public static function bounceHome(): void
     {
         if(!self::isClient() || wp_doing_ajax())return;
+        if(class_exists(CmsBridge::class) && CmsBridge::isBootstrapRequest())return;
         global $pagenow;
         $page=(string)($_GET['page']??'');
         if($pagenow==='admin.php' && $page==='weact-animals')return;

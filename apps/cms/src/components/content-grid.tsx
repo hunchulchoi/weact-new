@@ -122,13 +122,13 @@ export function ContentGrid({
         id: 'actions',
         header: '작업',
         cell: ({ row }) =>
-          row.original.operations.edit ? (
+          row.original.operations.view ? (
             <button
               type="button"
               className="weact-workspace__btn"
               onClick={() => onEdit(row.original.id)}
             >
-              수정
+              {row.original.operations.edit ? '수정' : '보기'}
             </button>
           ) : null,
       });

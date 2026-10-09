@@ -68,7 +68,7 @@ export function WorkspaceShell({
           ))}
         </nav>
       </aside>
-      <main className="weact-workspace__main">{children}</main>
+      <main id="main" className="weact-workspace__main">{children}</main>
     </div>
   );
 }

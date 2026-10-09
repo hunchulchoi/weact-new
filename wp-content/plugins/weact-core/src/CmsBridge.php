@@ -1,0 +1,176 @@
+<?php
+declare(strict_types=1);
+namespace Weact;
+
+/** Temporary read adapter. Native WP remains the only account and content authority. */
+final class CmsBridge
+{
+    private const STATUSES=['publish','draft','private','pending','future','trash'];
+    public static function register(): void
+    {
+        if(getenv('WEACT_NEXT_CMS_BRIDGE_ENABLED')!=='1')return;
+        foreach(['admin_post_','admin_post_nopriv_']as$prefix)add_action($prefix.'weact_cms_session',[self::class,'bootstrap']);
+        add_action('rest_api_init',static function(){
+            foreach(['workspace','items','detail']as$name)register_rest_route('weact/v1','/next-cms/'.$name,[
+                'methods'=>'GET','permission_callback'=>[self::class,'permission'],
+                'callback'=>static function($r)use($name){
+                    try { return $name==='workspace'?self::workspace():self::$name($r->get_query_params()); }
+                    catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
+                }]);
+        });
+    }
+    public static function isBootstrapRequest(): bool
+    {
+        global $pagenow;
+        return getenv('WEACT_NEXT_CMS_BRIDGE_ENABLED')==='1' && $pagenow==='admin-post.php'
+            && ($_SERVER['REQUEST_METHOD']??'')==='GET' && ($_GET['action']??null)==='weact_cms_session';
+    }
+    public static function loginReturn($requested): ?string
+    {
+        if(getenv('WEACT_NEXT_CMS_BRIDGE_ENABLED')!=='1' || !is_string($requested))return null;
+        $allowed=['https://weact-new.devfor.link/admin'];
+        if(wp_get_environment_type()==='staging')foreach(['localhost','127.0.0.1']as$host){
+            if(home_url('/')==='http://'.$host.':18080/')$allowed[]='http://'.$host.':18081/admin';
+        }
+        return in_array($requested,$allowed,true)?$requested:null;
+    }
+    private static function error(string $code,int $status): \WP_Error
+    {
+        return new \WP_Error($code,match($code){'AUTH_REQUIRED'=>'로그인이 필요합니다.','FORBIDDEN'=>'접근 권한이 없습니다.',
+            'NOT_FOUND'=>'자료를 찾을 수 없습니다.','INVALID_REQUEST'=>'요청 형식을 확인해 주세요.',default=>'자료를 불러올 수 없습니다.'},['status'=>$status]);
+    }
+    /** Explicit logged-in cookie: no application password, claimed actor, or POST expiry grace. */
+    public static function session()
+    {
+        $cookie=$_COOKIE[LOGGED_IN_COOKIE]??null;
+        if(!is_string($cookie) || strlen($cookie)>4096)return self::error('AUTH_REQUIRED',401);
+        $id=wp_validate_auth_cookie($cookie,'logged_in');
+        if(!$id)return self::error('AUTH_REQUIRED',401);
+        $parts=wp_parse_auth_cookie($cookie,'logged_in');$expiry=$parts['expiration']??null;
+        if(!is_string($expiry) || !ctype_digit($expiry) || (int)$expiry<=time())return self::error('AUTH_REQUIRED',401);
+        $user=get_userdata($id);
+        if(!$user instanceof \WP_User || get_user_meta($id,'_weact_client_disabled',true)==='1')return self::error('AUTH_REQUIRED',401);
+        if(!user_can($user,'read'))return self::error('FORBIDDEN',403);
+        wp_set_current_user($id);
+        $hasView=false;foreach(array_keys(self::catalog())as$resource)if(self::allowed($resource)){$hasView=true;break;}
+        if(!$hasView)return self::error('FORBIDDEN',403);
+        return ['actor'=>['id'=>(int)$id,'label'=>$user->display_name], 'restNonce'=>wp_create_nonce('wp_rest'),'expiresAt'=>(int)$expiry*1000];
+    }
+    public static function bootstrap(): void
+    {
+        nocache_headers();header('Cache-Control: private, no-store');header('Vary: Cookie');header('X-Content-Type-Options: nosniff');
+        // A narrow GET bootstrap does not disable WordPress REST's nonce checks.
+        $result=($_SERVER['REQUEST_METHOD']??'')==='GET'?self::session():self::error('INVALID_REQUEST',405);
+        if($result instanceof \WP_Error)wp_send_json(['code'=>$result->get_error_code()],$result->get_error_data()['status']);
+        wp_send_json($result);
+    }
+    public static function permission($r)
+    {
+        $result=self::session();if($result instanceof \WP_Error)return$result;
+        $nonce=$r->get_header('x_wp_nonce');
+        return is_string($nonce) && wp_verify_nonce($nonce,'wp_rest')?true:self::error('AUTH_REQUIRED',401);
+    }
+    private static function catalog(): array
+    {
+        $out=[];
+        foreach(['about'=>'위액트 소개','volunteer'=>'함께하기','donate'=>'후원하기','stories.intro'=>'활동 소식 안내']as$id=>$label){
+            $key=$id==='stories.intro'?'stories':$id;
+            $out[$id]=['id'=>$id,'label'=>$label,'group'=>'안내 페이지','type'=>'page','placement'=>$label.' 안내 페이지','publicUrl'=>home_url('/').'?view='.$key];
+        }
+        foreach(CmsCategory::TABS as$tab=>$label){$id='stories.'.$tab;
+            $out[$id]=['id'=>$id,'label'=>$label,'group'=>'소식과 활동','type'=>'stories','placement'=>'활동 소식 · '.$label,'publicUrl'=>home_url('/').'?view=stories&tab='.$tab];}
+        return$out;
+    }
+    private static function allowed(string $resource): bool
+    {
+        if(!isset(self::catalog()[$resource]))return false;
+        $user=get_userdata(get_current_user_id());if(!$user instanceof \WP_User)return false;
+        $raw=get_user_meta($user->ID,'_weact_client_permissions',true);
+        if(in_array('weact_client',(array)$user->roles,true) || $raw!=='')
+            return is_array($raw) && ($raw['version']??null)===1 && is_array($raw['resources']??null)
+                && is_array($raw['resources'][$resource]??null) && ($raw['resources'][$resource]['view']??null)===true;
+        return user_can($user,'edit_weact_contents');
+    }
+    private static function ops(): array {return ['view'=>true,'create'=>false,'edit'=>false,'delete'=>false];}
+    public static function workspace()
+    {
+        $session=self::session();if($session instanceof \WP_Error)return$session;
+        $resources=[];foreach(self::catalog()as$id=>$row)if(self::allowed($id))$resources[]=$row+['operations'=>self::ops()];
+        return ['actor'=>$session['actor'],'resources'=>$resources,'writesEnabled'=>false];
+    }
+    private static function resource(\WP_Post $p): ?string
+    {
+        if($p->post_type==='weact_story')return 'stories.'.CmsCategory::category($p);
+        if($p->post_type==='weact_page'){
+            $id=$p->post_name==='stories'?'stories.intro':$p->post_name;
+            return isset(self::catalog()[$id]) && self::catalog()[$id]['type']==='page'?$id:null;
+        }return null;
+    }
+    private static function readable(\WP_Post $p,string $resource): bool
+    {
+        return in_array($p->post_status,self::STATUSES,true) && self::resource($p)===$resource && self::allowed($resource)
+            && (in_array('weact_client',(array)get_userdata(get_current_user_id())->roles,true)
+                || user_can(get_userdata(get_current_user_id()),'read_post',$p->ID));
+    }
+    private static function iso($date): ?string
+    {
+        if(!is_string($date) || !preg_match('/^[1-9][0-9]{3}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z)?$/D',$date))return null;
+        $date=str_replace('T',' ',rtrim($date,'Z'));$parsed=\DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$date,new \DateTimeZone('UTC'));
+        return $parsed && $parsed->format('Y-m-d H:i:s')===$date?$parsed->format('Y-m-d\TH:i:s\Z'):null;
+    }
+    private static function summary(\WP_Post $p): array
+    {
+        $meta=[];foreach(['_weact_public_id','_weact_board_tab','_weact_content_kind','_weact_source_url','_weact_cms_import_source_url','_weact_source_published_at','_weact_cms_imported']as$key)$meta[$key]=get_post_meta($p->ID,$key,true);
+        $uuid=$meta['_weact_public_id'];if(!is_string($uuid) || !preg_match('/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/D',$uuid))$uuid=null;
+        $imported=(bool)$meta['_weact_cms_imported'];$published=self::iso($imported?$meta['_weact_source_published_at']:$p->post_date_gmt);
+        $isPublic=$p->post_status==='publish' && $p->post_password==='' && self::iso($p->post_date_gmt)!==null && $p->post_date_gmt<=gmdate('Y-m-d H:i:s');
+        $resource=self::resource($p);$author=get_userdata((int)$p->post_author);
+        $public=$p->post_type==='weact_story'?($uuid?home_url('/').'?content='.$uuid:null):self::catalog()[$resource]['publicUrl'];
+        // Canonical read token only. Writes require a separate atomic compare-and-swap service.
+        $version=hash('sha256',serialize([$p->ID,$p->post_type,$p->post_name,$p->post_title,$p->post_content,$p->post_excerpt,$p->post_status,$p->post_password,$p->post_author,$p->post_date_gmt,$p->post_modified_gmt,$meta]));
+        return ['id'=>'wp:'.$p->ID,'source'=>'wordpress','sourceId'=>$p->ID,'publicId'=>$uuid,'resource'=>$resource,'title'=>wp_strip_all_tags($p->post_title),
+            'status'=>$p->post_status,'category'=>$p->post_type==='weact_story'?CmsCategory::category($p):null,'author'=>$author instanceof \WP_User?$author->display_name:null,
+            'createdAt'=>self::iso($p->post_date_gmt),'modifiedAt'=>self::iso($p->post_modified_gmt),'publishedAt'=>$published,'publicUrl'=>$isPublic?$public:null,
+            'version'=>'sha256:'.$version,'operations'=>self::ops()];
+    }
+    public static function items(array $query)
+    {
+        $session=self::session();if($session instanceof \WP_Error)return$session;
+        if(array_diff(array_keys($query),['resource','page','perPage','q','status','sort']))return self::error('INVALID_REQUEST',400);
+        $resource=$query['resource']??null;
+        if(!is_string($resource) || !self::allowed($resource))return self::error('FORBIDDEN',403);
+        $page=filter_var($query['page']??1,FILTER_VALIDATE_INT);$perPage=filter_var($query['perPage']??20,FILTER_VALIDATE_INT);
+        $q=$query['q']??'';$status=$query['status']??'all';$sort=$query['sort']??'modified_desc';
+        if($page===false || $page<1 || $page>100000 || $perPage===false || $perPage<1 || $perPage>50 || !is_string($q) || strlen($q)>400
+            || !is_string($status) || !in_array($status,['all',...self::STATUSES],true) || !is_string($sort) || !in_array($sort,['modified_desc','modified_asc','published_desc','title_asc','title_desc'],true))return self::error('INVALID_REQUEST',400);
+        // Filter every object before total/pagination; unauthorized counts and drafts never leak.
+        $posts=get_posts(['post_type'=>self::catalog()[$resource]['type']==='page'?'weact_page':'weact_story','post_status'=>self::STATUSES,'numberposts'=>5001,'suppress_filters'=>false]);
+        if(count($posts)>5000)throw new \RuntimeException('Inventory capacity exceeded');
+        $rows=[];foreach($posts as$p)if($p instanceof \WP_Post && self::readable($p,$resource) && ($status==='all' || $p->post_status===$status)
+            && ($q==='' || stripos(wp_strip_all_tags($p->post_title),$q)!==false))$rows[]=self::summary($p);
+        usort($rows,static function($a,$b)use($sort){
+            if(str_starts_with($sort,'title_'))$cmp=strcmp($a['title'],$b['title'])*($sort==='title_desc'?-1:1);
+            else { $key=$sort==='published_desc'?'publishedAt':'modifiedAt';$cmp=strcmp($b[$key]??'',$a[$key]??'')*($sort==='modified_asc'?-1:1); }
+            if($cmp===0 && $sort==='published_desc'){
+                $identity=static function($r){$url=get_post_meta($r['sourceId'],'_weact_cms_import_source_url',true)?:get_post_meta($r['sourceId'],'_weact_source_url',true);return is_string($url)?CmsCategory::sourceIdentity($url):null;};
+                $x=$identity($a);$y=$identity($b);$cmp=($y['board']??0)<=>($x['board']??0);if($cmp===0)$cmp=($y['idx']??0)<=>($x['idx']??0);
+            }
+            return$cmp?:($b['sourceId']<=>$a['sourceId']);
+        });
+        $total=count($rows);$offset=($page-1)*$perPage;
+        return ['items'=>array_slice($rows,$offset,$perPage),'total'=>$total,'page'=>$page,'perPage'=>$perPage,'hasMore'=>$offset+$perPage<$total];
+    }
+    public static function detail(array $query)
+    {
+        $session=self::session();if($session instanceof \WP_Error)return$session;
+        if(array_diff(array_keys($query),['resource','id']))return self::error('INVALID_REQUEST',400);
+        $resource=$query['resource']??null;$id=filter_var($query['id']??null,FILTER_VALIDATE_INT);
+        if(!is_string($resource) || !self::allowed($resource))return self::error('FORBIDDEN',403);
+        if($id===false || $id<1)return self::error('INVALID_REQUEST',400);
+        $p=get_post($id);if(!$p instanceof \WP_Post || !self::readable($p,$resource))return self::error('NOT_FOUND',404);
+        // Rebind public saved image references to their actual CPT owner without rewriting canonical bytes.
+        $html=$p->post_content;
+        if(class_exists(CmsMedia::class) && Cms::isPublicPost($p))$html=CmsMedia::renderBody($html,$p->ID,false);
+        return self::summary($p)+['html'=>$html];
+    }
+}

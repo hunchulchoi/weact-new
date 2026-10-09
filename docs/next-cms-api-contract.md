@@ -1,0 +1,184 @@
+# Next CMS 공통 API 계약 (G1 읽기 · 구현 정합)
+
+기준: `feat/next-cms` · DTO `apps/cms/src/contracts/cms.ts`
+구현 정본: `apps/cms/src/server/source-contract.ts`, `wordpress-source.ts`, `cms-http.ts`, `wp-content/plugins/weact-core/src/CmsBridge.php`
+관련 Plane: WK158999-53. 인증·읽기 bridge는 Root 소유. **계정 복제·실제 쓰기 금지.**
+
+이 문서는 현재 동작하는 읽기 경로를 고정한다. 이전 초안의 UUID-as-id / home·adopt 포함안은 **폐기**.
+
+## 1. 경로 매핑
+
+| Next (브라우저→Next 서버) | WordPress (Next 서버→원천) |
+|---|---|
+| `GET /api/cms/workspace` | `GET /wp-json/weact/v1/next-cms/workspace` |
+| `GET /api/cms/items` | `GET /wp-json/weact/v1/next-cms/items` |
+| `GET /api/cms/detail` | `GET /wp-json/weact/v1/next-cms/detail` |
+| (세션 bootstrap, 서버만) | `GET /wp-admin/admin-post.php?action=weact_cms_session` |
+
+- Bridge 활성: 환경 `WEACT_NEXT_CMS_BRIDGE_ENABLED=1`.
+- Next 관리 API 응답 헤더: `Cache-Control: private, no-store`, `Vary: Cookie`, `X-Content-Type-Options: nosniff`.
+- 인증·origin 검사를 통과한 Mutation(POST 등)은 `WRITE_DISABLED` (503)이며, origin 거부는 403이다. 실제 자료 쓰기는 하지 않는다.
+
+## 2. 세션
+
+1. 브라우저 Cookie → Next `cmsRequest` (Cookie 없으면 즉시 `AUTH_REQUIRED`).
+2. Next가 bootstrap `admin-post.php?action=weact_cms_session`에 **동일 logged-in cookie** GET 전달.
+3. WP `wp_validate_auth_cookie` 온라인 검증 · 만료·disabled(`_weact_client_disabled`)·capability 실패 시 거부.
+4. Bootstrap JSON: `{ actor: { id, label }, restNonce, expiresAt }` — `restNonce`는 **서버 전용**(10자). 브라우저/DTO에 넣지 않음.
+5. 이후 REST 호출: Cookie + `X-WP-Nonce: restNonce`.
+6. Application Password·클라이언트가 주장하는 actorId·POST bootstrap 없음.
+
+## 3. 지원 resource (9개)
+
+`source-contract.RESOURCE_IDS` / `CmsBridge::catalog()`와 동일:
+
+| id | type | 비고 |
+|---|---|---|
+| `about` | page | |
+| `volunteer` | page | |
+| `donate` | page | |
+| `stories.intro` | page | `post_name=stories` |
+| `stories.rescue` | stories | |
+| `stories.animal_updates` | stories | |
+| `stories.press` | stories | |
+| `stories.notice` | stories | |
+| `stories.report` | stories | |
+
+**제외(후속 어댑터):** `home`, `adopt` / animals / donations.
+목록에 없는 resource → **`FORBIDDEN` (403)** (승인되지 않은·미지원 resource).
+
+## 4. 식별자
+
+| 필드 | 규칙 |
+|---|---|
+| `id` | 항상 `wp:{양의 native post ID}` (예: `wp:10`). Next detail query도 이 형식 |
+| `sourceId` | 동일 native ID 정수 (`10`) |
+| `publicId` | UUID 소문자 또는 **`null`**. 미발급 초안(draft 등) 허용 |
+| `source` | 현재 읽기 경로 `'wordpress'`만 |
+| `resource` | §3 아홉 id 중 하나 |
+
+**PHP bridge detail query:** `id`는 **숫자만** (`id=10`).
+**Next `/api/cms/detail`:** `id=wp:10` + **`resource` 필수**. Next 서버가 `wp:` 접두를 제거해 bridge에 전달.
+
+UUID를 path/id로 쓰지 않는다. `publicId`는 공개 링크 조립용.
+
+## 5. `version` 읽기 지문
+
+형식: `sha256:` + 소문자 hex 64자 (`/^sha256:[a-f0-9]{64}$/`).
+
+포함( PHP `serialize` 지문 입력 ):
+
+- native `ID`, `post_type`, `post_name`
+- `post_title`, `post_content`(전체 본문), `post_excerpt`
+- `post_status`, `post_password`, `post_author`
+- `post_date_gmt`, `post_modified_gmt`
+- source 관련 meta: `_weact_public_id`, `_weact_board_tab`, `_weact_content_kind`, `_weact_source_url`, `_weact_cms_import_source_url`, `_weact_source_published_at`, `_weact_cms_imported`
+
+의미: 응답 시점 **읽기 지문**.
+**아님:** atomic 저장 완료, `expected_version` CAS, contents.version 커밋, 쓰기 허용.
+
+저장 요청이 오면 지문 일치 여부와 무관하게 **`WRITE_DISABLED`**.
+Next detail은 현재 `compatibility.editable = false`로 고정하고 읽기 전용 경고를 붙인다.
+
+## 6. 날짜·공개 URL
+
+| 필드 | 규칙 |
+|---|---|
+| `createdAt` | WP `post_date_gmt` 실측 → UTC `YYYY-MM-DDTHH:MM:SSZ` 또는 파싱 실패 시 `null` |
+| `modifiedAt` | WP `post_modified_gmt` 동일 규칙 |
+| `publishedAt` | import면 `_weact_source_published_at` 보존(없으면 `null`). 비import면 `post_date_gmt`. **미공개여도 이 필드를 강제 null로 지우지 않음** |
+| `publicUrl` | **공개 가능할 때만** URL. 그 외 **`null`** (미공개·비공개·미래일·비밀번호·story인데 publicId 없음 등) |
+
+공개 story URL: `/?content={publicId}`. page URL: catalog `publicUrl` (`/?view=…`).
+Next `summaryValue`는 신뢰할 identity로 URL을 재조립하며, 원천이 준 임의 preview URL은 쓰지 않는다.
+
+## 7. 오류
+
+Envelope: `{ "error": { "code": "<CODE>", "message": "<한국어>" } }`
+(Bootstrap WP JSON은 `{ "code": "<CODE>" }` 형태일 수 있음 — Next가 상태코드로 사상.)
+
+| code | HTTP | 조건 |
+|---|---|---|
+| `AUTH_REQUIRED` | 401 | 미쿠키·세션/nonce 실패·만료 |
+| `FORBIDDEN` | 403 | capability 부족·**미지원/미승인 resource**·(mutation origin 거부) |
+| `NOT_FOUND` | 404 | detail에서 post 없음 **또는 존재하나 해당 resource로 읽을 수 없음(존재 은닉)** · 알 수 없는 Next path |
+| `INVALID_REQUEST` | 400 | query allowlist 위반·중복키·잘못된 page/perPage/id/`wp:` 형식·q 과다 |
+| `SOURCE_UNAVAILABLE` | 503 | 원천 HTML/비JSON/스키마 검증 실패/타임아웃 |
+| `WRITE_DISABLED` | 503 | 저장·게시·삭제·업로드 |
+
+자격증명·HTML 본문·내부 예외는 message에 넣지 않는다.
+
+## 8. 엔드포인트 계약
+
+### 8.1 `workspace`
+
+Next: `GET /api/cms/workspace` (query 없음)
+응답:
+
+```ts
+{
+  actor: { id: number; label: string };
+  resources: CmsResource[];  // view 허용분만, 최대 9
+  writesEnabled: false;
+}
+```
+
+현 bridge `operations`: `{ view: true, create: false, edit: false, delete: false }`
+(쓰기 연결 전 고정. Next `workspaceValue`도 create/edit/delete를 false로 정규화.)
+
+### 8.2 `items`
+
+Next query allowlist: `resource`, `page`, `perPage`, `q`, `status`, `sort` (중복 키 금지).
+
+| 이름 | 기본 | 규칙 |
+|---|---|---|
+| `resource` | (필수) | §3. 미승인 → 403 |
+| `page` | `1` | 정수 1…100000 |
+| `perPage` | `20` | 정수 1…**50** |
+| `q` | `''` | 문자열, UTF-8 ≤400 bytes(Next) / strlen≤400(PHP) |
+| `status` | `all` | `all` \| `publish` \| `draft` \| `private` \| `pending` \| `future` \| `trash` |
+| `sort` | `modified_desc` | `modified_desc` \| `modified_asc` \| `published_desc` \| `title_asc` \| `title_desc` |
+
+응답: `ContentPage` — `items`, `total`, `page`, `perPage`, `hasMore`
+`total`/`items`는 **권한·resource 일치 필터 후** 건수. 권한 밖 draft/건수 누출 금지.
+
+`ContentSummary.category`: stories 다섯 분류는 resource tab과 일치. page(`about` 등·`stories.intro`)는 `null`.
+
+### 8.3 `detail`
+
+Next: `GET /api/cms/detail?resource=stories.rescue&id=wp:10`
+PHP: `.../detail?resource=stories.rescue&id=10`
+
+- `resource` 미승인 → **403**
+- id 형식 오류 → **400**
+- post 없음 / 다른 분류 / 읽기 불가 → **404** (존재 은닉)
+- 원천 성공: `ContentSummary` + `{ html: string }`. 공개 글의 저장된 사진 참조는 실제 owner로 재바인딩하며 원본 바이트는 변경하지 않는다. Next는 이 HTML을 정제하고 읽기 전용 `EditorDocument`로 반환한다.
+  Next는 `prepareForEditor` 후 `EditorDocument`로 반환하며 `compatibility.editable=false`.
+
+## 9. DTO 정렬 메모 (`cms.ts`)
+
+- wire 필드명 camelCase.
+- `CmsFilters.status`의 `'all'` 및 sort 목록 = §8.2 allowlist.
+- UI Props 타입은 전송 계약이 아님.
+- `EditorSaveInput` 존재해도 적용 경로 없음 → `WRITE_DISABLED`.
+
+## 10. 검수 체크리스트
+
+- [ ] Cookie 없이 `/api/cms/*` → 401 + no-store + Vary Cookie
+- [ ] bootstrap → REST nonce가 브라우저 bundle/JSON DTO에 없음
+- [ ] `resource=home` 또는 `adopt` → 403
+- [ ] detail `id=wp:10` / bridge `id=10` 왕복, 응답 `id`=`wp:10`
+- [ ] `publicId=null` 초안 목록·detail 허용, 미공개 `publicUrl=null`
+- [ ] `publishedAt` null 출처 보존, `createdAt`은 WP 생성일
+- [ ] `version`이 `sha256:[a-f0-9]{64}` 이고 저장해도 적용 안 됨
+- [ ] 잘못된 status/sort/perPage=51 → 400
+- [ ] 다른 resource의 글 detail → 404
+- [ ] POST 저장 → 503 `WRITE_DISABLED`
+
+## 11. 잔여 결함 (문서 밖 Root 후속)
+
+1. `home` / `adopt` 어댑터 미구현.
+2. bridge `operations` 전면 readonly — 정책 매트릭스(edit/create) 연결 전.
+3. items 상한 5000건 초과 시 bridge 예외 → 503 경로; 대량 데이터 페이지 전략 후속.
+4. `cms.ts` 주석/타입이 “UUID를 id로”처럼 읽히면 구현과 어긋남 — 코드 주석 정리는 Root.
+5. auth-boundary 문서의 구 path(`manage/bridge/*`)는 본 계약 path로 대체된 상태 — 해당 docs는 별도 소유자 갱신.
