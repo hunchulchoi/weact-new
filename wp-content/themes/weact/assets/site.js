@@ -130,7 +130,7 @@
     meta.append(
       chip(speciesCode, speciesCode, species),
       chip(sexKey, sexKey === 'sex-unknown' ? 'unknown' : sexKey, sex),
-      chip(animal.weight_kg === null ? 'weight-pending' : 'weight', 'weight', animal.weight_kg === null ? '체중 확인 중' : `${animal.weight_kg} kg`)
+      chip(animal.weight_kg === null ? 'weight-pending' : 'weight', 'weight', animal.weight_kg === null ? '체중 미정' : `${animal.weight_kg} kg`)
     );
     foot.append(meta);
     link.append(photo, foot); return link;
