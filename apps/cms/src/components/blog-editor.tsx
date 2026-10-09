@@ -57,6 +57,7 @@ export function BlogEditor(props: BlogEditorProps) {
   const busyRef = useRef(false);
   const changeRef = useRef(0);
 
+  useEffect(() => { props.onDirtyChange?.(dirty); }, [dirty, props.onDirtyChange]);
   const ops = initialDocument.operations;
   const canView = ops.view;
   const canEdit = ops.edit;

@@ -56,3 +56,10 @@ describe('online existing-account source boundary',()=>{
   await expect(wrong.detail(s,'stories.rescue','wp:10')).rejects.toMatchObject({code:'SOURCE_UNAVAILABLE'});
  });
 });
+
+it('uses the independently configured preview return URL without exposing internal transport',()=>{
+ const link=new URL(loginLocation('http://weact-new-nginx-1','http://localhost:18082'));
+ expect(link.origin).toBe('http://localhost:18080');expect(link.searchParams.get('redirect_to')).toBe('http://localhost:18082/admin');
+ expect(()=>loginLocation('http://weact-new-nginx-1','https://evil.test')).toThrow();
+ expect(()=>loginLocation('https://weact-new.devfor.link','http://localhost:18082')).toThrow();
+});

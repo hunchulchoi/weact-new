@@ -8,7 +8,7 @@ export default async function AdminPage() {
   let loginUrl='https://weact-new.devfor.link/wp-login.php';
   try {
     const config=loadConfig();
-    loginUrl=loginLocation(config.sourceOrigin);
+    loginUrl=loginLocation(config.sourceOrigin,config.publicOrigin);
     const source=new WordPressSource(config.sourceOrigin);
     const session=await source.authenticate((await headers()).get('cookie'));
     const workspace=await source.workspace(session);

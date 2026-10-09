@@ -1,6 +1,6 @@
 # 위액트 Next.js CMS
 
-Plane M10 / WK158999-50–65. G0–G1 개발 기반이며 실제 CMS 전환은 진행 중입니다.
+Plane M10 / WK158999-50–65. 실제 자료 읽기와 소유 stage 초안 저장을 검증했으며 전체 CMS 전환은 진행 중입니다.
 원천 정책은 [설계 문서](../../docs/next-cms/architecture.md)에 기록합니다.
 
 ## 실행

@@ -1,6 +1,6 @@
 # Next CMS 인증과 읽기 권한
 
-Plane M10 #53/#57 · `feat/next-cms` · CP55
+Plane M10 #53/#57 · `feat/next-cms` · CP57
 
 ## 계정과 세션
 
@@ -15,7 +15,7 @@ Plane M10 #53/#57 · `feat/next-cms` · CP55
 
 관리 API의 모든 요청은 원천에 다시 인증한다. 브라우저가 보낸 actor ID, 역할, 권한 JSON은 사용하지 않는다.
 Application Password 인증을 이 브리지의 사용자 세션으로 대체하지 않는다.
-`private, no-store`, `Vary: Cookie`, 고정 원천, redirect 거절, 5초 제한과 2MiB 응답 제한을 적용한다.
+`private, no-store`, `Vary: Cookie`, 고정 원천, redirect 거절, 5초 제한과 JSON escape를 고려한13MiB 응답 제한을 적용한다.
 
 ## 보기 권한
 
@@ -42,15 +42,18 @@ WordPress 관리자 역할을 Next 개발자 역할로 승격하지 않는다. �
 다른 admin-post 작업과 POST는 기존 동작을 유지한다.
 
 로그인 복귀 주소는 `https://weact-new.devfor.link/admin`만 기본 허용한다.
-로컬 staging의 WP_HOME이 localhost/127.0.0.1:18080인 경우 해당 호스트의 Next18081/admin도 허용한다.
+로컬 staging의 WP_HOME이 localhost/127.0.0.1:18080인 경우 해당 호스트의 Next18081/admin 및18082/admin도 허용한다.
 Next 로그인 링크는 내부 Docker 원천 주소와 독립된 공개 주소로 만든다.
 
 ## 현재 배포 범위
 
 `WEACT_NEXT_CMS_BRIDGE_ENABLED=1`일 때만 WordPress 세션 action과 읽기 REST를 등록한다.
 기본값은 0이며, 운영 main 서비스는 이번 브랜치로 전환하지 않았다.
-소식과 안내 페이지의 목록·상세는 실제 자료를 읽지만 create/edit/delete는 모두 false다.
-`sha256:{64hex}`는 원본 본문과 주요 메타를 포함한 읽기 지문이다. 원자 저장·revision CAS 완료를 뜻하지 않는다.
+소식과 안내 페이지의 실제 자료는 읽기 전용이다. 소유 stage 테스트 초안에 한해 별도 fixture 모드와
+개인 view/edit 권한이 일치하면 원자 저장을 검증할 수 있다. create/delete와 고객 자료 edit는 닫혀 있다.
+`sha256:{64hex}`는 정본 본문·주요 메타·증가 카운터를 포함한다. 행 잠금 후 온라인 세션·토큰·권한을
+다시 확인하고 버전 CAS와 리비전을 함께 처리한다. 전체 쓰기 경로 전환 완료를 뜻하지 않는다.
+구체적인 범위와 트랜잭션은 [저장 경로](next-cms-write-paths.md)에 기록했다.
 
 공개 사진은 `CmsMedia::renderBody`로 실제 글 owner에 맞춰 재바인딩한다.
 원본 저장 바이트를 바꾸지 않는다. 비공개 사진은 nonce를 브라우저에 노출하지 않으므로
@@ -69,4 +72,4 @@ PHP8.2의 30개 assertion, Next 단위 테스트, 실제 stage DB를 사용하�
 
 repo 코드와 활성 플러그인 조사에서는 passkey 실행 기능을 찾지 못했다.
 DB 전체에 passkey 정보가 없다고 단정하지 않는다. RP ID·credential·복구·기기 정책은 #57의 후속 범위다.
-실제 로그인 복구/계정 위임, 원자 저장, 비공개 미디어, 전체 고객 본문 왕복과 cutover 게이트가 남아 있다.
+실제 로그인 복구/계정 위임, 고객 자료 저장과 전체 상태 전환, 비공개 미디어, 전체 고객 본문 왕복과 cutover 게이트가 남아 있다.

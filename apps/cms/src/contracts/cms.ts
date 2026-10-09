@@ -32,6 +32,7 @@ export type MediaAsset = {
 export type BlogEditorProps = {
   initialDocument: EditorDocument;
   allowPublish?: boolean;
+  onDirtyChange?: (dirty: boolean) => void;
   onSave?: (input: EditorSaveInput) => Promise<EditorDocument>;
   onPreview?: (input: EditorSaveInput) => Promise<string>;
   onUpload?: (files: File[]) => Promise<MediaAsset[]>;
