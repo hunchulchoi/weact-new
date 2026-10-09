@@ -271,3 +271,35 @@
   합성 row 잔여0. 초기 helper 보강 전에 생성된 테스트 user8개를 발견하여 정확한
   login/email/등록시각/operator 단일 역할·도메인/게시물 참조0을 모두 사전 검증한 뒤
   해당8개만 정리했다. 최종 cache 테스트 user 잔여0, 최신 helper 실행은 정상 cleanup된다.
+
+## CP21 · 공개 이미지 digest와 private byte cache
+
+- ImageCache 부재 RED→단일 WordPress private filesystem proxy를 구현했다.
+  새 공개 gallery URL에 variant SHA256을 넣고 기존 digest 없는 경로도 호환한다.
+  현재 공개/보호 상태·animal revision·association·asset version·rights/processing/
+  deleted·정확한 derivative path를 확인한 뒤에만 lookup한다.
+- 모든 응답은 private/no-store를 유지한다. 원본/미공개 preview는 캐시하지 않는다.
+  로그인·Cookie·Authorization·nonce·unknown query는 BYPASS, 캐시 쓰기 실패나
+  encoded2MiB 초과는 검증한 fresh bytes FALLBACK. TTL≤60초/통상256개,
+  파일0600/atomic rename, HIT에도 WebP magic/SHA256을 확인한다.
+- agy95 순수 assertions GREEN(추가 X-WP-Nonce 헤더/빈 헤더 포함), root policy9
+  assertions GREEN. nonce 헤더 누락은 root 실패 테스트로 재현한 뒤 수정했다.
+- root stage20 assertions GREEN(3.635s): warm entry에 S3 GET timeout을 주입해
+  upstream 읽기 없이 동일 bytes 반환, cookie 우회/권리 회수/digest mismatch/
+  original path를 거절한다.1800×1200 합성 소스는320/640/960/1600 실폭으로 처리되며
+  card320 교체268 bytes의 새 digest/MISS·이전 digest404·legacy 현재 bytes를 검증했다.
+- source review 발견2건을 실제 stage RED→GREEN으로 해결: GET query가 route
+  digest/revision을 override하지 않도록 get_url_params만 사용한다. 최종 manifest
+  query에 animal public/state/revision을 JOIN해 두 조회 사이 committed hidden을 거절한다.
+- Cursor HTTP8 GREEN(45.165s): MISS→HIT(detail960710 bytes/SHA일치), auth/nonce
+  BYPASS, revoke/stale404, private preview noHIT,375/1440 실제 digest/srcset 선택.
+  작은32×32 fixture의 naturalWidth345/792는 density-corrected CSS pixels다.
+  실제 encode32px와 분리하며 CDN hit/고객 성능·비용 감소를 주장하지 않는다.
+- 첫 전체162 실행(403.372s)은160통과/1실패/1생략이었다. 공개4탭 총수155
+  검사가 병렬 합성 fixture 때문에156을 관측했다. worker도 late stage probe
+  겹침과 Storage DELETE 실패1건을 보고했다. 현재 동물155, 원본 소유 actor/UUID/
+  filename/created_at·참조0·진행 job0을 모두 확인한 orphan asset1건만 정리했다.
+- worker stage 작업을 동결한 후 해당 honorary suite3 GREEN(10.561s).
+  baseline animals155/assets139/variants556/contents3, cache/GC/user 잔여0 확인.
+  source 결함과 공유 stage fixture 간섭을 구분하며 전체 회귀 재실행은 CP22와 통합한다.
+  새 CP22 테스트는162 discovery 뒤 작성되어 이 실행에는 포함되지 않았다.

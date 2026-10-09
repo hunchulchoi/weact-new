@@ -18,7 +18,7 @@ final class HtmlCache
     public static function eligible(array $server,array $query,bool $authenticated,int $status=200): bool
     {
         if($authenticated || $status!==200 || ($server['REQUEST_METHOD']??'')!=='GET')return false;
-        foreach(['HTTP_COOKIE','HTTP_AUTHORIZATION','REDIRECT_HTTP_AUTHORIZATION','PHP_AUTH_USER','PHP_AUTH_PW']as$key){
+        foreach(['HTTP_COOKIE','HTTP_AUTHORIZATION','REDIRECT_HTTP_AUTHORIZATION','PHP_AUTH_USER','PHP_AUTH_PW','HTTP_X_WP_NONCE']as$key){
             if(isset($server[$key]) && $server[$key]!=='')return false;
         }
         $allowed=['view','animal','content','tab','q','species','sex','min_age','max_age','min_weight','max_weight','page','per_page','lang'];

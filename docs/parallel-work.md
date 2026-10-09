@@ -74,3 +74,16 @@ DB·MinIO는 사용자 지정 stage.devfor.link만 사용한다. 기존 .env와 
   읽기 전용 Collector dry-run/테스트/문서. physical apply는 root가 맡는다.
 - 모든 worker는 자기 소유 파일만 수정하며 root 검수 때 동결한다. stage 객체를
   삭제하는 테스트는 정확히 자기 실행이 만든 합성 키로만 제한한다.
+
+## CP21 최신 분담
+
+- root: ImageCache·digest URL·현재 DB gate·정확한 파생 경로·SHA256 검증 구현.
+  stage fault injection/내용 교체/최종 공개 상태 race/경로 query override의 TDD,
+  통합 회귀·Plane·체크포인트 커밋을 맡는다.
+- agy e159: 순수 이미지 캐시 계약95 assertions·독립 runner·검수 문서.
+  X-WP-Nonce 헤더 우회/빈 헤더 허용을 보강하고 동결했다.
+- Cursor 4070: 공개 이미지 HTTP8/browser srcset 및 sanitized bytes/hash/viewport
+  검수. preview는 공개 digest가 없는 기존 경로로 확인한다. core 수정 금지.
+- internal image_cache_review: source read-only review. nonce 헤더 누락, REST query의
+  path override, animal/manifest 두 조회 사이 상태 변경을 발견해 root TDD로 수정했다.
+- Devin c344의 기존 개발 산출물은 CP20에서 동결한다.

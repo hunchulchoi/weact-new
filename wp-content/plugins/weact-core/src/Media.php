@@ -147,10 +147,12 @@ final class Media
     public function publicGallery(array $animal): array
     {
         if(!Policy::isPublic($animal))return [];
-        $rows=$this->db->get_results($this->db->prepare("SELECT m.public_id,m.asset_version,am.alt_text,am.position,v.variant,v.width_px,v.height_px FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id JOIN {$this->prefix}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version WHERE am.animal_id=%d AND m.processing_status='ready' AND m.rights_status IN ('authorized','self_created') AND m.deleted_at IS NULL ORDER BY am.position,v.width_px",$animal['id']),ARRAY_A);
+        $rows=$this->db->get_results($this->db->prepare("SELECT m.public_id,m.asset_version,am.alt_text,am.position,v.variant,v.width_px,v.height_px,v.sha256 FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id JOIN {$this->prefix}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version WHERE am.animal_id=%d AND m.processing_status='ready' AND m.rights_status IN ('authorized','self_created') AND m.deleted_at IS NULL ORDER BY am.position,v.width_px",$animal['id']),ARRAY_A);
+        if($this->db->last_error)throw new \RuntimeException('Gallery query failed');
         $groups=[];
         foreach($rows as$row){
-            $id=$row['public_id'];$url=rest_url('weact/v1/media/animal/'.$animal['public_id'].'/'.$animal['version'].'/'.$id.'/v'.$row['asset_version'].'/'.$row['variant'].'.webp');
+            if(!preg_match('/^[0-9a-f]{64}$/D',$row['sha256']??''))continue;
+            $id=$row['public_id'];$url=rest_url('weact/v1/media/animal/'.$animal['public_id'].'/'.$animal['version'].'/'.$id.'/v'.$row['asset_version'].'/'.$row['sha256'].'/'.$row['variant'].'.webp');
             $groups[$id]['alt']=$row['alt_text']??$animal['name'];$groups[$id]['variants'][$row['variant']]=['url'=>$url,'width'=>(int)$row['width_px'],'height'=>(int)$row['height_px']];
         }
         $gallery=[];
@@ -166,15 +168,32 @@ final class Media
         }
         return $gallery;
     }
-    public function serve(string $owner,string $assetId,string $variant,int $version,?int $revision=null): array
+    public function serve(string $owner,string $assetId,string $variant,int $version,?int $revision=null,?string $digest=null): array
     {
         $animal=(new Repository($this->db))->get($owner);
         if(!$animal || !Policy::isPublic($animal) || ($revision!==null && $animal['version']!==$revision))throw new \DomainException('Photo unavailable');
         if(!in_array($variant,['card_320','card_640','detail_960','detail_1600'],true))throw new \DomainException('Photo unavailable');
-        $row=$this->db->get_row($this->db->prepare("SELECT v.object_key FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id JOIN {$this->prefix}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version WHERE am.animal_id=%d AND m.public_id=%s AND m.asset_version=%d AND v.variant=%s AND m.processing_status='ready' AND m.rights_status IN ('authorized','self_created') AND m.deleted_at IS NULL",$animal['id'],$assetId,$version,$variant),ARRAY_A);
-        if(!$row)throw new \DomainException('Photo unavailable');
-        return ['bytes'=>$this->storage->get('derivatives',$row['object_key']),'mime'=>'image/webp'];
+        $row=$this->db->get_row($this->db->prepare("SELECT v.object_key,v.sha256,v.mime_type FROM {$this->prefix}animal_media am JOIN {$this->prefix}animals a ON a.id=am.animal_id JOIN {$this->prefix}media_assets m ON m.id=am.asset_id JOIN {$this->prefix}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version WHERE am.animal_id=%d AND a.version=%d AND a.publication_status='published' AND a.protection_status='in_care' AND a.deleted_at IS NULL AND m.public_id=%s AND m.asset_version=%d AND v.variant=%s AND m.processing_status='ready' AND m.rights_status IN ('authorized','self_created') AND m.deleted_at IS NULL",$animal['id'],$animal['version'],$assetId,$version,$variant),ARRAY_A);
+        if($this->db->last_error)throw new \RuntimeException('Photo query failed');
+        if(!$row || $row['mime_type']!=='image/webp' || !preg_match('/^[0-9a-f]{64}$/D',$row['sha256'])
+            || ($digest!==null && !hash_equals($row['sha256'],$digest)))throw new \DomainException('Photo unavailable');
+        $path='~^derivatives/'.preg_quote($assetId,'~').'/v'.$version.'/webp-v[1-9][0-9]{0,5}/'.preg_quote($variant,'~').'\\.webp$~D';
+        if(!preg_match('/^[0-9a-f-]{36}$/D',$assetId) || !preg_match($path,$row['object_key']))throw new \DomainException('Photo unavailable');
+        // Every request reaches the current database gates before a private byte-cache lookup.
+        // Current digest, association revision and exact derivative path form its identity.
+        $loader=fn()=>$this->storage->get('derivatives',$row['object_key']);
+        if(ImageCache::eligible($_SERVER,$_GET,is_user_logged_in())){
+            $scope=hash('sha256',ABSPATH.'|'.$this->db->prefix.'|'.home_url('/'));
+            $key=hash('sha256',json_encode([$owner,$animal['version'],$assetId,$version,$variant,$row['object_key'],$row['sha256']],JSON_THROW_ON_ERROR));
+            $image=(new ImageCache(sys_get_temp_dir().'/weact-media-'.$scope))->load($key,$row['sha256'],$loader);
+        }else{
+            $bytes=$loader();
+            if(!ImageCache::valid($bytes,$row['sha256']))throw new \RuntimeException('Derivative checksum or format mismatch');
+            $image=['bytes'=>$bytes,'status'=>'BYPASS'];
+        }
+        return ['bytes'=>$image['bytes'],'mime'=>'image/webp','cache_status'=>$image['status'],'etag'=>$row['sha256']];
     }
+
     public static function summary(array $asset): array
     {
         return array_intersect_key($asset,array_flip(['public_id','mime_type','byte_size','width_px','height_px','asset_version','processing_status','rights_status']));

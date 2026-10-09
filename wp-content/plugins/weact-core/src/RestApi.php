@@ -120,11 +120,14 @@ final class RestApi
     }
     private static function mediaRoutes(): void
     {
-        register_rest_route('weact/v1','/media/animal/(?P<owner>[0-9a-f-]{36})/(?P<revision>[0-9]+)/(?P<asset>[0-9a-f-]{36})/v(?P<version>[0-9]+)/(?P<variant>card_320|card_640|detail_960|detail_1600)\.webp',[
+        register_rest_route('weact/v1','/media/animal/(?P<owner>[0-9a-f-]{36})/(?P<revision>[0-9]+)/(?P<asset>[0-9a-f-]{36})/v(?P<version>[0-9]+)/(?:(?P<digest>[0-9a-f]{64})/)?(?P<variant>card_320|card_640|detail_960|detail_1600)\.webp',[
             'methods'=>'GET','permission_callback'=>'__return_true','callback'=>function($request){
                 try{
-                    global $wpdb;$image=(new Media($wpdb,new Storage()))->serve($request['owner'],$request['asset'],$request['variant'],(int)$request['version'],(int)$request['revision']);
-                    return new \WP_REST_Response($image['bytes'],200,['Content-Type'=>'image/webp','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+                    // Identity comes from matched URL captures; query parameters cannot
+                    // rewrite a stale revision/digest or select another owner/variant.
+                    global $wpdb;$path=$request->get_url_params();
+                    $image=(new Media($wpdb,new Storage()))->serve($path['owner'],$path['asset'],$path['variant'],(int)$path['version'],(int)$path['revision'],($path['digest']??'')!==''?$path['digest']:null);
+                    return new \WP_REST_Response($image['bytes'],200,['Content-Type'=>'image/webp','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff','X-Weact-Media-Cache'=>$image['cache_status'],'ETag'=>'"'.$image['etag'].'"']);
                 }catch(\DomainException $e){return new \WP_Error('weact_photo_missing','찾을 수 없습니다.',['status'=>404]);}
                 catch(\Throwable $e){return new \WP_Error('weact_photo_unavailable','사진을 불러올 수 없습니다.',['status'=>503]);}
             }
