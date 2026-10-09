@@ -63,10 +63,13 @@ services:
     restart: "no"            # sablier가 stop/start 관리 — unless-stopped 금지
     init: true
     stop_grace_period: 30s
+    # traefik 네트워크는 프로젝트를 가로질러 공유되므로 서비스명 별칭
+    # `wordpress`가 다른 스택(stock-cafe 등)과 충돌한다 — 고유 별칭 필수.
     networks:
-      - traefik
-      - mariadb
-      - minio
+      traefik:
+        aliases: ["weact-new-php"]
+      mariadb:
+      minio:
     labels:
       sablier.enable: "true"
       sablier.group: weact-new
