@@ -115,3 +115,14 @@ DB·MinIO는 사용자 지정 stage.devfor.link만 사용한다. 기존 .env와 
 - domain16테이블을 정렬한 전체 row SHA로 dry-run 전후 비교했다. 관계 테이블은
   단일 id를 가정하지 않는다. HTTP 차단/SELECT 강제로 dry-run 부작용을 검사한다.
 - worker stage 작업은 계속 동결하며 전체170 회귀는 root가 직렬 실행한다.
+
+## CP24 · transactional DB receipt
+
+- root: Repository callback/최종 read guard, actual stage commit/rollback/race 및
+  count 조회 실패 주입 검수. UUID3개와 무작위 InnoDB fixture 테이블만 만들고 정리한다.
+- agy e159: NEW pure mock transaction65 assertions와 runner를 작성, RED→GREEN 후 동결.
+  mock receipt 컬럼은 현재 source_records와 구분하고 예외·순서·실패 read를 검증한다.
+- internal review: count 실패를0으로 오인하는 cleanup 위험과 transactional receipt
+  table/콜백 domain 불변 조건을 발견. root가 테스트 실패 주입과 계약을 보강했다.
+- 기존 focused stage 회귀9는 root 직렬 실행. 전체170은 CP23 source 기준이며
+  새2 tests 및 CP24 source를 포함한 전체172로 혼동하지 않는다.

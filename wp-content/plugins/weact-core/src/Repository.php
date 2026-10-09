@@ -24,7 +24,9 @@ final class Repository
         if ($row['weight_kg']!==null) { $row['weight_kg']=(float)$row['weight_kg']; }
         return $row;
     }
-    public function save(array $input,string $role,string $actor,?int $expectedVersion,string $reason=''): array
+    /** The optional trusted PHP receipt writer must use this connection's DML only;
+     * it must not own a transaction, perform DDL, or write external side effects. */
+    public function save(array $input,string $role,string $actor,?int $expectedVersion,string $reason='',?callable $beforeCommit=null): array
     {
         if (!in_array($role,['operator','admin'],true)) { throw new \DomainException('Mutation forbidden'); }
         $videos=array_key_exists('videos',$input)?ExternalVideo::normalizeEntries($input['videos']):null;
@@ -79,6 +81,8 @@ final class Repository
             }
             foreach ($events as $event) { $this->check($this->db->insert($this->prefix.'animal_state_events',array_replace($event,['animal_id'=>$id,'actor_ref'=>$actor]))); }
             $result=$this->get($uuid);
+            if($result===null || !empty($this->db->last_error)){throw new \RuntimeException('Saved record query failed');}
+            if($beforeCommit!==null){$beforeCommit($result);}
             $this->check($this->db->query('COMMIT'));
             return $result;
         } catch (\Throwable $e) { $this->db->query('ROLLBACK'); throw $e; }

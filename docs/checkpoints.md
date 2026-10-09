@@ -357,3 +357,28 @@
   S3 회귀와 새 이관4 tests를 통합했다. 모든 worker stage 작업은 동결 상태였다.
 - 최종 stage audit: animals155/assets139/variants556/contents3,
   cache animal/asset/user 및 GC asset 잔여0. 로컬 DB/MinIO는 실행하지 않았다.
+
+## CP24 · domain 저장과 DB receipt의 같은 트랜잭션
+
+- actual stage에서 receipt 미호출 RED→Repository::save의 선택적인 마지막
+  trusted PHP beforeCommit callback을 구현했다. 저장된 UUID/version 배열을
+  전달하고 같은 connection의 InnoDB receipt DML 뒤 COMMIT한다. 기존5인자 호환.
+  API/JSON에서 callable을 받지 않으며 실제 importer/원장 DDL은 후속 범위다.
+- agy offline65 assertions GREEN(root0.344s): create/update commit 순서,
+  receipt write 후 예외의 domain/events/receipt rollback, 역할/종/version 거절과
+  callback 미호출, null callback 및 마지막 projection 누락 처리. fake receipt table은
+  현재 source_records의 컬럼과 구분한 테스트 observer다.
+- 마지막 저장 get이 null인데 COMMIT 후 return TypeError가 나는 실제 stage RED를
+  재현했다. 이제 final read 누락/SQL 오류는 callback/COMMIT 전에 예외·ROLLBACK이다.
+- root stage18 assertions GREEN(1.969s, 최종 preflight 재검사2.510s): 성공 create/update와 receipt, receipt 쓰기 후
+  생성/상태 수정 실패 rollback 및 원래 name/version/publication/event 수 보존,
+  마지막 read 누락 rollback. own UUID3개와 무작위 InnoDB receipt 테이블만 사용한다.
+- review의 count SELECT 실패→int0 문제도 missing table 주입 RED→GREEN 보강했다.
+  참조/다른 actor count 및 cleanup get 조회 오류 시 삭제하지 않고 오류를 보고한다.
+  receipt callback은 transactional 테이블 DML만 쓰고 이미 읽은 domain을 수정하지 않는다.
+- 기존 focused 회귀9 GREEN(24.335s): DB/API/미디어 업로드/권한/경로/이관 dry-run/
+  queue 복구. domain10 GREEN(1.632s). CP23 전체170 GREEN은 이 변경 이전이며
+  CP24 전체172 회귀 완료로 주장하지 않는다.
+- stage baseline animals155/assets139/variants556/contents3, cache/GC/user0,
+  무작위 receipt fixture table0 확인. 로컬 DB/MinIO는 실행하지 않았다.
+  #22의 backup/per-item intent/apply/retry/rollback은 후속 작업으로 In Progress다.
