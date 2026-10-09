@@ -228,13 +228,13 @@ class DetailBrowserTests(unittest.TestCase):
         self.page.goto(self.adopt, wait_until="domcontentloaded")
         self.wait_ready(self.page)
         self.page.select_option("select[name=species]", "dog")
-        self.page.select_option("select[name=sex]", "female")
+        self.page.select_option("select[name=sex]", "male")
         self.page.click("#animal-filters details summary")
         self.page.fill("input[name=min_age]", "0")
         self.page.fill("input[name=max_age]", "600")
         self.page.fill("input[name=min_weight]", "0")
         self.page.fill("input[name=max_weight]", "999")
-        self.page.fill("input[name=q]", "합성")
+        self.page.fill("input[name=q]", "푸치")
         self.page.click("#animal-filters button[type=submit]")
         self.wait_ready(self.page)
         params = urllib.parse.parse_qs(
@@ -244,6 +244,7 @@ class DetailBrowserTests(unittest.TestCase):
             self.assertIn(key, params, "URL missing " + key)
         count = self.page.locator("#result-count").inner_text()
         self.assertRegex(count, r"총 \d+마리")
+        self.assertEqual(self.page.locator(".animal-card h3").all_text_contents(), ["푸치"])
 
     def test_empty_result_and_recovery(self):
         self.page.goto(self.adopt, wait_until="domcontentloaded")
@@ -282,15 +283,15 @@ class DetailBrowserTests(unittest.TestCase):
         self.wait_ready(self.page)
         self.api_urls.clear()
         self.page.click("input[name=q]")
-        self.page.locator("input[name=q]").press_sequentially("합성", delay=80)
+        self.page.locator("input[name=q]").press_sequentially("푸치", delay=80)
         self.page.wait_for_timeout(700)
         self.wait_ready(self.page)
         self.assertEqual(len(self.api_urls), 1,
                          "debounce should coalesce typing into one request")
         api = self.last_api_params()
-        self.assertEqual(api.get("q"), ["합성"])
+        self.assertEqual(api.get("q"), ["푸치"])
         self.assertEqual(urllib.parse.parse_qs(
-            urllib.parse.urlparse(self.page.url).query).get("q"), ["합성"])
+            urllib.parse.urlparse(self.page.url).query).get("q"), ["푸치"])
 
     def test_submit_cancels_pending_debounce(self):
         self.page.goto(self.adopt, wait_until="domcontentloaded")
@@ -308,7 +309,7 @@ class DetailBrowserTests(unittest.TestCase):
         self.page.goto(self.adopt, wait_until="domcontentloaded")
         self.wait_ready(self.page)
         self.page.select_option("select[name=species]", "dog")
-        self.page.fill("input[name=q]", "합성")
+        self.page.fill("input[name=q]", "푸치")
         self.page.click("#animal-filters button[type=submit]")
         self.wait_ready(self.page)
         self.page.click("[data-tab=adopted]")

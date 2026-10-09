@@ -33,7 +33,7 @@ if($view==='home' && class_exists('Weact\Contents')){
 }
 $config = ['view'=>$view,'asset_url'=>get_template_directory_uri().'/assets',
            'home_url'=>home_url('/'),'api_url'=>rest_url('weact/v1/animals'),
-           'is_demo'=>getenv('WEACT_DEMO')!=='0','animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news];
+           'is_demo'=>getenv('WEACT_DEMO')!=='0' && !get_option('weact_collection_live'), 'real_data'=>(bool)get_option('weact_collection_live'),'animal'=>$animal,'intro'=>null,'content'=>$content,'news'=>$news];
 $render=static function()use($config): string {
     ob_start();
     try{require __DIR__.'/template.php';return (string)ob_get_clean();}

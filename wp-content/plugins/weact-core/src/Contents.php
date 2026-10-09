@@ -22,10 +22,25 @@ final class Contents
     }
     public static function projection(array $row): array
     {
-        return ['public_id'=>$row['public_id'],'kind'=>$row['kind'],
+        $result=['public_id'=>$row['public_id'],'kind'=>$row['kind'],
             'title'=>(string)$row['title'],'summary'=>self::text($row['summary']??null),
             'body_text'=>self::text($row['body_html']??null),
             'published_at'=>$row['source_published_at']??$row['created_at']];
+        $reference=self::sourceReference($row['collection_source_url']??null,$row['collection_observed_at']??null);
+        if($reference){$result['source_reference']=$reference;$result['published_at']=$row['source_published_at']??null;}
+        return $result;
+    }
+    public static function sourceReference($url,$observed): ?array
+    {
+        if(!is_string($url) || !filter_var($url,FILTER_VALIDATE_URL))return null;
+        $p=parse_url($url);
+        if(($p['scheme']??'')!=='https' || ($p['host']??'')!=='weactkorea.org' || isset($p['user']) || isset($p['pass']) || isset($p['port']) || isset($p['fragment']))return null;
+        return ['url'=>$url,'observed_at'=>is_string($observed)?$observed:null];
+    }
+    private function sourceColumns(): string
+    {
+        $source=$this->prefix.'source_records';
+        return ", (SELECT sr.source_url FROM $source sr WHERE sr.content_id=c.id AND sr.source_system='weact_public' AND sr.mapping_status='mapped' ORDER BY sr.id LIMIT 1) collection_source_url, (SELECT sr.observed_at FROM $source sr WHERE sr.content_id=c.id AND sr.source_system='weact_public' AND sr.mapping_status='mapped' ORDER BY sr.id LIMIT 1) collection_observed_at";
     }
     private function publicWhere(): string
     {
@@ -40,20 +55,20 @@ final class Contents
     public function publicList($limit=3): array
     {
         if(!is_int($limit) || $limit<1 || $limit>6)throw new \DomainException('Content limit must be 1 to 6');
-        $rows=$this->rows("SELECT c.* FROM {$this->prefix}contents c WHERE ".$this->publicWhere().$this->db->prepare(' ORDER BY COALESCE(c.source_published_at,c.created_at) DESC,c.id DESC LIMIT %d',$limit));
+        $rows=$this->rows("SELECT c.*".$this->sourceColumns()." FROM {$this->prefix}contents c WHERE ".$this->publicWhere().$this->db->prepare(' ORDER BY COALESCE(c.source_published_at,c.created_at) DESC,c.id DESC LIMIT %d',$limit));
         return ['items'=>array_map([self::class,'projection'],$rows)];
     }
     public function publicGet(string $uuid): ?array
     {
         if(!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/Di',$uuid))return null;
-        $rows=$this->rows("SELECT c.* FROM {$this->prefix}contents c WHERE ".$this->publicWhere().$this->db->prepare(' AND c.public_id=%s LIMIT 1',$uuid));
+        $rows=$this->rows("SELECT c.*".$this->sourceColumns()." FROM {$this->prefix}contents c WHERE ".$this->publicWhere().$this->db->prepare(' AND c.public_id=%s LIMIT 1',$uuid));
         return $rows ? self::projection($rows[0]) : null;
     }
     public function related(array $animal): array
     {
         if(!Policy::isPublic($animal))return [];
         $links=$this->db->prepare("SELECT content_id,MIN(relation) relation FROM {$this->prefix}animal_content WHERE animal_id=%d GROUP BY content_id",$animal['id']);
-        $rows=$this->rows("SELECT c.*,ac.relation FROM {$this->prefix}contents c JOIN ($links) ac ON ac.content_id=c.id JOIN {$this->prefix}animals a ON a.id=".(int)$animal['id']." WHERE ".$this->publicWhere().$this->db->prepare(" AND c.kind='story' AND a.public_id=%s AND a.publication_status='published' AND a.protection_status='in_care' AND a.deleted_at IS NULL ORDER BY COALESCE(c.source_published_at,c.created_at) DESC,c.id DESC LIMIT 6",$animal['public_id']));
+        $rows=$this->rows("SELECT c.*,ac.relation".$this->sourceColumns()." FROM {$this->prefix}contents c JOIN ($links) ac ON ac.content_id=c.id JOIN {$this->prefix}animals a ON a.id=".(int)$animal['id']." WHERE ".$this->publicWhere().$this->db->prepare(" AND c.kind='story' AND a.public_id=%s AND a.publication_status='published' AND a.protection_status='in_care' AND a.deleted_at IS NULL ORDER BY COALESCE(c.source_published_at,c.created_at) DESC,c.id DESC LIMIT 6",$animal['public_id']));
         return array_map(fn($row)=>self::projection($row)+['relation'=>$row['relation']],$rows);
     }
 }

@@ -97,7 +97,14 @@ final class Repository
         $animal['age_months']=Animal::ageMonths($row,new \DateTimeImmutable());
         $animal['videos']=$this->videos($row);
         $animal['gallery']=(new Media($this->db,new Storage()))->publicGallery($row);
-        if($includeDetails)$animal['related_contents']=(new Contents($this->db))->related($row);
+        if($includeDetails){
+            $animal['related_contents']=(new Contents($this->db))->related($row);
+            if(Policy::isPublic($row)){
+                $source=$this->db->get_row($this->db->prepare("SELECT source_url,observed_at FROM {$this->prefix}source_records WHERE animal_id=%d AND source_system='weact_public' AND mapping_status='mapped' ORDER BY id LIMIT 1",$row['id']),ARRAY_A);
+                if($this->db->last_error)throw new \RuntimeException('Public source reference query failed');
+                if($source && ($reference=Contents::sourceReference($source['source_url'],$source['observed_at'])))$animal['source_reference']=$reference;
+            }
+        }
         return $animal;
     }
     public function videos(array $animal): array

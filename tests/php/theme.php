@@ -46,6 +46,7 @@ $config['animal']['videos']=[['url'=>'https://www.youtube.com/watch?v=Abc_123-Xy
 ob_start();require $root.'/template.php';$html=ob_get_clean();
 foreach(['중성화','품종','체격','구조일','합성 장소','합성 프로젝트','입양 상태 변경','data-video=','aria-expanded="false"'] as$text){if(!str_contains($html,$text))throw new RuntimeException('Missing detail field/video affordance '.$text);}
 if(str_contains($html,'<iframe') || str_contains($html,'cdn.jsdelivr.net'))throw new RuntimeException('External resources before user choice');
+$detailAnimal=$config['animal'];
 $config['view']='missing';$config['animal']=null;
 ob_start();require $root.'/template.php';$html=ob_get_clean();
 if(str_contains($html,'property="og:image"') || str_contains($html,'rel="canonical"'))throw new RuntimeException('Missing page must not leak detail metadata');
@@ -56,4 +57,8 @@ if(!str_contains($html,'content-body') || !str_contains($html,'?content=story-te
 $config['view']='home';$config['news']=[$config['content']];
 ob_start();require $root.'/template.php';$html=ob_get_clean();
 if(!str_contains($html,'latest-news') || !str_contains($html,'?content=story-test'))throw new RuntimeException('Latest news required');
+$config['view']='detail';$config['content']=null;$config['animal']=$detailAnimal;
+$config['animal']['source_reference']=['url'=>'https://weactkorea.org/base/adopt/adoptable.php?com_board_id=11&amp;com_board_idx=596','observed_at'=>'2026-10-08 13:46:00'];
+ob_start();require $root.'/template.php';$html=ob_get_clean();
+if(!str_contains($html,'정보 반영일') || !str_contains($html,'위액트 원문에서 더 알아보기') || str_contains($html,'입양 상태 변경일'))throw new RuntimeException('Import timeline must not look like observed adoption date');
 echo "theme interaction assertions passed\n";

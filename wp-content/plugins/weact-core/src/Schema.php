@@ -58,7 +58,7 @@ final class Schema
                 throw new \RuntimeException('Schema upgrade failed');
             }
         }
-        foreach (['dog'=>'개','cat'=>'고양이','rabbit'=>'토끼','goat'=>'염소'] as $code=>$label) {
+        foreach (['dog'=>'개','cat'=>'고양이','rabbit'=>'토끼','goat'=>'염소','unknown'=>'종류 확인 중'] as $code=>$label) {
             $table=$db->prefix.'weact_species';
             $exists=$db->get_var($db->prepare("SELECT id FROM $table WHERE code=%s",$code));
             $result=$exists?$db->update($table,['label_ko'=>$label],['code'=>$code]):$db->insert($table,['code'=>$code,'label_ko'=>$label]);

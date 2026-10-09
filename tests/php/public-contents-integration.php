@@ -191,8 +191,13 @@ try {
     foreach ($list['items'] as $item) {
         weact_assert(count(array_diff_key($item, array_flip(
             ['public_id', 'kind', 'title', 'summary', 'body_text',
-             'published_at']))), 0,
+             'published_at','source_reference']))), 0,
             'projection leaks internal keys');
+        if(isset($item['source_reference'])){
+            $ref=$item['source_reference'];
+            weact_assert(count(array_diff_key($ref,array_flip(['url','observed_at']))),0,'Source reference exposes only public URL/time');
+            weact_assert(Weact\Contents::sourceReference($ref['url']??null,$ref['observed_at']??null),$ref,'Source reference must be trusted official URL');
+        }
         weact_assert(strpos($item['body_text'] ?? '', '<'), false,
             'body_text contains markup');
     }

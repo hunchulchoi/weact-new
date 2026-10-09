@@ -1,0 +1,1309 @@
+{
+  "manifest_version": "1.0",
+  "metadata_only": true,
+  "selection": "Highest observed article index on each selected Korean board; not a site-wide latest-news claim.",
+  "records": [
+    {
+      "source_system": "weact_public",
+      "source_key": "board:18:439",
+      "source_url": "https://weactkorea.org/base/board/thehome_read.php?com_board_basic=read_form&com_board_idx=439&com_board_id=18",
+      "category": "adoption_updates",
+      "kind": "story",
+      "title": "위액트 마켓 막을 내립니다",
+      "publication_date": null,
+      "title_locator": "tr[제목] > td",
+      "date_locator": null,
+      "summary": "공식 위액트 사이트에서 위액트 마켓 막을 내립니다 소식을 확인할 수 있습니다.",
+      "body_text": "공식 위액트 사이트의 해당 소식을 안내합니다. 자세한 내용은 원문 링크에서 확인해 주세요.",
+      "metadata_checked_at": "2026-10-09T01:19:07.638887+00:00",
+      "raw_observation": {
+        "schema_version": "1.0",
+        "source_system": "weact_public",
+        "source_key": "board:18:439",
+        "source_url": "https://weactkorea.org/base/board/thehome_read.php?com_board_basic=read_form&com_board_idx=439&com_board_id=18",
+        "canonical_url": null,
+        "fetched_at": "2026-10-08T14:50:51.501596+00:00",
+        "page_kind": "content",
+        "title": "WEACT",
+        "status": "ok",
+        "fields": {
+          "heading": "WEACT",
+          "summary": "WEACT content 관찰 표본",
+          "observed_counts": {
+            "media_count": 27,
+            "links_count": 22
+          }
+        },
+        "evidence": [
+          {
+            "field": "heading",
+            "locator": "h1/title",
+            "quote": "WEACT"
+          }
+        ],
+        "media": [
+          {
+            "source_url": "https://weactkorea.org/base/img/Burger.svg",
+            "kind": "image",
+            "position": 0,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(1)[src=\"/base/img/Burger.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/arrow_w.svg",
+            "kind": "image",
+            "position": 1,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(2)[src=\"/base/img/arrow_w.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/458023925_slide-01-image.jpg",
+            "kind": "image",
+            "position": 2,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(3)[src=\"/base/component/board/board_18/u_image/439/458023925_slide-01-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/1751895651_slide-02-image.jpg",
+            "kind": "image",
+            "position": 3,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(4)[src=\"/base/component/board/board_18/u_image/439/1751895651_slide-02-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/748372840_slide-03-image.jpg",
+            "kind": "image",
+            "position": 4,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(5)[src=\"/base/component/board/board_18/u_image/439/748372840_slide-03-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/1011204269_slide-04-image.jpg",
+            "kind": "image",
+            "position": 5,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(6)[src=\"/base/component/board/board_18/u_image/439/1011204269_slide-04-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/457403074_slide-05-image.jpg",
+            "kind": "image",
+            "position": 6,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(7)[src=\"/base/component/board/board_18/u_image/439/457403074_slide-05-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/1615860897_slide-06-image.jpg",
+            "kind": "image",
+            "position": 7,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(8)[src=\"/base/component/board/board_18/u_image/439/1615860897_slide-06-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/119565173_slide-07-image.jpg",
+            "kind": "image",
+            "position": 8,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(9)[src=\"/base/component/board/board_18/u_image/439/119565173_slide-07-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/373124517_slide-08-image.jpg",
+            "kind": "image",
+            "position": 9,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(10)[src=\"/base/component/board/board_18/u_image/439/373124517_slide-08-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/130540510_slide-09-image.jpg",
+            "kind": "image",
+            "position": 10,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(11)[src=\"/base/component/board/board_18/u_image/439/130540510_slide-09-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/1271417088_slide-10-image.jpg",
+            "kind": "image",
+            "position": 11,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(12)[src=\"/base/component/board/board_18/u_image/439/1271417088_slide-10-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/695498412_slide-11-image.jpg",
+            "kind": "image",
+            "position": 12,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(13)[src=\"/base/component/board/board_18/u_image/439/695498412_slide-11-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/452204164_slide-12-image.jpg",
+            "kind": "image",
+            "position": 13,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(14)[src=\"/base/component/board/board_18/u_image/439/452204164_slide-12-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/1244129076_slide-13-image.jpg",
+            "kind": "image",
+            "position": 14,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(15)[src=\"/base/component/board/board_18/u_image/439/1244129076_slide-13-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/1934217204_slide-14-image.jpg",
+            "kind": "image",
+            "position": 15,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(16)[src=\"/base/component/board/board_18/u_image/439/1934217204_slide-14-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/181434369_slide-15-image.jpg",
+            "kind": "image",
+            "position": 16,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(17)[src=\"/base/component/board/board_18/u_image/439/181434369_slide-15-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/2099957601_slide-16-image.jpg",
+            "kind": "image",
+            "position": 17,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(18)[src=\"/base/component/board/board_18/u_image/439/2099957601_slide-16-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/1117450388_slide-17-image.jpg",
+            "kind": "image",
+            "position": 18,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(19)[src=\"/base/component/board/board_18/u_image/439/1117450388_slide-17-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_18/u_image/439/1628055114_slide-19-image.jpg",
+            "kind": "image",
+            "position": 19,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(20)[src=\"/base/component/board/board_18/u_image/439/1628055114_slide-19-image.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/component/board/board_18/list.gif",
+            "kind": "image",
+            "position": 20,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/gif",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(21)[src=\"/base/img/component/board/board_18/list.gif\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/component/board/board_18/write.gif",
+            "kind": "image",
+            "position": 21,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/gif",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(22)[src=\"/base/img/component/board/board_18/write.gif\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/logo_c.svg",
+            "kind": "image",
+            "position": 22,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(23)[src=\"/base/img/logo_c.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/icon_ist.svg",
+            "kind": "image",
+            "position": 23,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(24)[src=\"/base/img/icon_ist.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/icon_yt.svg",
+            "kind": "image",
+            "position": 24,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(25)[src=\"/base/img/icon_yt.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/icon_fb.svg",
+            "kind": "image",
+            "position": 25,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(26)[src=\"/base/img/icon_fb.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/icon_kko.svg",
+            "kind": "image",
+            "position": 26,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(27)[src=\"/base/img/icon_kko.svg\"]"
+          }
+        ],
+        "links": [
+          {
+            "kind": "navigation",
+            "url": "https://weactkorea.org/base/index.php",
+            "label": null,
+            "locator": "a[href=\"/base/index.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/weact.php",
+            "label": "위액트",
+            "locator": "a[href=\"/base/weact.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/adopt/dogs.php",
+            "label": "입양",
+            "locator": "a[href=\"/base/adopt/dogs.php\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://weactkorea.org/base/donate.php",
+            "label": "후원",
+            "locator": "a[href=\"/base/donate.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/act.php",
+            "label": "참여",
+            "locator": "a[href=\"/base/act.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/board/thehome.php",
+            "label": "소식",
+            "locator": "a[href=\"/base/board/thehome.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/board/contact.php",
+            "label": "문의",
+            "locator": "a[href=\"/base/board/contact.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base_1/index.php",
+            "label": "EN",
+            "locator": "a[href=\"/base_1/index.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/board/thehome_read.php?&com_board_search_code=&com_board_search_value1=&com_board_search_value2=&com_board_page=&&com_board_id=18&",
+            "label": null,
+            "locator": "a[href=\"/base/board/thehome_read.php?&com_board_search_code=&com_board_search_value1=&com_board_search_value2=&com_board_page=&&com_board_id=18&\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://online.mrm.or.kr/1Rn79Sn",
+            "label": "정기후원",
+            "locator": "a[href=\"https://online.mrm.or.kr/1Rn79Sn\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://mrmweb.hsit.co.kr/v2/default.aspx?Server=CkmzpKysexkFsOuK1oJWLg==&action=once2",
+            "label": "일시후원",
+            "locator": "a[href=\"https://mrmweb.hsit.co.kr/v2/default.aspx?Server=CkmzpKysexkFsOuK1oJWLg==&action=once2\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://www.paypal.com/donate/?hosted_button_id=JNVG8JZ67KUVC",
+            "label": "PayPal",
+            "locator": "a[href=\"https://www.paypal.com/donate/?hosted_button_id=JNVG8JZ67KUVC\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://venmo.com/u/weact",
+            "label": "Venmo",
+            "locator": "a[href=\"https://venmo.com/u/weact\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://www.nts.go.kr/",
+            "label": "국세청",
+            "locator": "a[href=\"https://www.nts.go.kr/\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://www.instagram.com/we.a.c.t/",
+            "label": null,
+            "locator": "a[href=\"https://www.instagram.com/we.a.c.t/\"]"
+          },
+          {
+            "kind": "video",
+            "url": "https://www.youtube.com/channel/UC-ddlziWuPQqqBlxpqyY1Yw/",
+            "label": null,
+            "locator": "a[href=\"https://www.youtube.com/channel/UC-ddlziWuPQqqBlxpqyY1Yw/\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://www.facebook.com/weACTKOREA",
+            "label": null,
+            "locator": "a[href=\"https://www.facebook.com/weACTKOREA\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://pf.kakao.com/_xjaHxmxb",
+            "label": null,
+            "locator": "a[href=\"https://pf.kakao.com/_xjaHxmxb\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/information/provision.php",
+            "label": "이용약관",
+            "locator": "a[href=\"/base/information/provision.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/img/weact-download.pdf",
+            "label": "(사)위액트 정관",
+            "locator": "a[href=\"/base/img/weact-download.pdf\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/information/privacy.php",
+            "label": "개인정보 처리방침",
+            "locator": "a[href=\"/base/information/privacy.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/information/noemail.php",
+            "label": "이메일수집거부",
+            "locator": "a[href=\"/base/information/noemail.php\"]"
+          }
+        ],
+        "issues": [
+          "content 페이지 관찰 표본: 정적 필드 및 미디어 목록 추출 완료",
+          "이미지 치수 및 바이트 크기는 미다운로드로 NULL 처리"
+        ]
+      }
+    },
+    {
+      "source_system": "weact_public",
+      "source_key": "board:16:420",
+      "source_url": "https://weactkorea.org/base/board/act_read.php?com_board_basic=read_form&com_board_idx=420&com_board_id=16",
+      "category": "rescue",
+      "kind": "story",
+      "title": "마포구 불법 신종 펫숍",
+      "publication_date": null,
+      "title_locator": "tr[제목] > td",
+      "date_locator": null,
+      "summary": "공식 위액트 사이트에서 마포구 불법 신종 펫숍 소식을 확인할 수 있습니다.",
+      "body_text": "공식 위액트 사이트의 해당 소식을 안내합니다. 자세한 내용은 원문 링크에서 확인해 주세요.",
+      "metadata_checked_at": "2026-10-09T01:19:07.639278+00:00",
+      "raw_observation": {
+        "schema_version": "1.0",
+        "source_system": "weact_public",
+        "source_key": "board:16:420",
+        "source_url": "https://weactkorea.org/base/board/act_read.php?com_board_basic=read_form&com_board_idx=420&com_board_id=16",
+        "canonical_url": null,
+        "fetched_at": "2026-10-08T13:15:14.417256+00:00",
+        "page_kind": "content",
+        "title": "WEACT",
+        "status": "ok",
+        "fields": {
+          "heading": "구조소식 상세 표본 (마포구 불법 신종 펫숍)",
+          "summary": "WEACT content 관찰 표본",
+          "observed_counts": {
+            "media_count": 21,
+            "links_count": 21
+          }
+        },
+        "evidence": [
+          {
+            "field": "heading",
+            "locator": "h1/title",
+            "quote": "구조소식 상세 표본 (마포구 불법 신종 펫숍)"
+          }
+        ],
+        "media": [
+          {
+            "source_url": "https://weactkorea.org/base/img/Burger.svg",
+            "kind": "image",
+            "position": 0,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(1)[src=\"/base/img/Burger.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/arrow_w.svg",
+            "kind": "image",
+            "position": 1,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(2)[src=\"/base/img/arrow_w.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/2066983575_2026-09-19_14-05-55_UTC_1.jpg",
+            "kind": "image",
+            "position": 2,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(3)[src=\"/base/component/board/board_16/u_image/420/2066983575_2026-09-19_14-05-55_UTC_1.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/2105052090_2026-09-19_14-05-55_UTC_2.jpg",
+            "kind": "image",
+            "position": 3,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(4)[src=\"/base/component/board/board_16/u_image/420/2105052090_2026-09-19_14-05-55_UTC_2.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/1933736511_2026-09-19_14-05-55_UTC_3.jpg",
+            "kind": "image",
+            "position": 4,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(5)[src=\"/base/component/board/board_16/u_image/420/1933736511_2026-09-19_14-05-55_UTC_3.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/1714861357_2026-09-19_14-05-55_UTC_4.jpg",
+            "kind": "image",
+            "position": 5,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(6)[src=\"/base/component/board/board_16/u_image/420/1714861357_2026-09-19_14-05-55_UTC_4.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/668610737_2026-09-19_14-05-55_UTC_5.jpg",
+            "kind": "image",
+            "position": 6,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(7)[src=\"/base/component/board/board_16/u_image/420/668610737_2026-09-19_14-05-55_UTC_5.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/711040376_2026-09-19_14-05-55_UTC_6.jpg",
+            "kind": "image",
+            "position": 7,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(8)[src=\"/base/component/board/board_16/u_image/420/711040376_2026-09-19_14-05-55_UTC_6.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/1407664197_2026-09-19_14-05-55_UTC_7.jpg",
+            "kind": "image",
+            "position": 8,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(9)[src=\"/base/component/board/board_16/u_image/420/1407664197_2026-09-19_14-05-55_UTC_7.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/8352010_2026-09-19_14-05-55_UTC_8.jpg",
+            "kind": "image",
+            "position": 9,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(10)[src=\"/base/component/board/board_16/u_image/420/8352010_2026-09-19_14-05-55_UTC_8.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/183777920_2026-09-19_14-05-55_UTC_9.jpg",
+            "kind": "image",
+            "position": 10,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(11)[src=\"/base/component/board/board_16/u_image/420/183777920_2026-09-19_14-05-55_UTC_9.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/239814817_2026-09-19_14-05-55_UTC_10.jpg",
+            "kind": "image",
+            "position": 11,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(12)[src=\"/base/component/board/board_16/u_image/420/239814817_2026-09-19_14-05-55_UTC_10.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/1552111680_2026-09-19_14-05-55_UTC_11.jpg",
+            "kind": "image",
+            "position": 12,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(13)[src=\"/base/component/board/board_16/u_image/420/1552111680_2026-09-19_14-05-55_UTC_11.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/1626803347_2026-09-19_14-05-55_UTC_12.jpg",
+            "kind": "image",
+            "position": 13,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(14)[src=\"/base/component/board/board_16/u_image/420/1626803347_2026-09-19_14-05-55_UTC_12.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_16/u_image/420/1362159289_2026-09-19_14-05-55_UTC_13.jpg",
+            "kind": "image",
+            "position": 14,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/jpeg",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(15)[src=\"/base/component/board/board_16/u_image/420/1362159289_2026-09-19_14-05-55_UTC_13.jpg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/component/board/board_16/write.gif",
+            "kind": "image",
+            "position": 15,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/gif",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(16)[src=\"/base/img/component/board/board_16/write.gif\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/logo_c.svg",
+            "kind": "image",
+            "position": 16,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(17)[src=\"/base/img/logo_c.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/icon_ist.svg",
+            "kind": "image",
+            "position": 17,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(18)[src=\"/base/img/icon_ist.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/icon_yt.svg",
+            "kind": "image",
+            "position": 18,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(19)[src=\"/base/img/icon_yt.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/icon_fb.svg",
+            "kind": "image",
+            "position": 19,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(20)[src=\"/base/img/icon_fb.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/icon_kko.svg",
+            "kind": "image",
+            "position": 20,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(21)[src=\"/base/img/icon_kko.svg\"]"
+          }
+        ],
+        "links": [
+          {
+            "kind": "navigation",
+            "url": "https://weactkorea.org/base/index.php",
+            "label": null,
+            "locator": "a[href=\"/base/index.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/weact.php",
+            "label": "위액트",
+            "locator": "a[href=\"/base/weact.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/adopt/dogs.php",
+            "label": "입양",
+            "locator": "a[href=\"/base/adopt/dogs.php\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://weactkorea.org/base/donate.php",
+            "label": "후원",
+            "locator": "a[href=\"/base/donate.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/act.php",
+            "label": "참여",
+            "locator": "a[href=\"/base/act.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/board/thehome.php",
+            "label": "소식",
+            "locator": "a[href=\"/base/board/thehome.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/board/contact.php",
+            "label": "문의",
+            "locator": "a[href=\"/base/board/contact.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base_1/index.php",
+            "label": "EN",
+            "locator": "a[href=\"/base_1/index.php\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://online.mrm.or.kr/1Rn79Sn",
+            "label": "정기후원",
+            "locator": "a[href=\"https://online.mrm.or.kr/1Rn79Sn\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://mrmweb.hsit.co.kr/v2/default.aspx?Server=CkmzpKysexkFsOuK1oJWLg==&action=once2",
+            "label": "일시후원",
+            "locator": "a[href=\"https://mrmweb.hsit.co.kr/v2/default.aspx?Server=CkmzpKysexkFsOuK1oJWLg==&action=once2\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://www.paypal.com/donate/?hosted_button_id=JNVG8JZ67KUVC",
+            "label": "PayPal",
+            "locator": "a[href=\"https://www.paypal.com/donate/?hosted_button_id=JNVG8JZ67KUVC\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://venmo.com/u/weact",
+            "label": "Venmo",
+            "locator": "a[href=\"https://venmo.com/u/weact\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://www.nts.go.kr/",
+            "label": "국세청",
+            "locator": "a[href=\"https://www.nts.go.kr/\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://www.instagram.com/we.a.c.t/",
+            "label": null,
+            "locator": "a[href=\"https://www.instagram.com/we.a.c.t/\"]"
+          },
+          {
+            "kind": "video",
+            "url": "https://www.youtube.com/channel/UC-ddlziWuPQqqBlxpqyY1Yw/",
+            "label": null,
+            "locator": "a[href=\"https://www.youtube.com/channel/UC-ddlziWuPQqqBlxpqyY1Yw/\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://www.facebook.com/weACTKOREA",
+            "label": null,
+            "locator": "a[href=\"https://www.facebook.com/weACTKOREA\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://pf.kakao.com/_xjaHxmxb",
+            "label": null,
+            "locator": "a[href=\"https://pf.kakao.com/_xjaHxmxb\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/information/provision.php",
+            "label": "이용약관",
+            "locator": "a[href=\"/base/information/provision.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/img/weact-download.pdf",
+            "label": "(사)위액트 정관",
+            "locator": "a[href=\"/base/img/weact-download.pdf\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/information/privacy.php",
+            "label": "개인정보 처리방침",
+            "locator": "a[href=\"/base/information/privacy.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/information/noemail.php",
+            "label": "이메일수집거부",
+            "locator": "a[href=\"/base/information/noemail.php\"]"
+          }
+        ],
+        "issues": [
+          "content 페이지 관찰 표본: 정적 필드 및 미디어 목록 추출 완료",
+          "이미지 치수 및 바이트 크기는 미다운로드로 NULL 처리"
+        ]
+      }
+    },
+    {
+      "source_system": "weact_public",
+      "source_key": "board:7:63",
+      "source_url": "https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=63&com_board_id=7",
+      "category": "notices",
+      "kind": "notice",
+      "title": "위액트마켓 라인업을 공개합니다!",
+      "publication_date": null,
+      "title_locator": "tr[제목] > td",
+      "date_locator": null,
+      "summary": "공식 위액트 사이트에서 위액트마켓 라인업을 공개합니다! 소식을 확인할 수 있습니다.",
+      "body_text": "공식 위액트 사이트의 해당 소식을 안내합니다. 자세한 내용은 원문 링크에서 확인해 주세요.",
+      "metadata_checked_at": "2026-10-09T01:19:07.639401+00:00",
+      "raw_observation": {
+        "schema_version": "1.0",
+        "source_system": "weact_public",
+        "source_key": "board:7:63",
+        "source_url": "https://weactkorea.org/base/board/news_read.php?com_board_basic=read_form&com_board_idx=63&com_board_id=7",
+        "canonical_url": null,
+        "fetched_at": "2026-10-08T13:15:18.605788+00:00",
+        "page_kind": "content",
+        "title": "WEACT",
+        "status": "ok",
+        "fields": {
+          "heading": "공지사항 상세 표본 (위액트마켓 공지)",
+          "summary": "WEACT content 관찰 표본",
+          "observed_counts": {
+            "media_count": 16,
+            "links_count": 22
+          }
+        },
+        "evidence": [
+          {
+            "field": "heading",
+            "locator": "h1/title",
+            "quote": "공지사항 상세 표본 (위액트마켓 공지)"
+          }
+        ],
+        "media": [
+          {
+            "source_url": "https://weactkorea.org/base/img/Burger.svg",
+            "kind": "image",
+            "position": 0,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(1)[src=\"/base/img/Burger.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/arrow_w.svg",
+            "kind": "image",
+            "position": 1,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(2)[src=\"/base/img/arrow_w.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_7/u_image/63/1089735676_Frame2016.png",
+            "kind": "image",
+            "position": 2,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/png",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(3)[src=\"/base/component/board/board_7/u_image/63/1089735676_Frame2016.png\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_7/u_image/63/433468574_810109470.026730.png",
+            "kind": "image",
+            "position": 3,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/png",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(4)[src=\"/base/component/board/board_7/u_image/63/433468574_810109470.026730.png\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_7/u_image/63/1050844648_810109470.429078.png",
+            "kind": "image",
+            "position": 4,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/png",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(5)[src=\"/base/component/board/board_7/u_image/63/1050844648_810109470.429078.png\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_7/u_image/63/1936707578_810109470.847500.png",
+            "kind": "image",
+            "position": 5,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/png",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(6)[src=\"/base/component/board/board_7/u_image/63/1936707578_810109470.847500.png\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_7/u_image/63/1695243359_810109471.171935.png",
+            "kind": "image",
+            "position": 6,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/png",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(7)[src=\"/base/component/board/board_7/u_image/63/1695243359_810109471.171935.png\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_7/u_image/63/387950801_810109471.473112.png",
+            "kind": "image",
+            "position": 7,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/png",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(8)[src=\"/base/component/board/board_7/u_image/63/387950801_810109471.473112.png\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_7/u_image/63/1252369020_810109471.721486.png",
+            "kind": "image",
+            "position": 8,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/png",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(9)[src=\"/base/component/board/board_7/u_image/63/1252369020_810109471.721486.png\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/component/board/board_7/u_image/63/1115378361_810109472.260834.png",
+            "kind": "image",
+            "position": 9,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/png",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(10)[src=\"/base/component/board/board_7/u_image/63/1115378361_810109472.260834.png\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/component/board/board_7/write.gif",
+            "kind": "image",
+            "position": 10,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/gif",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(11)[src=\"/base/img/component/board/board_7/write.gif\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/logo_c.svg",
+            "kind": "image",
+            "position": 11,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(12)[src=\"/base/img/logo_c.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/icon_ist.svg",
+            "kind": "image",
+            "position": 12,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(13)[src=\"/base/img/icon_ist.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/icon_yt.svg",
+            "kind": "image",
+            "position": 13,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(14)[src=\"/base/img/icon_yt.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/icon_fb.svg",
+            "kind": "image",
+            "position": 14,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(15)[src=\"/base/img/icon_fb.svg\"]"
+          },
+          {
+            "source_url": "https://weactkorea.org/base/img/icon_kko.svg",
+            "kind": "image",
+            "position": 15,
+            "alt": null,
+            "width_px": null,
+            "height_px": null,
+            "byte_size": null,
+            "mime_type": "image/svg+xml",
+            "rights_status": "pending",
+            "locator": "img:nth-of-type(16)[src=\"/base/img/icon_kko.svg\"]"
+          }
+        ],
+        "links": [
+          {
+            "kind": "navigation",
+            "url": "https://weactkorea.org/base/index.php",
+            "label": null,
+            "locator": "a[href=\"/base/index.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/weact.php",
+            "label": "위액트",
+            "locator": "a[href=\"/base/weact.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/adopt/dogs.php",
+            "label": "입양",
+            "locator": "a[href=\"/base/adopt/dogs.php\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://weactkorea.org/base/donate.php",
+            "label": "후원",
+            "locator": "a[href=\"/base/donate.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/act.php",
+            "label": "참여",
+            "locator": "a[href=\"/base/act.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/board/thehome.php",
+            "label": "소식",
+            "locator": "a[href=\"/base/board/thehome.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/board/contact.php",
+            "label": "문의",
+            "locator": "a[href=\"/base/board/contact.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base_1/index.php",
+            "label": "EN",
+            "locator": "a[href=\"/base_1/index.php\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://www.instagram.com/explore/tags/%EC%9C%84%EC%95%A1%ED%8A%B8%EB%A7%88%EC%BC%93/",
+            "label": "위액트마켓",
+            "locator": "a[href=\"https://www.instagram.com/explore/tags/%EC%9C%84%EC%95%A1%ED%8A%B8%EB%A7%88%EC%BC%93/\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://online.mrm.or.kr/1Rn79Sn",
+            "label": "정기후원",
+            "locator": "a[href=\"https://online.mrm.or.kr/1Rn79Sn\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://mrmweb.hsit.co.kr/v2/default.aspx?Server=CkmzpKysexkFsOuK1oJWLg==&action=once2",
+            "label": "일시후원",
+            "locator": "a[href=\"https://mrmweb.hsit.co.kr/v2/default.aspx?Server=CkmzpKysexkFsOuK1oJWLg==&action=once2\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://www.paypal.com/donate/?hosted_button_id=JNVG8JZ67KUVC",
+            "label": "PayPal",
+            "locator": "a[href=\"https://www.paypal.com/donate/?hosted_button_id=JNVG8JZ67KUVC\"]"
+          },
+          {
+            "kind": "donation",
+            "url": "https://venmo.com/u/weact",
+            "label": "Venmo",
+            "locator": "a[href=\"https://venmo.com/u/weact\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://www.nts.go.kr/",
+            "label": "국세청",
+            "locator": "a[href=\"https://www.nts.go.kr/\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://www.instagram.com/we.a.c.t/",
+            "label": null,
+            "locator": "a[href=\"https://www.instagram.com/we.a.c.t/\"]"
+          },
+          {
+            "kind": "video",
+            "url": "https://www.youtube.com/channel/UC-ddlziWuPQqqBlxpqyY1Yw/",
+            "label": null,
+            "locator": "a[href=\"https://www.youtube.com/channel/UC-ddlziWuPQqqBlxpqyY1Yw/\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://www.facebook.com/weACTKOREA",
+            "label": null,
+            "locator": "a[href=\"https://www.facebook.com/weACTKOREA\"]"
+          },
+          {
+            "kind": "external",
+            "url": "https://pf.kakao.com/_xjaHxmxb",
+            "label": null,
+            "locator": "a[href=\"https://pf.kakao.com/_xjaHxmxb\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/information/provision.php",
+            "label": "이용약관",
+            "locator": "a[href=\"/base/information/provision.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/img/weact-download.pdf",
+            "label": "(사)위액트 정관",
+            "locator": "a[href=\"/base/img/weact-download.pdf\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/information/privacy.php",
+            "label": "개인정보 처리방침",
+            "locator": "a[href=\"/base/information/privacy.php\"]"
+          },
+          {
+            "kind": "related",
+            "url": "https://weactkorea.org/base/information/noemail.php",
+            "label": "이메일수집거부",
+            "locator": "a[href=\"/base/information/noemail.php\"]"
+          }
+        ],
+        "issues": [
+          "content 페이지 관찰 표본: 정적 필드 및 미디어 목록 추출 완료",
+          "이미지 치수 및 바이트 크기는 미다운로드로 NULL 처리"
+        ]
+      }
+    }
+  ]
+}

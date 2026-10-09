@@ -130,16 +130,16 @@ class PublicBrowserTests(unittest.TestCase):
     def test_filter_submit_updates_url_and_request(self):
         self.adopt()
         self.page.select_option("select[name=species]", "dog")
-        self.page.fill("input[name=q]", "합성")
+        self.page.fill("input[name=q]", "푸치")
         self.api_urls.clear()
         self.page.click("#animal-filters button[type=submit]")
         self.wait_ready()
         params = self.url_params()
         self.assertEqual(params.get("species"), ["dog"])
-        self.assertEqual(params.get("q"), ["합성"])
+        self.assertEqual(params.get("q"), ["푸치"])
         api = self.last_api_params()
         self.assertEqual(api.get("species"), ["dog"])
-        self.assertEqual(api.get("q"), ["합성"])
+        self.assertEqual(api.get("q"), ["푸치"])
 
     def test_tab_click_updates_url_and_resets_list(self):
         self.adopt()

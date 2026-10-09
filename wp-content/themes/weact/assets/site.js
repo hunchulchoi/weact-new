@@ -57,7 +57,7 @@
     } else photo.append(node('div','image-fallback','사진을 준비하고 있어요'));
     photo.append(node('span','animal-badge',animal.is_hall_of_fame ? '명예의 전당' : animal.adoption_status === 'adopted' ? '입양 완료' : animal.application_status === 'open' ? '가족을 기다려요' : '만남을 준비해요'));
     const meta = node('div','animal-meta');
-    const species = {dog:'개',cat:'고양이',rabbit:'토끼',goat:'염소'}[animal.species_code] || animal.species_code;
+    const species = {dog:'개',cat:'고양이',rabbit:'토끼',goat:'염소',unknown:'종류 확인 중'}[animal.species_code] || animal.species_code;
     const sex = {male:'남아',female:'여아',unknown:'성별 확인 중'}[animal.sex] || '성별 확인 중';
     [species,sex,animal.weight_kg === null ? '체중 확인 중' : `${animal.weight_kg} kg`].forEach(text => meta.append(node('span','',text)));
     link.append(photo,node('h3','',animal.name),meta); return link;

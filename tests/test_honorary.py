@@ -14,7 +14,7 @@ class HonoraryBrowserTests(unittest.TestCase):
         self.assertEqual(self.last_api_params().get('tab'), ['honorary'])
         self.assertEqual(self.page.locator('[data-tab=honorary]').get_attribute('aria-pressed'), 'true')
         payload = self.api_payloads[-1][1]
-        self.assertGreater(payload['total'], 24, 'Synthetic honorary fixture required')
+        self.assertGreater(payload['total'], 0, 'Public honorary records required')
         self.assertTrue(all(item['is_hall_of_fame'] is True for item in payload['items']))
         self.assertTrue(all(item['adoption_status'] == 'available' for item in payload['items']))
         self.assertEqual(self.page.locator('.animal-badge').all_text_contents(), ['명예의 전당'] * self.cards())

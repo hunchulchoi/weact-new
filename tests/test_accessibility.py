@@ -1,4 +1,4 @@
-"""WK158999-12: axe-core WCAG 2A/AA + 2.1 A/AA on stage (read-only).
+"""WK158999-12: axe-core WCAG 2A/AA + 2.1 A/AA on stage (owned fixtures for content reviews).
 
 Playwright + system Chrome. Injects pinned local axe.min.js (npm primary,
 sha256-verified cache) — no runtime CDN, no app-bundle changes.
@@ -13,6 +13,11 @@ from __future__ import annotations
 import hashlib
 import json
 import pathlib
+import os
+import re
+import subprocess
+import uuid
+from contextlib import contextmanager
 import sys
 import unittest
 import urllib.parse
@@ -32,6 +37,52 @@ VIEWPORTS = (
 )
 AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]
 BAD_IMPACTS = ("critical", "serious")
+
+
+
+@contextmanager
+def a11y_review_fixture():
+    """Create an owned review pair using the existing gated stage helper.
+
+    The helper verifies staging, the weactnew_ prefix, the run UUID, content
+    author/slug ownership, and the animal UUID/name/slug during FK cleanup.
+    Existing hidden fixtures and imported source records are never modified.
+    """
+    if os.getenv('WEACT_STAGE_TEST_ALLOW') != '1' or not RUNTIME.is_file():
+        raise unittest.SkipTest('Accessibility review requires explicit stage fixture opt-in')
+    run_id = str(uuid.uuid4())
+    base = ['docker', 'compose', '--env-file', '.env', '--env-file', '.env.runtime',
+            'run', '--rm', '-T', '--no-deps', '-v', f'{ROOT}:/workspace:ro',
+            '-e', 'WEACT_STAGE_TEST_ALLOW=1', '-e', 'WEACT_TEST_RUN_ID=' + run_id]
+
+    def invoke(mode, animal=None):
+        command = base + ['-e', 'WEACT_TEST_MODE=' + mode]
+        if animal:
+            command += ['-e', 'WEACT_TEST_UUID=' + animal]
+        command += ['wpcli', 'eval-file', '/workspace/tests/php/public-contents-integration.php']
+        try:
+            result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)
+        except Exception:
+            raise AssertionError('Accessibility fixture ' + mode + ' failed') from None
+        if result.returncode != 0:
+            raise AssertionError('Accessibility fixture ' + mode + ' failed') from None
+        return result.stdout
+
+    output = invoke('setup')
+    marker = r'(?m)^WEACT_TEST_(ANIMAL|CONTENT)=([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$'
+    identities = dict(re.findall(marker, output))
+    animal = identities.get('ANIMAL')
+    try:
+        if not animal or not identities.get('CONTENT'):
+            raise AssertionError('Accessibility fixture identity missing')
+        yield identities
+    finally:
+        # A valid animal marker also permits cleanup after an incomplete
+        # content marker. Never guess an animal UUID from old static fixtures.
+        if animal:
+            cleanup = invoke('cleanup', animal)
+            if 'public-contents cleanup done' not in cleanup:
+                raise AssertionError('Accessibility fixture cleanup failed')
 
 
 def a11y_parse_runtime(*keys: str) -> dict[str, str]:
@@ -274,16 +325,16 @@ class AccessibilityPublicTests(unittest.TestCase):
                 a11y_assert_clean(self, result, "detail")
 
     def test_content_and_linked_review_no_serious_critical(self):
-        story = json.loads((ROOT / 'fixtures/contents.json').read_text())['contents'][0]
-        urls = {
-            'content': self.base + '/?content=' + story['public_id'],
-            'linked-review': self.base + '/?animal=' + story['animal_public_id'],
-        }
-        for label, url in urls.items():
-            for vp in VIEWPORTS:
-                with self.subTest(page=label, viewport=vp['width']):
-                    result = self.a11y_scan_public(url, vp, expected_selector='.content-body' if label == 'content' else '.related-contents')
-                    a11y_assert_clean(self, result, label)
+        with a11y_review_fixture() as rows:
+            urls = {
+                'content': self.base + '/?content=' + rows['CONTENT'],
+                'linked-review': self.base + '/?animal=' + rows['ANIMAL'],
+            }
+            for label, url in urls.items():
+                for vp in VIEWPORTS:
+                    with self.subTest(page=label, viewport=vp['width']):
+                        result = self.a11y_scan_public(url, vp, expected_selector='.content-body' if label == 'content' else '.related-contents')
+                        a11y_assert_clean(self, result, label)
 
 
 def a11y_observe_collapse_button(page) -> dict:

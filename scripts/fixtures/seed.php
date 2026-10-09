@@ -16,6 +16,7 @@
  *   WEACT_DEMO != 0
  * WP runtime also requires wp_get_environment_type()===staging and
  * $wpdb->prefix===weactnew_. Never print argv/env secrets.
+ * Existing weact_collection_live option blocks synthetic seeds.
  *
  * Reads fixtures/animals.json (fixture_origin=synthetic) only.
  * No collection/ photos. Stage seed execution waits for root go-ahead.
@@ -104,6 +105,20 @@ function weact_fixture_assert_seed_gates($wpEnvironmentType = null, $tablePrefix
 
     if ($tablePrefix !== null && $tablePrefix !== 'weactnew_') {
         throw new RuntimeException('Seed refused: table prefix must be weactnew_');
+    }
+    // Only an absent option permits fixtures. Malformed/falsy stored values
+    // also refuse; standalone self-tests have no WordPress option API.
+    if (function_exists('get_option')) {
+        $missingCollectionOption = new stdClass();
+        $collectionLive = get_option('weact_collection_live', $missingCollectionOption);
+        if ((string)($GLOBALS['wpdb']->last_error ?? '') !== '') {
+            throw new RuntimeException('Seed refused: collection state read failed');
+        }
+        if ($collectionLive !== $missingCollectionOption) {
+            throw new RuntimeException('Seed refused: collection data is live');
+        }
+    } elseif (defined('ABSPATH')) {
+        throw new RuntimeException('Seed refused: collection state cannot be checked');
     }
 }
 
