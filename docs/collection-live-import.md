@@ -57,3 +57,17 @@ TDD: brand/adapter/source-reference/media-coverage tests reproduce RED before im
 The local consistent-snapshot backup and downloaded originals remain ignored artifacts; no credentials, storage signatures or full private backups are committed.
 
 First full stage regression: 230 tests in 445.768s, with one obsolete content-key allowlist failure. The public source reference is now explicitly permitted and its URL/time-only shape is checked; the focused contents/mapper rerun passes 21 tests. Further mutation-time fences identified in review are handled by the following checkpoint.
+
+## CP28: mutation-time preservation
+
+The checked animal revision is retained through each later mutation rather than adopting a newly read operator revision. Receipts validate canonical source URL/time/owner/type/mapping state, and updates compare the full checked receipt while holding its row lock. News reruns also validate the complete imported source projection, including excluded state and source URL changes. Synthetic articles are rechecked under a row lock before hiding; retained animal/gallery snapshots are checked before writing their new baselines.
+
+Rights are rechecked after processing, then approved with an optional four-field expected snapshot. SQL compares status/uploader/evidence as binary strings so the database's case/accent-insensitive collation cannot treat a changed review as unchanged; null evidence uses `IS NULL`. Existing five-argument manual approval callers remain supported.
+
+Hidden baselines and the live marker require exact option read-back before the batch is reported validated. A false `update_option` result is accepted only when the already stored value is exactly equal. The bounded importer still requires reconciliation after interruptions between gallery/link/receipt or hide/baseline steps; it does not provide production crash rollback.
+
+New pure guard coverage: 58 assertions; rights pre-read/update-time race and legacy caller coverage reproduces RED before implementation. Guarded stage publication/news reruns remain no-op, and guarded verify again confirms 155 profiles, 873 photographs, 6 source404s and totals 43/29/77/6. Actual wpdb NULL and byte-comparison fixture results and the final full regression are recorded below after completion.
+
+Rights SQL coverage: 216 offline assertions pass, including explicit numeric-owner/version and binary-string predicates. The actual stage metadata-only fixture passes (1.728s): SQL NULL and non-null approvals plus three injected fresh-read-to-update case/space/accent races; it verifies those pairs compare equal under utf8mb4_unicode_ci while byte CAS rejects them and preserves review. HTTP is blocked and the exact owned row is removed after the test.
+
+Final full regression after CP28: **233 tests passed in 437.621s**, with explicit stage fixture opt-in and serialized stage mutations. Post-suite verification again passes 155 mapped profiles, 873 verified photograph references, 6 source404s and public totals 43/29/77/6. Final aggregate audit: 310 retained animals / 1012 assets / 4048 variants / 6 contents / 158 source receipts / 2 import batches, with 155 public animals and 3 mapped source-linked contents. Rights-fence/pct/cache/GC temporary assets, animals and cache users are zero. The prepared animal manifest SHA remains unchanged.

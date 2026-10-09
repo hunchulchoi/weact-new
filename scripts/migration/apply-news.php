@@ -2,6 +2,7 @@
 /** Import three verified factual source-linked news references, not article bodies. */
 global $wpdb;
 if(wp_get_environment_type()!=='staging' || getenv('WEACT_DATA_SCOPE')!=='weact-new' || $wpdb->prefix!=='weactnew_' || getenv('WEACT_COLLECTION_APPLY')!=='1')throw new RuntimeException('Explicit scoped staging news import only');
+require_once '/workspace/wp-content/plugins/weact-core/src/CollectionGuard.php';
 $wpdb->suppress_errors(true);$prefix=$wpdb->prefix.'weact_';$actor='weact-public-import-2026-10-09';
 $path='/workspace/collection/prepared-news.json';$raw=file_get_contents($path);
 if($raw===false || strlen($raw)>2097152)throw new RuntimeException('News input unavailable');
@@ -39,6 +40,9 @@ try{
             if(count($rows)!==1 || count($sources)!==1 || (int)$sources[0]['content_id']!==(int)$rows[0]['id'] || (int)$sources[0]['batch_id']!==$batchId || $rows[0]['deleted_at']!==null || (int)$rows[0]['version']!==1)throw new RuntimeException('Existing news ownership/revision changed');
             foreach($projection as$key=>$value)if($rows[0][$key]!==$value)throw new RuntimeException('Operator article changed; refusing overwrite');
             $source=json_decode($sources[0]['raw_fields'],true,64,JSON_THROW_ON_ERROR);
+            $observed=(new DateTimeImmutable($r['metadata_checked_at']))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+            $expected=array_replace($sources[0],['source_system'=>'weact_public','source_key'=>$r['source_key'],'source_url'=>$r['source_url'],'observed_at'=>$observed,'entity_kind'=>'content','animal_id'=>null,'mapping_status'=>'mapped','raw_fields'=>json_encode(['verified_metadata'=>$r,'import'=>['actor'=>$actor,'version'=>1]],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)]);
+            Weact\CollectionGuard::assertReceipt($sources[0],$expected);
             if(($source['verified_metadata']??null)!==$r)throw new RuntimeException('News provenance changed');
             $existing++;continue;
         }

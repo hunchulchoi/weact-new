@@ -112,11 +112,43 @@ final class Media
         }
         return $this->asset($uuid);
     }
-    public function approveRights(string $uuid,string $status,string $evidence,string $role,string $actor): array
+    /**
+     * Optional expected state fences trusted importer approvals against edits.
+     * The four-field snapshot is checked after a fresh read and again by SQL.
+     * Existing five-argument operator/admin callers retain their behavior.
+     */
+    public function approveRights(string $uuid,string $status,string $evidence,string $role,string $actor,?array $expected=null): array
     {
         $asset=$this->asset($uuid);$this->permit($role,$actor,$asset);
         if(!in_array($status,['self_created','authorized','rejected','pending'],true) || trim($evidence)==='' || mb_strlen($evidence)>2000)throw new \DomainException('Rights evidence required');
-        $this->check($this->db->update($this->prefix.'media_assets',['rights_status'=>$status,'rights_evidence'=>$evidence],['id'=>$asset['id']]));return $this->asset($uuid);
+        $where=['id'=>$asset['id']];
+        if($expected!==null){
+            $keys=array_keys($expected);sort($keys,SORT_STRING);
+            if($keys!==['asset_version','rights_evidence','rights_status','uploaded_by_ref']
+                || !is_int($expected['asset_version']) || $expected['asset_version']<1
+                || !is_string($expected['rights_status'])
+                || !in_array($expected['rights_status'],['self_created','authorized','rejected','pending'],true)
+                || ($expected['rights_evidence']!==null && !is_string($expected['rights_evidence']))
+                || !is_string($expected['uploaded_by_ref']))throw new \DomainException('Invalid expected rights state');
+            foreach(['asset_version','rights_status','rights_evidence','uploaded_by_ref']as$key){
+                if(!array_key_exists($key,$asset) || $asset[$key]!==$expected[$key])throw new Conflict('Rights changed');
+            }
+        }
+        if($expected===null){
+            $changed=$this->db->update($this->prefix.'media_assets',['rights_status'=>$status,'rights_evidence'=>$evidence],$where);
+        }else{
+            // utf8mb4_unicode_ci is not byte-exact; compare the checked strings
+            // as binary values so case/accent/trailing-space edits cannot match.
+            $sql="UPDATE {$this->prefix}media_assets SET rights_status=%s,rights_evidence=%s WHERE id=%d AND asset_version=%d AND BINARY rights_status=BINARY %s AND BINARY uploaded_by_ref=BINARY %s AND deleted_at IS NULL AND ";
+            $args=[$status,$evidence,$asset['id'],$expected['asset_version'],$expected['rights_status'],$expected['uploaded_by_ref']];
+            if($expected['rights_evidence']===null)$sql.='rights_evidence IS NULL';
+            else{$sql.='BINARY rights_evidence=BINARY %s';$args[]=$expected['rights_evidence'];}
+            $changed=$this->db->query($this->db->prepare($sql,...$args));
+        }
+
+        $this->check($changed);
+        if($expected!==null && $changed!==1)throw new Conflict('Rights changed');
+        return $this->asset($uuid);
     }
     public function setGallery(string $uuid,array $photos,string $role,string $actor,int $version): array
     {
