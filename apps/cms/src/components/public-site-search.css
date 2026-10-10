@@ -1,0 +1,22 @@
+.weact-public-search { position: relative; width: 100%; max-width: 500px; min-width: 0; color: #183d36; }
+.weact-public-search > label { display: block; margin-bottom: .4rem; font-size: .85rem; font-weight: 700; }
+.weact-public-search__field { display: flex; align-items: center; gap: .55rem; min-width: 0; padding: .25rem .3rem .25rem .8rem; border: 1px solid #c7d9d2; border-radius: .6rem; background: white; }
+.weact-public-search__field input { width: 100%; min-width: 0; min-height: 44px; border: 0; background: transparent; font: inherit; color: inherit; }
+.weact-public-search__field button { flex-shrink: 0; min-height: 44px; padding: .5rem .8rem; border: 0; border-radius: .4rem; background: #146d63; color: white; font: inherit; cursor: pointer; }
+.weact-public-search :focus-visible { outline: 3px solid #146d63; outline-offset: 3px; }
+.weact-public-search__status { font-size: .82rem; line-height: 1.6; overflow-wrap: anywhere; }
+.weact-public-search__status:not(:empty) { padding-top: .4rem; }
+.weact-public-search__panel { position: absolute; top: 100%; left: 0; z-index: 30; box-sizing: border-box; width: 100%; max-height: 420px; overflow: auto; margin-top: .45rem; border: 1px solid #c7d9d2; border-radius: .65rem; background: white; box-shadow: 0 8px 28px #183d361a; }
+.weact-public-search__panel[hidden] { display: none; }
+.weact-public-search a { display: block; padding: .8rem; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.weact-public-search a[role="option"] { border-bottom: 1px solid #edf3ef; }
+.weact-public-search a[aria-selected="true"], .weact-public-search a:hover { background: #f0f7f3; }
+.weact-public-search a strong, .weact-public-search__excerpt { display: block; line-height: 1.55; }
+.weact-public-search__label { display: block; margin-bottom: .2rem; font-size: .75rem; color: #146d63; }
+.weact-public-search__excerpt { margin-top: .2rem; font-size: .85rem; color: #566b63; }
+.weact-public-search mark { background: #e3f2b9; color: inherit; }
+.weact-public-search__all { font-size: .9rem; font-weight: 700; color: #146d63 !important; }
+.weact-public-search__spinner { flex-shrink: 0; width: 16px; height: 16px; border: 2px solid #c7d9d2; border-top-color: #146d63; border-radius: 50%; animation: weact-public-search-spin .8s linear infinite; }
+@keyframes weact-public-search-spin { to { transform: rotate(360deg); } }
+@media (max-width: 500px) { .weact-public-search__field { gap: .3rem; } .weact-public-search__field button { padding-inline: .65rem; } }
+@media (prefers-reduced-motion: reduce) { .weact-public-search__spinner { animation: none; } }

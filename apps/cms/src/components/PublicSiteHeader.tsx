@@ -2,6 +2,7 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import type {KeyboardEvent} from 'react';
 import {usePathname} from 'next/navigation';
+import {PublicSiteSearch} from './PublicSiteSearch';
 import './public-site-header.css';
 const MENUS=[
  {id:'about',label:'위액트 소개',href:'/?view=about'},
@@ -33,7 +34,7 @@ export function PublicSiteHeader({active}:{active?:PublicSiteSection}){
   else if(!mobile&&document.activeElement===toggle.current)nav.current?.querySelector<HTMLAnchorElement>('a')?.focus();
  },[mobile,open]);
  const close=()=>{focusFirst.current=false;setOpen(false);toggle.current?.focus();};
- function keyboard(event:KeyboardEvent<HTMLElement>){if(mobile&&open&&event.key==='Escape'){event.preventDefault();event.stopPropagation();close();}}
+ function keyboard(event:KeyboardEvent<HTMLElement>){if(mobile&&open&&event.key==='Escape'&&!event.defaultPrevented){event.preventDefault();event.stopPropagation();close();}}
  return <header className="public-site-header" onKeyDown={keyboard}>
   <div className="public-site-header__inner">
    <a className="public-site-header__brand" href="/" aria-label="WEACT 홈"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a>
@@ -41,6 +42,7 @@ export function PublicSiteHeader({active}:{active?:PublicSiteSection}){
    <nav ref={nav} id={'public-site-nav-'+id} className="public-site-header__nav" aria-label="주 메뉴" hidden={mobile&&!open}>
     {MENUS.map(item=><a key={item.id} href={item.href} aria-current={current===item.id?'page':undefined} className={item.id==='donate'?'public-site-header__donate':undefined} onClick={()=>{focusFirst.current=false;setOpen(false);}}>{item.label}</a>)}
    </nav>
+   <PublicSiteSearch/>
   </div>
  </header>;
 }
