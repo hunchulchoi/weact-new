@@ -31,6 +31,8 @@ final class CmsBridge
                 'callback'=>static function($r){try {return (new CmsUpload())->create($r->get_query_params(),(string)$r->get_header('content_type'),$r->get_body());}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
             register_rest_route('weact/v1','/next-cms/save',['methods'=>'POST','permission_callback'=>[self::class,'permission'],
                 'callback'=>static function($r){try {$input=$r->get_json_params();return is_array($input)?CmsMutation::save($input):self::error('INVALID_REQUEST',400);}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
+            register_rest_route('weact/v1','/next-cms/create',['methods'=>'POST','permission_callback'=>[self::class,'permission'],
+                'callback'=>static function($r){try {$input=$r->get_json_params();return is_array($input)?CmsCreate::create($input):self::error('INVALID_REQUEST',400);}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
         });
     }
     public static function isBootstrapRequest(): bool
@@ -114,11 +116,17 @@ final class CmsBridge
                 && ($operation==='view' || ($raw['resources'][$resource][$operation]??null)===true);
         return user_can($user,'edit_weact_contents');
     }
-    private static function ops(?\WP_Post $post=null): array {return ['view'=>true,'create'=>false,'edit'=>$post && class_exists(CmsMutation::class) && CmsMutation::editable($post) && CmsMutation::supported($post->post_content,$post) && self::allowed((string)self::resource($post),'edit'),'delete'=>false];}
+    public static function creationPermission(string $resource): true|\WP_Error
+    {
+        $session=self::session();if($session instanceof \WP_Error)return$session;
+        return isset(self::catalog()[$resource]) && self::catalog()[$resource]['type']==='stories'
+            && self::allowed($resource,'create') && self::allowed($resource,'edit') ? true:self::error('FORBIDDEN',403);
+    }
+    private static function ops(?\WP_Post $post=null,?string $resource=null): array {return ['view'=>true,'create'=>!$post && $resource!==null && class_exists(CmsCreate::class) && CmsCreate::canCreate($resource),'edit'=>$post && class_exists(CmsMutation::class) && CmsMutation::editable($post) && CmsMutation::supported($post->post_content,$post) && self::allowed((string)self::resource($post),'edit'),'delete'=>false];}
     public static function workspace()
     {
         $session=self::session();if($session instanceof \WP_Error)return$session;
-        $resources=[];foreach(self::catalog()as$id=>$row)if(self::allowed($id))$resources[]=$row+['operations'=>self::ops()];
+        $resources=[];foreach(self::catalog()as$id=>$row)if(self::allowed($id))$resources[]=$row+['operations'=>self::ops(null,$id)];
         return ['actor'=>$session['actor'],'resources'=>$resources,'writesEnabled'=>class_exists(CmsMutation::class) && CmsMutation::enabled()];
     }
     private static function resource(\WP_Post $p): ?string

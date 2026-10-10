@@ -5,6 +5,7 @@ import { selectSourceCookie } from './source-session';
 import { actorValue, record, resourceId, workspaceValue, pageValue, summaryValue, STATUSES, SORTS } from './source-contract';
 import { prepareForEditor } from './content-compatibility';
 import { mutationInput } from './mutation-input';
+import { createInput } from './create-input';
 import type { CmsFilters, EditorDocument } from '@/contracts/cms';
 
 export class CmsSourceError extends Error {
@@ -138,5 +139,22 @@ export class WordPressSource {
     try { validated = mutationInput(input); } catch { throw new CmsSourceError('INVALID_REQUEST',400); }
     const result = await this.request('weact/v1/next-cms/save',session!,undefined,validated);
     return this.document(result, validated.resource, validated.id);
+  }
+  async create(input:unknown,session?:ValidatedSourceSession|null):Promise<EditorDocument> {
+    if(!this.writesEnabled)throw new CmsSourceError('WRITE_DISABLED',503);
+    this.requireSession(session??null);
+    let validated;
+    try{validated=createInput(input);}catch{throw new CmsSourceError('INVALID_REQUEST',400);}
+    const result=await this.request('weact/v1/next-cms/create',session!,undefined,validated);
+    let id:string;
+    try{
+      const row=record(result);
+      // A replay may return the current draft after subsequent edits.
+      if(typeof row.id!=='string' || row.status!=='draft')throw new Error();
+      id=row.id;
+    }catch{throw new CmsSourceError('SOURCE_UNAVAILABLE',503);}
+    const document=this.document(result,validated.resource,id);
+    if(document.publicId===null)throw new CmsSourceError('SOURCE_UNAVAILABLE',503);
+    return document;
   }
 }

@@ -145,6 +145,27 @@ HTML 파서가 자동 복구한 구조나 브라우저와 libxml 해석이 다�
 
 ## 8. 엔드포인트 계약
 
+### CP64 `create` — 활동글 초안 생성
+
+Next: `POST /api/cms/create`, source: `POST /weact/v1/next-cms/create`.
+정확한 입력은 `resource,title,category,mutationId` 네 필드다. 활동 게시판 5개만 허용하며
+분류는 resource suffix와 같아야 한다. 제목은 ECMAScript trim 후 1~300 Unicode 문자/
+1,200 UTF-8 bytes이고 잘못된 Unicode, ASCII 제어문자·줄바꿈, `<`/`>` 및 shortcode는 거절한다.
+본문·상태·작성자·run·UUID·버전·대표사진을 클라이언트에서 지정할 수 없다.
+
+서버가 작성자, 새 공개 UUID, 분류 및 `<p></p>` 본문의 native `weact_story` draft를
+할당하고 `EditorDocument`를 반환한다. 응답의 공개 UUID는 필수다. 새 소유자가 생긴 뒤
+기존 편집·사진·표 저장 경로를 사용한다. 안내 페이지는 새로 생성하지 않는다.
+
+기본 쓰기는 닫혀 있고 stage fixture 계정의 서버 메타
+`_weact_next_cms_fixture_create_grant`만 허용한다. 정확한 grant는
+`{version:1,run:UUID4,resources:[허용한 활동 resource],expiresAt:UTC epoch}`이며 최대 한 시간,
+개인 `view/create/edit` 권한과 온라인 세션이 모두 필요하다. 브라우저에 grant/run을 전달하지 않는다.
+
+동일 사용자·생성 UUID·정규화 입력의 재시도는 기존 초안을 반환한다. 이미 편집한 경우 현재
+제목·본문·버전을 반환하며 새 글이나 리비전을 추가하지 않는다. 같은 UUID의 다른 입력,
+삭제되거나 origin과 일치하지 않는 기존 소유자는 409다. 새로운 글 작성을 의도하면 새 UUID를 쓴다.
+
 ### 8.1 `workspace`
 
 Next: `GET /api/cms/workspace` (query 없음)
@@ -154,12 +175,14 @@ Next: `GET /api/cms/workspace` (query 없음)
 {
   actor: { id: number; label: string };
   resources: CmsResource[];  // view 허용분만, 최대 9
-  writesEnabled: false;
+  writesEnabled: boolean;  // 기본 false, stage fixture 구성에서만 true
 }
 ```
 
-현 bridge `operations`: `{ view: true, create: false, edit: false, delete: false }`
-(쓰기 연결 전 고정. Next `workspaceValue`도 create/edit/delete를 false로 정규화.)
+기본 bridge `operations`는 `{ view: true, create: false, edit: false, delete: false }`다.
+CP64 fixture grant·개인 권한·양쪽 쓰기 설정을 모두 충족한 활동 resource만 workspace의
+`create:true`를 제공한다. `edit`는 해당 소유 초안 detail에서만 열리고 `delete`는 항상 false다.
+Next는 upstream `writesEnabled`와 자체 쓰기 설정으로 이 값을 다시 제한한다.
 
 ### 8.2 `items`
 
@@ -213,7 +236,7 @@ PHP: `.../detail?resource=stories.rescue&id=10`
 ## 11. 잔여 결함 (문서 밖 Root 후속)
 
 1. `home` / `adopt` 어댑터 미구현.
-2. bridge `operations` 전면 readonly — 정책 매트릭스(edit/create) 연결 전.
+2. 실제 고객 자료의 쓰기는 readonly. CP56 소유 fixture edit와 CP64 서버 grant create만 연결했으며 고객 권한·전체 상태 전환은 후속.
 3. items 상한 5000건 초과 시 bridge 예외 → 503 경로; 대량 데이터 페이지 전략 후속.
 4. `cms.ts` 주석/타입이 “UUID를 id로”처럼 읽히면 구현과 어긋남 — 코드 주석 정리는 Root.
 5. auth-boundary 문서의 구 path(`manage/bridge/*`)는 본 계약 path로 대체된 상태 — 해당 docs는 별도 소유자 갱신.

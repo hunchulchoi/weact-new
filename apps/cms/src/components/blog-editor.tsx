@@ -215,6 +215,7 @@ export function BlogEditor(props: BlogEditorProps) {
       guard(intent, async () => {
         if (!onSave) return;
         const pending = input(intent);
+        if ([...pending.title].length>300) {setError('제목은 최대 300자까지 입력할 수 있습니다.');return;}
         const saved = await onSave(pending);
         setDocument(saved);
         setCategoryIfAllowed(saved.category);
@@ -319,7 +320,7 @@ export function BlogEditor(props: BlogEditorProps) {
       <div className="be-toolbar" role="toolbar" aria-label="문서 정보">
         <label className="be-field be-title">
           제목
-          <input value={title} maxLength={240} onChange={(e) => { setTitle(e.target.value); bump(); }} />
+          <input value={title} maxLength={600} onChange={(e) => { setTitle(e.target.value); bump(); }} />
         </label>
         {isStoryResource(document) && (
           <label className="be-field be-category">

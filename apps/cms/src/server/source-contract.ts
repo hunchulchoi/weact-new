@@ -21,10 +21,10 @@ export function actorValue(v: unknown): { id: number; label: string } {
   if (!Number.isSafeInteger(row.id) || (row.id as number) < 1) throw new Error('Invalid source actor');
   return { id: row.id as number, label: textValue(row.label, 200) };
 }
-function operations(v: unknown, allowWrite = false) {
+function operations(v: unknown, allowWrite = false, allowCreate = false) {
   const row = record(v);
   if (row.view !== true || ['create','edit','delete'].some(k => typeof row[k] !== 'boolean')) throw new Error('Invalid source permission');
-  return { view: true, create: false, edit: allowWrite && row.edit === true, delete: false };
+  return { view: true, create: allowWrite && allowCreate && row.create === true, edit: allowWrite && row.edit === true, delete: false };
 }
 function publicLocation(id: string): string {
   if (id.startsWith('stories.') && id !== 'stories.intro') return PUBLIC_ORIGIN + '/?view=stories&tab=' + id.slice(8);
@@ -40,7 +40,7 @@ export function workspaceValue(v: unknown, allowWrite = false) {
     const type = id.startsWith('stories.') && id !== 'stories.intro' ? 'stories' : 'page';
     if (r.type !== type) throw new Error('Invalid source resource type');
     return { id, label: textValue(r.label, 200), group: textValue(r.group, 200), type, placement: textValue(r.placement, 500),
-      publicUrl: publicLocation(id), operations: operations(r.operations, allowWrite) };
+      publicUrl: publicLocation(id), operations: operations(r.operations, allowWrite, row.writesEnabled===true && type==='stories') };
   });
   return { actor: actorValue(row.actor), resources, writesEnabled: allowWrite && row.writesEnabled === true };
 }

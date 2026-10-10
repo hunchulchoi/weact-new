@@ -77,7 +77,7 @@ final class CmsMutation
         $id=(int)substr($input['id'],3);$actor=get_current_user_id();
         $post=CmsBridge::postFor($input['resource'],$id,'edit');if($post instanceof \WP_Error)return$post;
         if(!self::editable($post))return self::error('FORBIDDEN',403);
-        global $wpdb;$transaction=false;$hookRemoved=false;$driver=null;$reportMode=null;$connectionGuard=null;$revisionIds=[];$revisionTracker=null;$committed=false;$prepared=null;
+        global $wpdb;$transaction=false;$hookRemoved=false;$driver=null;$reportMode=null;$connectionGuard=null;$revisionIds=[];$revisionTracker=null;$titleFilter=null;$committed=false;$prepared=null;
         try {
             // wpdb normally reconnects/replays SQL after errno 2006, which would lose this lock.
             // mysqli strict exceptions stop that path before replay; guard every query against a replaced/closed handle.
@@ -121,6 +121,15 @@ final class CmsMutation
             if($prepared instanceof \WP_Error)return self::rollback($prepared,$id);
             $canonical=$prepared['html'];$featuredBefore=(int)get_post_meta($id,'_thumbnail_id',true);
             $expectedFeatured=array_key_exists('featuredMedia',$input)?(int)($prepared['featuredId']??0):$featuredBefore;
+            if(function_exists('add_filter') && class_exists(CmsEditorTitle::class)){
+                $titles=[$post->post_title,$input['title']];$type=$post->post_type;
+                $titleFilter=CmsEditorTitle::filter(static function($data,$raw,$update)use($id,$type,$titles){
+                    return in_array(wp_unslash($raw['post_title']??''),$titles,true) &&
+                        ((($data['post_type']??null)===$type && (int)($raw['ID']??0)===$id)
+                        || (($data['post_type']??null)==='revision' && (int)($raw['post_parent']??0)===$id));
+                });
+                add_filter('wp_insert_post_data',$titleFilter,PHP_INT_MAX,4);
+            }
             self::$writing=$id;
             if(class_exists(CmsEditorBody::class))CmsEditorBody::promote($prepared);
             if(get_post_meta($id,'_weact_next_cms_original_snapshot',true)==='')self::meta($id,'_weact_next_cms_original_snapshot',['version'=>2,'title'=>$post->post_title,'html'=>$post->post_content,'excerpt'=>$post->post_excerpt,'featuredId'=>$featuredBefore]);
@@ -183,6 +192,7 @@ final class CmsMutation
             }}catch(\Throwable $ignored){}
             self::$writing=0;
             if($revisionTracker!==null)remove_action('wp_insert_post',$revisionTracker,PHP_INT_MAX);
+            if($titleFilter!==null)remove_filter('wp_insert_post_data',$titleFilter,PHP_INT_MAX);
             if($connectionGuard!==null)remove_filter('query',$connectionGuard,PHP_INT_MAX);
             if($driver!==null)mysqli_report($reportMode);
             if($hookRemoved)add_action('save_post',[Cms::class,'syncPost'],30,3);

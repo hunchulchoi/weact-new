@@ -28,7 +28,7 @@ export async function cmsRequest(request: Request, mutation = false): Promise<Re
     if (mutation) {
       if (!config.writesEnabled) throw new CmsSourceError('WRITE_DISABLED',503);
       queryParams(url, []);
-      if (url.pathname !== '/api/cms/save' || request.method !== 'POST') throw new CmsSourceError('NOT_FOUND',404);
+      if (!['/api/cms/save','/api/cms/create'].includes(url.pathname) || request.method !== 'POST') throw new CmsSourceError('NOT_FOUND',404);
       if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') ?? '')) throw new CmsSourceError('INVALID_REQUEST',400);
       const reader = request.body?.getReader(); if (!reader) throw new CmsSourceError('INVALID_REQUEST',400);
       const chunks:Uint8Array[]=[]; let size=0;
@@ -36,7 +36,7 @@ export async function cmsRequest(request: Request, mutation = false): Promise<Re
       finally { await reader.cancel();reader.releaseLock(); }
       const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
       let input;try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw new CmsSourceError('INVALID_REQUEST',400);}
-      return Response.json(await source.save(input,session),{headers:HEADERS});
+      return Response.json(url.pathname==='/api/cms/create'?await source.create(input,session):await source.save(input,session),{headers:HEADERS});
     }
     let data: unknown;
     switch (url.pathname) {

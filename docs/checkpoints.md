@@ -739,3 +739,41 @@
 - WP WRITE_SCOPE=disabled, Next WRITE_ENABLED=0/WRITE_SCOPE=disabled로 복구했다.
   신규 글·발행/삭제/승인·복원·고객 쓰기·OS IME 최종 검수·orphan 재처리와 main/G4/G5
   전환은 후속이며 이번 표 checkpoint로 전체 이슈를 완료 표시하지 않는다.
+
+## CP64 — 활동글 신규 초안 생성 (2026-10-10)
+
+- #50/#53/#54/#57/#58, `feat/next-cms`. 활동 게시판 5개의 새 글 작성 화면에서 제목으로
+  native 초안을 생성하고 기존 블로그 편집·사진·갤러리·표 경로로 이어진다. 한국어 안내,
+  생성 중 spinner·중복 제출 방지, 실패 입력/동일 UUID 보존 및 화면 이동 후 늦은 응답 차단을 제공한다.
+- 정확한 입력 resource/title/category/mutationId만 허용한다. 분류 일치, Unicode trim,
+  제목 1~300 Unicode 문자/1200 UTF-8 bytes 및 제어문자·태그·shortcode 거절을 양쪽에서 검증한다.
+  작성자·공개 UUID·초기 버전·빈 본문은 서버가 지정하며 응답 public UUID는 필수다.
+- 서버 usermeta의 최대1시간 fixture grant와 온라인 세션·개인 view/create/edit를 확인한다.
+  READ COMMITTED 사용자 행 잠금으로 같은 actor의 할당을 직렬화하고 잠금 뒤/COMMIT 직전
+  세션·정책·grant를 재검사한다. 동일 mysqli 연결/엄격 SQL 오류 가드를 유지한다.
+- native owner·원문 snapshot v2·최초 리비전/대표사진0·domain draft 프로젝션·origin 메타·
+  내구성 생성 receipt·검색 후처리 marker를 원자적으로 기록하고 재검증한다. 실패 시 전부
+  롤백하고 신규 객체/옵션 캐시를 비운다. 생성 receipt는 autoload=false이며 오래된 UUID를
+  20건 제한으로 잊지 않는다. 같은 요청은 편집 후 현재 초안을 반환하며 다른 입력은409다.
+- TDD RED→GREEN: 입력/권한/동시 재시도·실패 롤백·늦은 UI 응답·공개 UUID 누락과
+  300 emoji 제목을 검증했다. 최초 stage63.183초는 bare ampersand의 KSES 제목 정규화로
+  strict byte 검사503이었다. 해당 owner/자식 리비전의 알려진 평문 변환만 보정하고
+  임의 훅 변형은 거절한다. 본문 필터는 유지하며 요청 종료 시 제목 필터를 제거한다.
+- 최종 Node24.21.0 전체41파일730 tests, production build/TypeScript GREEN.
+  pinned PHP8.2 제목22/생성입력45/생성34/bridge38 및 표53/사진31/갤러리20/저장42/
+  저장입력42/library35/업로드입력166/업로드82/공통매체22/native125/조회30 회귀 GREEN.
+  offline protocol2 tests GREEN, actual stage는 별도로 실행했다.
+- 실제 stage 최종112.126초 PASS. 같은 UUID 동시2요청은 draft/receipt/초기 리비전 각1개,
+  bare ampersand·따옴표·apostrophe·emoji 보존, 생성 후 기존 API 저장과 원래 생성 UUID
+  재시도의 현재 제목/본문/버전/ID 반환·추가 쓰기 없음 및 native HTTP replay200을 확인했다.
+- 잘못된 입력12종400·Origin403·미인증401·서버 grant 없는 계정403, view/create/edit 회수·
+  grant 만료/불일치403·토큰/비활성401과 native insert 뒤 독립 DB 연결의 정책403/토큰401
+  회수에서 전체 할당 롤백/warmed cache 제거를 확인했다. 375/1440 실제 browser 각각
+  초안 생성→본문/표 저장→reload/reopen 통과. 최종 owned draft3/counter[2,2,2],
+  canonical saves3/revisions9/생성 receipts3, uploads/S3Writes0이다.
+- 최초 실패와 최종 실행 모두 users/posts/media/projections/options/S3Objects cleanup6종0.
+  CP63 후→CP64 전 및 CP64 전후 census는 generated_at 외 동일. ID/상태/매체 checksum/
+  DDL 부분 검증이며 전체 본문 백업은 아니다. WP WRITE_SCOPE=disabled와 Next
+  WRITE_ENABLED=0/WRITE_SCOPE=disabled로 복구하고 ready 응답을 확인했다.
+- 발행/비공개/예약/휴지통·복원·실제 고객 쓰기·OS IME 최종 검수·orphan 재처리 및
+  main/G4/G5 전환은 후속이다. 이번 초안 checkpoint로 관련 전체 이슈를 완료 표시하지 않는다.

@@ -8,7 +8,17 @@ import { ContentGrid } from './content-grid';
 import { BlogEditor } from './blog-editor';
 import { DocumentMedia } from './document-media';
 import { PendingMediaUploads } from './PendingMediaUploads';
+import { DraftCreateForm } from './DraftCreateForm';
+import type { EditorCreateInput } from '@/contracts/cms-create';
 import { EditorRequestError } from '@/lib/editor/request-error';
+const CREATE_CATEGORIES=['rescue','animal_updates','press','notice','report'] as const;
+function createCategory(resource:CmsResource|undefined):EditorCreateInput['category']|null{
+  return resource?.type==='stories' && resource.operations.view && resource.operations.create ? CREATE_CATEGORIES.find(category=>resource.id==='stories.'+category)??null : null;
+}
+function createdOwner(value:unknown,input:EditorCreateInput):value is EditorDocument{
+  if(!value || typeof value!=='object')return false;const doc=value as EditorDocument;
+  return doc.resource===input.resource && doc.category===input.category && doc.status==='draft' && doc.source==='wordpress' && typeof doc.sourceId==='number' && Number.isSafeInteger(doc.sourceId) && doc.sourceId>0 && doc.id==='wp:'+doc.sourceId && typeof doc.title==='string' && typeof doc.html==='string' && /^sha256:[a-f0-9]{64}$/.test(doc.version) && doc.operations?.view===true && doc.operations?.edit===true && doc.compatibility?.editable===true && Array.isArray(doc.compatibility.warnings);
+}
 const ERRORS: Record<string,string> = { AUTH_REQUIRED:'로그인이 필요합니다.', FORBIDDEN:'접근 권한이 없습니다.', NOT_FOUND:'자료를 찾을 수 없습니다.' };
 async function read<T>(path:string,signal:AbortSignal):Promise<T> {
   const response=await fetch('/api/cms/'+path,{cache:'no-store',credentials:'same-origin',signal});
@@ -17,6 +27,7 @@ async function read<T>(path:string,signal:AbortSignal):Promise<T> {
 }
 export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,initialPage}:{actorLabel:string;resources:CmsResource[];initialResourceId:string|null;initialPage:ContentPage|null}) {
   const [resourceId,setResourceId]=useState(initialResourceId);
+  const [creating,setCreating]=useState<string|null>(null);
   const [filters,setFilters]=useState<CmsFilters>({q:'',status:'all',sort:'modified_desc'});
   const [page,setPage]=useState(1);const [retry,setRetry]=useState(0);
   const [result,setResult]=useState(initialPage);const [document,setDocument]=useState<EditorDocument|null>(null);
@@ -30,7 +41,8 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const [historyBusy,setHistoryBusy]=useState(false);const [historyError,setHistoryError]=useState<string|null>(null);
   const pending=useRef<{hash:string;id:string}|null>(null);
   const first=useRef(true);const active=useRef<AbortController|null>(null);
-  const resource=resources.find(r=>r.id===resourceId);
+  const resource=resources.find(r=>r.id===resourceId && r.operations.view);
+  const category=createCategory(resource);
   useEffect(()=>{
     if(first.current){first.current=false;return;}
     if(!resourceId)return;
@@ -44,7 +56,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   useEffect(()=>()=>active.current?.abort(),[]);
   const leave=()=>{
     if(dirty && !window.confirm('저장하지 않은 변경이 있습니다. 다른 화면으로 이동할까요?'))return false;
-    setPhotoToInsert(null);setFeaturedToSelect(null);setGalleryToInsert(null);setInsertedTokens([]);generation.current++;active.current?.abort();pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);return true;
+    setCreating(null);setPhotoToInsert(null);setFeaturedToSelect(null);setGalleryToInsert(null);setInsertedTokens([]);generation.current++;active.current?.abort();pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);return true;
   };
   const open=async(id:string)=>{
     if(!resourceId || !leave())return;active.current?.abort();const controller=new AbortController();active.current=controller;
@@ -52,6 +64,19 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     try{const doc=await read<EditorDocument>('detail?'+new URLSearchParams({resource:resourceId,id}),controller.signal);if(!controller.signal.aborted)setDocument(doc);}
     catch(e){if(!controller.signal.aborted)setError(e instanceof Error?e.message:'자료를 불러올 수 없습니다.');}
     finally{if(!controller.signal.aborted)setLoading(false);}
+  };
+  const startCreate=()=>{if(!resource || !createCategory(resource) || !leave())return;setDocument(null);setLoading(false);setError(null);setCreating(resource.id);};
+  const create=async(input:EditorCreateInput,signal:AbortSignal)=>{
+    if(!resource || creating!==resource.id || input.resource!==resource.id || input.category!==createCategory(resource))throw new EditorRequestError('FORBIDDEN');
+    const initiated=generation.current;active.current?.abort();const controller=new AbortController();active.current=controller;
+    const abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)controller.abort();
+    try{
+      const response=await fetch('/api/cms/create',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({resource:input.resource,title:input.title,category:input.category,mutationId:input.mutationId})});
+      if(!response.ok){const data=await response.json().catch(()=>null);throw new EditorRequestError(typeof data?.error?.code==='string'?data.error.code:'SOURCE_UNAVAILABLE');}
+      const doc:unknown=await response.json();if(!createdOwner(doc,input))throw new EditorRequestError('SOURCE_UNAVAILABLE');
+      if(controller.signal.aborted || signal.aborted || generation.current!==initiated)return;
+      setCreating(null);setDocument(doc);setDirty(false);setLoading(false);setError(null);
+    }finally{signal.removeEventListener('abort',abort);}
   };
   const save=async(input:EditorSaveInput)=>{
     const payload={id:input.id,resource:input.resource,version:input.version,title:input.title,html:input.html,category:input.category,intent:input.intent,...(Object.hasOwn(input,'featuredMedia')?{featuredMedia:input.featuredMedia}:{})};
@@ -79,7 +104,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   return <><p className="prototype-note" role="status">메뉴를 선택해 자료를 확인하세요.</p>
     <WorkspaceShell resources={resources} selectedResourceId={resourceId} actorLabel={actorLabel}
       onSelect={id=>{if(!leave())return;setResourceId(id);setPage(1);setFilters({q:'',status:'all',sort:'modified_desc'});}}>
-      {!resource?<p>열람할 수 있는 업무 메뉴가 없습니다.</p>:document?<div className="prototype-editor">
+      {!resource?<p>열람할 수 있는 업무 메뉴가 없습니다.</p>:creating===resource.id && category?<WorkspacePanel resource={resource}><DraftCreateForm key={resource.id} resource={resource.id as EditorCreateInput['resource']} category={category} onCreate={create} onDirtyChange={setDirty} onCancel={()=>{if(leave())setCreating(null);}}/></WorkspacePanel>:document?<div className="prototype-editor">
         <button type="button" className="button" onClick={()=>{if(!leave())return;setDocument(null);setRetry(n=>n+1);}}>목록으로</button>
         <button type="button" className="button" disabled={historyBusy} onClick={revisions}>{historyBusy?'이력 불러오는 중…':'수정 이력'}</button>
         {historyError && <p role="alert">{historyError}</p>}
@@ -88,6 +113,6 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
         {document.operations.edit && document.compatibility.editable && <PendingMediaUploads key={'upload:'+document.resource+':'+document.id} resource={document.resource} id={document.id} version={document.version} enabled={true} insertedTokens={insertedTokens} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>}
         <BlogEditor key={'editor:'+document.resource+':'+document.id} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} allowPublish={false} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable?save:undefined}/>
       </div>:<WorkspacePanel resource={resource}><ContentGrid resource={resource} result={result} loading={loading} error={error}
-        filters={filters} onFiltersChange={f=>{if(!leave())return;setFilters(f);setPage(1);}} onPageChange={n=>{if(leave())setPage(n);}} onRetry={()=>{if(leave())setRetry(n=>n+1);}} onEdit={open}/></WorkspacePanel>}
+        filters={filters} onFiltersChange={f=>{if(!leave())return;setFilters(f);setPage(1);}} onPageChange={n=>{if(leave())setPage(n);}} onRetry={()=>{if(leave())setRetry(n=>n+1);}} onEdit={open} onCreate={category?startCreate:undefined}/></WorkspacePanel>}
     </WorkspaceShell></>;
 }

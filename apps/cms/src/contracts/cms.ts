@@ -1,5 +1,6 @@
 import type { CmsMediaIdentity } from './media';
 import type { CmsMediaLibraryItem } from './media-library';
+export type { EditorCreateInput } from './cms-create';
 /** Serializable CMS contracts; authentication and source credentials stay on the server. */
 export type StoryCategory = 'rescue' | 'animal_updates' | 'press' | 'notice' | 'report';
 export type CmsStatus = 'publish' | 'draft' | 'private' | 'pending' | 'future' | 'trash';

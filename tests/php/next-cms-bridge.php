@@ -63,4 +63,11 @@ check(B::detail(['resource'=>'stories.rescue','id'=>10])['version']!==$v,'versio
 $v=B::version($p);$meta[10]['_thumbnail_id']=3;
 check(B::version($p)!==$v,'version hashes native featured reference');
 check(B::detail(['resource'=>'stories.rescue','id'=>10])['featuredPhoto']===null,'absent media provider produces explicit null');
+$actor->roles=['weact_client'];$nativeEdit=false;
+$userMeta['_weact_client_permissions']=['version'=>1,'resources'=>['stories.rescue'=>['view'=>true,'create'=>true,'edit'=>true]]];
+check(B::creationPermission('stories.rescue')===true,'personal create and edit scope can request draft allocation without native global caps');
+check(B::creationPermission('stories.intro')->data['status']===403,'no duplicate menu pages');
+check(B::creationPermission('stories.press')->data['status']===403,'different category denied');
+foreach(['create','edit']as$operation){$userMeta['_weact_client_permissions']['resources']['stories.rescue'][$operation]=false;check(B::creationPermission('stories.rescue')->data['status']===403,'both creation and editing permission required');$userMeta['_weact_client_permissions']['resources']['stories.rescue'][$operation]=true;}
+$valid=false;check(B::creationPermission('stories.rescue')->data['status']===401,'creation has online cookie validation');$valid=true;
 echo "Next CMS bridge ".$checks." assertions passed\n";
