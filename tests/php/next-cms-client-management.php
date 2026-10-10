@@ -36,7 +36,7 @@ function seed(){
  $GLOBALS['meta']=[2=>['_weact_client_permissions'=>[['version'=>1,'resources'=>['stories.rescue'=>['view'=>false,'edit'=>true,'create'=>false]],'accounts'=>['create'=>true,'delete'=>true]]]]];
  $_COOKIE[LOGGED_IN_COOKIE]='signed';putenv('WEACT_NEXT_CMS_BRIDGE_ENABLED=1');
 }
-seed();$p=B::snapshot('permissions');check(is_array($p));check(count($p['resources'])===9 && count($p['clients'])===2);check($p['canEdit']===false && preg_match('/^sha256:[a-f0-9]{64}$/D',$p['version'])===1);
+seed();$p=B::snapshot('permissions');check(is_array($p));check(count($p['resources'])===12 && count($p['clients'])===2);check($p['canEdit']===false && preg_match('/^sha256:[a-f0-9]{64}$/D',$p['version'])===1);
 $res=array_column($p['clients'][0]['resources'],null,'id');check($res['about']['operations']['create']==='na');check($res['stories.rescue']['operations']===['view'=>'deny','create'=>'deny','edit'=>'allow','delete'=>'unset']);check($p['clients'][0]['accounts']===['create'=>true,'delete'=>true]);check(!str_contains(json_encode($p),'administrator'));
 seed();check(B::snapshot('accounts')['delegation']===['create'=>true,'delete'=>true]);$actor=2;$p=B::snapshot('accounts');check(is_array($p) && $p['delegation']===['create'=>true,'delete'=>true]);check($p['clients'][0]['protectedReasons']===['self','last_account_manager']);check($p['clients'][1]['protectedReasons']===[]);check(!isset($p['clients'][0]['resources'],$p['clients'][0]['login'],$p['clients'][0]['email']));
 seed();$users[1]->allcaps['weact_manage_client_policies']=false;status(B::snapshot('permissions'),403);$users[1]->allcaps['weact_manage_client_policies']='1';status(B::snapshot('permissions'),403);

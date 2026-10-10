@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {CLIENT_PERMISSION_RESOURCES as IDS,type ClientPermissionsPage,type ClientPermissionResourceId} from '@/contracts/client-permissions';
+import {clientPermissionResourceType,clientPermissionIsPage,CLIENT_PERMISSION_RESOURCES as IDS,type ClientPermissionsPage,type ClientPermissionResourceId} from '@/contracts/client-permissions';
 import type {ClientPermissionPatch,ClientPermissionBooleanOperations} from '@/contracts/client-permission-change';
 import './client-permission-draft.css';
 const OPS=['view','create','edit','delete'] as const;
@@ -11,14 +11,14 @@ type Values={resources:Record<ClientPermissionResourceId,ClientPermissionBoolean
 function object(value:unknown,keys:readonly string[]):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype)throw Error();const row=value as Record<string,unknown>;if(Object.keys(row).length!==keys.length||Object.keys(row).some(k=>!keys.includes(k)))throw Error();return row;}
 function validId(value:unknown){if(!Number.isSafeInteger(value)||(value as number)<1)throw Error();return value as number;}
 function label(value:unknown){if(typeof value!=='string'||!value.isWellFormed()||[...value].length>250||new TextEncoder().encode(value).length>1000||/[\u0000-\u001f\u007f]/.test(value))throw Error();return value;}
-const pageResource=(id:string)=>!id.startsWith('stories.')||id==='stories.intro';
+const pageResource=clientPermissionIsPage;
 function operations(value:unknown,page:boolean,catalog=false){const row=object(value,OPS);for(const op of OPS){const na=page&&(op==='create'||op==='delete');if(na?row[op]!=='na':catalog?row[op]!=='unset':!['allow','deny','unset'].includes(row[op] as string))throw Error();}return row;}
 /** Validate a stored projection, not role or persistent write authority. */
 function receipt(value:unknown):ClientPermissionsPage|null{try{
  const row=object(value,['actor','version','canEdit','resources','clients']),actor=object(row.actor,['id','label']);validId(actor.id);label(actor.label);
- if(row.canEdit!==false||typeof row.version!=='string'||!/^sha256:[a-f0-9]{64}$/.test(row.version)||!Array.isArray(row.resources)||row.resources.length!==9||!Array.isArray(row.clients)||row.clients.length>1000)throw Error();
- row.resources.forEach((raw,i)=>{const r=object(raw,['id','label','type','operations']);if(r.id!==IDS[i]||r.type!==(pageResource(IDS[i])?'page':'stories'))throw Error();label(r.label);operations(r.operations,pageResource(IDS[i]),true);});
- let previous=0;row.clients.forEach(raw=>{const c=object(raw,['id','label','disabled','resources','accounts']),id=validId(c.id);if(id===actor.id||id<=previous||typeof c.disabled!=='boolean'||!Array.isArray(c.resources)||c.resources.length!==9)throw Error();previous=id;label(c.label);c.resources.forEach((raw,i)=>{const r=object(raw,['id','operations']);if(r.id!==IDS[i])throw Error();operations(r.operations,pageResource(IDS[i]));});const a=object(c.accounts,['create','delete']);if(typeof a.create!=='boolean'||typeof a.delete!=='boolean')throw Error();});
+ if(row.canEdit!==false||typeof row.version!=='string'||!/^sha256:[a-f0-9]{64}$/.test(row.version)||!Array.isArray(row.resources)||row.resources.length!==IDS.length||!Array.isArray(row.clients)||row.clients.length>1000)throw Error();
+ row.resources.forEach((raw,i)=>{const r=object(raw,['id','label','type','operations']);if(r.id!==IDS[i]||r.type!==(clientPermissionResourceType(IDS[i])))throw Error();label(r.label);operations(r.operations,pageResource(IDS[i]),true);});
+ let previous=0;row.clients.forEach(raw=>{const c=object(raw,['id','label','disabled','resources','accounts']),id=validId(c.id);if(id===actor.id||id<=previous||typeof c.disabled!=='boolean'||!Array.isArray(c.resources)||c.resources.length!==IDS.length)throw Error();previous=id;label(c.label);c.resources.forEach((raw,i)=>{const r=object(raw,['id','operations']);if(r.id!==IDS[i])throw Error();operations(r.operations,pageResource(IDS[i]));});const a=object(c.accounts,['create','delete']);if(typeof a.create!=='boolean'||typeof a.delete!=='boolean')throw Error();});
  return value as ClientPermissionsPage;
  }catch{return null;}}
 function initial(page:ClientPermissionsPage,targetId:number):Values|null{const client=page.clients.find(c=>c.id===targetId);if(!client)return null;return {resources:Object.fromEntries(client.resources.map(r=>[r.id,Object.fromEntries(OPS.map(op=>[op,r.operations[op]==='allow']))])) as Values['resources'],accounts:{...client.accounts}};}

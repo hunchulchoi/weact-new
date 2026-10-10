@@ -119,6 +119,7 @@ final class ClientManagementBridge
         $out=[];
         foreach(['about'=>'위액트 소개','volunteer'=>'함께하기','donate'=>'후원하기','stories.intro'=>'활동 소식 안내']as$id=>$label)$out[]=['id'=>$id,'label'=>$label,'type'=>'page','operations'=>self::operations(null,$id,'page')];
         foreach(CmsCategory::TABS as$tab=>$label){$id='stories.'.$tab;$out[]=['id'=>$id,'label'=>$label,'type'=>'stories','operations'=>self::operations(null,$id,'stories')];}
+        foreach(['adopt'=>['개체 관리','animals'],'popups'=>['팝업 관리','management'],'schedules'=>['일정 관리','management']]as$id=>[$label,$type])$out[]=['id'=>$id,'label'=>$label,'type'=>$type,'operations'=>self::operations(null,$id,$type)];
         return $out;
     }
     private static function operations(?array $policy,string $id,string $type): array

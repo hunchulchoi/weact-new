@@ -2,6 +2,7 @@ import {describe,it,expect,vi,afterEach,beforeEach} from 'vitest';
 import {render,screen} from '@testing-library/react';
 import PermissionPage from '@/app/admin/client-permissions/page';
 import AccountsPage from '@/app/admin/client-accounts/page';
+import {CLIENT_PERMISSION_RESOURCES,clientPermissionResourceType,clientPermissionIsPage} from '@/contracts/client-permissions';
 import {CmsSourceError} from '@/server/wordpress-source';
 const mocks=vi.hoisted(()=>({headers:vi.fn(),accounts:vi.fn(),permissions:vi.fn()}));
 vi.mock('next/headers',()=>({headers:mocks.headers}));
@@ -12,7 +13,8 @@ vi.mock('@/components/PermissionMatrixWorkspace',()=>({PermissionMatrixWorkspace
 vi.mock('@/components/ClientAccountList',()=>({ClientAccountList:(props:unknown)=><pre data-testid="account-props">{JSON.stringify(props)}</pre>}));
 const cookie='wordpress_logged_in_'+'a'.repeat(32)+'=secret-cookie';
 const page={actor:{id:7,label:'담당자'},version:'sha256:'+'a'.repeat(64),canEdit:false,clients:[],delegation:{create:false,delete:true}};
-beforeEach(()=>{mocks.headers.mockResolvedValue(new Headers({Cookie:cookie}));mocks.accounts.mockResolvedValue(page);mocks.permissions.mockResolvedValue(page);});
+const permissionPage={actor:page.actor,version:page.version,canEdit:false,resources:CLIENT_PERMISSION_RESOURCES.map(id=>({id,label:id,type:clientPermissionResourceType(id),operations:{view:'unset',create:clientPermissionIsPage(id)?'na':'unset',edit:'unset',delete:clientPermissionIsPage(id)?'na':'unset'}})),clients:[]};
+beforeEach(()=>{mocks.headers.mockResolvedValue(new Headers({Cookie:cookie}));mocks.accounts.mockResolvedValue(page);mocks.permissions.mockResolvedValue(permissionPage);});
 afterEach(()=>vi.clearAllMocks());
 describe('current authorized management server entries',()=>{
  it.each([['permissions',PermissionPage,mocks.permissions,'permission-props'],['accounts',AccountsPage,mocks.accounts,'account-props']] as const)('loads native %s before rendering only projected data',async(_name,Page,load,testId)=>{const tree=await Page();render(tree);expect(load).toHaveBeenCalledWith(cookie);expect(screen.getByTestId(testId).textContent).toContain('canEdit');expect(JSON.stringify(tree)).not.toContain('secret-cookie');expect(screen.getByRole('button',{name:'로그아웃'})).toBeTruthy();});
@@ -26,3 +28,5 @@ it('does not add permission draft review to the independently authorized account
 
 it('renders exactly one permissions main, skip target and primary heading with management tools',async()=>{render(await PermissionPage());expect(screen.getAllByRole('main')).toHaveLength(1);expect(document.querySelectorAll('#main')).toHaveLength(1);expect(screen.getAllByRole('heading',{level:1})).toHaveLength(1);expect(screen.getByRole('navigation',{name:'관리 업무'})).toBeTruthy();expect(screen.getByRole('button',{name:'로그아웃'})).toBeTruthy();});
 it('keeps the accounts entry single main and heading',async()=>{render(await AccountsPage());expect(screen.getAllByRole('main')).toHaveLength(1);expect(document.querySelectorAll('#main')).toHaveLength(1);expect(screen.getAllByRole('heading',{level:1})).toHaveLength(1);});
+
+it('passes all twelve native menu rows to the developer matrix without changing read-only authority',async()=>{render(await PermissionPage());const props=JSON.parse(screen.getByTestId('permission-props').textContent!);expect(props.initialPage.resources.map((r:{id:string})=>r.id)).toEqual(CLIENT_PERMISSION_RESOURCES);expect(props.initialPage.resources).toHaveLength(12);expect(props.initialPage.canEdit).toBe(false);expect(props.initialPage.resources.slice(-3).map((r:{type:string})=>r.type)).toEqual(['animals','management','management']);});

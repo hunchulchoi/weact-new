@@ -1,5 +1,5 @@
 import 'server-only';
-import {CLIENT_PERMISSION_RESOURCES,type ClientPermissionResourceId} from '@/contracts/client-permissions';
+import {CLIENT_PERMISSION_RESOURCES,clientPermissionIsPage,type ClientPermissionResourceId} from '@/contracts/client-permissions';
 import type {ClientPermissionBooleanOperations,ClientPermissionPatch,ClientPermissionChangeInput} from '@/contracts/client-permission-change';
 import {clientPermissionsJson} from './client-permissions-value';
 export const CLIENT_PERMISSION_CHANGE_MAX_BYTES=32768;
@@ -11,7 +11,7 @@ function record(value:unknown,keys:readonly string[]):Record<string,unknown>{
 }
 function operations(value:unknown,id:ClientPermissionResourceId):ClientPermissionBooleanOperations{
  const row=record(value,['view','create','edit','delete']);if(Object.values(row).some(value=>typeof value!=='boolean'))invalid();
- const page=!id.startsWith('stories.')||id==='stories.intro';if(page&&(row.create!==false||row.delete!==false))invalid();
+ const page=clientPermissionIsPage(id);if(page&&(row.create!==false||row.delete!==false))invalid();
  return{view:row.view as boolean,create:row.create as boolean,edit:row.edit as boolean,delete:row.delete as boolean};
 }
 function patch(row:Record<string,unknown>):ClientPermissionPatch{

@@ -1,6 +1,6 @@
 'use client';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {CLIENT_PERMISSION_RESOURCES,type ClientPermissionsPage} from '@/contracts/client-permissions';
+import {clientPermissionResourceType,CLIENT_PERMISSION_RESOURCES,type ClientPermissionsPage} from '@/contracts/client-permissions';
 import {ClientPermissionEditor} from './ClientPermissionEditor';
 import './permission-matrix-workspace.css';
 
@@ -26,7 +26,7 @@ function reviewed(value:unknown):ClientPermissionsPage|null{try{
  if(row.canEdit!==false||typeof row.version!=='string'||!/^sha256:[a-f0-9]{64}$/.test(row.version)||!Array.isArray(row.resources)||row.resources.length!==IDS.length||!Array.isArray(row.clients)||row.clients.length>1000)throw new Error();
  const seen=new Set<string>();const resources=row.resources.map((raw,index)=>{const r=object(raw,['id','label','type','operations']);
   if(typeof r.id!=='string'||r.id!==IDS[index]||seen.has(r.id))throw new Error();seen.add(r.id);
-  const type=r.id.startsWith('stories.')&&r.id!=='stories.intro'?'stories':'page';if(r.type!==type)throw new Error();
+  const type=clientPermissionResourceType(r.id);if(r.type!==type)throw new Error();
   return {id:r.id,label:label(r.label),type,operations:permission(r.operations,type==='page',true)};
  });
  const targets=new Set<number>();let previousId=0;const clients=row.clients.map(raw=>{const client=object(raw,['id','label','disabled','resources','accounts']),clientId=id(client.id);
@@ -70,7 +70,7 @@ export function PermissionMatrixWorkspace({initialPage,allowDraftReview=false}:{
       const policy=selected.resources.find(row=>row.id===resource.id)!;
       return <tr key={resource.id} data-resource-id={resource.id}><th scope="row">{resource.label}</th>{OPS.map(op=><td key={op}><span className={`permission-matrix-workspace__state permission-matrix-workspace__state--${policy.operations[op]}`}>{STATES[policy.operations[op]]}</span></td>)}</tr>;
      })}</tbody></table></div>
-     <ul className="permission-matrix-workspace__legend"><li>미설정은 기본 거부이며, 명시 거부는 허용과 구분됩니다.</li><li>안내 페이지 자체의 추가·삭제는 해당 없음입니다. 본문 안의 내용을 지우는 작업과 다릅니다.</li><li>계정 관리와 후원 현황 권한은 메뉴별 권한과 별개입니다.</li></ul>
+     <ul className="permission-matrix-workspace__legend"><li>미설정은 기본 거부이며, 명시 거부는 허용과 구분됩니다.</li><li>안내 페이지 자체의 추가·삭제는 해당 없음입니다. 본문 안의 내용을 지우는 작업과 다릅니다.</li><li>계정 관리와 후원 현황 권한은 메뉴별 권한과 별개입니다.</li><li>개체 관리 권한은 비공개 관리 화면에 적용됩니다. 공개 가족을 기다려요 목록은 공개 상태 필터로 구분됩니다.</li></ul>
     </section>}
     {selected&&allowDraftReview===true&&!selected.disabled&&selected.id!==page.actor.id&&<section className="permission-matrix-workspace__review" aria-label="로컬 변경안 검토">
      <h2>변경안 검토 · 아직 저장되지 않음</h2>

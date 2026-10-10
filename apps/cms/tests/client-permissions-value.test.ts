@@ -1,9 +1,9 @@
 // @vitest-environment node
 import {describe,expect,it} from 'vitest';
 import {clientPermissionsValue,clientPermissionsJson} from '../src/server/client-permissions-value';
-import {CLIENT_PERMISSION_RESOURCES} from '../src/contracts/client-permissions';
+import {CLIENT_PERMISSION_RESOURCES,clientPermissionResourceType,clientPermissionIsPage} from '../src/contracts/client-permissions';
 const ops=(page:boolean)=>({view:'unset',create:page?'na':'unset',edit:'unset',delete:page?'na':'unset'});
-const resources=()=>CLIENT_PERMISSION_RESOURCES.map(id=>({id,label:'안내',type:id.startsWith('stories.')&&id!=='stories.intro'?'stories':'page',operations:ops(!(id.startsWith('stories.')&&id!=='stories.intro'))}));
+const resources=()=>CLIENT_PERMISSION_RESOURCES.map(id=>({id,label:'안내',type:clientPermissionResourceType(id),operations:ops(clientPermissionIsPage(id))}));
 const client=(id=11)=>({id,label:'관리자',disabled:false,resources:resources().map(({id,operations})=>({id,operations})),accounts:{create:false,delete:false}});
 export const page=()=>({actor:{id:7,label:'개발자'},version:'sha256:'+'a'.repeat(64),canEdit:false,resources:resources(),clients:[client()]});
 const bytes=(s:string)=>new TextEncoder().encode(s);
@@ -12,7 +12,22 @@ describe('native developer permission matrix read contract',()=>{
   const p=page();p.clients[0]!.resources[4]!.operations={view:'deny',create:'allow',edit:'allow',delete:'unset'};
   expect(clientPermissionsValue(p,7)).toEqual(p);
  });
- it('uses the actual nine content resources and accepts empty clients',()=>{expect(CLIENT_PERMISSION_RESOURCES).toHaveLength(9);expect(clientPermissionsValue({...page(),clients:[]},7).clients).toEqual([]);});
+ it('accepts the full twelve native menus with animal and management CRUD states',()=>{
+  const ids=['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report','adopt','popups','schedules'] as const;
+  const p=page();p.resources=ids.map(id=>({id,label:id,type:clientPermissionResourceType(id),operations:ops(['about','volunteer','donate','stories.intro'].includes(id))}));
+  p.clients[0]!.resources=p.resources.map(({id,operations})=>({id,operations:{...operations,...(['adopt','popups','schedules'].includes(id)?{view:'deny',create:'allow',edit:'unset',delete:'allow'}:{})}}));
+  expect(clientPermissionsValue(p,7)).toEqual(p);
+ });
+ it('uses the actual twelve menu resources and accepts empty clients',()=>{expect(CLIENT_PERMISSION_RESOURCES).toHaveLength(12);expect(clientPermissionsValue({...page(),clients:[]},7).clients).toEqual([]);});
+ it.each(['adopt','popups','schedules'])('preserves allow/deny/unset on each actual CRUD operation for %s',id=>{
+  for(const state of ['allow','deny','unset']){const p=page(),r=p.clients[0]!.resources.find(r=>r.id===id)!;r.operations={view:state,create:state,edit:state,delete:state};expect(clientPermissionsValue(p,7)).toEqual(p);}
+ });
+ it.each(['adopt','popups','schedules'])('rejects wrong native resource type, incomplete ordered client rows and N/A on %s',id=>{
+  const p=page(),i=p.resources.findIndex(r=>r.id===id);expect(()=>clientPermissionsValue({...p,resources:p.resources.map((r,n)=>n===i?{...r,type:'page'}:r)},7)).toThrow();
+  expect(()=>clientPermissionsValue({...p,clients:[{...p.clients[0]!,resources:p.clients[0]!.resources.filter(r=>r.id!==id)}]},7)).toThrow();
+  for(const key of ['view','create','edit','delete']as const){const q=page();q.clients[0]!.resources[i]!.operations[key]='na';expect(()=>clientPermissionsValue(q,7)).toThrow();}
+  const q=page();q.resources[i]!.operations.create='allow';expect(()=>clientPermissionsValue(q,7)).toThrow();
+ });
  it.each([false,true])('rejects developer actor in client-only cohort, disabled=%s',disabled=>{
   const p={...page(),clients:[{...client(7),disabled}]};expect(()=>clientPermissionsValue(p,7)).toThrow('Invalid client permissions');
  });

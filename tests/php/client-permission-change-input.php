@@ -7,7 +7,7 @@ use Weact\ClientPermissionChangeInput as Input;
 $count=0;
 function check(bool $ok):void{++$GLOBALS['count'];if(!$ok)throw new RuntimeException('Permission input contract failed');}
 function bad(mixed $v,int $status=400):void{check($v instanceof WP_Error && $v->data===['status'=>$status] && $v->code===($status===400?'INVALID_REQUEST':'SOURCE_UNAVAILABLE'));}
-$ids=['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report'];
+$ids=['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report','adopt','popups','schedules'];
 $resources=[];foreach($ids as$id)$resources[$id]=['view'=>false,'create'=>false,'edit'=>false,'delete'=>false];
 $patch=['version'=>'sha256:'.str_repeat('a',64),'targetId'=>42,'policyVersion'=>1,'resources'=>$resources,'accounts'=>['create'=>false,'delete'=>false],'mutationId'=>'12345678-1234-4234-8234-123456789abc'];
 $base=$patch+['reauthPassword'=>" SYNTHETIC\t암호\r\n\0 "];
@@ -58,7 +58,7 @@ $wrong=$patch;$wrong['targetId']=0;bad(Input::merge($current,$wrong));
 $alias=true;$c=['version'=>1,'resources'=>['stories.rescue'=>['view'=>&$alias]]];bad(Input::merge($c,$patch),503);check($alias===true);
 // Every executable scope, no N/A normalization, deterministic change order.
 $all=$patch;foreach($ids as$id)foreach(['view','create','edit','delete']as$op)if(!in_array($id,array_slice($ids,0,4),true)||!in_array($op,['create','delete'],true))$all['resources'][$id][$op]=true;
-$all['accounts']=['create'=>true,'delete'=>true];$m=Input::merge(null,$all);check($m['changed'] && count($m['changes'])===30);
+$all['accounts']=['create'=>true,'delete'=>true];$m=Input::merge(null,$all);check($m['changed'] && count($m['changes'])===4*count($ids)-8+2);
 foreach($m['changes']as$change)check($change['before']==='unset' && $change['after']==='allow');
 check(Input::merge($m['policy'],$all)===['policy'=>$m['policy'],'changes'=>[],'changed'=>false]);
 $m['policy']['resources']['about']['view']=false;check(Input::merge(null,$all)['policy']['resources']['about']['view']===true);

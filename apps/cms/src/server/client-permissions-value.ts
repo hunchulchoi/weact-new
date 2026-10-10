@@ -1,6 +1,6 @@
 import 'server-only';
 import {cmsSourceJson} from './cms-source-json';
-import {CLIENT_PERMISSION_RESOURCES,type ClientPermissionResourceId,type ClientPermissionOperations,type ClientPermissionState,type ClientPermissionsPage} from '@/contracts/client-permissions';
+import {CLIENT_PERMISSION_RESOURCES,clientPermissionResourceType,clientPermissionIsPage,type ClientPermissionResource,type ClientPermissionResourceId,type ClientPermissionOperations,type ClientPermissionState,type ClientPermissionsPage} from '@/contracts/client-permissions';
 export const CLIENT_PERMISSIONS_MAX_BYTES=4*1024*1024;
 function invalid():never{throw new Error('Invalid client permissions');}
 function record(value:unknown,keys:readonly string[]):Record<string,unknown>{
@@ -11,11 +11,10 @@ export function clientPermissionId(value:unknown):value is number{return typeof 
 export function clientPermissionLabel(value:unknown):string{
  if(typeof value!=='string'||!value.isWellFormed()||[...value].length>250||Buffer.byteLength(value,'utf8')>1000||/[\u0000-\u001f\u007f]/.test(value))invalid();return value;
 }
-const story=(id:string)=>id.startsWith('stories.')&&id!=='stories.intro';
 function operations(value:unknown,id:ClientPermissionResourceId,catalog:boolean):ClientPermissionOperations{
  const row=record(value,['view','create','edit','delete']);
  for(const key of ['view','create','edit','delete'] as const){
-  const na=!story(id)&&(key==='create'||key==='delete');
+  const na=clientPermissionIsPage(id)&&(key==='create'||key==='delete');
   if(na?row[key]!=='na':catalog?row[key]!=='unset':!['allow','deny','unset'].includes(row[key] as string))invalid();
  }
  return {view:row.view as ClientPermissionState,create:row.create as ClientPermissionState,edit:row.edit as ClientPermissionState,delete:row.delete as ClientPermissionState};
@@ -28,8 +27,8 @@ export function clientPermissionsValue(value:unknown,actorId:number):ClientPermi
  if(!clientPermissionId(actor.id)||actor.id!==actorId||row.canEdit!==false||typeof row.version!=='string'||!/^sha256:[a-f0-9]{64}$/.test(row.version))invalid();
  const resources=resourceArray(row.resources).map((value,index)=>{
   const r=record(value,['id','label','type','operations']),id=CLIENT_PERMISSION_RESOURCES[index]!;
-  if(r.id!==id||r.type!==(story(id)?'stories':'page'))invalid();
-  return {id,label:clientPermissionLabel(r.label),type:r.type as 'page'|'stories',operations:operations(r.operations,id,true)};
+  if(r.id!==id||r.type!==clientPermissionResourceType(id))invalid();
+  return {id,label:clientPermissionLabel(r.label),type:r.type as ClientPermissionResource['type'],operations:operations(r.operations,id,true)};
  });
  if(!Array.isArray(row.clients)||row.clients.length>1000)invalid();let previousId=0;
  const clients=row.clients.map(value=>{

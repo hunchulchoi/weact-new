@@ -1,6 +1,6 @@
 'use client';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
-import type {ClientPermissionsPage} from '@/contracts/client-permissions';
+import {CLIENT_PERMISSION_RESOURCES as IDS,type ClientPermissionsPage} from '@/contracts/client-permissions';
 import type {ClientPermissionPatch} from '@/contracts/client-permission-change';
 import {ClientPermissionDraft} from './ClientPermissionDraft';
 import {ClientPermissionChangeReview,type ClientPermissionReviewProof} from './ClientPermissionChangeReview';
@@ -8,7 +8,7 @@ import './client-permission-editor.css';
 
 export type ClientPermissionEditorProps={currentPage:ClientPermissionsPage;targetId:number;scopeToken:unknown;authorityEpoch:number;enabled?:boolean;onConfirm?:(patch:ClientPermissionPatch,proof:ClientPermissionReviewProof)=>void|Promise<void>};
 function sourceStamp(page:ClientPermissionsPage):string|null{try{
- if(!page||Object.keys(page).length!==5||Object.keys(page).some(key=>!['actor','version','canEdit','resources','clients'].includes(key))||!page.actor||!Number.isSafeInteger(page.actor.id)||page.actor.id<1||!/^sha256:[a-f0-9]{64}$/.test(page.version)||page.canEdit!==false||!Array.isArray(page.resources)||page.resources.length!==9||!Array.isArray(page.clients)||page.clients.length>1000||page.clients.some(client=>client.id===page.actor.id))return null;
+ if(!page||Object.keys(page).length!==5||Object.keys(page).some(key=>!['actor','version','canEdit','resources','clients'].includes(key))||!page.actor||!Number.isSafeInteger(page.actor.id)||page.actor.id<1||!/^sha256:[a-f0-9]{64}$/.test(page.version)||page.canEdit!==false||!Array.isArray(page.resources)||page.resources.length!==IDS.length||!Array.isArray(page.clients)||page.clients.length>1000||page.clients.some(client=>client.id===page.actor.id))return null;
  return JSON.stringify(page);
  }catch{return null;}}
 export function ClientPermissionEditor(props:ClientPermissionEditorProps){

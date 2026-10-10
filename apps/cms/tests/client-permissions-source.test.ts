@@ -2,20 +2,24 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {ClientPermissionsSource} from '../src/server/client-permissions-source';
 import {ClientManagementHttp} from '../src/server/client-management-http';
-import {CLIENT_PERMISSION_RESOURCES} from '../src/contracts/client-permissions';
+import {CLIENT_PERMISSION_RESOURCES,clientPermissionResourceType,clientPermissionIsPage} from '../src/contracts/client-permissions';
 const origin='https://weact-new.devfor.link',cookie='wordpress_logged_in_'+'a'.repeat(32)+'=synthetic%7Cvalue';
 const bootstrap=()=>({actor:{id:7,label:'개발자'},restNonce:'abc1234567',expiresAt:Date.now()+300000});
-function page(){const resources=CLIENT_PERMISSION_RESOURCES.map(id=>{const type=id.startsWith('stories.')&&id!=='stories.intro'?'stories':'page';return {id,label:'안내',type,operations:{view:'unset',create:type==='page'?'na':'unset',edit:'unset',delete:type==='page'?'na':'unset'}};});return{actor:{id:7,label:'개발자'},version:'sha256:'+'a'.repeat(64),canEdit:false,resources,clients:[{id:11,label:'관리자',disabled:false,resources:resources.map(({id,operations})=>({id,operations})),accounts:{create:false,delete:false}}]};}
+function page(){const resources=CLIENT_PERMISSION_RESOURCES.map(id=>{const type=clientPermissionResourceType(id);return {id,label:'안내',type,operations:{view:'unset',create:clientPermissionIsPage(id)?'na':'unset',edit:'unset',delete:clientPermissionIsPage(id)?'na':'unset'}};});return{actor:{id:7,label:'개발자'},version:'sha256:'+'a'.repeat(64),canEdit:false,resources,clients:[{id:11,label:'관리자',disabled:false,resources:resources.map(({id,operations})=>({id,operations})),accounts:{create:false,delete:false}}]};}
 const reply=(v:unknown,status=200)=>Response.json(v,{status});
 function transport(overrides?: (n:number,url:string)=>Response|undefined){let count=0;return vi.fn(async(url:string,_init:RequestInit)=>overrides?.(++count,url)??reply(url.includes('/wp-admin/')?bootstrap():page()));}
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllEnvs();vi.useRealTimers();});
 describe('developer-only native permission source',()=>{
  it('uses only fixed permission-mode bootstrap and twice-verified current native snapshot',async()=>{
   const fetcher=transport();const result=await new ClientPermissionsSource(origin,fetcher).load('analytics=private; '+cookie);
-  expect(result).toEqual(page());expect(fetcher).toHaveBeenCalledTimes(4);
+  expect(result).toEqual(page());expect(result.resources.map(r=>r.id)).toEqual(CLIENT_PERMISSION_RESOURCES);expect(result.resources).toHaveLength(12);expect(fetcher).toHaveBeenCalledTimes(4);
   expect(fetcher.mock.calls.map(([url])=>url)).toEqual([origin+'/wp-admin/admin-post.php?action=weact_cms_client_management_session&mode=permissions',origin+'/wp-json/weact/v1/next-cms/client-management?mode=permissions',origin+'/wp-json/weact/v1/next-cms/client-management?mode=permissions',origin+'/wp-admin/admin-post.php?action=weact_cms_client_management_session&mode=permissions']);
   for(const [,init]of fetcher.mock.calls){expect(init).toMatchObject({method:'GET',cache:'no-store',redirect:'error',headers:{Cookie:cookie}});expect(init.signal).toBeInstanceOf(AbortSignal);}
   expect(JSON.stringify(result)).not.toMatch(/synthetic|abc1234567|nonce|caps|login|email/);expect(result.canEdit).toBe(false);
+ });
+ it.each(['adopt','popups','schedules'])('retains native full CRUD receipt and fails late changed flags for %s',id=>{
+  const fetcher=transport(n=>{if(n!==3)return;const p=page(),r=p.clients[0]!.resources.find(r=>r.id===id)!;r.operations={...r.operations,create:'allow'};return reply(p);});
+  return expect(new ClientPermissionsSource(origin,fetcher).load(cookie)).rejects.toMatchObject({code:'CONFLICT',status:409});
  });
  it('does not infer developer permissions from role/capability names or local write gate',async()=>{
   const fetcher=transport(n=>n===1?reply({code:'FORBIDDEN',role:'administrator',manage_options:true},403):undefined);

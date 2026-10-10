@@ -5,7 +5,7 @@ namespace Weact;
 /** Syntax and logical patch only. Native authority, reauth and CAS are separate. */
 final class ClientPermissionChangeInput
 {
-    private const IDS=['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report'];
+    private const IDS=['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report','adopt','popups','schedules'];
     private const OPS=['view','create','edit','delete'];
     private const PATCH=['version','targetId','policyVersion','resources','accounts','mutationId'];
     private static function invalid(int $status=400): \WP_Error

@@ -9,6 +9,15 @@ describe('strict tracked client policy change input',()=>{
  it('accepts exact approved seven-field request and preserves raw password bytes',()=>{
   const value=input();expect(clientPermissionChangeInput(value)).toEqual(value);expect(clientPermissionChangeInput(value).reauthPassword).toBe(value.reauthPassword);
  });
+ it('accepts all animal/popup/schedule CRUD flags in the exact twelve-menu proposal',()=>{
+  const v=input();for(const id of ['adopt','popups','schedules'])v.resources[id]={view:false,create:true,edit:true,delete:true};
+  expect(clientPermissionChangeInput(v)).toEqual(v);expect(Object.keys(clientPermissionChangeInput(v).resources)).toHaveLength(12);
+ });
+ it.each(['adopt','popups','schedules'])('requires exact four boolean operations for %s and preserves arbitrary flag combinations',id=>{
+  for(const field of ['view','create','edit','delete'] as const){const v=input();v.resources[id]![field]=true;expect(clientPermissionChangeInput(v)).toEqual(v);
+   for(const malformed of [1,'allow',null,undefined]){const bad=input();(bad.resources[id] as Record<string,unknown>)[field]=malformed;expect(()=>clientPermissionChangeInput(bad)).toThrow();}}
+  const v=input();(v.resources[id] as Record<string,unknown>).publish=true;expect(()=>clientPermissionChangeInput(v)).toThrow();
+ });
  it('returns newly owned nested values without retaining the caller proposal',()=>{
   const v=input(),result=clientPermissionChangeInput(v);v.resources.about!.edit=true;v.accounts.create=true;expect(result.resources.about.edit).toBe(false);expect(result.accounts.create).toBe(false);
  });
@@ -25,8 +34,8 @@ describe('strict tracked client policy change input',()=>{
  it.each([0,2,'1',null])('rejects unsupported claimed policy schema %s',policyVersion=>expect(()=>clientPermissionChangeInput({...input(),policyVersion})).toThrow());
  it.each(['1','sha256:'+'A'.repeat(64),'sha256:'+'a'.repeat(63),' '+version,version+'\n'])('requires the current exact source receipt version',version=>expect(()=>clientPermissionChangeInput({...input(),version})).toThrow());
  it.each([mutationId.toUpperCase(),'b1421946-9047-5c01-b648-994433365967','b1421946-9047-4c01-1648-994433365967','not-a-uuid',null])('rejects noncanonical non-v4 mutation ID %s',mutationId=>expect(()=>clientPermissionChangeInput({...input(),mutationId})).toThrow());
- it.each(CLIENT_PERMISSION_RESOURCES)('requires complete nine-resource patch (missing %s)',id=>{const v=input();delete v.resources[id];expect(()=>clientPermissionChangeInput(v)).toThrow();});
- it.each(['home','adopt','photos','popups','schedules','donations','stories','stories.unknown'])('does not expand tracked patch to %s',id=>{const v=input();v.resources[id]={view:true,create:false,edit:false,delete:false};expect(()=>clientPermissionChangeInput(v)).toThrow();});
+ it.each(CLIENT_PERMISSION_RESOURCES)('requires complete twelve-resource patch (missing %s)',id=>{const v=input();delete v.resources[id];expect(()=>clientPermissionChangeInput(v)).toThrow();});
+ it.each(['home','photos','donations','stories','stories.unknown'])('does not expand tracked patch to %s',id=>{const v=input();v.resources[id]={view:true,create:false,edit:false,delete:false};expect(()=>clientPermissionChangeInput(v)).toThrow();});
  it.each(['about','volunteer','donate','stories.intro'])('requires N/A create/delete payload false on %s',id=>{
   for(const field of ['create','delete'] as const){const v=input();v.resources[id]![field]=true;expect(()=>clientPermissionChangeInput(v)).toThrow();}
  });

@@ -1,6 +1,6 @@
 'use client';
 import {useLayoutEffect,useRef,useState} from 'react';
-import {CLIENT_PERMISSION_RESOURCES,type ClientPermissionOperations,type ClientPermissionsPage} from '@/contracts/client-permissions';
+import {clientPermissionResourceType,clientPermissionIsPage,CLIENT_PERMISSION_RESOURCES,type ClientPermissionOperations,type ClientPermissionsPage} from '@/contracts/client-permissions';
 import type {ClientPermissionPatch} from '@/contracts/client-permission-change';
 import './client-permission-change-review.css';
 
@@ -13,14 +13,14 @@ const INVALID='변경 제안을 확인할 수 없습니다. 최신 권한 정보
 function record(value:unknown,keys:readonly string[]):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype)throw new Error();const r=value as Record<string,unknown>;if(Object.keys(r).length!==keys.length||Object.keys(r).some(k=>!keys.includes(k)))throw new Error();return r;}
 function positive(value:unknown){if(!Number.isSafeInteger(value)||(value as number)<1)throw new Error();return value as number;}
 function plain(value:unknown){if(typeof value!=='string'||!value.isWellFormed()||[...value].length>250||new TextEncoder().encode(value).length>1000||/[\u0000-\u001f\u007f]/.test(value))throw new Error();return value;}
-const pageResource=(id:string)=>!id.startsWith('stories.')||id==='stories.intro';
+const pageResource=clientPermissionIsPage;
 function stored(value:unknown,id:string,catalog=false):ClientPermissionOperations{const r=record(value,OPS);for(const op of OPS){const na=pageResource(id)&&(op==='create'||op==='delete');if(na?r[op]!=='na':catalog?r[op]!=='unset':!['allow','deny','unset'].includes(r[op] as string))throw new Error();}return {...r} as ClientPermissionOperations;}
 function bools(value:unknown,keys:readonly string[]){const r=record(value,keys);for(const key of keys)if(typeof r[key]!=='boolean')throw new Error();return r as Record<string,boolean>;}
 type Change={id:string;label:string;before:string;after:string};
 function review(props:ClientPermissionChangeReviewProps){try{
  const source=record(props.currentPage,['actor','version','canEdit','resources','clients']),actor=record(source.actor,['id','label']),actorId=positive(actor.id);plain(actor.label);
  if(source.canEdit!==false||typeof source.version!=='string'||!/^sha256:[a-f0-9]{64}$/.test(source.version)||!Array.isArray(source.resources)||source.resources.length!==IDS.length||!Array.isArray(source.clients)||source.clients.length>1000||!Number.isSafeInteger(props.authorityEpoch)||props.authorityEpoch<0||typeof props.enabled!=='undefined'&&typeof props.enabled!=='boolean')throw new Error();
- const resources=source.resources.map((value,index)=>{const r=record(value,['id','label','type','operations']),id=IDS[index]!;if(r.id!==id||r.type!==(pageResource(id)?'page':'stories'))throw new Error();stored(r.operations,id,true);return {id,label:plain(r.label)};});
+ const resources=source.resources.map((value,index)=>{const r=record(value,['id','label','type','operations']),id=IDS[index]!;if(r.id!==id||r.type!==(clientPermissionResourceType(id)))throw new Error();stored(r.operations,id,true);return {id,label:plain(r.label)};});
  let priorId=0;const clients=source.clients.map(value=>{const r=record(value,['id','label','disabled','resources','accounts']),id=positive(r.id);if(id<=priorId||typeof r.disabled!=='boolean'||!Array.isArray(r.resources)||r.resources.length!==IDS.length)throw new Error();priorId=id;
   const policy=r.resources.map((value,index)=>{const item=record(value,['id','operations']),resource=IDS[index]!;if(item.id!==resource)throw new Error();return {id:resource,operations:stored(item.operations,resource)};});
   const accounts=bools(r.accounts,['create','delete']);return {id,label:plain(r.label),disabled:r.disabled,resources:policy,accounts};
