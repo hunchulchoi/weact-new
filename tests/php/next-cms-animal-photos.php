@@ -27,5 +27,28 @@ R::$photoRows=[];check(P::listing($uuid,3)['items']===[]);R::$photoRows=$photos;
 // Portrait details may be taller than960; the existing producer caps width.
 R::$photoRows[1]['width_px']='800';R::$photoRows[1]['height_px']='1200';check(P::listing($uuid,3)['items'][0]['variants']['detail_960']['height']===1200);R::$photoRows=$photos;
 $reads=0;R::$after=function()use(&$reads){if(++$reads===2)$GLOBALS['state']['valid']=false;};status(P::listing($uuid,3),401);reset_actor();R::$afterPhotos=null;
+// Optional native caption: exact plain text, no fabricated legacy field.
+reset_actor();R::$after=null;R::$afterPhotos=null;R::$rows=[$row];S::$after=null;
+foreach([null,'',"사진 설명\n둘째 줄\t끝\r",'<script>alert(1)</script>',str_repeat('😀',4000)]as$caption){
+ R::$photoRows=array_map(fn($p)=>array_replace($p,['caption'=>$caption]),$photos);
+ $list=P::listing($uuid,3);check(is_array($list) && array_key_exists('caption',$list['items'][0]) && $list['items'][0]['caption']===$caption);
+ check(is_array(P::bytes($uuid,3,$asset,1,'card_320',$sha)));
+}
+foreach([42,false,[],str_repeat('😀',4001),"bad\x00", "bad\x7f", "\xff"]as$caption){R::$photoRows=array_map(fn($p)=>array_replace($p,['caption'=>$caption]),$photos);status(P::listing($uuid,3),503);}
+// Presence and value must agree across derivatives in both directions.
+foreach([null,'', '현재 설명']as$initialCaption){R::$photoRows=$photos;R::$photoRows[0]['caption']=$initialCaption;status(P::listing($uuid,3),503);}
+foreach([['caption'=>null],['caption'=>'changed']]as$patch){R::$photoRows=$photos;R::$photoRows[1]=array_replace(R::$photoRows[1],$patch);status(P::listing($uuid,3),503);}
+R::$photoRows=[array_replace($photos[0],['processing_status'=>'pending','variant'=>null,'derivative_id'=>null,'caption'=>'대기 사진 설명'])];check(P::listing($uuid,3)['items'][0]['caption']==='대기 사진 설명');
+foreach(['added','removed','changed','null']as$kind){R::$photoRows=array_map(fn($p)=>array_replace($p,['caption'=>'현재 설명']),$photos);if($kind==='added')R::$photoRows=$photos;
+ S::$after=function()use($kind){foreach(R::$photoRows as&$p){if($kind==='removed')unset($p['caption']);else$p['caption']=$kind==='null'?null:'바뀐 설명';}unset($p);};status(P::bytes($uuid,3,$asset,1,'card_320',$sha),409);
+}S::$after=null;R::$photoRows=$photos;
+check(!array_key_exists('caption',P::listing($uuid,3)['items'][0]));
+// The legitimate bounded 40-photo response exceeds the old 512KiB envelope.
+R::$photoRows=[];for($i=0;$i<40;$i++){
+ $nativeAsset=sprintf('%08x-aaaa-4aaa-8aaa-%012x',$i+1,$i+1);
+ foreach(photo_rows($nativeAsset,$sha,$photoBytes)as$n=>$p)R::$photoRows[]=array_replace($p,['asset_id'=>(string)(100+$i),'position'=>(string)$i,'derivative_id'=>(string)(1000+2*$i+$n),'caption'=>str_repeat('😀',4000)]);
+}
+$maxList=P::listing($uuid,3);check(is_array($maxList) && count($maxList['items'])===40);$encoded=json_encode($maxList,JSON_THROW_ON_ERROR);check(strlen($encoded)>524288 && strlen($encoded)<=4194304);check($maxList['items'][39]['caption']===str_repeat('😀',4000));R::$photoRows=$photos;
+
 P::register();($hooks['rest_api_init'])();check(count($routes)===5);foreach($routes as$route)check($route['methods']==='GET');
 echo 'Next CMS animal photos '.$count.' assertions passed'.PHP_EOL;}

@@ -22,7 +22,7 @@ class PhotoDB {
 }
 function expectedSql(string $prefix):string {
     $p=$prefix.'weact_';
-    return "SELECT m.id AS asset_id,m.public_id AS asset_public_id,m.asset_version,m.processing_status,m.rights_status,am.alt_text,am.position,v.id AS derivative_id,v.variant,v.version AS derivative_version,v.object_key,v.mime_type,v.byte_size,v.width_px,v.height_px,v.sha256 FROM {$p}animal_media am JOIN {$p}media_assets m ON m.id=am.asset_id LEFT JOIN {$p}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version AND v.variant IN ('card_320','detail_960') WHERE am.animal_id=%d AND m.deleted_at IS NULL ORDER BY am.position,m.id,v.variant LIMIT 81";
+    return "SELECT m.id AS asset_id,m.public_id AS asset_public_id,m.asset_version,m.processing_status,m.rights_status,am.alt_text,am.caption,am.position,v.id AS derivative_id,v.variant,v.version AS derivative_version,v.object_key,v.mime_type,v.byte_size,v.width_px,v.height_px,v.sha256 FROM {$p}animal_media am JOIN {$p}media_assets m ON m.id=am.asset_id LEFT JOIN {$p}media_variants v ON v.asset_id=m.id AND v.version=m.asset_version AND v.variant IN ('card_320','detail_960') WHERE am.animal_id=%d AND m.deleted_at IS NULL ORDER BY am.position,m.id,v.variant LIMIT 81";
 }
 $animal=['id'=>27,'public_id'=>'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','protection_status'=>'in_care','publication_status'=>'published','deleted_at'=>null];
 $db=new PhotoDB();$repo=new Weact\Repository($db);
@@ -36,7 +36,7 @@ foreach(['operator','admin']as$role){
 denied(fn()=>$repo->photoRows(array_replace($animal,['protection_status'=>'deceased']),'operator'),DomainException::class);
 verify($db->prepared===[] && $db->reads===[] && $db->writes===[],'Denied photo queries must not touch database');
 
-$ready=['asset_id'=>'7','asset_public_id'=>'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','asset_version'=>'3','processing_status'=>'ready','rights_status'=>'authorized','alt_text'=>'구조 동물 사진','position'=>'0',
+$ready=['asset_id'=>'7','asset_public_id'=>'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb','asset_version'=>'3','processing_status'=>'ready','rights_status'=>'authorized','alt_text'=>'구조 동물 사진','caption'=>"원본 설명\n둘째 줄",'position'=>'0',
     'derivative_id'=>'9','variant'=>'card_320','derivative_version'=>'3','object_key'=>'server-only/photos/v3/card_320.webp','mime_type'=>'image/webp','byte_size'=>'1200','width_px'=>'320','height_px'=>'240','sha256'=>str_repeat('a',64)];
 $detail=array_replace($ready,['derivative_id'=>'10','variant'=>'detail_960','object_key'=>'server-only/photos/v3/detail_960.webp','width_px'=>'960','height_px'=>'720']);
 $pending=array_replace($ready,['asset_id'=>'8','asset_public_id'=>'cccccccc-cccc-4ccc-8ccc-cccccccccccc','processing_status'=>'queued','rights_status'=>'pending_review','position'=>'1']);

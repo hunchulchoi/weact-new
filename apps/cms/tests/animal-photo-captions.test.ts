@@ -1,0 +1,17 @@
+// @vitest-environment node
+import {afterEach,beforeAll,describe,expect,it,vi} from 'vitest';
+import {animalPhotosValue} from '../src/server/animal-photo-value';
+import {AnimalPhotoSource} from '../src/server/animal-photo-source';
+import {photoFixture,id,assetId,origin,session,webp} from './animal-photo-fixtures';
+let f:Awaited<ReturnType<typeof photoFixture>>;beforeAll(async()=>{f=await photoFixture();});afterEach(()=>vi.restoreAllMocks());
+const page=(caption:unknown)=>({...f.page,items:[{...f.item,caption}]});
+describe('optional canonical animal-media caption',()=>{
+ it.each([null,'','첫 줄\r\n\t두 번째 줄','🐶'.repeat(4000),'<img src="https://private"> & 원문'])('preserves nullable plain caption %s',caption=>{expect(animalPhotosValue(page(caption),id,7).items[0]).toHaveProperty('caption',caption);});
+ it('does not invent caption on older source rows',()=>{const result=animalPhotosValue(f.page,id,7);expect(Object.hasOwn(result.items[0],'caption')).toBe(false);expect(result).toEqual(f.page);});
+ it.each([42,{},undefined,'\ud800','🐶'.repeat(4001),'x'.repeat(4001),'\u0000','\u0008','\u000b','\u000c','\u000e','\u001f','\u007f'])('rejects malformed caption %j',caption=>expect(()=>animalPhotosValue(page(caption),id,7)).toThrow());
+ it('preserves order, original alt and all manifests across ready/nonready captions',()=>{const items=[{...f.item,caption:'원문',alt:'원래 ALT'},{...f.item,assetId:'b1421946-9047-4c01-b648-994433365967',caption:null,processingStatus:'failed',variants:null}];expect(animalPhotosValue({...f.page,items},id,7).items).toEqual(items);});
+ it('reads a maximal escaped40-photo caption list within the bounded native envelope',async()=>{const items=Array.from({length:40},(_,i)=>({...f.item,assetId:`${i.toString(16).padStart(8,'0')}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`,caption:'🐶'.repeat(4000)}));const expected={id,version:7,items};const json=JSON.stringify(expected).replace(/[^\x00-\x7f]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));expect(Buffer.byteLength(json)).toBeGreaterThan(512*1024);const fetcher=vi.fn(async()=>new Response(json,{headers:{'Content-Type':'application/json'}}));expect(await new AnimalPhotoSource(origin,fetcher).list(session(),id,7)).toEqual(expected);expect(fetcher).toHaveBeenCalledOnce();});
+ it.each([['old','new'],[null,'new'],['old',null],['absent',null],[null,'absent']])('rejects current caption drift %s→%s even with identical owner/asset/SHA',async(before,after)=>{const make=(caption:string|null)=>caption==='absent'?f.page:page(caption);let calls=0;const fetcher=vi.fn(async()=>++calls===2?webp(f.bytes):Response.json(make(calls===1?before:after)));await expect(new AnimalPhotoSource(origin,fetcher).bytes(session(),id,7,assetId,2,'card_320',f.manifest.sha)).rejects.toMatchObject({code:'CONFLICT',status:409});expect(calls).toBe(3);});
+ it.each([null,'同じ\r\n\t내용','absent'])('retains valid binary reads when caption is unchanged %s',async caption=>{let calls=0;const metadata=caption==='absent'?f.page:page(caption);expect(await new AnimalPhotoSource(origin,async()=>++calls===2?webp(f.bytes):Response.json(metadata)).bytes(session(),id,7,assetId,2,'card_320',f.manifest.sha)).toEqual({bytes:new Uint8Array(f.bytes),mime:'image/webp'});});
+ it('fails closed on over4MiB transport instead of truncating captions',async()=>{await expect(new AnimalPhotoSource(origin,async()=>new Response(' '.repeat(4*1024*1024+1),{headers:{'Content-Type':'application/json'}})).list(session(),id,7)).rejects.toMatchObject({code:'SOURCE_UNAVAILABLE',status:503});});
+});

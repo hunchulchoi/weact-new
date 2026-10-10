@@ -1,6 +1,7 @@
+import {MAX_ANIMAL_PHOTO_RESPONSE_BYTES} from '@/contracts/domain-animal-photos';
 import {readLinkResponseJson} from './link-metadata-client';
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const MAX_RESPONSE=512*1024;
+const MAX_RESPONSE=MAX_ANIMAL_PHOTO_RESPONSE_BYTES;
 const knownStatuses=new Set([401,403,404,409]);
 export class AnimalPhotoListError extends Error {
  readonly status:number;

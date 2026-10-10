@@ -18,13 +18,15 @@ export function animalPhotosValue(raw:unknown,id:string,version:number):DomainAn
  if(!animalId(v.id)||v.id!==id||!animalVersion(v.version)||v.version!==version||!Array.isArray(v.items)||v.items.length>40)throw new Error('Invalid animal photos');
  const seen=new Set<string>();
  const items:DomainAnimalPhoto[]=v.items.map(raw=>{
-  const p=animalRecord(raw,['assetId','assetVersion','alt','processingStatus','rightsStatus','variants']);
+  const hasCaption=!!raw&&typeof raw==='object'&&Object.hasOwn(raw,'caption');
+  const p=animalRecord(raw,['assetId','assetVersion','alt','processingStatus','rightsStatus','variants',...(hasCaption?['caption']:[])]);
+  if(hasCaption&&p.caption!==null&&!animalText(p.caption,4000,16000,true))throw new Error('Invalid animal photo caption');
   if(!animalId(p.assetId)||seen.has(p.assetId)||!animalVersion(p.assetVersion)||(p.alt!==null&&!animalText(p.alt,500,2000,true))||typeof p.processingStatus!=='string'||!(ANIMAL_PHOTO_PROCESSING as readonly string[]).includes(p.processingStatus)||typeof p.rightsStatus!=='string'||!(ANIMAL_PHOTO_RIGHTS as readonly string[]).includes(p.rightsStatus))throw new Error('Invalid animal photo');
   seen.add(p.assetId);let variants:DomainAnimalPhoto['variants']=null;
   if(p.processingStatus==='ready'){
    const values=animalRecord(p.variants,ANIMAL_PHOTO_VARIANTS);variants={card_320:manifestValue(values.card_320,'card_320'),detail_960:manifestValue(values.detail_960,'detail_960')};
   }else if(p.variants!==null)throw new Error('Invalid animal photo placeholder');
-  return {assetId:p.assetId,assetVersion:p.assetVersion,alt:p.alt as string|null,processingStatus:p.processingStatus as DomainAnimalPhoto['processingStatus'],rightsStatus:p.rightsStatus as DomainAnimalPhoto['rightsStatus'],variants};
+  return {assetId:p.assetId,assetVersion:p.assetVersion,alt:p.alt as string|null,...(hasCaption?{caption:p.caption as string|null}:{}),processingStatus:p.processingStatus as DomainAnimalPhoto['processingStatus'],rightsStatus:p.rightsStatus as DomainAnimalPhoto['rightsStatus'],variants};
  });
  return {id,version,items};
 }

@@ -7,9 +7,9 @@ import {selectSourceCookie} from './source-session';
 import {CmsSourceError,type ValidatedSourceSession} from './wordpress-source';
 import {animalId,animalVersion} from './animal-value';
 import {animalPhotoIdentity,animalPhotosValue,type AnimalPhotoIdentity} from './animal-photo-value';
-import type {DomainAnimalPhotos,DomainAnimalPhotoManifest} from '@/contracts/domain-animal-photos';
+import {MAX_ANIMAL_PHOTO_RESPONSE_BYTES,type DomainAnimalPhotos,type DomainAnimalPhotoManifest} from '@/contracts/domain-animal-photos';
 type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
-const MAX_BYTES=20971520,MAX_JSON=512*1024;
+const MAX_BYTES=20971520,MAX_JSON=MAX_ANIMAL_PHOTO_RESPONSE_BYTES;
 const unavailable=()=>new CmsSourceError('SOURCE_UNAVAILABLE',503);
 function sessionValue(s:ValidatedSourceSession|null):asserts s is ValidatedSourceSession{
  if(!s||!Number.isSafeInteger(s.actorId)||s.actorId<1||!Number.isSafeInteger(s.expiresAt)||s.expiresAt<=Date.now()||typeof s.cookie!=='string'||selectSourceCookie(s.cookie)!==s.cookie||typeof s.restNonce!=='string'||!/^[A-Za-z0-9]{10}$/.test(s.restNonce))throw new CmsSourceError('AUTH_REQUIRED',401);
@@ -106,7 +106,9 @@ export class AnimalPhotoSource{
    if(meta.format!=='webp'||meta.width!==approved.width||meta.height!==approved.height||(meta.pages!==undefined&&meta.pages!==1))throw unavailable();
    return bytes;
   });
-  const current=matchingManifest(await this.list(session,id,version),i);
+  const currentPage=await this.list(session,id,version),currentPhoto=currentPage.items.find(item=>item.assetId===i.assetId);
+  const current=matchingManifest(currentPage,i);
+  if(!currentPhoto||Object.hasOwn(photo,'caption')!==Object.hasOwn(currentPhoto,'caption')||photo.caption!==currentPhoto.caption)throw new CmsSourceError('CONFLICT',409);
   if(!current||current.width!==approved.width||current.height!==approved.height||current.byteSize!==approved.byteSize)throw new CmsSourceError('CONFLICT',409);
   sessionValue(session);return {bytes,mime:'image/webp'};
  }
