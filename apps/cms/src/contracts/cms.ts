@@ -1,3 +1,4 @@
+import type {CmsPreviewInput,CmsPreviewResult} from './cms-preview';
 import type {LinkThumbnailInput} from './link-thumbnail';
 import type {CmsMediaUploadResult} from './media-upload';
 import type {LinkMetadataInput,LinkMetadataResult} from './link-metadata';
@@ -47,6 +48,9 @@ export type BlogEditorProps = {
   onLinkThumbnail?: (input:LinkThumbnailInput,signal:AbortSignal)=>Promise<CmsMediaUploadResult|null>;
   onLinkMetadata?: (input:LinkMetadataInput,signal:AbortSignal)=>Promise<LinkMetadataResult>;
   onPreview?: (input: EditorSaveInput) => Promise<string>;
+  onContentPreview?: (input:CmsPreviewInput & {id:string},signal:AbortSignal)=>Promise<CmsPreviewResult>;
+  onPreviewAuthorityDenied?: (status:401|403)=>void;
+  previewScopeToken?: unknown;
   onUpload?: (files: File[]) => Promise<MediaAsset[]>;
   media?: MediaAsset[];
   photoToInsert?: {token:string;asset:CmsMediaLibraryItem;version?:string}|null;

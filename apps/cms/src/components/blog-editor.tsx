@@ -20,6 +20,7 @@ import { CATEGORIES, isStoryResource, statusLabel } from '@/lib/editor/document'
 import { editorErrorMessage } from '@/lib/editor/request-error';
 import { normalizeCmsMediaUrl } from '@/lib/media-url';
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
+import {ContentPreview} from './ContentPreview';
 import './blog-editor.css';
 
 type BusyKind = 'draft' | 'save' | 'publish' | 'unpublish' | 'preview' | 'upload' | null;
@@ -599,6 +600,8 @@ export function BlogEditor(props: BlogEditorProps) {
     </>
   );
 
+  const contentPreview = props.onContentPreview ? <ContentPreview owner={document} scopeToken={props.previewScopeToken??initialDocument} snapshot={()=>{const snapshot=input('save');return {id:snapshot.id,resource:snapshot.resource,version:snapshot.version,title:editable?snapshot.title:document.title.trim(),html:editable?snapshot.html:document.html};}} onRequest={props.onContentPreview} onAuthorityDenied={props.onPreviewAuthorityDenied} disabled={composing || busy!==null || !initialDocument.operations.view} canRequest={()=>!busyRef.current && !composingRef.current && !editor?.view.composing && !editor?.view.dom.closest('[inert]')} onBusyChange={active=>{busyRef.current=active;setBusy(active?'preview':null);if(active)metadataAbortRef.current();}}/> : null;
+
   if (!editable) {
     return (
       <section className="blog-editor blog-editor--readonly" aria-label="읽기 전용 원문">
@@ -607,9 +610,12 @@ export function BlogEditor(props: BlogEditorProps) {
           <span className="be-status">{statusLabel(document)}</span>
         </div>
         {readOnlyBody}
+        {contentPreview && <div className="be-footer">{contentPreview}</div>}
       </section>
     );
   }
+
+
 
   const saveDisabled = busy !== null || composing || !onSave;
   const draftable = document.status === 'draft';
@@ -791,9 +797,9 @@ export function BlogEditor(props: BlogEditorProps) {
             </button>
           )}
           {document.status==='publish' && document.publicUrl && <a className="be-public-link" href={document.publicUrl} target="_blank" rel="noopener noreferrer">공개된 글 보기</a>}
-          <button type="button" className="be-secondary" disabled={!onPreview || busy !== null} title={onPreview ? undefined : '미리보기는 아직 연결되지 않았습니다'} onClick={preview}>
+          {contentPreview ?? <button type="button" className="be-secondary" disabled={!onPreview || busy !== null || composing} title={onPreview ? undefined : '미리보기는 아직 연결되지 않았습니다'} onClick={preview}>
             {busy === 'preview' ? '불러오는 중…' : '미리보기'}
-          </button>
+          </button>}
           {canUnpublish && <button type="button" className="be-secondary" disabled={saveDisabled} onClick={()=>save('unpublish')}>{busy==='unpublish' && <span className="be-lifecycle-spinner" aria-hidden="true"/>}{busy==='unpublish'?'초안 전환 중…':'초안으로 전환'}</button>}
           {canPublish && <button type="button" className="be-primary" disabled={saveDisabled} onClick={() => save('publish')}>
             {busy === 'publish' && <span className="be-lifecycle-spinner" aria-hidden="true"/>}{busy === 'publish' ? '게시 중…' : '게시'}
