@@ -1,9 +1,9 @@
 import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest';
 import {render,screen} from '@testing-library/react';
 import PublicContentPage,{generateMetadata,dynamic} from '@/app/public/content/[id]/page';
-import {loadPublicContentPage} from '@/server/public-content-page';
+import {loadPublicRichContentPage} from '@/server/public-rich-content-page';
 import {PublicContentSourceError} from '@/server/public-content-source';
-import type {PublicContent} from '@/contracts/public-content';
+import type {PublicRichContentReceipt} from '@/contracts/public-rich-content';
 const h=vi.hoisted(()=>({detail:vi.fn(),config:vi.fn(),notFound:vi.fn(),request:0}));
 // React cache only memoizes inside a renderer request. This mock tests that the
 // page/metadata share the one cached loader, not real RSC/HTTP behavior.
@@ -12,17 +12,15 @@ vi.mock('react',async original=>{
  return {...actual,cache:(fn:(...args:string[])=>unknown)=>{const entries=new Map<string,unknown>();return (...args:string[])=>{const key=JSON.stringify([h.request,...args]);if(!entries.has(key))entries.set(key,fn(...args));return entries.get(key);};}};
 });
 vi.mock('@/server/config',()=>({loadConfig:h.config}));
-vi.mock('@/server/public-content-source',async original=>{
- const actual=await original<typeof import('@/server/public-content-source')>();return {...actual,PublicContentSource:class{detail=h.detail;}};
-});
+vi.mock('@/server/public-rich-content-source',()=>({PublicRichContentSource:class{detail=h.detail;}}));
 vi.mock('next/navigation',()=>({notFound:h.notFound}));
 const id='abcdef12-1234-4234-8234-123456789012';
-const content=():PublicContent=>({publicId:id,version:'sha256:'+'a'.repeat(64),kind:'story',category:'rescue',title:'공개 구조 소식',summary:'현장 이야기',bodyText:'안전한 본문',publishedAt:null,modifiedAt:'2026-10-11T00:00:00Z',publication:'published',url:'/?content='+id,textOnly:true});
+const content=():PublicRichContentReceipt=>({publicId:id,version:'sha256:'+'a'.repeat(64),kind:'story',category:'rescue',title:'공개 구조 소식',summary:'현장 이야기',document:{type:'doc',content:[{type:'paragraph',attrs:{textAlign:null},content:[{type:'text',text:'안전한 본문'}]}]},omittedMedia:1,omittedLinks:2,publishedAt:null,modifiedAt:'2026-10-11T00:00:00Z',publication:'published'});
 const props=(publicId=id)=>({params:Promise.resolve({id:publicId})});
 beforeEach(()=>{++h.request;h.config.mockReturnValue({sourceOrigin:'https://weact-new.devfor.link'});h.detail.mockResolvedValue(content());h.notFound.mockImplementation(()=>{throw new Error('NEXT_HTTP_ERROR_FALLBACK;404');});});
 afterEach(()=>{vi.clearAllMocks();});
 describe('public document SSR pilot, without root routing cutover',()=>{
- it('renders the public text article and opt-in selected photo through one anonymous validated document source call',async()=>{
+ it('renders the public rich article and opt-in selected photo through one anonymous validated document source call',async()=>{
   render(await PublicContentPage(props()));expect(screen.getByRole('heading',{level:1}).textContent).toBe('공개 구조 소식');expect(screen.getByText('안전한 본문')).toBeTruthy();expect(screen.getByText('날짜 미상')).toBeTruthy();expect(h.detail).toHaveBeenCalledExactlyOnceWith(id);expect(dynamic).toBe('force-dynamic');expect(screen.queryByRole('button',{name:'로그아웃'})).toBeNull();
   expect(document.querySelector('img')?.getAttribute('src')).toBe('/public/photos/'+id+'?'+new URLSearchParams({documentVersion:content().version,variant:'card_640'}));expect(document.querySelector('img')?.getAttribute('alt')).toBe('');
  });
@@ -55,9 +53,22 @@ describe('public document SSR pilot, without root routing cutover',()=>{
   h.detail.mockRejectedValue(new Error('PRIVATE body SQL token password'));const metadata=await generateMetadata(props());const tree=await PublicContentPage(props());render(tree);expect(document.body.innerHTML+JSON.stringify(metadata)).not.toMatch(/PRIVATE|SQL|token|password/);
  });
  it('treats invalid server config as a safe unavailable result without source requests',async()=>{
-  h.config.mockImplementationOnce(()=>{throw new Error('PRIVATE configuration');});const result=await loadPublicContentPage(id);expect(result).toEqual({kind:'unavailable'});expect(h.detail).not.toHaveBeenCalled();
+  h.config.mockImplementationOnce(()=>{throw new Error('PRIVATE configuration');});const result=await loadPublicRichContentPage(id);expect(result).toEqual({kind:'unavailable'});expect(h.detail).not.toHaveBeenCalled();
  });
  it('escapes source text instead of executing arbitrary markup or image links',async()=>{
-  h.detail.mockResolvedValue({...content(),title:'<img src="https://evil/">',bodyText:'<script>PRIVATE</script>'});render(await PublicContentPage(props()));expect(screen.getByRole('heading',{level:1}).textContent).toBe('<img src="https://evil/">');expect(document.querySelectorAll('script,iframe')).toHaveLength(0);expect(document.querySelectorAll('img')).toHaveLength(1);expect(document.querySelector('img')?.getAttribute('src')).toMatch(/^\/public\/photos\//);expect(document.querySelector('img')?.getAttribute('src')).not.toContain('evil');
+  h.detail.mockResolvedValue({...content(),title:'<img src="https://evil/">',document:{type:'doc',content:[{type:'paragraph',attrs:{textAlign:null},content:[{type:'text',text:'<script>PRIVATE</script>'}]}]}});render(await PublicContentPage(props()));expect(screen.getByRole('heading',{level:1}).textContent).toBe('<img src="https://evil/">');expect(document.querySelectorAll('script,iframe')).toHaveLength(0);expect(document.querySelectorAll('img')).toHaveLength(1);expect(document.querySelector('img')?.getAttribute('src')).toMatch(/^\/public\/photos\//);expect(document.querySelector('img')?.getAttribute('src')).not.toContain('evil');
  });
+});
+
+describe('CP178 rich story route integration',()=>{
+ it('renders source table/list/marks with exact whitespace rather than flattening the body',async()=>{
+  const p=(text:string)=>({type:'paragraph',attrs:{textAlign:null},content:[{type:'text',text}]});
+  h.detail.mockResolvedValue({...content(),document:{type:'doc',content:[{type:'heading',attrs:{level:2,textAlign:null},content:[{type:'text',text:'소식 소제목',marks:[{type:'bold'}]}]},{type:'bulletList',content:[{type:'listItem',content:[p('실제 목록')]}]},{type:'table',attrs:{weactNextCms:1},content:[{type:'tableRow',content:[{type:'tableCell',attrs:{colspan:1,rowspan:1,colwidth:null},content:[p(' a  b\t\n ')]}]}]}]}});
+  render(await PublicContentPage(props()));expect(screen.getByRole('heading',{level:2}).textContent).toBe('소식 소제목');expect(document.querySelector('strong')?.textContent).toBe('소식 소제목');expect(screen.getByRole('listitem').textContent).toBe('실제 목록');expect(screen.getByRole('table').querySelector('td')?.textContent).toBe(' a  b\t\n ');expect(document.querySelectorAll('main#main')).toHaveLength(1);expect(screen.getAllByRole('heading',{level:1})).toHaveLength(1);expect(document.body.textContent).not.toMatch(/본문은 텍스트|미지원|사진은 아직|갤러리·표/);
+ });
+ it.each([['rescue','story'],['animal_updates','story'],['press','story'],['notice','notice'],['report','report']] as const)('returns to actual%s first pilot page without a defaultcategory guess',async(category,kind)=>{h.detail.mockResolvedValue({...content(),category,kind});render(await PublicContentPage(props()));expect(screen.getByRole('link',{name:'활동 소식으로 돌아가기'}).getAttribute('href')).toBe('/public/stories?category='+category+'&page=1');});
+ it('rejects a differently owned source document before rendering its title or SEO',async()=>{h.detail.mockResolvedValue({...content(),publicId:'abcdef12-1234-4234-8234-123456789011',title:'다른 글 비공개 제목'});const metadata=await generateMetadata(props());render(await PublicContentPage(props()));expect(screen.getByRole('status')).toBeTruthy();expect(metadata.alternates).toEqual({canonical:null});expect(document.body.textContent+JSON.stringify(metadata)).not.toContain('다른 글 비공개 제목');expect(document.querySelector('img')).toBeNull();});
+ it('has no fake/plain fallback after an unsupported native rich document',async()=>{h.detail.mockResolvedValue({...content(),document:{type:'doc',content:[{type:'html',content:'<p>bad</p>'}]}});render(await PublicContentPage(props()));expect(screen.getByRole('status').textContent).toContain('잠시 불러올 수 없습니다');expect(h.detail).toHaveBeenCalledTimes(1);expect(document.querySelector('img')).toBeNull();});
+ it.each([null,[],{}, {id:['wrong']}, {id,other:'PRIVATE'}])('rejects malformed params or query before source %#',async raw=>{await expect(PublicContentPage({params:Promise.resolve(raw) as unknown as Promise<{id:string}>})).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');expect(h.detail).not.toHaveBeenCalled();expect(h.config).not.toHaveBeenCalled();});
+ it('awaits both routeparameters and query before creating any source',async()=>{let resolve!:(value:{id:string})=>void;const pending=PublicContentPage({params:new Promise(done=>{resolve=done;}),searchParams:Promise.resolve({})});await Promise.resolve();expect(h.config).not.toHaveBeenCalled();resolve({id});await pending;expect(h.detail).toHaveBeenCalledExactlyOnceWith(id);});
 });

@@ -1,0 +1,18 @@
+import 'server-only';
+import {cache} from 'react';
+import type {PublicRichContentReceipt} from '@/contracts/public-rich-content';
+import {loadConfig} from './config';
+import {publicRichContentId,publicRichContentValue} from './public-rich-content-value';
+import {PublicRichContentSource} from './public-rich-content-source';
+import {PublicContentSourceError} from './public-content-source';
+export type PublicRichContentPageResult={kind:'ready';content:PublicRichContentReceipt}|{kind:'not-found'}|{kind:'changed'}|{kind:'unavailable'};
+/** Primitive public UUID cache only shares one current source detail across
+ * metadata/body within the renderer request. No process cache or text fallback.
+ */
+export const loadPublicRichContentPage=cache(async(id:string):Promise<PublicRichContentPageResult>=>{
+ if(!publicRichContentId(id))return {kind:'not-found'};
+ try{
+  const content=await new PublicRichContentSource(loadConfig().sourceOrigin).detail(id);
+  return {kind:'ready',content:publicRichContentValue(content,id)};
+ }catch(error){if(error instanceof PublicContentSourceError){if(error.status===400||error.status===404)return {kind:'not-found'};if(error.status===409)return {kind:'changed'};}return {kind:'unavailable'};}
+});

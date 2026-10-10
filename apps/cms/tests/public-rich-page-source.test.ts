@@ -143,3 +143,20 @@ describe('whole native richpage wire fences',()=>{
 describe('declared richpage response stream boundary',()=>{
  it('fails immediately on a chunk beyond declared length rather than waiting for another read',async()=>{const cancel=vi.fn(async()=>{}),read=vi.fn(async()=>({done:false,value:new Uint8Array(2)})).mockImplementationOnce(async()=>({done:false,value:new Uint8Array(2)})).mockImplementationOnce(async()=>{throw new Error('must not read after declared excess');});const response={status:200,redirected:false,headers:new Headers({'Content-Type':'application/json','Content-Length':'1'}),body:{getReader:()=>({read,cancel,releaseLock:vi.fn()})}} as unknown as Response;await expect(new PublicRichPageSource(origin,vi.fn(async()=>response)).detail(id)).rejects.toMatchObject({status:503});expect(read).toHaveBeenCalledTimes(1);expect(cancel).toHaveBeenCalledTimes(1);});
 });
+
+describe('rich page elapsed deadline before timer dispatch',()=>{
+ afterEach(()=>vi.restoreAllMocks());
+ it('rejects a response received after five seconds even when the timer callback has not run',async()=>{
+  let now=0;vi.spyOn(performance,'now').mockImplementation(()=>now);
+  const response=Response.json(record()),cancel=vi.spyOn(response.body!,'cancel');
+  const fetcher=vi.fn(async()=>{now=5000;return response;});
+  await expect(new PublicRichPageSource(origin,fetcher).detail(id)).rejects.toMatchObject({status:503});
+  expect(fetcher).toHaveBeenCalledTimes(1);expect(cancel).toHaveBeenCalledTimes(1);
+ });
+ it('does not return a valid second receipt after its elapsed deadline',async()=>{
+  let now=0;vi.spyOn(performance,'now').mockImplementation(()=>now);
+  const fetcher=vi.fn(async()=>{if(fetcher.mock.calls.length===2)now=5001;return Response.json(record());});
+  await expect(new PublicRichPageSource(origin,fetcher).detail(id)).rejects.toMatchObject({status:503});
+  expect(fetcher).toHaveBeenCalledTimes(2);
+ });
+});

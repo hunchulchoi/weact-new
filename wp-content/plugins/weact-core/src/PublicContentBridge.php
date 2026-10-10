@@ -113,16 +113,34 @@ final class PublicContentBridge
         if($result['title']===''||$result['modifiedAt']===null)self::failed();if($result['publishedAt']!==null&&$result['publishedAt']>gmdate('Y-m-d\TH:i:s\Z'))return self::error('NOT_FOUND',404);
         return $result;
     }
-    public static function get(string $uuid,array $query=[]): array|\WP_Error {
-        if(!preg_match(self::UUID,$uuid)||$query!==[])return self::error('INVALID_REQUEST',400);
+    private static function getReceipt(string $uuid,array $query,string $rawQuery,bool $rich): array|\WP_Error {
+        if(!preg_match(self::UUID,$uuid)||$query!==[]||$rawQuery!=='')return self::error('INVALID_REQUEST',400);
         try{
             $before=self::snapshot($uuid);if($before instanceof \WP_Error)return$before;
-            $result=self::receiptFromSnapshot($uuid,$before);if($result instanceof \WP_Error)return$result;$after=self::snapshot($uuid);if($after instanceof \WP_Error)return$after;
+            $result=self::receiptFromSnapshot($uuid,$before);if($result instanceof \WP_Error)return$result;
+            if($rich){
+                $raw=$before['native']!==null?$before['native']['post_content']:($before['row']['body_html']??'');
+                $body=PublicRichBodyParser::parse($raw);
+                $result=['publicId'=>$result['publicId'],'version'=>$result['version'],'kind'=>$result['kind'],'category'=>$result['category'],'title'=>$result['title'],'summary'=>$result['summary']]
+                    +$body+['publishedAt'=>$result['publishedAt'],'modifiedAt'=>$result['modifiedAt'],'publication'=>$result['publication']];
+            }
+            $after=self::snapshot($uuid);if($after instanceof \WP_Error)return$after;
             if(serialize($before)!==serialize($after))return self::error('CONFLICT',409);return$result;
         }catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
     }
+    public static function get(string $uuid,array $query=[]): array|\WP_Error {return self::getReceipt($uuid,$query,'',false);}
+    public static function getRich(string $uuid,array $query=[],string $rawQuery=''): array|\WP_Error {return self::getReceipt($uuid,$query,$rawQuery,true);}
     public static function register(): void {
-        add_action('rest_api_init',static function(){register_rest_route('weact/v1','/public-cms/contents/(?P<uuid>[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})',[
+        add_action('rest_api_init',static function(){
+            register_rest_route('weact/v1','/public-cms/content-bodies/(?P<uuid>[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})',[
+                'methods'=>'GET','permission_callback'=>static fn($request)=>$request->get_method()==='GET'?true:self::error('METHOD_NOT_ALLOWED',405),
+                'callback'=>static function($request){
+                    if($request->get_method()!=='GET')return self::error('METHOD_NOT_ALLOWED',405);
+                    $value=self::getRich((string)($request->get_url_params()['uuid']??''),$request->get_query_params(),(string)($_SERVER['QUERY_STRING']??''));if($value instanceof \WP_Error)return$value;
+                    $response=new \WP_REST_Response($value);$response->header('Cache-Control','private, no-store');$response->header('X-Content-Type-Options','nosniff');return$response;
+                },
+            ]);
+            register_rest_route('weact/v1','/public-cms/contents/(?P<uuid>[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})',[
             'methods'=>'GET','permission_callback'=>static function($request){return $request->get_method()==='GET'?true:self::error('METHOD_NOT_ALLOWED',405);},
             'callback'=>static function($request){$v=self::get((string)($request->get_url_params()['uuid']??''),$request->get_query_params());if($v instanceof \WP_Error)return$v;$response=new \WP_REST_Response($v);$response->header('Cache-Control','private, no-store');$response->header('X-Content-Type-Options','nosniff');return$response;},
         ]);});

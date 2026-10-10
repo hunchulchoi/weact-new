@@ -145,6 +145,25 @@ final class PublicRichBodyParser
         $after=$figure->nextSibling;while($after instanceof \DOMText&&self::ignorable($after))$after=$after->nextSibling;
         return$before instanceof \DOMComment&&$before->data===' wp:table {"weactNextCms":1} '&&$after instanceof \DOMComment&&$after->data===' /wp:table ';
     }
+    /** A known imported prefix lost its single outer gallery closing tag and
+     * block comment. Interpret only balanced photo children followed by balanced
+     * paragraph siblings. This is a display-only boundary; raw owner bytes and
+     * publication/version fences are unchanged, and every photo remains omitted.
+     */
+    private static function legacyGallery(string $html): string {
+        $open='<!-- wp:gallery {"linkTo":"none"} --><figure class="wp-block-gallery has-nested-images columns-default is-cropped">';
+        if(!str_starts_with($html,$open)||substr_count($html,'wp-block-gallery')!==1||str_contains($html,'<!-- /wp:gallery -->'))return$html;
+        try{self::syntax($html);return$html;}catch(\RuntimeException $error){}
+        $boundary=strpos($html,'<p>',strlen($open));if($boundary===false)return$html;
+        $media=substr($html,strlen($open),$boundary-strlen($open));
+        // The same strict parser independently verifies each child photo before
+        // any boundary is inferred. No nested gallery or stand-alone image.
+        $photos=self::parse($media);
+        if($photos['document']['content']!==[]||$photos['omittedLinks']!==0||$photos['omittedMedia']<1||$photos['omittedMedia']>20
+            ||preg_match_all('/<figure\b/',$media)!==$photos['omittedMedia'])self::fail();
+        $candidate=substr($html,0,$boundary).'</figure><!-- /wp:gallery -->'.substr($html,$boundary);
+        self::syntax($candidate);return$candidate;
+    }
     private function card(\DOMElement $node): void {
         $attrs=self::attrs($node,['data-weact-link-card'],['data-fetched-at']);$version=$attrs['data-weact-link-card'];if(!in_array($version,['1','2','3'],true)||$version==='1'&&isset($attrs['data-fetched-at'])||$version!=='1'&&!isset($attrs['data-fetched-at']))self::fail();
         if(isset($attrs['data-fetched-at']))self::text($attrs['data-fetched-at'],64);$parts=self::elements($node);
@@ -189,7 +208,7 @@ final class PublicRichBodyParser
         }return$result;
     }
     public static function parse(string $html): array {
-        self::text($html);if(preg_match('/<!DOCTYPE|<!ENTITY|<\?/i',$html))self::fail();self::syntax($html);
+        self::text($html);if(preg_match('/<!DOCTYPE|<!ENTITY|<\?/i',$html))self::fail();$html=self::legacyGallery($html);self::syntax($html);
         $previous=libxml_use_internal_errors(true);
         try{
             libxml_clear_errors();$dom=new \DOMDocument();

@@ -4,6 +4,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {readFileSync} from 'node:fs';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {PublicAnimalPhoto} from '@/components/PublicAnimalPhoto';
+import {PublicStoryPhoto} from '@/components/PublicStoryPhoto';
 const id='abcdef12-1234-4234-8234-123456789012',nextId='bbcdef12-1234-4234-8234-123456789012';
 function decoded(img:HTMLImageElement,width=640,height=960,decode=()=>Promise.resolve()){
  Object.defineProperties(img,{naturalWidth:{value:width,configurable:true},naturalHeight:{value:height,configurable:true},decode:{value:decode,configurable:true}});return img;
@@ -29,7 +30,7 @@ describe('public current animal photo',()=>{
  it('does not reveal changed-src callback or ready state from a tampered image URL',async()=>{const view=render(<PublicAnimalPhoto publicId={id}/>),img=decoded(view.container.querySelector('img')!);img.setAttribute('src','https://evil/');fireEvent.load(img);await act(async()=>Promise.resolve());expect(screen.getByRole('status')).toBeTruthy();expect(img.getAttribute('width')).toBeNull();});
  it('ignores older duplicated load completion within the same current image',async()=>{let first!:()=>void,second!:()=>void;const decode=vi.fn<()=>Promise<void>>().mockImplementationOnce(()=>new Promise(r=>{first=r;})).mockImplementationOnce(()=>new Promise(r=>{second=r;}));const view=render(<PublicAnimalPhoto publicId={id}/>),img=decoded(view.container.querySelector('img')!,640,960,decode);fireEvent.load(img);fireEvent.load(img);await act(async()=>first());expect(screen.getByRole('status')).toBeTruthy();await act(async()=>second());expect(screen.queryByRole('status')).toBeNull();});
  it.each([{publicId:'https://evil/image'},{publicId:id.toUpperCase()},{publicId:id+'?extra=1'},{publicId:id+'\n'},{publicId:42},{variant:'detail_960'},{variant:'constructor'},{variant:null}])('creates no image request for invalid current identity %j',change=>{const view=render(<PublicAnimalPhoto publicId={id} {...change as any}/>);expect(view.container.querySelector('img')).toBeNull();expect(screen.getByText('친구 사진을 불러올 수 없습니다.')).toBeTruthy();});
- it('ignores arbitrary URL/ALT/caption/version claims and uses fixed src even in SSR',()=>{const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);const props={publicId:id,src:'https://evil/',alt:'원본 ALT 주장',caption:'PRIVATE_CAPTION',documentVersion:'sha256:'+'a'.repeat(64)};const html=renderToStaticMarkup(<PublicAnimalPhoto {...props}/>);expect(html).toContain('alt=""');expect(html).toContain('/public/animal-photos/');expect(html).not.toMatch(/evil|PRIVATE|원본 ALT|documentVersion|<iframe|<script/);expect(fetcher).not.toHaveBeenCalled();});
+ it('ignores arbitrary URL/ALT/caption/version claims and uses fixed src even in SSR',()=>{const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);const props={publicId:id,src:'https://evil/',alt:'원본 ALT 주장',caption:'PRIVATE_CAPTION',documentVersion:'sha256:'+'a'.repeat(64)};const html=renderToStaticMarkup(<PublicAnimalPhoto {...props}/>);expect(html).toContain('alt=""');expect(html).not.toContain('/public/animal-photos/');expect(html).not.toContain('src=');expect(html).not.toMatch(/evil|PRIVATE|원본 ALT|documentVersion|<iframe|<script/);expect(fetcher).not.toHaveBeenCalled();});
  it('uses square320 and uncropped naturalratio640 within responsive green frames',()=>{const css=readFileSync('src/components/public-animal-photo.css','utf8');expect(css).toContain('#146d63');expect(css).toMatch(/max-width:\s*500px/);expect(css).toMatch(/max-width:\s*640px/);expect(css).toMatch(/card_320[^}]*max-width:\s*320px/);expect(css).toMatch(/aspect-ratio:\s*1\s*\/\s*1/);expect(css).toMatch(/object-fit:\s*contain/);expect(css).toMatch(/height:\s*auto/);expect(css).not.toMatch(/object-fit:\s*cover/);expect(css).toMatch(/overflow-wrap:\s*anywhere/);});
 });
 
@@ -37,3 +38,72 @@ it('uses explicit position and safeactual ALT',()=>{const view=render(<PublicAni
 it.each([-1,40,1.5,-0,'1',null])('does not request malformed photo position %s',position=>{const view=render(<PublicAnimalPhoto publicId={id} position={position as any}/>);expect(view.container.querySelector('img')).toBeNull();});
 it('resets selectedposition immediately and ignores late former photo decoding',async()=>{let resolve!:()=>void;const view=render(<PublicAnimalPhoto publicId={id} position={0} alt="첫 사진"/>),old=decoded(view.container.querySelector('img')!,640,960,()=>new Promise<void>(done=>{resolve=done;}));fireEvent.load(old);view.rerender(<PublicAnimalPhoto publicId={id} position={1} alt="둘째 사진"/>);await act(async()=>resolve());expect(view.container.querySelector('img')).not.toBe(old);expect(view.container.querySelector('img')?.getAttribute('src')).toContain('position=1');expect(view.container.querySelector('img')?.getAttribute('width')).toBeNull();expect(view.container.querySelector('img')?.getAttribute('alt')).toBe('둘째 사진');});
 it.each(['x'.repeat(501),'\u0000','\ud800'])('refuses invalid provided selected-photo ALT',alt=>{const view=render(<PublicAnimalPhoto publicId={id} position={0} alt={alt}/>);expect(view.container.querySelector('img')).toBeNull();});
+
+
+function watchAnimalPhotos(){
+ const records:Array<{callback:IntersectionObserverCallback;options?:IntersectionObserverInit;observe:ReturnType<typeof vi.fn>;disconnect:ReturnType<typeof vi.fn>}>=[];
+ vi.stubGlobal('IntersectionObserver',class{observe=vi.fn();disconnect=vi.fn();constructor(callback:IntersectionObserverCallback,options?:IntersectionObserverInit){records.push({callback,options,observe:this.observe,disconnect:this.disconnect});}});return records;
+}
+function enterAnimalPhoto(record:ReturnType<typeof watchAnimalPhotos>[number],intersecting=true,target=record.observe.mock.calls[0][0] as Element){act(()=>record.callback([{target,isIntersecting:intersecting} as IntersectionObserverEntry],{} as IntersectionObserver));}
+function animalCards(count:number){return Array.from({length:count},(_,index)=><PublicAnimalPhoto key={index} publicId={'abcdef12-1234-4234-8234-'+String(index).padStart(12,'0')}/>);}
+
+describe('CP180 viewport and shared maximum3 animal image operations',()=>{
+ it('has no SSR destination and starts only after its own frame enters the200px viewport margin',()=>{
+  const records=watchAnimalPhotos();expect(renderToStaticMarkup(<PublicAnimalPhoto publicId={id}/>)).not.toContain('src=');const view=render(<PublicAnimalPhoto publicId={id}/>),img=view.container.querySelector('img')!;
+  expect(img.getAttribute('src')).toBeNull();expect(records).toHaveLength(1);expect(records[0].options).toEqual({root:null,rootMargin:'200px',threshold:0});expect(records[0].observe.mock.calls[0][0]).toBe(view.container.querySelector('.weact-animal-photo__frame'));
+  enterAnimalPhoto(records[0],false);expect(img.getAttribute('src')).toBeNull();enterAnimalPhoto(records[0],true,document.createElement('div'));expect(img.getAttribute('src')).toBeNull();
+  enterAnimalPhoto(records[0]);expect(img.getAttribute('src')).toBe('/public/animal-photos/'+id+'?variant=card_640');expect(records[0].disconnect).toHaveBeenCalledTimes(1);
+ });
+ it('starts only3 fallback images and holds the slot until complete successful decode',async()=>{
+  vi.stubGlobal('IntersectionObserver',undefined);const view=render(<>{animalCards(5)}</>),images=Array.from(view.container.querySelectorAll('img'));
+  expect(images.map(img=>img.hasAttribute('src'))).toEqual([true,true,true,false,false]);let done!:()=>void;decoded(images[0],640,960,()=>new Promise<void>(resolve=>{done=resolve;}));fireEvent.load(images[0]);expect(images[3].getAttribute('src')).toBeNull();
+  await act(async()=>done());expect(images[3].getAttribute('src')).not.toBeNull();expect(images[4].getAttribute('src')).toBeNull();fireEvent.error(images[1]);expect(images[4].getAttribute('src')).not.toBeNull();
+ });
+ it('bounds simultaneous observed cards to3 as well as observerless fallback',()=>{
+  const records=watchAnimalPhotos(),view=render(<>{animalCards(6)}</>);expect(view.container.querySelectorAll('img[src]')).toHaveLength(0);for(const record of records)enterAnimalPhoto(record);expect(view.container.querySelectorAll('img[src]')).toHaveLength(3);
+ });
+ it('ignores queued prestart load/error even if its DOM src is forged to the expected route',async()=>{
+  vi.stubGlobal('IntersectionObserver',undefined);const view=render(<>{animalCards(5)}</>),images=Array.from(view.container.querySelectorAll('img')),queued=images[3],decode=vi.fn(async()=>{});
+  expect(queued.getAttribute('src')).toBeNull();queued.setAttribute('src','/public/animal-photos/abcdef12-1234-4234-8234-000000000003?variant=card_640');decoded(queued,640,960,decode);fireEvent.load(queued);fireEvent.error(queued);await act(async()=>Promise.resolve());expect(decode).not.toHaveBeenCalled();expect(queued.isConnected).toBe(true);expect(images[4].getAttribute('src')).toBeNull();
+ });
+ it('releases decode failures once and never lets stale terminal events free another slot',async()=>{
+  vi.stubGlobal('IntersectionObserver',undefined);const view=render(<>{animalCards(6)}</>),images=Array.from(view.container.querySelectorAll('img'));fireEvent.load(decoded(images[0],641,960));await act(async()=>Promise.resolve());expect(images[0].isConnected).toBe(false);expect(images[3].getAttribute('src')).not.toBeNull();expect(images[4].getAttribute('src')).toBeNull();fireEvent.load(images[0]);fireEvent.error(images[0]);expect(images[4].getAttribute('src')).toBeNull();
+  fireEvent.load(decoded(images[1]));await act(async()=>Promise.resolve());expect(images[4].getAttribute('src')).not.toBeNull();fireEvent.load(images[1]);await act(async()=>Promise.resolve());fireEvent.error(images[1]);expect(images[5].getAttribute('src')).toBeNull();
+ });
+ it('releases stalled decoder after5seconds and ignores its eventual completion',async()=>{
+  vi.stubGlobal('IntersectionObserver',undefined);vi.useFakeTimers();let done!:()=>void;const view=render(<>{animalCards(4)}</>),images=Array.from(view.container.querySelectorAll('img'));fireEvent.load(decoded(images[0],640,960,()=>new Promise<void>(resolve=>{done=resolve;})));expect(images[3].getAttribute('src')).toBeNull();await act(async()=>vi.advanceTimersByTimeAsync(5000));expect(images[3].getAttribute('src')).not.toBeNull();expect(vi.getTimerCount()).toBe(0);await act(async()=>done());expect(images[0].isConnected).toBe(false);
+ });
+ it('removes a queued owner without resurrecting it or consuming the next available token',()=>{
+  vi.stubGlobal('IntersectionObserver',undefined);const view=render(<>{animalCards(5)}</>),old=Array.from(view.container.querySelectorAll('img'));view.rerender(<>{[...animalCards(3),<PublicAnimalPhoto key="fresh" publicId={nextId}/>]}</>);const current=Array.from(view.container.querySelectorAll('img'));expect(current[3].getAttribute('src')).toBeNull();fireEvent.error(old[0]);expect(current[3].getAttribute('src')).toContain(nextId);expect(old[3].isConnected).toBe(false);expect(old[4].isConnected).toBe(false);
+ });
+ it('releases active unmounted images before queued cards start and clears decoder timers',async()=>{
+  vi.stubGlobal('IntersectionObserver',undefined);vi.useFakeTimers();const view=render(<>{animalCards(4)}</>),images=Array.from(view.container.querySelectorAll('img'));fireEvent.load(decoded(images[0],640,960,()=>new Promise<void>(()=>{})));view.rerender(<>{animalCards(4).slice(1)}</>);await act(async()=>Promise.resolve());expect(images[3].getAttribute('src')).not.toBeNull();expect(vi.getTimerCount()).toBe(0);fireEvent.error(images[0]);expect(images[3].isConnected).toBe(true);
+ });
+ it('resets viewport on owner/position changes and ignores disposed observers and old image events',()=>{
+  const records=watchAnimalPhotos(),view=render(<PublicAnimalPhoto publicId={id} position={0} alt="첫 사진"/>),old=view.container.querySelector('img')!;enterAnimalPhoto(records[0]);view.rerender(<PublicAnimalPhoto publicId={id} position={1} alt="둘째 사진"/>);const current=view.container.querySelector('img')!;expect(current.getAttribute('src')).toBeNull();enterAnimalPhoto(records[0]);fireEvent.load(old);fireEvent.error(old);expect(current.getAttribute('src')).toBeNull();enterAnimalPhoto(records[1]);expect(current.getAttribute('src')).toContain('&position=1');expect(current.getAttribute('alt')).toBe('둘째 사진');
+ });
+ it('keeps StrictMode fallback requests bounded and successfully drains the complete FIFO',async()=>{
+  vi.stubGlobal('IntersectionObserver',undefined);const view=render(<StrictMode>{animalCards(6)}</StrictMode>),images=Array.from(view.container.querySelectorAll('img'));expect(images.map(img=>img.hasAttribute('src'))).toEqual([true,true,true,false,false,false]);for(const image of images){expect(image.getAttribute('src')).not.toBeNull();fireEvent.load(decoded(image));await act(async()=>Promise.resolve());}expect(view.container.querySelectorAll('[role="status"]')).toHaveLength(0);
+ });
+});
+
+
+describe('animal image slots share the existing public image scheduler',()=>{
+ it('shares max3 across animal and story photos without separate per-component pools',async()=>{
+  vi.stubGlobal('IntersectionObserver',undefined);const props={publicId:id,documentVersion:'sha256:'+'a'.repeat(64),variant:'card_320' as const,alt:'실제 글 사진'},view=render(<><PublicStoryPhoto {...props}/>{animalCards(3)}</>),images=Array.from(view.container.querySelectorAll('img'));
+  expect(images.map(image=>image.hasAttribute('src'))).toEqual([true,true,true,false]);fireEvent.load(images[0]);expect(images[3].getAttribute('src')).toContain('/public/animal-photos/');
+ });
+ it('does not let a replaced active owner free the current queued identity through late events',async()=>{
+  vi.stubGlobal('IntersectionObserver',undefined);const cards=(owner:string)=><><PublicAnimalPhoto key="owner" publicId={owner}/>{animalCards(3)}</>,view=render(cards(id)),old=view.container.querySelector('img')!;
+  view.rerender(cards(nextId));const images=Array.from(view.container.querySelectorAll('img'));expect(images.map(image=>image.hasAttribute('src'))).toEqual([false,true,true,true]);fireEvent.error(old);fireEvent.load(old);expect(images[0].getAttribute('src')).toBeNull();fireEvent.load(decoded(images[1]));await act(async()=>Promise.resolve());expect(images[0].getAttribute('src')).toContain(nextId);
+ });
+ it('honors only the live StrictMode observer and discards late unmounted activation',()=>{
+  const records=watchAnimalPhotos(),view=render(<StrictMode><PublicAnimalPhoto publicId={id}/></StrictMode>),img=view.container.querySelector('img')!;
+  expect(records).toHaveLength(2);enterAnimalPhoto(records[0]);expect(img.getAttribute('src')).toBeNull();enterAnimalPhoto(records[1]);expect(img.getAttribute('src')).not.toBeNull();view.unmount();enterAnimalPhoto(records[1]);expect(view.container.querySelector('img')).toBeNull();expect(records[0].disconnect).toHaveBeenCalledTimes(1);expect(records[1].disconnect).toHaveBeenCalledTimes(1);
+ });
+});
+
+it('holds the current slot when a duplicate load aborts the older decoder generation',async()=>{
+ vi.stubGlobal('IntersectionObserver',undefined);let first!:()=>void,second!:()=>void;const decode=vi.fn<()=>Promise<void>>().mockImplementationOnce(()=>new Promise<void>(resolve=>{first=resolve;})).mockImplementationOnce(()=>new Promise<void>(resolve=>{second=resolve;}));
+ const view=render(<>{animalCards(4)}</>),images=Array.from(view.container.querySelectorAll('img'));decoded(images[0],640,960,decode);fireEvent.load(images[0]);fireEvent.load(images[0]);await act(async()=>first());expect(images[3].getAttribute('src')).toBeNull();await act(async()=>second());expect(images[3].getAttribute('src')).not.toBeNull();
+});

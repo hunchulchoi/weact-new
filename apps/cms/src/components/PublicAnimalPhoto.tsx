@@ -1,17 +1,27 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
+import {useViewportImage} from '@/lib/use-viewport-image';
+import {acquireImageRequest} from '@/lib/image-request-scheduler';
 import './public-animal-photo.css';
 
 export type PublicAnimalPhotoProps={publicId:string;variant?:'card_320'|'card_640';position?:number;alt?:string};
 type Variant=NonNullable<PublicAnimalPhotoProps['variant']>;
 function Failure(){return <p className="weact-animal-photo__fallback">친구 사진을 불러올 수 없습니다.</p>;}
 function Photo({src,variant,alt}:{src:string;variant:Variant;alt:string}){
+ const {ref:viewportRef,visible}=useViewportImage();
+ const [started,setStarted]=useState(false),startedRef=useRef(false),release=useRef<(()=>void)|null>(null);
  const [state,setState]=useState<'loading'|'ready'|'error'>('loading'),[dimensions,setDimensions]=useState<{width:number;height:number}|null>(null);
  const image=useRef<HTMLImageElement>(null),mounted=useRef(true),generation=useRef(0),active=useRef<AbortController|null>(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++;active.current?.abort();};},[]);
- const matches=(img:HTMLImageElement)=>mounted.current&&image.current===img&&img.getAttribute('src')===src;
+ useEffect(()=>{
+  if(!visible)return;let live=true;startedRef.current=false;setStarted(false);
+  const cancel=acquireImageRequest(()=>{if(live){startedRef.current=true;setStarted(true);}});release.current=cancel;
+  return()=>{live=false;startedRef.current=false;if(release.current===cancel)release.current=null;cancel();setStarted(false);};
+ },[visible]);
+ const complete=()=>{const cancel=release.current;release.current=null;cancel?.();};
+ const matches=(img:HTMLImageElement)=>startedRef.current&&mounted.current&&image.current===img&&img.getAttribute('src')===src;
  const fail=(img:HTMLImageElement)=>{
-  if(!matches(img))return;generation.current++;active.current?.abort();active.current=null;setDimensions(null);setState('error');
+  if(!matches(img))return;generation.current++;active.current?.abort();active.current=null;setDimensions(null);setState('error');complete();
  };
  const load=async(img:HTMLImageElement)=>{
   if(!matches(img))return;
@@ -27,7 +37,7 @@ function Photo({src,variant,alt}:{src:string;variant:Variant;alt:string}){
    if(!current())return;
    const width=img.naturalWidth,height=img.naturalHeight;
    if(!Number.isSafeInteger(width)||width<1||width>(variant==='card_320'?320:640)||!Number.isSafeInteger(height)||height<1||height>16384||width*height>40000000||(variant==='card_320'&&width!==height))throw new Error('Invalid decoded dimensions');
-   setDimensions({width,height});setState('ready');
+   setDimensions({width,height});setState('ready');complete();
   }catch{if(current())fail(img);}
   finally{
    if(timer!==undefined)clearTimeout(timer);if(abortListener)controller.signal.removeEventListener('abort',abortListener);if(active.current===controller)active.current=null;
@@ -35,10 +45,10 @@ function Photo({src,variant,alt}:{src:string;variant:Variant;alt:string}){
  };
  return <figure className={'weact-animal-photo weact-animal-photo--'+variant+' weact-animal-photo--'+state} aria-label="친구 사진">
   <figcaption>친구 사진</figcaption>
-  <div className="weact-animal-photo__frame">{state==='error'?<Failure/>:<>
-   <img ref={image} src={src} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" width={dimensions?.width} height={dimensions?.height}
+  <div ref={viewportRef} className="weact-animal-photo__frame">{state==='error'?<Failure/>:<>
+   <img ref={image} src={started?src:undefined} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" width={dimensions?.width} height={dimensions?.height}
     onLoad={event=>void load(event.currentTarget)} onError={event=>fail(event.currentTarget)}/>
-   {state==='loading'&&<p className="weact-animal-photo__loading" role="status">친구 사진을 불러오는 중…</p>}
+   {visible&&state==='loading'&&<p className="weact-animal-photo__loading" role="status">{started?'친구 사진을 불러오는 중…':'친구 사진을 불러올 준비 중…'}</p>}
   </>}</div>
  </figure>;
 }

@@ -30,6 +30,7 @@ $samples=[
  '<p><a href="https://PRIVATE.invalid/"><strong>링크 문구</strong></a></p><script>PRIVATE_SCRIPT</script><style>PRIVATE_STYLE</style><p>보존</p>',
  '',
  '<p>페이지 원문</p><figure class="wp-block-gallery has-nested-images columns-default is-cropped"><figure class="wp-block-image size-full"><img src="https://PRIVATE.invalid/one" class="wp-image-1" alt="원문" /></figure></figure>',
+ '<!-- wp:gallery {"linkTo":"none"} --><figure class="wp-block-gallery has-nested-images columns-default is-cropped">'.image().'<p>유실 없이 보존</p><p><strong>마지막 문단</strong></p>',
 ];
 if(($argv[1]??'')==='--parity'){echo json_encode(array_map([P::class,'parse'],$samples),JSON_THROW_ON_ERROR);exit;}
 foreach($samples as$html){$result=P::parse($html);check(array_keys($result)===['document','omittedMedia','omittedLinks'],'exact safe parser shape');check(($result['document']['type']??null)==='doc','real structured doc');check(!preg_match('/PRIVATE|href|src|attachment|innerHTML/',json_encode($result)),'raw media/URL/HTML never emitted');}
@@ -38,6 +39,23 @@ $value=P::parse($samples[8]);check($value['omittedLinks']===1&&count($value['doc
 $value=P::parse($samples[5]);check($value['document']['content'][0]['content'][0]['content'][0]['attrs']['rowspan']===2,'merged header rowspan preserved');check($value['document']['content'][0]['content'][1]['content']===[],'fully covered empty row preserved');
 check(count(P::parse(canonicalTable(50,20))['document']['content'][0]['content'])===50,'max canonical table accepted');
 check(P::parse($samples[10])['omittedMedia']===1,'actual legacy one-photo gallery class shape hidden without gallery JSON grant');
+$legacy=P::parse($samples[11]);check($legacy['omittedMedia']===1&&$legacy['omittedLinks']===0,'CP179 exact legacy unclosed gallery only omits photo');check(count($legacy['document']['content'])===2,'CP179 trailing real paragraphs not lost');check($legacy['document']['content'][0]['content'][0]['text']==='유실 없이 보존'&&$legacy['document']['content'][1]['content'][0]['text']==='마지막 문단','CP179 real paragraph text retained');
+$legacyOpen='<!-- wp:gallery {"linkTo":"none"} --><figure class="wp-block-gallery has-nested-images columns-default is-cropped">';
+foreach([
+ str_replace('linkTo":"none','linkTo":"media',$samples[11]),
+ str_replace(' columns-default',' unknown-class',$samples[11]),
+ str_replace('class="wp-block-image"','class="unknown-photo"',$samples[11]),
+ $legacyOpen.str_replace('</figure>','',image()).'<p>tail</p>',
+ $legacyOpen.image().'<p>unclosed',
+ $legacyOpen.image().'<p><a href="x" href="y">bad</a></p>',
+ $legacyOpen.image().'<section>unknown</section><p>tail</p>',
+ $legacyOpen.image().'<p>tail</p><figure class="wp-block-gallery has-nested-images">'.image().'</figure>',
+ $legacyOpen.'<p>no photo</p>',
+ $legacyOpen.str_repeat(image(),21).'<p>tail</p>',
+ $legacyOpen.'<img src="PRIVATE" /><p>tail</p>',
+]as$html)rejected($html);
+check(P::parse($legacyOpen.image().'</figure><p>already balanced</p>')['omittedMedia']===1,'balanced legacy gallery without end comment unchanged');
+
 foreach(['<p>one<p>two</p>','<p><div>unknown</div></p>','<p title="PRIVATE">loss</p>','<h1>unsupported</h1>','<iframe src="https://PRIVATE/"></iframe>','<div>lost container</div>','<svg><text>lost</text></svg>','<!DOCTYPE html><p>x</p>','<!DOCTYPE x [<!ENTITY x SYSTEM "file:///PRIVATE">]><p>&x;</p>','<?xml version="1.0"?><p>x</p>','<p>&copy;</p>','<p>&amp</p>','<p>raw & text</p>','<p>&#0;</p>','<p><strong><strong>x</strong></strong></p>','<p><code><strong>x</strong></code></p>','<ul><p>bad child</p></ul>','<ol start="1.0"><li>x</li></ol>','<p><a href="x" href="y">duplicate</a></p>','<script>unclosed','<p>unclosed','<p onclick="PRIVATE">x</p>']as$html)rejected($html);
 foreach([canonicalTable(51,1),canonicalTable(1,21),str_replace('data-weact-table="1"','data-weact-table="0"',canonicalTable()),str_replace('colspan="1"','colspan="21"',canonicalTable()),'<table><tbody><tr><td><p>unmarked</p></td></tr></tbody></table>','<table data-weact-table="1"><tbody><tr><td colspan="1" rowspan="1"><p>a</p></td><td colspan="1" rowspan="1"><p>b</p></td></tr><tr><td colspan="1" rowspan="1"><p>c</p></td></tr></tbody></table>','<table data-weact-table="1"><tbody><tr><td colspan="1" rowspan="2"><p>a</p></td><td colspan="1" rowspan="1"><p>b</p></td></tr><tr><td colspan="2" rowspan="1"><p>overlap</p></td></tr></tbody></table>','<blockquote>'.canonicalTable().'</blockquote>',str_replace('<p>셀 0-0</p>','<p style="text-align: center">bad</p>',canonicalTable()),str_replace('<p>셀 0-0</p>','<p><a href="PRIVATE">bad</a></p>',canonicalTable())]as$html)rejected($html);
 foreach(["\xff",'<p>'."\0".'</p>',str_repeat('x',1048577),str_repeat('<blockquote>',33).'<p>x</p>'.str_repeat('</blockquote>',33)]as$html)rejected($html);
