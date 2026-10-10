@@ -1,6 +1,6 @@
 # Next CMS 인증과 읽기 권한
 
-Plane M10 #53/#57 · `feat/next-cms` · CP58
+Plane M10 #53/#57 · `feat/next-cms` · CP58/CP77
 
 ## 계정과 세션
 
@@ -73,4 +73,9 @@ PHP8.2의 30개 assertion, Next 단위 테스트, 실제 stage DB를 사용하�
 
 repo 코드와 활성 플러그인 조사에서는 passkey 실행 기능을 찾지 못했다.
 DB 전체에 passkey 정보가 없다고 단정하지 않는다. RP ID·credential·복구·기기 정책은 #57의 후속 범위다.
-실제 로그인 복구/계정 위임, 고객 자료 저장과 전체 상태 전환, 미디어 업로드·편집 왕복, 전체 고객 본문 왕복과 cutover 게이트가 남아 있다.
+실제 로그인 복구/계정 위임, 고객 자료 저장과 전체 상태 전환, 전체 고객 본문 왕복과 cutover 게이트가 남아 있다.
+
+CP77에서 [두 개의 실제 WP 세션을 통한 BFF HTTP 검증](next-cms-authenticated-http.md)을 수행했다.
+각자의 새 fixture에 사진을 업로드·저장·재열고 권한/세션 철회와 공유 보기 범위를 확인했다.
+고객 비밀번호 로그인 폼이나 고객 자료 쓰기를 검증한 것은 아니다. 수정 이력 metadata-only
+경로에도 조회 후 session/view 재검사를 추가했다. 실제 서비스의 쓰기 gate는 계속 disabled다.

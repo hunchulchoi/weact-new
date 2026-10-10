@@ -1,6 +1,10 @@
 # Next CMS 비공개 사진 조회
 
-Plane M10 #59/#53/#57/#58 · `feat/next-cms` · CP58
+Plane M10 #59/#53/#57/#58 · `feat/next-cms` · CP58/CP77
+
+CP77은 [두 계정의 실제 BFF HTTP](next-cms-authenticated-http.md)에서 pending 업로드,
+저장 승격·사진 재열기·cross-owner 쓰기 차단·resource 공유 보기·세션 철회를 검증했다.
+고객 자료 쓰기나 모든 기존 사진의 전수 보존 완료를 뜻하지 않는다.
 
 ## 조회 경로
 

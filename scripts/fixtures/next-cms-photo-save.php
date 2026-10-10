@@ -36,7 +36,8 @@ final class NextCmsPhotoSaveFixture
         }
         if(!$state['post'])return;
         $post=get_post($state['post']);self::check($post instanceof WP_Post && $post->post_type==='weact_story'
-            && $post->post_status==='draft' && (int)$post->post_author===$state['user'] && $post->post_title===$tag.' draft'
+            && $post->post_status==='draft' && (int)$post->post_author===$state['user']
+            && ($post->post_title===$tag.' draft' || (getenv('WEACT_NEXT_CMS_HTTP_TEST_ALLOW')==='1' && $post->post_title===$tag.' draft 검수 완료'))
             && get_post_meta($post->ID,self::MARKER,true)===$run && get_post_meta($post->ID,'_weact_next_cms_fixture_run',true)===$run
             && get_post_meta($post->ID,'_weact_public_id',true)===$state['publicId']);
         $wpdb->last_error='';$ids=$wpdb->get_col($wpdb->prepare("SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key='_weact_public_id' AND BINARY meta_value=%s",$state['publicId']));

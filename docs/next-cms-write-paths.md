@@ -1,4 +1,4 @@
-# Next CMS 저장 경로 — CP56–76
+# Next CMS 저장 경로 — CP56–77
 
 기준: `feat/next-cms`, 2026-10-10. 관련 Plane: WK158999-53 / 54 / 57 / 58 / 62.
 
@@ -370,3 +370,15 @@ revision·projection·사진 참조를 변경하지 않는다. 저장·복사·�
 loopback 편집기 브라우저 10개와 공개 테마/asset-version/합성 브라우저 16개가 통과했다.
 CP76 DB/S3 쓰기 0, live WP/Next scope disabled다. 실제 YouTube 재생·고객 인증 BFF·공개 Next
 cutover 검증은 아니다. 자세한 정책과 증거는 [선택 재생 계약](next-cms-link-player.md)에 있다.
+
+## CP77 두 계정의 실제 HTTP 저장·업로드 검증
+
+기존 stage DB/MinIO를 사용하는 임시 WP/nginx/Next에서 두 새 계정의 BFF 업로드2,
+canonical 저장4, 사진 승격/재열기·수정이력 metadata·교차 owner 쓰기 차단과 edit/disabled/token
+철회를 확인했다. 실제 375/1440 × 두 계정 브라우저 검수도 통과했다. 최종4 tests/116.367초,
+신규 S3객체10, 계정별 정리6종 잔여0이며 scoped census가 baseline과 일치했다.
+미리 만든 WP logged-in 세션의 검증이며 비밀번호 로그인 폼 증거는 아니다.
+
+metadata-only 수정 이력의 조회 후 인증 누락을 고쳐 세션/view 철회 후 제목을 반환하지 않는다.
+실제 서비스 gate는 disabled를 유지하고 임시 실행환경을 정리했다. 전체 전환과 실제 자료 쓰기는
+완료하지 않았다. 실행·소유권·재검사와 남은 범위는 [CP77 HTTP 계약](next-cms-authenticated-http.md)에 있다.

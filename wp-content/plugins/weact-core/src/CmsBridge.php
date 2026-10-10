@@ -254,9 +254,11 @@ final class CmsBridge
             $rows[]=['id'=>(int)$revision->ID,'parentId'=>$id,'title'=>wp_strip_all_tags($revision->post_title),
                 'modifiedAt'=>self::iso($revision->post_modified_gmt)]+($controlled?CmsRevision::summary($post,$revision):[]);
         }
+        // Metadata-only history still contains private titles. Close its online
+        // session and resource-view gate after the potentially slow revision read.
+        $session=self::refreshSession();if($session instanceof \WP_Error)return $session;clean_post_cache($id);wp_cache_delete($id,'post_meta');
+        $fresh=self::postFor($resource,$id,$controlled?'edit':'view');if($fresh instanceof \WP_Error)return $fresh;
         if($controlled){
-            $session=self::refreshSession();if($session instanceof \WP_Error)return $session;clean_post_cache($id);wp_cache_delete($id,'post_meta');
-            $fresh=self::postFor($resource,$id,'edit');if($fresh instanceof \WP_Error)return $fresh;
             $current=CmsRevision::authorize($fresh);if($current instanceof \WP_Error)return $current;
             if($current!==$grant || self::version($fresh)!==$version)return new \WP_Error('CONFLICT','다른 곳에서 수정된 글입니다.',['status'=>409]);
         }
