@@ -87,4 +87,10 @@ describe('anonymous public document photo bytes source',()=>{
  it('requires actual decoded pixels to match metadata even after a valid header',async()=>{
   const pipeline={metadata:async()=>({format:'webp',width:4,height:6,pages:1}),raw(){return this;},toBuffer:async()=>({info:{width:5,height:6}}),destroy:vi.fn()};h.decoder=()=>pipeline;const fetch=fetcher();await expect(new PublicContentPhotoSource(origin,fetch).read(input())).rejects.toMatchObject({status:503});expect(pipeline.destroy).toHaveBeenCalledTimes(1);expect(fetch).toHaveBeenCalledTimes(2);
  });
+ it('cancels and releases an aborted reader once even when its read settles after the deadline',async()=>{
+  vi.useFakeTimers();let finish!:(value:{done:boolean})=>void;const cancel=vi.fn(()=>new Promise<void>(()=>{})),releaseLock=vi.fn(()=>{throw new Error('PRIVATE cleanup');});
+  const fetch=vi.fn(async()=>({status:200,headers:new Headers({'Content-Type':'application/json'}),body:{getReader:()=>({read:()=>new Promise(resolve=>{finish=resolve;}),cancel,releaseLock})}} as unknown as Response));
+  const result=new PublicContentPhotoSource(origin,fetch).read(input()),assertion=expect(result).rejects.toMatchObject({status:503});await vi.advanceTimersByTimeAsync(5000);await assertion;finish({done:true});await vi.advanceTimersByTimeAsync(0);expect(cancel).toHaveBeenCalledTimes(1);expect(releaseLock).toHaveBeenCalledTimes(1);
+ });
+
 });

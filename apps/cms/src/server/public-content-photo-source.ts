@@ -41,7 +41,12 @@ export class PublicContentPhotoSource{
  constructor(origin:string,private readonly fetcher:Fetcher=fetch){this.origin=loadConfig({...process.env,WEACT_API_BASE_URL:origin}).sourceOrigin;}
  private async buffer(path:string,binary:boolean,signal:AbortSignal,expectedSize?:number):Promise<Uint8Array>{
   let response:Response|undefined,reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
-  const cleanup=()=>{cancel(reader??response?.body);try{reader?.releaseLock();}catch{/* A blocked read cannot extend the caller deadline. */}};
+  let canceledTarget:object|undefined,released=false;
+  const cleanup=()=>{
+   const target=reader??response?.body;
+   if(target&&target!==canceledTarget){canceledTarget=target;cancel(target);}
+   if(reader&&!released){released=true;try{reader.releaseLock();}catch{/* A blocked read cannot extend the caller deadline. */}}
+  };
   signal.addEventListener('abort',cleanup,{once:true});
   try{
    if(signal.aborted)throw unavailable();response=await this.fetcher(this.origin+path,{method:'GET',headers:{Accept:binary?'image/webp':'application/json'},credentials:'omit',cache:'no-store',redirect:'error',signal});if(signal.aborted)throw unavailable();

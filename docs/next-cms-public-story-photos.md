@@ -15,3 +15,9 @@ TDD source77+관련155=232 PASS, HTTP/UI 신규65/관련142 PASS, Root통합 gen
 한계: 기존 CmsMedia fresh→get_post helper가 경합 중 새 거대본문을 raw read할 수 있다. 최종 bounded 문서 receipt가 응답을 거부하지만 기존 helper 전송 메모리까지 제한하지 못한다. scopedmetadata는 전체 unbounded meta cache 로드를 차단한다.
 
 Root 고정 index03eb038126d029039d67b492325db43dd5018546 격리 검증: 전체5074 PASS/1 skip, TypeScript 및 production Docker build PASS. native 사진68 pinned assertions PASS.
+
+## CP136 취소 정리 회귀
+
+시간초과로 중단한 reader가 나중에 완료되면 abort listener와 finally가 cancel/release를 두 번 호출하는 결함을 실제2회콜 RED로 재현했다. 획득한 target/lock당 정리를 한 번만 수행하도록 바꿨다. 지연응답 소유·producer cleanup timeout bound·외부abort 동작은 유지한다. photo source/BFF/UI/목록사진 관련149 tests PASS.
+
+Root index111a85ecf88d8ec1892ccc3f193acdc8816313a9 격리: 전체5155 PASS/1 skip, TypeScript 및 production Docker build PASS.
