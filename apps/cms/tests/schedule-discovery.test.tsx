@@ -16,3 +16,7 @@ describe('independent schedule menu discovery',()=>{
  it('hides sibling menus when successful session authorities disagree',async()=>{h.cms.mockResolvedValueOnce({actorId:10});render(await AdminPage());expect(screen.queryByRole('link',{name:'일정 관리'})).toBeNull();});
  it('does not probe anonymous schedule authority',async()=>{h.headers.mockResolvedValueOnce(new Headers());render(await AdminPage());expect(h.schedule).not.toHaveBeenCalled();expect(screen.queryByRole('link',{name:'일정 관리'})).toBeNull();});
 });
+
+// These fixtures grant no client-management authority; keep unit tests offline.
+vi.mock('../src/server/client-accounts-source',()=>({ClientAccountsSource:class{load=()=>Promise.reject(new Error('No accounts authority in this fixture'));}}));
+vi.mock('../src/server/client-permissions-source',()=>({ClientPermissionsSource:class{load=()=>Promise.reject(new Error('No policy authority in this fixture'));}}));

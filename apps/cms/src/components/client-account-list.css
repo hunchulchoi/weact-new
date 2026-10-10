@@ -1,0 +1,20 @@
+.client-account-list { color: #243b36; min-width: 0; }
+.client-account-list__heading { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.client-account-list h2, .client-account-list h3 { color: #146d63; line-height: 1.6; overflow-wrap: anywhere; }
+.client-account-list p { line-height: 1.7; overflow-wrap: anywhere; }
+.client-account-list .button { min-height: 44px; max-width: 100%; white-space: normal; }
+.client-account-list__actor { white-space: pre-wrap; }
+.client-account-list__delegation { background: #eff5f2; border: 1px solid #dbe2dc; border-radius: 12px; padding: 16px; margin: 16px 0; }
+.client-account-list table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.client-account-list caption { text-align: left; padding: 12px 0; color: #42534d; line-height: 1.6; }
+.client-account-list th, .client-account-list td { padding: 12px; border-bottom: 1px solid #dbe2dc; text-align: left; vertical-align: top; overflow-wrap: anywhere; line-height: 1.7; }
+.client-account-list tbody th { white-space: pre-wrap; }
+.client-account-list td ul { margin: 0; padding-left: 1.2em; }
+@media (max-width: 500px) {
+ .client-account-list__heading .button { width: 100%; }
+ .client-account-list table, .client-account-list tbody, .client-account-list tr { display: block; }
+ .client-account-list thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+ .client-account-list tbody tr { border: 1px solid #dbe2dc; border-radius: 12px; margin-bottom: 12px; padding: 12px; }
+ .client-account-list tbody th, .client-account-list td { display: block; padding: 6px 0; border: 0; }
+ .client-account-list td::before { content: attr(data-label); display: block; color: #42534d; font-size: 13px; }
+}

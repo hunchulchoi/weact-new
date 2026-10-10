@@ -23,3 +23,7 @@ describe('CMS grid server query restore',()=>{
  it('rejects a known but denied resource without falling back to another menu',async()=>{render(await AdminPage({searchParams:Promise.resolve({resource:'stories.press',page:'2',q:'기록'})}));expect(h.items).not.toHaveBeenCalled();expect(h.detail).not.toHaveBeenCalled();expect(screen.queryByTestId('grid-props')).toBeNull();});
  it('does not read private rows for a revoked native session',async()=>{h.authenticate.mockRejectedValueOnce(new CmsSourceError('AUTH_REQUIRED',401));render(await AdminPage({searchParams:Promise.resolve({q:'보호',page:'2'})}));expect(h.items).not.toHaveBeenCalled();expect(h.detail).not.toHaveBeenCalled();expect(screen.queryByTestId('grid-props')).toBeNull();});
 });
+
+// These fixtures grant no client-management authority; keep unit tests offline.
+vi.mock('../src/server/client-accounts-source',()=>({ClientAccountsSource:class{load=()=>Promise.reject(new Error('No accounts authority in this fixture'));}}));
+vi.mock('../src/server/client-permissions-source',()=>({ClientPermissionsSource:class{load=()=>Promise.reject(new Error('No policy authority in this fixture'));}}));

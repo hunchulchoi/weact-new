@@ -45,6 +45,7 @@ final class AdminChrome
         if(!self::isClient() || wp_doing_ajax())return;
         if(class_exists(CmsBridge::class) && CmsBridge::isBootstrapRequest())return;
         if(class_exists(CmsLogout::class) && CmsLogout::isBootstrapRequest())return;
+        if(class_exists(ClientManagementBridge::class) && ClientManagementBridge::isBootstrapRequest())return;
         if(class_exists(DomainAnimalBridge::class) && DomainAnimalBridge::isBootstrapRequest())return;
         if(class_exists(PopupBridge::class) && PopupBridge::isBootstrapRequest())return;
         if(class_exists(ScheduleBridge::class) && ScheduleBridge::isBootstrapRequest())return;
