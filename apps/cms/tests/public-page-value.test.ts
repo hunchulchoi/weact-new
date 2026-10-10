@@ -1,0 +1,19 @@
+// @vitest-environment node
+import {describe,it,expect} from 'vitest';
+import {publicPageSlug,publicPageValue,publicPageJson} from '@/server/public-page-value';
+const value=()=>({page:'about',version:'sha256:'+'a'.repeat(64),title:'위액트 소개',summary:'소개',bodyText:'내용\n다음 문단',publishedAt:null,modifiedAt:'2026-10-11T00:00:00Z',publication:'published'});
+const json=(raw:string)=>publicPageJson(new TextEncoder().encode(raw));
+describe('exact native public page text receipt',()=>{
+ it.each(['about','volunteer','donate','stories'])('preserves exact eight fields, text and unknown date for %s',page=>{expect(publicPageSlug(page)).toBe(true);expect(publicPageValue({...value(),page},page)).toEqual({...value(),page});});
+ it.each(['stories.intro','stories-intro','adopt','About','about\n','about?x=1','../about','https://evil/','','__proto__'])('rejects unsupported slug %s',page=>{expect(publicPageSlug(page)).toBe(false);expect(()=>publicPageValue({...value(),page},page)).toThrow();});
+ it('preserves literal markup, Korean, emoji and LF/TAB/CR as plain text',()=>{const row={...value(),title:'<문자> 🐕',bodyText:'<img src="https://evil/">\t\r\n문자 &amp;'};expect(publicPageValue(row,'about')).toEqual(row);});
+ it('accepts canonical dates including year one and leap day without substituting modifiedAt',()=>{expect(publicPageValue({...value(),publishedAt:'0001-01-01T00:00:00Z',modifiedAt:'2024-02-29T00:00:00Z'},'about').publishedAt).toBe('0001-01-01T00:00:00Z');});
+ it.each([{page:'donate'},{version:'v1'},{version:'sha256:'+'A'.repeat(64)},{publication:'draft'},{publication:'future'},{title:''},{title:'line\n'},{summary:'\ud800'},{bodyText:'bad\u0000'},{modifiedAt:null},{modifiedAt:'0000-01-01T00:00:00Z'},{modifiedAt:'2026-02-30T00:00:00Z'},{modifiedAt:'2026-10-11T00:00:00.000Z'},{publishedAt:'9999-01-01T00:00:00Z'},{url:'https://evil/'},{nativeId:1},{nonce:'SECRET'},{html:'<img>'}])('rejects malformed or authority-bearing receipt %j',patch=>expect(()=>publicPageValue({...value(),...patch},'about')).toThrow());
+ it('requires every key and rejects non-plain objects',()=>{for(const key of Object.keys(value())){const row:Record<string,unknown>={...value()};delete row[key];expect(()=>publicPageValue(row,'about')).toThrow();}for(const row of [null,[],Object.assign(Object.create({}),value())])expect(()=>publicPageValue(row,'about')).toThrow();});
+ it.each([['title',1200],['summary',65536],['bodyText',1048576]] as const)('bounds %s UTF8 bytes without truncation', (key,size)=>{const row={...value(),[key]:'x'.repeat(size)};expect(publicPageValue(row,'about')[key]).toBe(row[key]);expect(()=>publicPageValue({...row,[key]:'x'.repeat(size+1)},'about')).toThrow();});
+ it('counts Unicode bytes rather than characters and rejects bad scalar/control strings',()=>{expect(publicPageValue({...value(),title:'🐕'.repeat(300)},'about').title).toHaveLength(600);expect(()=>publicPageValue({...value(),title:'🐕'.repeat(301)},'about')).toThrow();for(const key of ['title','summary','bodyText'])for(const text of ['\ud800','\udfff','x\u007f','x\u000b'])expect(()=>publicPageValue({...value(),[key]:text},'about')).toThrow();});
+ it.each(['{"page":"about","p\\u0061ge":"donate"}','{"x":{"a":1,"a":2}}','{"x":[{"a":1,"a":2}]}'])('rejects decoded duplicate JSON keys %s',raw=>expect(()=>json(raw)).toThrow());
+ it.each(['1e0','1.0','-0','-1','9007199254740992'])('rejects noncanonical numeric JSON lexemes %s',number=>expect(()=>json('{"n":'+number+'}')).toThrow());
+ it('does not scan escaped quoted values as keys/numbers and allows canonical integers',()=>{expect(json('{"text":"{\\\"n\\\":1e0}","zero":0,"integer":9007199254740991}')).toEqual({text:'{"n":1e0}',zero:0,integer:9007199254740991});});
+ it('rejects malformed UTF8 and BOM',()=>{expect(()=>publicPageJson(new Uint8Array([0xff]))).toThrow();expect(()=>json('\ufeff{}')).toThrow();});
+});

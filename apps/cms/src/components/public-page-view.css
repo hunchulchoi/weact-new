@@ -1,0 +1,34 @@
+.weact-public-page {
+ --page-green: #146d63;
+ --page-ink: #243c38;
+ --page-muted: #596b66;
+ box-sizing: border-box;
+ width: min(960px, 100%);
+ min-width: 0;
+ margin-inline: auto;
+ padding: clamp(24px, 4vw, 56px);
+ color: var(--page-ink);
+ background: #fafcf8;
+ font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+ line-height: 1.8;
+ overflow-wrap: anywhere;
+ word-break: keep-all;
+}
+.weact-public-page * { box-sizing: border-box; min-width: 0; max-width: 100%; }
+.weact-public-page__header { padding-bottom: 32px; border-bottom: 2px solid var(--page-green); }
+.weact-public-page h1 { margin: 0; color: var(--page-green); font-size: clamp(28px, 4vw, 44px); line-height: 1.35; font-weight: 650; letter-spacing: -.04em; white-space: pre-wrap; }
+.weact-public-page__summary { margin: 24px 0 0; font-size: 18px; line-height: 1.8; white-space: pre-wrap; tab-size: 4; }
+.weact-public-page__date { display: flex; gap: 12px; flex-wrap: wrap; margin: 20px 0 0; color: var(--page-muted); font-size: 14px; }
+.weact-public-page__date dt { font-weight: 600; }
+.weact-public-page__date dd { display: flex; gap: 12px; flex-wrap: wrap; margin: 0; }
+.weact-public-page__date span { font-size: 12px; align-self: center; }
+.weact-public-page__note { margin: 20px 0 32px; color: var(--page-muted); font-size: 13px; line-height: 1.65; }
+.weact-public-page__body { font-size: 17px; line-height: 1.9; white-space: pre-wrap; tab-size: 4; }
+@media (max-width: 500px) {
+ .weact-public-page { padding: 24px 16px 36px; }
+ .weact-public-page__header { padding-bottom: 24px; }
+ .weact-public-page__summary { margin-top: 20px; font-size: 16px; }
+ .weact-public-page__date { gap: 8px; }
+ .weact-public-page__date dd { gap: 8px; }
+ .weact-public-page__body { font-size: 16px; }
+}
