@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useId,useRef,useState} from 'react';
 import {ANIMAL_NOTE_KEYS,ANIMAL_STATES,ANIMAL_PUBLIC_TABS,EMPTY_ANIMAL_FILTERS} from '@/contracts/domain-animals';
 import type {DomainAnimalDetail,DomainAnimalFilters,DomainAnimalPage,DomainAnimalSummary} from '@/contracts/domain-animals';
 import {EntryLogout} from './EntryLogout';
@@ -7,6 +7,7 @@ import {AnimalStateHistory} from './AnimalStateHistory';
 import {AnimalPhotos} from './AnimalPhotos';
 import {AnimalNameEditor} from './AnimalNameEditor';
 import './animal-workspace.css';
+import './animal-grid-columns.css';
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const labels={protection:{in_care:'보호 중',deceased:'사망'},adoption:{available:'입양 가능',adopted:'입양 완료'},application:{open:'접수 중',under_review:'심사 중',closed:'마감'},publication:{draft:'초안',published:'공개',hidden:'비공개',archived:'보관'},publicTab:{available:'가족을 기다려요',preparing:'입양 준비 중',adopted:'입양 완료',honorary:'명예의 전당'}};
 const filterLabels={protection:'보호 상태',adoption:'입양 상태',application:'입양 신청 상태',publication:'공개 상태',publicTab:'공개 목록'} as const;
@@ -25,6 +26,8 @@ function detailValue(value:unknown,id:string):DomainAnimalDetail{
  if(!['male','female','unknown'].includes(detail.sex) || !detail.notes || typeof detail.notes!=='object' || !ANIMAL_NOTE_KEYS.every(key=>detail.notes[key]===null || typeof detail.notes[key]==='string'))throw new Error();return detail;
 }
 function species(value:string){return ({dog:'개',cat:'고양이',other:'기타'} as Record<string,string>)[value]??value;}
+const MODIFIED_DATE=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+function modified(value:string){const date=new Date(value);return Number.isNaN(date.getTime())?'미상':<time dateTime={value}>{MODIFIED_DATE.format(date)}</time>;}
 async function request(path:string,signal:AbortSignal):Promise<unknown>{
  const response=await fetch(path,{credentials:'same-origin',cache:'no-store',redirect:'error',signal});
  if(response.status!==200)throw new Error(response.status===401?'로그인이 필요합니다.':response.status===403?'개체 자료를 열람할 권한이 없습니다.':response.status===404?'개체 자료를 찾을 수 없습니다.':'개체 자료를 불러오지 못했습니다. 다시 시도해 주세요.');
@@ -32,6 +35,9 @@ async function request(path:string,signal:AbortSignal):Promise<unknown>{
 }
 function failure(error:unknown){return error instanceof Error && ['로그인이 필요합니다.','개체 자료를 열람할 권한이 없습니다.','개체 자료를 찾을 수 없습니다.'].includes(error.message)?error.message:'개체 자료를 불러오지 못했습니다. 다시 시도해 주세요.';}
 export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANIMAL_FILTERS}:{actorLabel:string;initialPage:DomainAnimalPage;initialFilters?:DomainAnimalFilters}){
+ const [visibleColumns,setVisibleColumns]=useState({species:true,modified:true}),[columnsExpanded,setColumnsExpanded]=useState(false);const columnsId=useId(),columnsToggle=useRef<HTMLButtonElement>(null);
+ // Keep screen-local choices across filters/pages and detail/back; reset for a different actor.
+ useEffect(()=>{setVisibleColumns({species:true,modified:true});setColumnsExpanded(false);},[actorLabel]);
  const [filters,setFilters]=useState<DomainAnimalFilters>({...initialFilters}),[query,setQuery]=useState(initialFilters.q),[page,setPage]=useState<DomainAnimalPage|null>(initialPage),[retry,setRetry]=useState(0);
  const [loading,setLoading]=useState(false),[error,setError]=useState<string|null>(null),[selected,setSelected]=useState<string|null>(null),[detail,setDetail]=useState<DomainAnimalDetail|null>(null),[detailLoading,setDetailLoading]=useState(false),[detailError,setDetailError]=useState<string|null>(null);
  const first=useRef(true),listGeneration=useRef(0),detailGeneration=useRef(0),listController=useRef<AbortController|null>(null),detailController=useRef<AbortController|null>(null),listStale=useRef(false);
@@ -62,10 +68,13 @@ export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANI
    </section>:<section aria-label="개체 목록">
     <form aria-label="개체 이름 검색" className="animal-workspace__search" onSubmit={event=>{event.preventDefault();setFilters(current=>({...current,q:query.trim(),offset:0}));}}><label htmlFor="animal-name-search">이름 검색</label><input id="animal-name-search" type="search" maxLength={120} value={query} onChange={event=>setQuery(event.target.value)}/><button type="submit" className="button">검색</button></form>
     <div className="animal-workspace__filters">{(['protection','adoption','application','publication','publicTab'] as const).map(key=><label key={key}>{filterLabels[key]}<select value={filters[key]} onChange={event=>setFilters(current=>({...current,[key]:event.target.value,offset:0}))}><option value="">전체</option>{Object.entries(labels[key]).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>)}</div>
+    <div className="animal-grid__columns"><button ref={columnsToggle} type="button" className="button animal-grid__columns-toggle" aria-expanded={columnsExpanded} aria-controls={columnsId} onClick={()=>setColumnsExpanded(value=>!value)}>표시할 열</button>
+     <fieldset id={columnsId} className="animal-grid__columns-options" hidden={!columnsExpanded} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();setColumnsExpanded(false);columnsToggle.current?.focus();}}}><legend>표시할 열</legend>{([{id:'species',label:'종'},{id:'modified',label:'수정일'}] as const).map(({id,label})=><label key={id}><input type="checkbox" checked={visibleColumns[id]} onChange={event=>{const checked=event.target.checked;setVisibleColumns(current=>({...current,[id]:checked}));}}/>{label}</label>)}</fieldset>
+    </div>
     {filters.publicTab && <p className="animal-workspace__help">선택한 공개 목록에 속하는 개체를 이름순으로 확인합니다.</p>}
     {loading && <p role="status" aria-label="개체 목록 상태">개체 자료를 불러오는 중…</p>}
     {error && <div><p role="alert">{error}</p><button type="button" className="button" onClick={()=>setRetry(value=>value+1)}>다시 불러오기</button></div>}
-    {page && <><p className="animal-workspace__count">총 {page.total}마리 · {Math.floor(page.offset/24)+1}페이지</p>{page.items.length===0?<p role="status">조건에 맞는 개체가 없습니다.</p>:<table className="animal-workspace__table" aria-label="개체 목록"><thead><tr>{['이름','종','보호 상태','입양 상태','입양 신청 상태','공개 상태','상세'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{page.items.map(row=><tr key={row.id}><td data-label="이름">{row.name}</td><td data-label="종">{species(row.species)}</td><td data-label="보호 상태">{labels.protection[row.protection]}</td><td data-label="입양 상태">{labels.adoption[row.adoption]}</td><td data-label="입양 신청 상태">{labels.application[row.application]}</td><td data-label="공개 상태">{labels.publication[row.publication]}</td><td><button type="button" className="button" aria-label={row.name+' 상세 보기'} onClick={()=>void open(row.id)}>상세 보기</button></td></tr>)}</tbody></table>}
+    {page && <><p className="animal-workspace__count">총 {page.total}마리 · {Math.floor(page.offset/24)+1}페이지</p>{page.items.length===0?<p role="status">조건에 맞는 개체가 없습니다.</p>:<table className="animal-workspace__table" aria-label="개체 목록"><thead><tr>{['이름',...(visibleColumns.species?['종']:[]),'보호 상태','입양 상태','입양 신청 상태','공개 상태',...(visibleColumns.modified?['수정일']:[]),'상세'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{page.items.map(row=><tr key={row.id}><td data-label="이름">{row.name}</td>{visibleColumns.species && <td data-label="종">{species(row.species)}</td>}<td data-label="보호 상태">{labels.protection[row.protection]}</td><td data-label="입양 상태">{labels.adoption[row.adoption]}</td><td data-label="입양 신청 상태">{labels.application[row.application]}</td><td data-label="공개 상태">{labels.publication[row.publication]}</td>{visibleColumns.modified && <td data-label="수정일">{modified(row.updatedAt)}</td>}<td><button type="button" className="button" aria-label={row.name+' 상세 보기'} onClick={()=>void open(row.id)}>상세 보기</button></td></tr>)}</tbody></table>}
       <nav className="animal-workspace__pagination" aria-label="개체 목록 페이지"><button type="button" className="button" disabled={page.offset===0} onClick={()=>setFilters(current=>({...current,offset:Math.max(0,page.offset-24)}))}>이전 페이지</button><button type="button" className="button" disabled={!page.hasMore} onClick={()=>setFilters(current=>({...current,offset:page.offset+24}))}>다음 페이지</button></nav>
     </>}
    </section>}
