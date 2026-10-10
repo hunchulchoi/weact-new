@@ -147,7 +147,8 @@ final class CmsCreate
                 || $finalRevision->post_excerpt!=='' || (string)get_post_meta($revision,'_weact_next_cms_revision_featured',true)!=='0')throw new \RuntimeException('Final creation history changed');
             if($wpdb->query('COMMIT')===false)throw new \RuntimeException('Creation commit failed');$transaction=false;$committed=true;
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
-            try{if(class_exists(CmsSearch::class)){ $version=get_post_meta($id,'_weact_next_cms_effect_pending',true);CmsSearch::service()->enqueue($id,get_post($id),false,null);delete_post_meta($id,'_weact_next_cms_effect_pending',$version); }}catch(\Throwable $ignored){}
+            // A versioned worker handles search after COMMIT; enqueue does not acknowledge completion.
+            if(class_exists(CmsEffects::class))try{CmsEffects::enqueue($id);}catch(\Throwable $ignored){}
             return CmsBridge::detail(['resource'=>$input['resource'],'id'=>$id]);
         }catch(\Throwable $e){return CmsMutation::error('SOURCE_UNAVAILABLE',503);}
         finally{

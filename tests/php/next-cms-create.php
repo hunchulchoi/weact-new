@@ -4,7 +4,7 @@ namespace {
 class WP_Error {function __construct(public string $code,public string $message,public array $data=[]){} }
 class WP_Post {public int $ID=0,$post_author=0,$post_parent=0;public string $post_type='weact_story',$post_status='draft',$post_title='',$post_content='',$post_excerpt='',$post_name='',$post_password='',$post_date='',$post_date_gmt='';}
 function is_wp_error($v){return$v instanceof WP_Error;}
-$actor=7;$allowed=true;$expired=false;$lateRevoke=false;$grantExpired=false;$posts=[];$meta=[];$options=[];$revisions=[];$evicted=[];$nextId=100;
+$actor=7;$allowed=true;$expired=false;$lateRevoke=false;$grantExpired=false;$posts=[];$meta=[];$options=[];$revisions=[];$evicted=[];$nextId=100;$effectCalls=[];
 $grant=['version'=>1,'run'=>'a1421946-9047-4c01-b648-994433365967','resources'=>['stories.rescue'],'expiresAt'=>time()+1800];
 function get_current_user_id(){return$GLOBALS['actor'];}function wp_get_environment_type(){return'staging';}
 function get_user_meta($id,$key,$single){return$key==='_weact_next_cms_fixture_create_grant'?$GLOBALS['grant']:'';}
@@ -29,7 +29,8 @@ define('ARRAY_A','ARRAY_A');$wpdb=new CreateDb();putenv('WEACT_NEXT_CMS_BRIDGE_E
 $checks=0;function check($v,$label){$GLOBALS['checks']++;if(!$v)throw new RuntimeException($label);}
 }
 namespace Weact {
-class CmsBridge {static function creationPermission($r){return$GLOBALS['allowed']?true:new \WP_Error('FORBIDDEN','',['status'=>403]);}static function refreshSession(){return$GLOBALS['expired']?new \WP_Error('AUTH_REQUIRED','',['status'=>401]):['actor'=>['id'=>$GLOBALS['actor']]];}static function detail($q){$p=\get_post($q['id']);return['id'=>'wp:'.$p->ID,'title'=>$p->post_title,'html'=>$p->post_content,'status'=>$p->post_status,'resource'=>$q['resource']];}}
+class CmsBridge {static function version($p){return 'sha256:'.hash('sha256',serialize([$p,\get_post_meta($p->ID,'_weact_next_cms_version',true)]));}static function creationPermission($r){return$GLOBALS['allowed']?true:new \WP_Error('FORBIDDEN','',['status'=>403]);}static function refreshSession(){return$GLOBALS['expired']?new \WP_Error('AUTH_REQUIRED','',['status'=>401]):['actor'=>['id'=>$GLOBALS['actor']]];}static function detail($q){$p=\get_post($q['id']);return['id'=>'wp:'.$p->ID,'title'=>$p->post_title,'html'=>$p->post_content,'status'=>$p->post_status,'resource'=>$q['resource']];}}
+class CmsEffects {static function enqueue($id){$GLOBALS['effectCalls'][]=[$id,end($GLOBALS['wpdb']->queries)];throw new \RuntimeException('private scheduler failure');}}
 class Cms {const TYPES=['weact_story','weact_page'];static function syncPost($id,$p,$update,$strict=false){if($GLOBALS['wpdb']->failProjection)throw new \RuntimeException('Private SQL');$uuid=\get_post_meta($id,'_weact_public_id',true);$GLOBALS['wpdb']->projections[$uuid]=['public_id'=>$uuid,'title'=>$p->post_title,'body_html'=>$p->post_content,'publication_status'=>'draft','author_ref'=>'wp:'.$p->post_author,'version'=>1];}}
 }
 namespace {
@@ -41,9 +42,12 @@ $input=['resource'=>'stories.rescue','title'=>'새 소식 🐶','category'=>'res
 check(C::canCreate('stories.rescue'),'scoped creation grant');check(!C::canCreate('about'),'page cannot be duplicated');
 $result=C::create($input);check(is_array($result) && $result['html']==='<p></p>' && $result['status']==='draft','native blank draft allocated');
 $id=(int)substr($result['id'],3);check($posts[$id]->post_author===7 && $meta[$id]['_weact_board_tab']==='rescue','owner/category assigned on server');
+check($meta[$id]['_weact_next_cms_effect_pending']===Weact\CmsBridge::version($posts[$id]),'creation keeps committed outbox when scheduler throws');
+check($effectCalls===[[$id,'COMMIT']],'creation enqueues recovery only after commit');
 check($meta[$id]['_weact_next_cms_version']===1 && count($revisions)===1,'initial counter and native revision');
 check($meta[$id]['_weact_next_cms_original_snapshot']['html']==='<p></p>' && $meta[$id]['_weact_next_cms_original_snapshot']['featuredId']===0,'initial immutable snapshot');
 $count=count($posts);check(C::create(array_reverse($input,true))['id']===$result['id'] && count($posts)===$count,'same UUID creates once with stable key order');
+check(count($effectCalls)===1,'creation receipt replay does not enqueue duplicate effect');
 $posts[$id]->post_title='나중에 수정';check(C::create($input)['title']==='나중에 수정','replay returns current existing draft');
 $conflict=$input;$conflict['title']='다른 요청';check(C::create($conflict)->data['status']===409 && count($posts)===$count,'same UUID different request conflicts');
 $next=$input;$next['mutationId']='d1421946-9047-4c01-b648-994433365967';

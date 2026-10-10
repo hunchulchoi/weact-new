@@ -19,8 +19,8 @@ class WP_Query {
 }
 $posts=$meta=$options=$hooks=$events=$trace=$rows=[];
 $assertions=0; $analysisCalls=0; $indexCalls=0; $removeCalls=0;
-$duringAnalysis=$duringLock=$duringDml=$duringQuery=$beforePlan=$lockCasRace=null;
-$sqlFailure=false; $indexReturn=null; $markerFailure=false; $queryFailure=false;
+$duringAnalysis=$duringLock=$duringDml=$duringQuery=$beforePlan=$lockCasRace=$duringRemove=$duringMetaDelete=null;
+$sqlFailure=false; $indexReturn=null; $markerFailure=false; $queryFailure=false; $removeFailure=false; $deleteFailure=false;
 function check(bool $ok,string $message): void { global $assertions; ++$assertions; if(!$ok)throw new RuntimeException($message); }
 function throws(callable $call,string $message): void { try{$call();}catch(Throwable $error){check(true,$message);return;}throw new RuntimeException($message); }
 function add_filter($name,$callback,$priority=10,$args=1): void { global $hooks; $hooks[$name][$priority][]=$callback; }
@@ -33,7 +33,7 @@ function clean_post_cache($id): void {}
 function wp_cache_delete(...$args): void {}
 function get_post_meta($id,$key,$single=true) { global $meta; return $meta[$id][$key]??''; }
 function update_post_meta($id,$key,$value) { global $meta,$markerFailure,$wpdb; $wpdb->last_error=''; if($markerFailure && $key==='_weact_search_digest')return false; $meta[$id][$key]=$value; return true; }
-function delete_post_meta($id,$key) { global $meta,$wpdb; apply_filters('query','DELETE FROM fixture_postmeta'); unset($meta[$id][$key]); $wpdb->last_error=''; return true; }
+function delete_post_meta($id,$key) { global $meta,$wpdb,$deleteFailure,$duringMetaDelete; apply_filters('query','DELETE FROM fixture_postmeta'); if(!$deleteFailure)unset($meta[$id][$key]); $wpdb->last_error=''; if($duringMetaDelete){$hook=$duringMetaDelete;$duringMetaDelete=null;$hook($id,$key);} return !$deleteFailure; }
 function get_option($key,$default=false) { global $options; return apply_filters('pre_option_'.$key,false)!==false?apply_filters('pre_option_'.$key,false):($options[$key]??$default); }
 function add_option($key,$value,$deprecated='',$autoload=false): bool { global $options,$duringLock; if(array_key_exists($key,$options))return false; $options[$key]=$value; if($duringLock){$hook=$duringLock;$duringLock=null;$hook();} return true; }
 function delete_option($key): bool { global $options; unset($options[$key]); return true; }
@@ -67,7 +67,7 @@ class FakeDb {
     }
 }
 $wpdb=new FakeDb();
-function relevanssi_remove_doc($id,$links=false): void { global $rows,$trace,$removeCalls,$wpdb; apply_filters('query','DELETE FROM fixture_relevanssi'); ++$removeCalls; $trace[]='DELETE'; $rows=[]; $wpdb->last_error=''; }
+if(($argv[1]??'')!=='remove-missing'){function relevanssi_remove_doc($id,$links=false): void { global $rows,$trace,$removeCalls,$wpdb,$removeFailure,$duringRemove; apply_filters('query','DELETE FROM fixture_relevanssi'); ++$removeCalls; $trace[]='DELETE'; if($removeFailure)$wpdb->last_error='fixture remove failed';else{$rows=[];$wpdb->last_error='';} if($duringRemove)$duringRemove(); }}
 function relevanssi_index_doc($input,$removeFirst=false,$fields='',$bypass=false) {
     global $indexCalls,$trace,$duringDml,$beforePlan,$sqlFailure,$indexReturn,$wpdb,$rows;
     ++$indexCalls;
@@ -112,11 +112,11 @@ require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsSearch.php';
 \Weact\CmsSearch::register();
 function seed(): void {
     global $posts,$meta,$options,$events,$trace,$rows,$analysisCalls,$indexCalls,$removeCalls,$wpdb;
-    global $duringAnalysis,$duringLock,$duringDml,$duringQuery,$beforePlan,$lockCasRace,$sqlFailure,$indexReturn,$markerFailure,$queryFailure;
+    global $duringAnalysis,$duringLock,$duringDml,$duringQuery,$beforePlan,$lockCasRace,$duringRemove,$duringMetaDelete,$sqlFailure,$indexReturn,$markerFailure,$queryFailure,$removeFailure,$deleteFailure;
     $posts=[1=>new WP_Post()];$meta=[1=>['_weact_public_id'=>'11111111-1111-4111-8111-111111111111','_weact_search_digest'=>'previous-digest','_weact_search_pending'=>'1']];
     $options=$events=$trace=[];$rows=[['term'=>'previous','title'=>1,'content'=>0,'excerpt'=>0]];
     $analysisCalls=$indexCalls=$removeCalls=0;$wpdb->last_error='';
-    $duringAnalysis=$duringLock=$duringDml=$duringQuery=$beforePlan=$lockCasRace=null;$sqlFailure=$markerFailure=$queryFailure=false;$indexReturn=null;
+    $duringAnalysis=$duringLock=$duringDml=$duringQuery=$beforePlan=$lockCasRace=$duringRemove=$duringMetaDelete=null;$sqlFailure=$markerFailure=$queryFailure=$removeFailure=$deleteFailure=false;$indexReturn=null;
 }
 function service(): \Weact\CmsSearch {
     return new \Weact\CmsSearch(new \Weact\Nori('https://search.invalid',static function($body){
@@ -146,8 +146,9 @@ if($case==='prepared'){
     check(get_post_meta(1,'_weact_search_digest')==='previous-digest' && get_post_meta(1,'_weact_search_pending')==='1','Previous digest and pending retained');
     check($options===[],'Preflight failure never creates a lock');
 }elseif($case==='private'){
-    foreach(['draft','private','future','pending','trash','auto-draft']as$status){seed();$posts[1]->post_status=$status;check(!$search->index(1),'Nonpublic status refuses indexing');check($removeCalls===1 && $analysisCalls===0 && $rows===[],'Nonpublic fence cleans old rows without analyzer');check(get_post_meta(1,'_weact_search_digest')==='' && get_post_meta(1,'_weact_search_pending')==='','Nonpublic marker removed');}
-    foreach(['password','date','type','missing']as$reason){seed();if($reason==='password')$posts[1]->post_password='locked';if($reason==='date')$posts[1]->post_date_gmt='2999-01-01 00:00:00';if($reason==='type')$posts[1]->post_type='revision';if($reason==='missing')unset($posts[1]);check(!$search->index(1) && $analysisCalls===0,'Other nonpublic fence');}
+    foreach(['draft','private','future','pending','trash','auto-draft']as$status){seed();$posts[1]->post_status=$status;check($search->index(1),'Nonpublic cleanup completion acknowledged');check($removeCalls===1 && $analysisCalls===0 && $rows===[],'Nonpublic fence cleans old rows without analyzer');check(get_post_meta(1,'_weact_search_digest')==='' && get_post_meta(1,'_weact_search_pending')==='','Nonpublic marker removed');}
+    foreach(['password','date','type','missing']as$reason){seed();if($reason==='password')$posts[1]->post_password='locked';if($reason==='date')$posts[1]->post_date_gmt='2999-01-01 00:00:00';if($reason==='type')$posts[1]->post_type='revision';if($reason==='missing')unset($posts[1]);check($search->index(1) && $analysisCalls===0,'Other nonpublic cleanup completes');}
+    seed();$search=service();$posts[1]->post_status='private';$duringRemove=static function(){global $options;check(isset($options['weact_search_lock_1']),'Nonpublic DELETE shares native index lock');};check($search->index(1) && $options===[],'Verified cleanup releases owned lock');
 }elseif($case==='races'){
     $duringAnalysis=static function($n){global $posts;if($n===3)$posts[1]->post_title='edited concurrently';};
     check(!$search->index(1) && $indexCalls===0,'Preflight stale digest refuses DELETE');
@@ -158,6 +159,11 @@ if($case==='prepared'){
     check(get_post_meta(1,'_weact_search_digest')==='' && $options===[],'No marker on raced document after DML');
     seed();$search=service();$beforePlan=static function($post){$post->post_title='native refetch changed';};
     throws(fn()=>$search->index(1),'Refreshed source mismatch must refuse prepared plan');check($options===[],'Throw releases owned lock');
+    seed();$search=service();$posts[1]->post_status='private';$duringLock=static function(){global $posts;$posts[1]->post_status='publish';};check(!$search->index(1) && $removeCalls===0,'Nonpublic to public lock race performs no DELETE');
+    seed();$search=service();$posts[1]->post_status='private';$duringLock=static function(){global $posts;$posts[1]->post_title='new private version';};check(!$search->index(1) && $removeCalls===0,'Changed nonpublic digest before lock cannot clear search');
+    seed();$search=service();$posts[1]->post_status='private';$duringRemove=static function(){global $posts;$posts[1]->post_status='publish';};check(!$search->index(1) && $options===[],'Nonpublic DML transition cannot acknowledge cleanup');
+    seed();$search=service();$posts[1]->post_status='private';$duringMetaDelete=static function(){global $posts;$posts[1]->post_title='new body after marker deletion';};check(!$search->index(1) && $options===[],'Final nonpublic digest change refuses acknowledgment');
+    seed();$search=service();$duringDml=static function(){global $posts,$rows,$removeCalls;$posts[1]->post_status='private';$previous=[$rows,$removeCalls];check(!service()->index(1),'Nonpublic cleanup waits for actual in-flight public DML');check([$rows,$removeCalls]===$previous,'Old public DML and private cleanup never overlap');};check(!$search->index(1),'Old public writer cannot acknowledge newly private document');$duringDml=null;check(service()->index(1) && $rows===[],'Private retry removes raced public rows after shared lock releases');
 }elseif($case==='author'){
     $before=\Weact\CmsSearch::digest($posts[1]);$posts[1]->post_author=8;
     check(\Weact\CmsSearch::digest($posts[1])!==$before,'Author-only change at same timestamp changes digest');
@@ -166,6 +172,8 @@ if($case==='prepared'){
 }elseif($case==='sql'){
     $sqlFailure=true;throws(fn()=>$search->index(1),'Native hidden INSERT error must fail closed');
     check(get_post_meta(1,'_weact_search_digest')==='' && $options===[],'Failed native SQL cannot retain digest; lock released');
+    seed();$search=service();$posts[1]->post_status='private';$removeFailure=true;throws(fn()=>$search->index(1),'Nonpublic remove SQL failure propagates');check($options===[] && $rows!==[],'Nonpublic failed removal preserves retry proof and releases lock');
+    seed();$search=service();$posts[1]->post_status='private';$deleteFailure=true;throws(fn()=>$search->index(1),'Nonpublic metadata readback failure propagates');check($options===[],'Nonpublic metadata failure releases lock');
 }elseif($case==='force'){
     $digest=\Weact\CmsSearch::digest($posts[1]);$meta[1]['_weact_search_digest']=$digest;
     $sqlFailure=true;throws(fn()=>$search->index(1,true),'Forced native SQL failure must throw');
@@ -180,6 +188,16 @@ if($case==='prepared'){
     seed();$search=service();$options['weact_search_lock_1']=['token'=>'old-owner','expires'=>time()-1];check($search->index(1) && $options===[],'Expired lock reclaimed and released');
     seed();$search=service();$options['weact_search_lock_1']=['token'=>'old-owner','expires'=>time()-1];$lockCasRace=static function($key){global $options;$options[$key]=['token'=>'new-owner','expires'=>time()+30];};check(!$search->index(1) && $options['weact_search_lock_1']['token']==='new-owner','Expired lock CAS preserves competing owner');
     seed();$search=service();$duringDml=static function(){global $options;$options['weact_search_lock_1']=['token'=>'other-owner','expires'=>time()+30];};check($search->index(1) && $options['weact_search_lock_1']['token']==='other-owner','Finally never deletes another token');
+    seed();$search=service();$posts[1]->post_status='private';$options['weact_search_lock_1']=['token'=>'public-writer','expires'=>time()+30];$before=[$rows,$meta];check(!$search->index(1) && $removeCalls===0 && $analysisCalls===0,'Live public writer prevents nonpublic destructive cleanup');check([$rows,$meta]===$before && $options['weact_search_lock_1']['token']==='public-writer','Busy nonpublic cleanup preserves all state');
+    seed();$search=service();$posts[1]->post_status='private';$options['weact_search_lock_1']=['token'=>'expired-writer','expires'=>time()-1];check($search->index(1) && $options===[],'Nonpublic cleanup reclaims expired lock');
+    seed();$search=service();$duringDml=static function(){global $lockCasRace;$lockCasRace=static function($key){global $options;$options[$key]=['token'=>'new-owner-at-release','expires'=>time()+30];};};check($search->index(1) && ($options['weact_search_lock_1']['token']??null)==='new-owner-at-release','Release CAS preserves owner replacing just-read token');
+    seed();$search=service();$duringLock=static function(){global $meta,$posts,$sqlFailure;$meta[1]['_weact_search_digest']=\Weact\CmsSearch::digest($posts[1]);$sqlFailure=true;};check($search->index(1),'First writer completion during analysis remains successful after acquiring lock');check($indexCalls===0 && $removeCalls===0,'Duplicate worker does not DELETE or INSERT an already completed index');check(get_post_meta(1,'_weact_search_digest')===\Weact\CmsSearch::digest($posts[1]) && get_post_meta(1,'_weact_search_pending')==='' && $options===[],'Duplicate completion preserves matching digest, clears pending, releases lock');
+    seed();$search=service();$meta[1]['_weact_search_digest']=\Weact\CmsSearch::digest($posts[1]);$options['weact_search_lock_1']=['token'=>'private-cleanup','expires'=>time()+30];$snapshot=[$rows,$meta,$options];check(!$search->index(1),'Initially matching public digest cannot acknowledge during private cleanup lock');check([$rows,$meta,$options]===$snapshot && $analysisCalls===0 && $indexCalls===0 && $removeCalls===0,'Busy matching fast path preserves all state and never analyzes');
+    seed();$search=service();$meta[1]['_weact_search_digest']=\Weact\CmsSearch::digest($posts[1]);$duringLock=static function(){global $posts;$posts[1]->post_status='private';};check(!$search->index(1) && $analysisCalls===0 && $options===[] && get_post_meta(1,'_weact_search_pending')==='1','Initially matched lock status race refuses acknowledgement without clearing pending');
+    seed();$search=service();$meta[1]['_weact_search_digest']=\Weact\CmsSearch::digest($posts[1]);$duringLock=static function(){global $posts;$posts[1]->post_title='new source under matching fast path';};check(!$search->index(1) && $analysisCalls===0 && $options===[] && get_post_meta(1,'_weact_search_pending')==='1','Initially matched source race refuses acknowledgement');
+    seed();$search=service();$meta[1]['_weact_search_digest']=\Weact\CmsSearch::digest($posts[1]);check($search->index(1) && $analysisCalls===0 && $indexCalls===0 && $removeCalls===0 && $options===[] && get_post_meta(1,'_weact_search_pending')==='','Unchanged matched fast path completes under shared lock without analysis or native DML');
+}elseif($case==='remove-missing'){
+    $posts[1]->post_status='private';throws(fn()=>$search->index(1),'Missing remove function cannot acknowledge cleanup');check($removeCalls===0 && $analysisCalls===0 && get_post_meta(1,'_weact_search_digest')==='previous-digest','Missing remover preserves state without network');
 }elseif($case==='queue'){
     $search->enqueue(1,$posts[1],true,null);$search->enqueue(1,$posts[1],true,null);check(count($events)===1 && $analysisCalls===0 && $indexCalls===0,'Native save queues once without analyzer/DML');
     $duringAnalysis=static function(){throw new RuntimeException('fixture offline');};foreach(range(0,3)as$attempt)$search->runQueued(1,$attempt);

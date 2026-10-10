@@ -1,6 +1,6 @@
-# Next CMS 저장 경로 — CP56–68
+# Next CMS 저장 경로 — CP56–69
 
-기준: `feat/next-cms`, 2026-10-10. 관련 Plane: WK158999-53 / 54 / 57 / 58.
+기준: `feat/next-cms`, 2026-10-10. 관련 Plane: WK158999-53 / 54 / 57 / 58 / 62.
 
 ## 적용 범위
 
@@ -86,7 +86,7 @@ local·GMT 날짜/요약·source identity를 보존한다. 새 전/후 리비전
 COMMIT 직전 복원 grant·온라인 정책/토큰·원문 identity/snapshot·선택한 리비전 hash·
 모든 사진 proof를 다시 검증한다. 실패 시 원자 롤백 후 신규 리비전, 선택한 리비전,
 owner 및 검사한 사진 캐시를 비운다. native hooks/프로젝션과 COMMIT 뒤 검색 예약은
-기존 저장 경로와 같다. 외부 검색 후처리 실패의 재처리는 별도 후속이다.
+기존 저장 경로와 같다. fixture의 검색 후처리 실패는 아래 CP69 계약으로 재처리한다.
 
 미리보기 본문은 별도 복원 권한을 확인한 뒤 반환하며 마지막 private scan 뒤 온라인
 권한과 현재 글 버전을 다시 확인한다. Next는 inert preview로 정제하여 이미지/URL을
@@ -111,7 +111,7 @@ owner 및 검사한 사진 캐시를 비운다. native hooks/프로젝션과 COM
 7. 최초 원문의 제목·본문·요약을 `_weact_next_cms_original_snapshot`에 한 번만 보존. CP62 신규 snapshot은 version2이며 native 대표사진 ID도 보존한다. 기존 snapshot은 변경하지 않는다.
 8. 수정 전 네이티브 리비전, 허용된 정본 상태/날짜와 선택적 native 대표사진 갱신, 엄격한 도메인 프로젝션 동기화, 수정 후 리비전을 저장. bridge가 관리하는 각 리비전에는 `_weact_next_cms_revision_featured`도 기록한다.
 9. 증가하는 버전 카운터, 최근 20건의 요청 영수증, 검색 후처리 마커를 같은 트랜잭션에 기록.
-10. COMMIT 후 검색 예약을 처리. 성공 시 일치하는 마커만 제거. 후처리 실패가 이미 커밋된 정본의 실패로 표시되지 않게 한다.
+10. COMMIT 후 버전별 검색 작업을 예약하고 마커를 유지한다. 실제 색인/비공개 제거를 검증한 worker만 일치하는 마커를 제거한다. 후처리 실패가 이미 커밋된 정본의 실패로 표시되지 않게 한다.
 
 SQL·리비전·프로젝션·메타·COMMIT 실패는 롤백한다. 부모 글, 생성된 리비전과 메타 객체 캐시 및 옵션 캐시를 제거한다. DB 연결이 끊긴 경우에는 예외를 받아 동일 SQL이 새 autocommit 연결에서 실행되는 것을 막는다.
 
@@ -121,7 +121,7 @@ SQL·리비전·프로젝션·메타·COMMIT 실패는 롤백한다. 부모 글,
 
 - 기본 `save_post`의 `Cms::syncPost`(30)를 이 요청 동안 해제하고 트랜잭션 안에서 한 번 명시적으로 호출한다. finally에서 복구한다.
 - `Cms::syncPost(..., strict:true)`는 실패를 예외로 전달하고 전역 동기화 오류 옵션을 지우지 않는다.
-- `CmsSearch::enqueue`(100)는 커밋 후 명시적으로 호출한다. Nori 원격 호출은 이 정본 트랜잭션에서 실행하지 않는다.
+- controlled writer는 커밋 후 `CmsEffects::enqueue`만 호출한다. 버전 없이 보관한 과거 비공개 snapshot의 `CmsSearch::enqueue`가 새 공개 색인을 지우지 않도록 직접 호출을 제거했다. Nori 원격 호출은 정본 트랜잭션에서 실행하지 않는다.
 - `CmsMedia::stripSavedNonces`(20)는 계속 적용된다. 저장 결과가 받아들인 제목·본문 바이트와 다르면 롤백한다.
 - 수동 리비전 생성 동안 WP의 공백 정규화에 따른 변경 생략을 해제한다. 공백만 바뀐 본문도 정확한 리비전을 만든다.
 - CP64에서는 검증한 평문 제목의 bare ampersand를 KSES가 엔티티로 바꾸는 경우, 해당 owner와 자식 리비전의 `wp_insert_post_data` 안에서 알려진 KSES 결과만 원래 평문으로 되돌린다. 임의 훅의 다른 변형은 되돌리지 않고 정본 바이트 검사에서 거절한다. 본문 필터는 그대로 적용하며 finally에서 제목 필터를 제거한다.
@@ -139,7 +139,7 @@ SQL·리비전·프로젝션·메타·COMMIT 실패는 롤백한다. 부모 글,
 
 ## 검증 한계
 
-순수 테스트와 stage의 소유 테스트 문서로 동시 저장·재시도·네이티브 오류 주입을 검증한다. 검증 후 테스트 계정·글·리비전·프로젝션을 삭제하고 보존 census를 비교한다. census는 식별자·상태·매체와 DDL의 부분 검증이며 모든 원문을 포함한 백업은 아니다. 정형 사진·갤러리·대표사진·표 및 draft/publish 전환과 managed 내용 복원은 fixture에서 검증한다. 영구 삭제와 검색 후처리 재처리, 고객 쓰기와 G4/G5 컷오버는 후속 범위다.
+순수 테스트와 stage의 소유 테스트 문서로 동시 저장·재시도·네이티브 오류 주입을 검증한다. 검증 후 테스트 계정·글·리비전·프로젝션을 삭제하고 보존 census를 비교한다. census는 식별자·상태·매체와 DDL의 부분 검증이며 모든 원문을 포함한 백업은 아니다. 정형 사진·갤러리·대표사진·표 및 draft/publish 전환과 managed 내용 복원은 fixture에서 검증한다. 검색 재처리는 CP69 fixture에 한정하며 영구 삭제·고아파일 정리·고객 쓰기와 G4/G5 컷오버는 후속 범위다.
 
 
 ## CP67 휴지통·초안 되돌리기
@@ -226,3 +226,43 @@ custom worker는 owner CAS writer로 진입하며 동시 두 worker 중 한 번�
 사진/객체 삭제·승격은 없고 검색 enqueue는 COMMIT 뒤다. public qualification은 private/future의
 공개 본문·목록·검색·사진을 즉시 거절한다. restore/trash는 이 상태에서 닫히며 먼저 초안으로
 전환해야 한다. 실제 고객 쓰기·영구 삭제·OS IME 최종 검수·G4/G5/main 전환은 후속 범위다.
+
+
+## CP69 커밋된 검색 후처리 복구
+
+정본 트랜잭션의 `_weact_next_cms_effect_pending` 값은 그 커밋의 정확한
+`sha256:…` 버전이다. 생성/저장/복원/상태 전환은 커밋 후
+`weact_next_cms_reconcile_effect`의 `[postId,version]` 작업을 1초 뒤 예약한다.
+예약 성공은 완료가 아니므로 마커를 지우지 않는다. 예약 false/error/확인 실패도
+이미 커밋된 성공 receipt를 바꾸지 않으며 마커가 다음 요청에서 복구 근거가 된다.
+
+`CmsEffects`는 같은 stage fixture gate와 단일 run/공개UUID/명시적 활동분류 메타,
+허용된 native 상태, 현재 bridge 버전과 같은 단일 마커를 검사한다. 별도 HTTP 관리
+경로/브라우저 입력은 없다. public source를 색인하는 내부 작업이며 사용자의
+쿠키나 edit 권한을 worker 인증으로 복사하지 않는다. 실제 고객 글은 대상이 아니다.
+
+worker는 기존 Nori/Relevanssi 서비스만 사용한다. 공개 색인과 비공개 제거는
+같은 native index 잠금을 사용한다. 원격 분석은 공개 색인 DELETE 전에 끝내고,
+잠금 획득 후 다른 worker가 이미 같은 digest를 완료했다면 다시 DELETE하지 않는다.
+비공개 제거는 원격 분석 없이 잠금 안에서 fresh 상태/digest 및 메타 readback을 확인한다.
+변경·잠금 충돌·SQL 오류·누락 native 함수는 완료로 인정하지 않는다.
+
+공개 완료는 최신 공개 자격·현재 digest·pending 부재로, 비공개 완료는 digest/pending
+부재와 해당 native ID의 Relevanssi doc/item 행0으로 확인한다. 현재 마커/버전을 다시
+확인한 뒤 post_id와 **BINARY meta_key/meta_value**가 모두 일치하는 조정 메타만
+조건부 DELETE한다. WordPress delete_post_meta(value)는 먼저 선택한 meta_id를 나중에
+삭제하므로 새 값으로 바뀐 행을 지울 수 있어 이 ACK에는 사용하지 않는다. 이 좁은
+SQL CAS와 native lock CAS는 조정 메타/옵션 전용이며 정본 글·본문·리비전 직접 SQL
+쓰기가 아니다. 메타/옵션 캐시를 비우며 새 버전 마커나 다른 worker 토큰을 지우지 않는다.
+
+실패/소비된 이벤트는 여전히 같은 현재 마커일 때만 30초 뒤 다시 예약한다.
+init 복구는 count1행과 최대100 ID를 읽고 30초 슬롯별 페이지를 순환해 뒤쪽 ID도
+검사한다. 영구 cursor/전역 옵션 변경은 없다. disabled/wrong fixture/stale version은
+본문·색인·완료 마커를 바꾸지 않는다. 복구는 WordPress 요청과 cron 실행에 의존하며
+운영 반영시간이나 무중단을 보장하지 않는다. 오래된 작업 이벤트는 실행 시 no-op이고
+완료 시 해당 id/version 이벤트만 정리한다.
+
+정본 상태와 현재 digest가 맞지 않는 검색 후보는 공개 query의 기존 fresh fence로
+제외한다. 따라서 비공개 상태에서 과거 index 행이 정리를 기다리더라도 공개 결과에
+사용하지 않는다. 이 단계는 WP adapter의 검색 신뢰성 보강이며 #61의 WordPress 의존
+없는 새 source/색인 전환, 고아 S3 파일 정리나 고객 권한 컷오버 완료는 아니다.

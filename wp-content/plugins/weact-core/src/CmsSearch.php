@@ -125,25 +125,42 @@ final class CmsSearch
     {
         if(!function_exists('relevanssi_index_doc'))throw new \RuntimeException('Search index unavailable');
         $post=self::fresh($id);if(!Cms::isPublicPost($post)){
-            if(function_exists('relevanssi_remove_doc'))relevanssi_remove_doc($id);delete_post_meta($id,'_weact_search_digest');delete_post_meta($id,'_weact_search_pending');return false;
+            if(!function_exists('relevanssi_remove_doc'))throw new \RuntimeException('Search index unavailable');
+            $digest=$post instanceof \WP_Post?self::digest($post):null;
+            $token=self::acquireLock($id);if($token===null)return false;
+            try{
+                $latest=self::fresh($id);
+                if(Cms::isPublicPost($latest) || ($latest instanceof \WP_Post?self::digest($latest):null)!==$digest)return false;
+                $this->sqlFailed=false;add_filter('query',[$this,'observeSql'],PHP_INT_MAX);global $wpdb;$wpdb->last_error='';
+                relevanssi_remove_doc($id);
+                if($this->sqlFailed || $wpdb->last_error)throw new \RuntimeException('Search index unavailable');
+                delete_post_meta($id,'_weact_search_digest');delete_post_meta($id,'_weact_search_pending');
+                $latest=self::fresh($id);
+                if(Cms::isPublicPost($latest) || ($latest instanceof \WP_Post?self::digest($latest):null)!==$digest)return false;
+                if(get_post_meta($id,'_weact_search_digest',true)!=='' || get_post_meta($id,'_weact_search_pending',true)!=='' || $this->sqlFailed || $wpdb->last_error)throw new \RuntimeException('Search index unavailable');
+                return true;
+            }finally{remove_filter('query',[$this,'observeSql'],PHP_INT_MAX);self::releaseLock($id,$token);}
         }
-        $digest=self::digest($post);if(!$force && get_post_meta($id,'_weact_search_digest',true)===$digest){delete_post_meta($id,'_weact_search_pending');return true;}
+        $digest=self::digest($post);
+        if(!$force && get_post_meta($id,'_weact_search_digest',true)===$digest){
+            $token=self::acquireLock($id);if($token===null)return false;
+            try{
+                $this->sqlFailed=false;add_filter('query',[$this,'observeSql'],PHP_INT_MAX);
+                return $this->matchedCompletion($id,$digest);
+            }finally{remove_filter('query',[$this,'observeSql'],PHP_INT_MAX);self::releaseLock($id,$token);}
+        }
         // Remote analysis completes before the first index DELETE. Stored post text is untouched.
         $plan=clone $post;$plan->post_title=$this->documentTokens($post->post_title);
         $plan->post_excerpt=$this->documentTokens($post->post_excerpt);
         $plan->post_content=$this->documentTokens($post->post_content.' '.self::label($post));
         $latest=self::fresh($id);if(!Cms::isPublicPost($latest) || self::digest($latest)!==$digest)return false;
-        $lock='weact_search_lock_'.$id;$token=wp_generate_uuid4();
-        if(!add_option($lock,['token'=>$token,'expires'=>time()+120],'',false)){
-            $old=get_option($lock);global $wpdb;
-            if(!is_array($old) || !is_int($old['expires']??null) || $old['expires']>=time())return false;
-            $changed=$wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE BINARY option_name=%s AND BINARY option_value=%s",$lock,maybe_serialize($old)));
-            if($changed!==1)return false;wp_cache_delete($lock,'options');
-            if(!add_option($lock,['token'=>$token,'expires'=>time()+120],'',false))return false;
-        }
+        $token=self::acquireLock($id);if($token===null)return false;
         try{
             $latest=self::fresh($id);if(!Cms::isPublicPost($latest) || self::digest($latest)!==$digest)return false;
             $this->sqlFailed=false;add_filter('query',[$this,'observeSql'],PHP_INT_MAX);
+            // A concurrent normal worker may have completed while we analyzed.
+            // Its acknowledged digest must never be destroyed by redundant DML.
+            if(!$force && get_post_meta($id,'_weact_search_digest',true)===$digest)return $this->matchedCompletion($id,$digest);
             delete_post_meta($id,'_weact_search_digest');
             if(get_post_meta($id,'_weact_search_digest',true)!=='' || $this->sqlFailed)throw new \RuntimeException('Search index unavailable');
             $this->plan=$plan;$this->preparedDigest=$digest;$this->indexing=true;self::$activeIndexer=$this;global $wpdb;$n=relevanssi_index_doc($plan,true,'',true);
@@ -152,8 +169,39 @@ final class CmsSearch
             update_post_meta($id,'_weact_search_digest',$digest);delete_post_meta($id,'_weact_search_pending');
             if(get_post_meta($id,'_weact_search_digest',true)!==$digest || $this->sqlFailed || $wpdb->last_error)throw new \RuntimeException('Search index unavailable');return true;
         }finally{
-            remove_filter('query',[$this,'observeSql'],PHP_INT_MAX);$this->indexing=false;self::$activeIndexer=null;$this->plan=null;$this->preparedDigest='';$value=get_option($lock);if(is_array($value) && ($value['token']??null)===$token)delete_option($lock);
+            remove_filter('query',[$this,'observeSql'],PHP_INT_MAX);$this->indexing=false;self::$activeIndexer=null;$this->plan=null;$this->preparedDigest='';self::releaseLock($id,$token);
         }
+    }
+    /** Caller holds the shared lock; even no-op acknowledgement must fence removals. */
+    private function matchedCompletion(int $id,string $digest): bool
+    {
+        $latest=self::fresh($id);
+        if(!Cms::isPublicPost($latest) || self::digest($latest)!==$digest || get_post_meta($id,'_weact_search_digest',true)!==$digest)return false;
+        delete_post_meta($id,'_weact_search_pending');
+        $latest=self::fresh($id);if(!Cms::isPublicPost($latest) || self::digest($latest)!==$digest)return false;
+        global $wpdb;
+        if(get_post_meta($id,'_weact_search_digest',true)!==$digest || get_post_meta($id,'_weact_search_pending',true)!=='' || $this->sqlFailed || $wpdb->last_error)throw new \RuntimeException('Search index unavailable');
+        return true;
+    }
+    private static function acquireLock(int $id): ?string
+    {
+        $lock='weact_search_lock_'.$id;$token=wp_generate_uuid4();
+        if(!add_option($lock,['token'=>$token,'expires'=>time()+120],'',false)){
+            $old=get_option($lock);global $wpdb;
+            if(!is_array($old) || !is_int($old['expires']??null) || $old['expires']>=time())return null;
+            $changed=$wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE BINARY option_name=%s AND BINARY option_value=%s",$lock,maybe_serialize($old)));
+            if($changed!==1)return null;wp_cache_delete($lock,'options');
+            if(!add_option($lock,['token'=>$token,'expires'=>time()+120],'',false))return null;
+        }
+        return $token;
+    }
+    private static function releaseLock(int $id,string $token): void
+    {
+        $lock='weact_search_lock_'.$id;$value=get_option($lock);
+        if(!is_array($value) || ($value['token']??null)!==$token)return;
+        global $wpdb;
+        $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE BINARY option_name=%s AND BINARY option_value=%s",$lock,maybe_serialize($value)));
+        wp_cache_delete($lock,'options');
     }
     public function observeSql($query)
     {

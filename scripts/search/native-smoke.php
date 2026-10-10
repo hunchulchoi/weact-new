@@ -60,7 +60,10 @@ try{
         }
     };
     foreach([$public,$hide,$page,$distractor]as$id)$check($indexOwned($id,true),'Public native morphology index failed');
-    foreach([$draft,$private,$password,$future]as$id)$check(!$indexOwned($id),'Nonpublic native index accepted');
+    foreach([$draft,$private,$password,$future]as$id){
+        $check($indexOwned($id),'Nonpublic native cleanup incomplete');
+        $check((int)$scalar($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}relevanssi WHERE doc=%d OR item=%d",$id,$id))===0,'Nonpublic native index rows retained');
+    }
     foreach($owned as$id=>$snapshot){$post=get_post($id,ARRAY_A,'raw');$check(array_intersect_key($post,$plaintext[$id])===$plaintext[$id],'Native plaintext was replaced with analyzer tokens');}
     $analyzer=new \Weact\Nori(getenv('WEACT_SEARCH_ENDPOINT')?:'');
     $check(in_array('강아지',$analyzer->tokens('강아지가'),true),'Native Nori Korean morphology missing');
@@ -83,7 +86,8 @@ try{
     $after=$urls($search->search($tag.' 강아지가',1,'results'));
     $check(!in_array(\Weact\Cms::link(get_post($hide)),$after,true),'Fresh native state leaked hidden indexed post');
     $check(count($after)===2,'Fresh native hide affected unrelated public fixture results');
-    $check($indexOwned($hide)===false,'Hidden native post index was retained');
+    $check($indexOwned($hide),'Hidden native post cleanup incomplete');
+    $check((int)$scalar($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}relevanssi WHERE doc=%d OR item=%d",$hide,$hide))===0,'Hidden native post index rows retained');
     $check(get_post_meta($hide,'_weact_search_digest',true)==='','Hidden native search marker retained');
     // Use the full public corpus so per-candidate queries cannot hide behind the small fixture set.
     $beforeQueries=(int)$wpdb->num_queries;

@@ -317,8 +317,10 @@ final class CmsMutation
             }
             if($wpdb->query('COMMIT')===false)throw new \RuntimeException('Commit failed');$transaction=false;$committed=true;
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
-            try { CmsSearch::service()->enqueue($id,get_post($id),true,$before);delete_post_meta($id,'_weact_next_cms_effect_pending',$version); }
-            catch(\Throwable $e){ /* canonical receipt still proves success; marker remains for reconciliation */ }
+            // The versioned worker is the only search handoff: a delayed old nonpublic enqueue
+            // could otherwise remove a newer publication's already acknowledged index.
+            // Keep the transactional marker until search readback succeeds.
+            if(class_exists(CmsEffects::class))try{CmsEffects::enqueue($id);}catch(\Throwable $ignored){}
             if(class_exists(CmsVisibility::class))try{CmsVisibility::afterCommit($oldPlan,$nextPlan);}catch(\Throwable $e){ /* committed schedule metadata is the durable outbox */ }
             return CmsBridge::detail(['resource'=>$input['resource'],'id'=>$id]);
         } catch(\Throwable $e){

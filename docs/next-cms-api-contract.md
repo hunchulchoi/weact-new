@@ -361,3 +361,16 @@ PHP: `.../detail?resource=stories.rescue&id=10`
   아니고 지정한 owner/resource 외 객체를 읽을 수 없다. 원시 쿠키/nonce는 예약 plan에 없다.
 - 미발행 본문/목록/검색/공개 사진은 차단된다. 승인된 관리자만 본문·현재 saved 사진을 읽는다.
   비공개/예약 이력은 제목·시간 목록만 읽으며 선택 본문 preview/restore는 닫혀 있다.
+
+
+## CP69 검색 후처리와 저장 성공
+
+- 공개 API/EditorDocument 계약은 바뀌지 않는다. 생성/저장/복원/상태 전환 성공은
+  정본 COMMIT receipt로 결정되며 검색 예약/분석 실패가 그 성공을 취소하지 않는다.
+- 커밋된 정확한 버전의 pending marker는 실제 색인 또는 비공개 행 제거 확인까지 유지한다.
+  native 내부 `[postId,version]` worker만 처리하며 새 브라우저/관리자 재처리 route는 없다.
+- stage fixture gate가 열린 지정 활동 글만 복구한다. stale 작업은 새 marker를 지우지 않고
+  비공개/현재 digest 불일치 후보는 공개 검색에서 제외한다. 상세 계약은
+  `next-cms-write-paths.md`의 CP69를 따른다.
+- 기존 Nori/Relevanssi WP adapter를 사용한다. 독립된 검색 source 전환과 운영 반영시간
+  검수, 고아파일 삭제, 실제 고객 쓰기/G4/G5는 별도 후속이다.

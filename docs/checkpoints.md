@@ -983,3 +983,52 @@
   복구하고 ready 및 runtime flags를 확인했다. SQL/본문/쿠키/토큰을 artifact에 저장하지 않았다.
 - 실제 고객 쓰기·OS IME 최종 검수·orphan/검색 후처리 재처리 및 main/G4/G5 전환은 후속이다.
   checkpoint 완료로 관련 전체 이슈를 완료 표시하지 않는다.
+
+
+## CP69 — 커밋된 검색 후처리 복구 (2026-10-10)
+
+- #50/#53/#54/#62, `feat/next-cms`. 검색 작업 예약만으로 완료 마커를 지우던 경로를
+  내구성 있는 버전별 복구 worker로 바꿨다. 생성/저장/복원/상태 전환의 성공 receipt는
+  정본 COMMIT으로 결정하고 scheduler/Nori 장애가 그 성공을 취소하지 않는다.
+- 검색 handoff는 정확한 `[postId,version]`만 사용한다. 오래된 비공개 snapshot의 직접
+  legacy enqueue가 새 공개 색인을 지우는 경합을 리뷰에서 찾아 controlled writer에서
+  직접 호출을 제거했다. 실제 index/delete readback까지 transactional marker를 유지한다.
+- 같은 stage fixture gate, 명시적 단일 활동분류/run/publicUUID/마커, 현재 bridge 버전을
+  확인한다. 고객 글·중복/변형 메타·stale 작업·disabled는 처리하지 않는다. HTTP 재처리
+  route나 쿠키/사용자 권한 복제는 없다. worker는 정본 본문/상태/날짜/버전/이력을 수정하지 않는다.
+- 공개 색인과 비공개 제거에 같은 native 잠금을 사용한다. 잠금 충돌/중간 상태 변경은
+  완료로 인정하지 않는다. 두 public worker가 같은 digest를 읽고 분석했더라도 잠금 뒤
+  이미 완료된 digest를 다시 DELETE하지 않는다. 일치 digest의 초기 빠른 경로도 잠금을 확인한다.
+- 공개는 최신 공개 자격/현재 digest/pending 부재, 비공개는 digest/pending 부재 및 native
+  doc/item 행0을 확인한다. exact id+BINARY key/value 조정 메타 CAS로만 마커를 삭제하고
+  metadata cache를 비운다. native metadata API의 선행 ID 선택 후 교체 행 삭제 경합을 피한다.
+  잠금 해제도 exact token/value CAS로 변경했다. 정본 WP post 직접 SQL 쓰기는 없다.
+- 실패/소비된 이벤트는 같은 현재 버전일 때30초 retry, 누락 이벤트는 count1행+최대100 ID를
+  30초 슬롯의 페이지 순환으로 복구한다. 다른 버전 마커·이벤트·worker 토큰은 지우지 않는다.
+  전역 cursor/옵션/DDL/S3 쓰기는 없고 실제 복구는 요청/cron 실행에 의존한다.
+- TDD RED→GREEN: CP68 원본 writer에 새 완료 마커 보존/COMMIT 뒤 handoff 테스트를 실행해
+  생성/저장 RED를 확인했다. 공개/비공개 잠금·중복 DML·잠금 해제 CAS·SQL/네트워크 실패와
+  새 버전 ACK 경합, 301개 owner의100개 제한 페이지 순환 테스트를 추가했다.
+- 최종 PHP8.2 Next CMS26 suite GREEN: effects172/저장47/생성37, lifecycle mutation72/
+  visibility mutation112/trash mutation92/restore87 및 기존 미디어·본문·권한 회귀.
+  검색15 tests 및 추가 remover 누락2 assertions, PHP11파일 lint, fixture protocol2 GREEN.
+  Node24.21.0 전체60파일1,168 tests 및 TypeScript GREEN. Linux 컨테이너에 host의 macOS
+  node_modules를 연결한 첫 시도는 native binding 초기화에 실패해 별도 artifact로 보존하고,
+  같은 고정 버전의 host Node에서 전체 검증했다. Next 소스/HTTP 계약 변경은 없다.
+- 첫 stage73.785초 PASS 뒤 private missing-event repair를 추가한 새 실행61.717초 PASS.
+  canonical writes7/counter7/native revisions13, 효과 완료6, writer 원격 분석0을 확인했다.
+  실제 Nori/Relevanssi 공개 검색·digest와 비공개 doc/item 행0, scheduler 실패 후 커밋 성공,
+  분석 실패 후+30초 retry, draft/private 누락 cron 복구, stale job·disabled·wrong fixture
+  no-op, cookie 없는 actor0 worker와 같은 버전의 중복 worker 무변경을 검증했다.
+- 비공개 상태에서 이전 공개 index 행/digest를 보존한 채 공개 query fresh fence로 숨기고,
+  잠금 충돌 때 완료 표시 없이 그대로 보존한 뒤 제거했다. ACK SQL 직전 동일 연결의 query
+  callback에서 새 native API 저장을 주입해 새 marker 보존을 확인했다. 실제 병렬 별도 DB
+  연결 CAS 테스트라고 주장하지 않는다. S3 작업/새 업로드와 browser/OS IME 검수는 이 구간에 없다.
+- users/posts/media/projections/options/S3Objects 잔여6종 모두0, own 검색 행/cron0.
+  CP68 후=CP69 전=CP69 후 census가 generated_at 외 동일했다. ID/상태/매체 checksum/DDL
+  부분 검증이며 전체 본문 백업은 아니다. WP/Next 런타임 쓰기는 계속 disabled였고 각 owned
+  CLI process에만 fixture gate를 열었다. 종료 뒤 runtime flags 및 ready를 재확인했다.
+  SQL/본문/쿠키/nonce는 메모리에만 두고 aggregate artifact만 보존했다.
+- 고객 쓰기·독립된 검색 source adapter·고아 S3 재처리·OS IME·공개 Next 전환/G4/G5/main은
+  후속이다. 기존 native search smoke의 cleanup 반환 계약은 갱신했으나 별도8글 실제 smoke를
+  이번에 재실행한 것은 아니다. 관련 전체 이슈는 checkpoint만으로 완료 표시하지 않는다.
