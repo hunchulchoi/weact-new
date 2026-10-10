@@ -1,6 +1,6 @@
 # Next CMS 인증과 읽기 권한
 
-Plane M10 #53/#57 · `feat/next-cms` · CP58/CP77/CP80
+Plane M10 #53/#57 · `feat/next-cms` · CP58/CP77/CP80/CP81
 
 ## 계정과 세션
 
@@ -29,7 +29,8 @@ Application Password 인증을 이 브리지의 사용자 세션으로 대체하
 
 허용 resource는 안내 페이지 `about`, `volunteer`, `donate`, `stories.intro`와
 소식 `stories.rescue`, `stories.animal_updates`, `stories.press`, `stories.notice`, `stories.report`의 9개다.
-개체·홈·후원 관리 어댑터와 계정/권한 관리 화면은 후속 작업이다.
+개체는 CP81의 [전용 native 읽기 경로](next-cms-animals.md)로 연결하며 이9개 CMS resource와
+별도 권한을 확인한다. 홈·후원 관리 어댑터와 계정/권한 관리 화면은 후속 작업이다.
 
 목록은 resource와 객체 권한을 적용한 다음 total과 페이지를 계산한다.
 승인되지 않은 resource는 403, 승인된 resource로 다른 분류의 객체를 요청하면 존재를 숨겨 404로 반환한다.
@@ -40,6 +41,7 @@ WordPress 관리자 역할을 Next 개발자 역할로 승격하지 않는다. �
 `AdminChrome::bounceHome`은 클라이언트를 개체관리로 이동시킨다. 브리지 활성 상태의
 정확한 `admin-post.php` + GET + `action=weact_cms_session` 또는
 `action=weact_cms_logout_session`만 이 이동의 예외다.
+CP81의 개체 읽기 인증인 `action=weact_animal_session`도 같은 정확한 GET 예외를 사용한다.
 다른 admin-post 작업과 POST는 기존 동작을 유지한다.
 
 로그인 복귀 주소는 `https://weact-new.devfor.link/admin`만 기본 허용한다.

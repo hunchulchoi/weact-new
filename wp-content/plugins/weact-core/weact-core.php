@@ -7,7 +7,7 @@
  */
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
-foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','CmsOrder','Cms','CmsBridge','CmsLogout','CmsMutationInput','CmsCreateInput','CmsEditorTitle','CmsCreate','CmsLifecycle','CmsVisibility','CmsTrash','CmsRevision','CmsEditorTable','CmsEditorLinkCard','CmsEditorBody','CmsMutation','CmsUploadInput','CmsUpload','CmsEditor','ClientEditorChrome','SearchText','Nori','CmsSearch','CmsEffects','CmsRedirect','CmsBoard','CmsMedia','Contents','PublicHero','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Maintenance','Collector','GarbageCollector','HtmlCache','ImageCache','MigrationManifest','MigrationDryRun','AdminChrome','DemoLogin','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','CmsOrder','Cms','CmsBridge','CmsLogout','DomainAnimalBridge','CmsMutationInput','CmsCreateInput','CmsEditorTitle','CmsCreate','CmsLifecycle','CmsVisibility','CmsTrash','CmsRevision','CmsEditorTable','CmsEditorLinkCard','CmsEditorBody','CmsMutation','CmsUploadInput','CmsUpload','CmsEditor','ClientEditorChrome','SearchText','Nori','CmsSearch','CmsEffects','CmsRedirect','CmsBoard','CmsMedia','Contents','PublicHero','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Maintenance','Collector','GarbageCollector','HtmlCache','ImageCache','MigrationManifest','MigrationDryRun','AdminChrome','DemoLogin','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
 \Weact\CmsEditor::register();
 \Weact\ClientEditorChrome::register();
 \Weact\AdminChrome::register();
@@ -17,6 +17,7 @@ foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','CmsOrder','C
 \Weact\Cms::register();
 \Weact\CmsBridge::register();
 \Weact\CmsLogout::register();
+\Weact\DomainAnimalBridge::register();
 \Weact\CmsMutation::register();
 \Weact\CmsVisibility::register();
 \Weact\CmsTrash::register();

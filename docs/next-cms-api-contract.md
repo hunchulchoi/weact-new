@@ -44,7 +44,9 @@
 | `stories.notice` | stories | |
 | `stories.report` | stories | |
 
-**제외(후속 어댑터):** `home`, `adopt` / animals / donations.
+이 WordPress resource 계약의 후속 어댑터는 `home`, 공개 `adopt` 페이지 설정과 donations다.
+CP81의 [개체관리 목록·상세](next-cms-animals.md)는 별도 native 권한과 도메인 DTO/API를
+사용한다. animals를 이9개 resource나 `wp:N` 계약으로 변환하지 않는다.
 목록에 없는 resource → **`FORBIDDEN` (403)** (승인되지 않은·미지원 resource).
 
 ## 4. 식별자
@@ -304,7 +306,7 @@ PHP: `.../detail?resource=stories.rescue&id=10`
 
 ## 11. 잔여 결함 (문서 밖 Root 후속)
 
-1. `home` / `adopt` 어댑터 미구현.
+1. `home` / 공개 `adopt` 페이지 설정 어댑터 미구현. 개체관리 읽기는 CP81 전용 경로로 연결했으며 사진·이력·편집은 후속.
 2. 실제 고객 자료의 쓰기는 readonly. 소유 fixture의 edit/create·게시/초안 전환·managed 이력 복원·휴지통/초안 되돌리기·비공개/예약을 연결했으며 고객 권한·전체 상태 전환은 후속.
 3. items 상한 5000건 초과 시 bridge 예외 → 503 경로; 대량 데이터 페이지 전략 후속.
 4. `cms.ts` 주석/타입이 “UUID를 id로”처럼 읽히면 구현과 어긋남 — 코드 주석 정리는 Root.

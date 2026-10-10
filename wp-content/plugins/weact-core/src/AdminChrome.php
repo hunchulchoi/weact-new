@@ -45,6 +45,7 @@ final class AdminChrome
         if(!self::isClient() || wp_doing_ajax())return;
         if(class_exists(CmsBridge::class) && CmsBridge::isBootstrapRequest())return;
         if(class_exists(CmsLogout::class) && CmsLogout::isBootstrapRequest())return;
+        if(class_exists(DomainAnimalBridge::class) && DomainAnimalBridge::isBootstrapRequest())return;
         global $pagenow;
         $page=(string)($_GET['page']??'');
         if($pagenow==='admin.php' && $page==='weact-animals')return;

@@ -4,6 +4,7 @@ import AdminPage from '../src/app/admin/page';
 import {CmsSourceError} from '../src/server/wordpress-source';
 const holder=vi.hoisted(()=>({headers:vi.fn(),authenticate:vi.fn(),workspace:vi.fn(),items:vi.fn()}));
 vi.mock('next/headers',()=>({headers:holder.headers}));
+vi.mock('../src/server/animal-source',()=>({AnimalSource:class {async authenticate(){throw new Error('No domain authority in this fixture');}}}));
 vi.mock('../src/server/config',()=>({loadConfig:()=>({sourceOrigin:'https://weact-new.devfor.link',publicOrigin:'https://weact-new.devfor.link'})}));
 vi.mock('../src/server/wordpress-source',async original=>{const real=await original<typeof import('../src/server/wordpress-source')>();return {...real,WordPressSource:class {authenticate=holder.authenticate;workspace=holder.workspace;items=holder.items;}};});
 const cookie='wordpress_logged_in_'+'a'.repeat(32)+'=signed-secret-cookie';
