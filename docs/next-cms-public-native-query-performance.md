@@ -6,4 +6,6 @@ MVP #60. exact binary UUID/metadata 비교만 사용하던 SELECT에 기존 inde
 
 native 목록 join에도 indexed identity key와 public_id equality prefilter를 추가했다.5개 분류 첫 페이지 결과 item수/layout/hasMore/jsonBytes/null수 그대로이며 rescue39.983→3.993초, animal_updates75.530→5.180초, press13.159→4.454초, notice1.403→0.248초, report1.378→0.286초. 목록은 여전히531 SELECT/category로 2회 조회 전체5초 요구를 충족하지 못한다. CP130에서 bounded batch API를 구현한다. timeout을 늘리거나 current receipt fence를 생략하지 않는다.
 
-actual missing indexed predicate RED→상세79 assertions/목록77 assertions GREEN.
+actual missing indexed predicate RED→상세79 assertions/목록79 pinned assertions GREEN.
+
+CP130 준비: receiptFromSnapshot은 이미 검증된 snapshot의 기존 DTO 변환만 수행하는 내부 API다. get()의 after snapshot 비교는 유지한다. SQL을 추가하지 않는 동등성/미래 게시 거부 테스트 RED→GREEN, 상세82 assertions PASS.

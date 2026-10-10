@@ -81,15 +81,24 @@ final class PublicContentBridge
         }
         return ['row'=>$row,'native'=>$native,'metadata'=>$metadata,'version'=>$version,'category'=>$category,'published'=>$published];
     }
+    /** @internal Pure DTO conversion for already validated native batch snapshots.
+     * Publication/ownership/identity and before-after receipt checks belong to
+     * the caller. This method does not grant authority or perform SQL.
+     */
+    public static function receiptFromSnapshot(string $uuid,array $snapshot): array|\WP_Error {
+        $row=$snapshot['row'];$native=$snapshot['native'];
+        $published=$snapshot['published'];
+        $result=['publicId'=>$uuid,'version'=>$snapshot['version'],'kind'=>$row['kind'],'category'=>$snapshot['category'],'title'=>self::text($native?$native['post_title']:$row['title'],1200,false),
+            'summary'=>self::text($native?$native['post_excerpt']:($row['summary']??null),65536),'bodyText'=>self::text($native?$native['post_content']:($row['body_html']??null),1048576),
+            'publishedAt'=>self::iso($published),'modifiedAt'=>self::iso($native?$native['post_modified_gmt']:($row['updated_at']??null)),'publication'=>'published'];
+        if($result['title']===''||$result['modifiedAt']===null)self::failed();if($result['publishedAt']!==null&&$result['publishedAt']>gmdate('Y-m-d\TH:i:s\Z'))return self::error('NOT_FOUND',404);
+        return $result;
+    }
     public static function get(string $uuid,array $query=[]): array|\WP_Error {
         if(!preg_match(self::UUID,$uuid)||$query!==[])return self::error('INVALID_REQUEST',400);
         try{
-            $before=self::snapshot($uuid);if($before instanceof \WP_Error)return$before;$row=$before['row'];$native=$before['native'];
-            $published=$before['published'];
-            $result=['publicId'=>$uuid,'version'=>$before['version'],'kind'=>$row['kind'],'category'=>$before['category'],'title'=>self::text($native?$native['post_title']:$row['title'],1200,false),
-                'summary'=>self::text($native?$native['post_excerpt']:($row['summary']??null),65536),'bodyText'=>self::text($native?$native['post_content']:($row['body_html']??null),1048576),
-                'publishedAt'=>self::iso($published),'modifiedAt'=>self::iso($native?$native['post_modified_gmt']:($row['updated_at']??null)),'publication'=>'published'];
-            if($result['title']===''||$result['modifiedAt']===null)self::failed();if($result['publishedAt']!==null&&$result['publishedAt']>gmdate('Y-m-d\TH:i:s\Z'))return self::error('NOT_FOUND',404);$after=self::snapshot($uuid);if($after instanceof \WP_Error)return$after;
+            $before=self::snapshot($uuid);if($before instanceof \WP_Error)return$before;
+            $result=self::receiptFromSnapshot($uuid,$before);if($result instanceof \WP_Error)return$result;$after=self::snapshot($uuid);if($after instanceof \WP_Error)return$after;
             if(serialize($before)!==serialize($after))return self::error('CONFLICT',409);return$result;
         }catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
     }

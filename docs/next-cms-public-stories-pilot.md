@@ -9,3 +9,5 @@ native CmsOrder source-v1의 검증된 원본 게시일·원본 board/idx 순서
 CP119 native76 assertions, CP120 UI37+기사23 tests, CP121 SSR36+관련208 tests 및 TypeScript PASS. 해당 체크포인트는 글자 목록이며 공개 사진은 CP123–126에서 연결한다.
 
 CP122 narrow Traefik 경로는 /public/content/, exact /public/stories와 trailing slash만 추가한다. WordPress root·wp-admin·wp-json routing, DB/S3 network·write gates를 보존한다. 배포 계약 테스트 genuine2 RED→9 GREEN. 실제 stage 배포 완료는 별도 건강 검증 증거로 기록한다.
+
+Root exact index97c5c974ecda8ea86987a602d6672686e728de6d 격리: 전체4887 PASS/1 skip, TypeScript 및 production Docker build PASS.
