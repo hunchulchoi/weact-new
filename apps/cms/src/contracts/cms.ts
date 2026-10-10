@@ -1,3 +1,4 @@
+import type {CmsCurrentMediaReceipt} from './media-selection-receipt';
 import type {CmsPreviewInput,CmsPreviewResult} from './cms-preview';
 import type {LinkThumbnailInput} from './link-thumbnail';
 import type {CmsMediaUploadResult} from './media-upload';
@@ -42,6 +43,7 @@ export type MediaAsset = {
 };
 export type BlogEditorProps = {
   initialDocument: EditorDocument;
+  currentMediaReceipts?:readonly CmsCurrentMediaReceipt[];
   allowPublish?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onSave?: (input: EditorSaveInput) => Promise<EditorDocument>;

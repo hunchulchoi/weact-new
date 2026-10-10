@@ -1,4 +1,5 @@
 import {parseFragment,type DefaultTreeAdapterMap} from 'parse5';
+import type {CmsCurrentMediaReceipt} from '@/contracts/media-selection-receipt';
 import type {EditorDocument,EditorSaveInput} from '@/contracts/cms';
 import {normalizeEditorMediaUrl} from './cms-editor-media-url';
 import {EditorRequestError} from './editor/request-error';
@@ -12,9 +13,9 @@ function keyFromSource(src:string,owner:{id:string;resource:string}):string{
 }
 function assetKey(value:unknown,owner:{id:string;resource:string}):string{
  const a=record(value),i=record(a.image),t=record(a.thumbnail);
- if(Object.keys(a).length!==7||['id','alt','caption','width','height','thumbnail','image'].some(k=>!Object.hasOwn(a,k)))fail();
+ if(!exact(a,['id','alt','caption','width','height','thumbnail','image']))fail();
  if(!Number.isSafeInteger(a.id)||(a.id as number)<1||!plain(a.alt,8000)||!plain(a.caption,16000)||!Number.isSafeInteger(a.width)||!Number.isSafeInteger(a.height)||(a.width as number)<1||(a.width as number)>960||(a.height as number)<1||(a.height as number)>16384)fail();
- for(const [identity,variant] of [[i,'detail_960'],[t,'card_320']]as const){if(Object.keys(identity).length!==7||['resource','id','attachment','uuid','version','sha','variant'].some(k=>!Object.hasOwn(identity,k))||identity.resource!==owner.resource||identity.id!==owner.id||identity.attachment!==a.id||identity.variant!==variant||!Number.isSafeInteger(identity.version)||(identity.version as number)<1||typeof identity.uuid!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(identity.uuid)||typeof identity.sha!=='string'||!/^[a-f0-9]{64}$/.test(identity.sha))fail();}
+ for(const [identity,variant] of [[i,'detail_960'],[t,'card_320']]as const){if(!exact(identity,['resource','id','attachment','uuid','version','sha','variant'])||identity.resource!==owner.resource||identity.id!==owner.id||identity.attachment!==a.id||identity.variant!==variant||!Number.isSafeInteger(identity.version)||(identity.version as number)<1||typeof identity.uuid!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(identity.uuid)||typeof identity.sha!=='string'||!/^[a-f0-9]{64}$/.test(identity.sha))fail();}
  if(i.uuid!==t.uuid||i.version!==t.version)fail();return [a.id,i.uuid,i.version,i.sha].join(':');
 }
 /** Parsing is inert: no DOM elements, image URLs, or links are inserted or fetched. */
@@ -27,10 +28,30 @@ export function conflictBody(html:string,owner:{id:string;resource:string}):{tex
  }
  walk(parseFragment(html),0);return {text:parts.join(''),photos};
 }
-export function conflictMediaAllowed(asset:unknown,latest:EditorDocument):boolean{try{return latestPhotoKeys(latest).has(assetKey(asset,latest));}catch{return false;}}
+function exact(value:Record<string,unknown>,keys:readonly string[]):boolean{return Reflect.ownKeys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));}
+const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+type MediaOwner={id:string;resource:string;version:string};
+function currentReceiptKey(value:unknown,owner:MediaOwner,now:number):string{
+ const r=record(value),image=record(r.image);
+ if(!exact(r,['resource','id','documentVersion','mutationId','expiresAt','image'])||r.resource!==owner.resource||r.id!==owner.id||r.documentVersion!==owner.version||typeof r.documentVersion!=='string'||!/^sha256:[a-f0-9]{64}$/.test(r.documentVersion)||typeof r.mutationId!=='string'||!UUID.test(r.mutationId)||!Number.isSafeInteger(r.expiresAt)||(r.expiresAt as number)<=now||(r.expiresAt as number)>now+30*60000)fail();
+ if(!exact(image,['resource','id','attachment','uuid','version','sha','variant'])||image.resource!==owner.resource||image.id!==owner.id||image.variant!=='detail_960'||!Number.isSafeInteger(image.attachment)||(image.attachment as number)<1||!Number.isSafeInteger(image.version)||(image.version as number)<1||typeof image.uuid!=='string'||!UUID.test(image.uuid)||typeof image.sha!=='string'||!/^[a-f0-9]{64}$/.test(image.sha))fail();
+ return keyFromSource('/api/cms/media?'+new URLSearchParams(Object.fromEntries(Object.entries(image).map(([key,v])=>[key,String(v)]))),owner);
+}
+/** Only exact, current query/result pairs from the uploader may add local eligibility. */
+export function validateCurrentMediaReceipt(value:unknown,asset:unknown,owner:MediaOwner,now=Date.now()):CmsCurrentMediaReceipt|null{
+ try{const r=record(value),q=record(r.query),result=record(r.result);
+  if(!exact(r,['query','result'])||!exact(q,['resource','id','version','mutationId'])||!exact(result,['resource','id','mutationId','expiresAt','pending','asset'])||q.resource!==owner.resource||q.id!==owner.id||q.version!==owner.version||result.resource!==q.resource||result.id!==q.id||result.mutationId!==q.mutationId||result.pending!==true)fail();
+  const key=assetKey(result.asset,owner);if(key!==assetKey(asset,owner))fail();
+  const image=record(record(result.asset).image);
+  const receipt:CmsCurrentMediaReceipt={resource:owner.resource,id:owner.id,documentVersion:owner.version,mutationId:q.mutationId as string,expiresAt:result.expiresAt as number,image:{resource:owner.resource,id:owner.id,attachment:image.attachment as number,uuid:image.uuid as string,version:image.version as number,sha:image.sha as string,variant:'detail_960'}};
+  if(currentReceiptKey(receipt,owner,now)!==key)fail();Object.freeze(receipt.image);return Object.freeze(receipt);
+ }catch{return null;}
+}
+function currentPhotoKeys(receipts:readonly CmsCurrentMediaReceipt[],owner:MediaOwner):Set<string>{const keys=new Set<string>();if(receipts.length>20)return keys;for(const receipt of receipts){try{keys.add(currentReceiptKey(receipt,owner,Date.now()));}catch{}}return keys;}
+export function conflictMediaAllowed(asset:unknown,latest:EditorDocument,receipts:readonly CmsCurrentMediaReceipt[]=[]):boolean{try{return new Set([...latestPhotoKeys(latest),...currentPhotoKeys(receipts,latest)]).has(assetKey(asset,latest));}catch{return false;}}
 function latestPhotoKeys(latest:EditorDocument):Set<string>{const keys=conflictBody(latest.html,latest).photos;if(latest.featuredPhoto)keys.add(assetKey(latest.featuredPhoto,latest));return keys;}
-export function missingConflictPhotos(input:EditorSaveInput,latest:EditorDocument):number{
- const approved=latestPhotoKeys(latest),used=conflictBody(input.html,input).photos;
+export function missingConflictPhotos(input:EditorSaveInput,latest:EditorDocument,receipts:readonly CmsCurrentMediaReceipt[]=[]):number{
+ const approved=new Set([...latestPhotoKeys(latest),...currentPhotoKeys(receipts,latest)]),used=conflictBody(input.html,input).photos;
  if(input.featuredMedia){const media=input.featuredMedia;if(media.id!==input.id||media.resource!==input.resource||media.variant!=='detail_960')fail();used.add([media.attachment,media.uuid,media.version,media.sha].join(':'));}
  return [...used].filter(key=>!approved.has(key)).length;
 }

@@ -622,7 +622,7 @@ export function BlogEditor(props: BlogEditorProps) {
         if (!onSave) return;
         const pending = input(intent),sourceVersion=saveAuthority.current.source.version,sourceKind=saveAuthority.current.document.source;
         if ([...pending.title].length>300) {setError('제목은 최대 300자까지 입력할 수 있습니다.');return;}
-        if(conflictBaseline&&missingConflictPhotos(pending,conflictBaseline)>0){setError('이전 사진의 현재 연결을 확인할 수 없습니다. 사진을 제거하거나 다시 선택한 뒤 저장해 주세요.');return;}
+        if(conflictBaseline&&missingConflictPhotos(pending,conflictBaseline,props.currentMediaReceipts)>0){setError('이전 사진의 현재 연결을 확인할 수 없습니다. 사진을 제거하거나 다시 선택한 뒤 저장해 주세요.');return;}
         const saved = await onSave(pending),current=saveAuthority.current;
         if(!isCurrent() || !current.onSave || !current.source.operations.view || !current.source.operations.edit || !current.source.compatibility.editable || !current.document.operations.view || !current.document.operations.edit || !current.document.compatibility.editable || editor?.view.dom.closest('[inert]'))return;
         if(current.source.id!==pending.id || current.source.resource!==pending.resource || current.source.source!==sourceKind || current.document.id!==pending.id || current.document.resource!==pending.resource || current.document.source!==sourceKind)return;
@@ -635,7 +635,7 @@ export function BlogEditor(props: BlogEditorProps) {
         setNotice(intent === 'publish' ? '게시했습니다.' : intent === 'unpublish' ? '초안으로 전환했습니다.' : intent === 'draft' ? '임시 저장했습니다.' : '저장했습니다.');
       });
     },
-    [guard,onSave,input,conflictBaseline,editable,canPublish,canUnpublish,editor,initialDocument,document.id,document.resource,document.source],
+    [guard,onSave,input,conflictBaseline,props.currentMediaReceipts,editable,canPublish,canUnpublish,editor,initialDocument,document.id,document.resource,document.source],
   );
 
   // Category cannot leave the source's permitted set; the contract carries the
@@ -728,7 +728,7 @@ export function BlogEditor(props: BlogEditorProps) {
 
 
 
-  let unresolvedPhotos=0;try{if(conflictBaseline)unresolvedPhotos=missingConflictPhotos(input('save'),conflictBaseline);}catch{unresolvedPhotos=1;}
+  let unresolvedPhotos=0;try{if(conflictBaseline)unresolvedPhotos=missingConflictPhotos(input('save'),conflictBaseline,props.currentMediaReceipts);}catch{unresolvedPhotos=1;}
   const saveDisabled = busy !== null || composing || !onSave || unresolvedPhotos>0;
   const draftable = document.status === 'draft';
   let featuredSrc:string|null=null;

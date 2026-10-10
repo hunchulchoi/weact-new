@@ -76,15 +76,19 @@ export class AnimalPhotoSource{
   const deadline=new Promise<never>((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(unavailable());},5000);});
   const operation=(async()=>{
    response=await this.fetcher(this.origin+path,{method:'GET',headers:{Accept:binary?'image/webp':'application/json',Cookie:session.cookie,'X-WP-Nonce':session.restNonce},redirect:'error',cache:'no-store',signal:controller.signal});
-   if(controller.signal.aborted)throw unavailable();
+   if(controller.signal.aborted){if(response.body&&!response.body.locked){try{void response.body.cancel().catch(()=>{});}catch{/* An ignored-abort fetch must not retain its late body. */}}throw unavailable();}
    const errors={401:'AUTH_REQUIRED',403:'FORBIDDEN',404:'NOT_FOUND',409:'CONFLICT'} as const;
    if(response.status in errors)throw new CmsSourceError(errors[response.status as keyof typeof errors],response.status);
    if(response.status!==200||response.redirected||!(binary?/^image\/webp(?:\s*;|$)/i:/^application\/json(?:;|$)/i).test(response.headers.get('content-type')??''))throw unavailable();
+   // fetch exposes decoded bytes while Content-Length describes the encoded wire body.
+   const encoding=response.headers.get('content-encoding')?.trim().toLowerCase();
+   if(encoding!==undefined&&!['identity','gzip','br','deflate'].includes(encoding))throw unavailable();
+   const compressed=encoding!==undefined&&encoding!=='identity';
    const length=response.headers.get('content-length'),max=binary?MAX_BYTES:MAX_JSON;
-   if(length!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(length)||Number(length)>max||(binary&&Number(length)<12)))throw unavailable();
+   if(length!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(length)||Number(length)>max||(binary&&!compressed&&Number(length)<12)))throw unavailable();
    reader=response.body?.getReader();if(!reader)throw unavailable();let size=0;const chunks:Uint8Array[]=[];
-   for(;;){const next=await reader.read();if(controller.signal.aborted)throw unavailable();if(next.done)break;if(!(next.value instanceof Uint8Array))throw unavailable();size+=next.value.byteLength;if(size>max||(length!==null&&size>Number(length)))throw unavailable();chunks.push(next.value);}
-   if((binary&&size<12)||(length!==null&&size!==Number(length)))throw unavailable();const bytes=new Uint8Array(size);let at=0;for(const part of chunks){bytes.set(part,at);at+=part.length;}
+   for(;;){const next=await reader.read();if(controller.signal.aborted)throw unavailable();if(next.done)break;if(!(next.value instanceof Uint8Array))throw unavailable();size+=next.value.byteLength;if(size>max||(!compressed&&length!==null&&size>Number(length)))throw unavailable();chunks.push(next.value);}
+   if((binary&&size<12)||(!compressed&&length!==null&&size!==Number(length)))throw unavailable();const bytes=new Uint8Array(size);let at=0;for(const part of chunks){bytes.set(part,at);at+=part.length;}
    const value=await validate(bytes);if(controller.signal.aborted)throw unavailable();if(session.expiresAt<=Date.now())throw new CmsSourceError('AUTH_REQUIRED',401);return value;
   })();
   try{return await Promise.race([operation,deadline]);}catch(error){if(error instanceof CmsSourceError)throw error;throw unavailable();}

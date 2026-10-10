@@ -2,12 +2,13 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { CmsMediaIdentity } from '@/contracts/media';
 import type { CmsMediaLibraryItem } from '@/contracts/media-library';
+import type {CmsMediaSelectionReceipt} from '@/contracts/media-selection-receipt';
 import type { CmsMediaUploadQuery, CmsMediaUploadResult } from '@/contracts/media-upload';
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import {PendingUploadTimeout,requestPendingMediaUpload} from '@/lib/pending-media-upload-request';
 import './document-media.css';
 
-type Props = {onBusyChange?:(busy:boolean)=>void;resource:string;id:string;version:string;enabled:boolean;onInsert?:(asset:CmsMediaLibraryItem,token:string)=>void;insertedTokens?:readonly string[];onFeatured?:(asset:CmsMediaLibraryItem,token:string)=>void;onInsertGallery?:(assets:CmsMediaLibraryItem[],token:string,sourceTokens?:string[])=>void};
+type Props = {onBusyChange?:(busy:boolean)=>void;resource:string;id:string;version:string;enabled:boolean;onInsert?:(asset:CmsMediaLibraryItem,token:string,receipt?:CmsMediaSelectionReceipt)=>void;insertedTokens?:readonly string[];onFeatured?:(asset:CmsMediaLibraryItem,token:string,receipt?:CmsMediaSelectionReceipt)=>void;onInsertGallery?:(assets:CmsMediaLibraryItem[],token:string,sourceTokens?:string[],receipts?:CmsMediaSelectionReceipt[])=>void};
 export type PendingMediaUploadPicker={open:(owner:{resource:string;id:string;version:string;mode:'photo'|'gallery'},allowed:()=>boolean)=>boolean};
 type PickerProps=Props & {pickerRef?:Ref<PendingMediaUploadPicker>};
 type State = 'pending' | 'uploading' | 'success' | 'failure' | 'canceled';
@@ -156,6 +157,13 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
     } catch {setNotice('사진 업로드 요청을 준비하지 못했습니다. 다시 시도해 주세요.');return;}
     setJobs(rows=>[...rows,...selected].slice(0,20));
   }
+  function selectionReceipt(job:Job):CmsMediaSelectionReceipt|undefined|null {
+    const current=pickerOwner.current;
+    if(!mounted.current || !current.canUpload || input.current?.closest('[inert], [aria-disabled="true"]') || job.state!=='success' || !job.result || job.query.id!==current.id || job.query.resource!==current.resource)return null;
+    // Previously inserted, now saved rows may use the canonical reference, never a new receipt.
+    if(job.query.version!==current.version)return undefined;
+    try{return {query:{...job.query},result:resultValue(job.result,job.query)};}catch{setNotice('임시 사진의 유효기간이 지났습니다. 사진을 다시 선택해 주세요.');return null;}
+  }
   const galleryJobs=selected.map(token=>jobs.find(job=>job.query.mutationId===token))
     .filter((job):job is Job & {result:CmsMediaUploadResult}=>!!job && job.state==='success' && !!job.result && job.query.version===version && !insertedTokens.includes(job.query.mutationId));
   const galleryOrder=new Map(galleryJobs.map((job,index)=>[job.query.mutationId,index+1]));
@@ -174,8 +182,8 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
       {job.state==='success' && job.result && <>
         <p role="status">업로드 완료</p><UploadedPhoto result={job.result}/>
         <div className="dm-choices">
-          {onInsert && <button type="button" className="button" disabled={!canUpload || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onClick={()=>onInsert(job.result!.asset,job.query.mutationId)}>{insertedTokens.includes(job.query.mutationId)?'본문에 넣음':'본문에 넣기'}</button>}
-          {onFeatured && <button type="button" className="button" disabled={!canUpload || (job.query.version!==version && !insertedTokens.includes(job.query.mutationId))} onClick={()=>onFeatured(job.result!.asset,crypto.randomUUID())}>대표 사진으로 선택</button>}
+          {onInsert && <button type="button" className="button" disabled={!canUpload || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onClick={()=>{const receipt=selectionReceipt(job);if(receipt && job.query.version===pickerOwner.current.version && !insertedTokens.includes(job.query.mutationId))onInsert(job.result!.asset,job.query.mutationId,receipt);}}>{insertedTokens.includes(job.query.mutationId)?'본문에 넣음':'본문에 넣기'}</button>}
+          {onFeatured && <button type="button" className="button" disabled={!canUpload || (job.query.version!==version && !insertedTokens.includes(job.query.mutationId))} onClick={()=>{const receipt=selectionReceipt(job);if(receipt!==null && (receipt!==undefined || insertedTokens.includes(job.query.mutationId))){const token=crypto.randomUUID();if(receipt===undefined)onFeatured(job.result!.asset,token);else onFeatured(job.result!.asset,token,receipt);}}}>대표 사진으로 선택</button>}
           {onInsertGallery && <label><input type="checkbox" aria-label={job.file.name+' 갤러리 선택'} aria-describedby={galleryOrder.has(job.query.mutationId)?'upload-gallery-order-'+job.query.mutationId:undefined} checked={selected.includes(job.query.mutationId)} disabled={!canUpload || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onChange={e=>{
             if(!canUpload || job.query.version!==version || insertedTokens.includes(job.query.mutationId) || e.currentTarget.closest('[inert]'))return;
             const checked=e.target.checked;
@@ -192,7 +200,8 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
     </li>)}</ul>}
     {onInsertGallery && <div className="dm-gallery-selection"><p>업로드가 완료된 사진을 선택한 순서대로 갤러리에 넣습니다. (2~20장)</p><p role="status">선택한 임시 사진 {galleryJobs.length}장</p><button type="button" className="button" disabled={!canInsertGallery} onClick={event=>{
       if(!canInsertGallery || event.currentTarget.closest('[inert]'))return;
-      onInsertGallery(galleryJobs.map(job=>job.result.asset),crypto.randomUUID(),galleryJobs.map(job=>job.query.mutationId));
+      const receipts=galleryJobs.map(selectionReceipt);if(receipts.some(receipt=>!receipt))return;
+      onInsertGallery(galleryJobs.map(job=>job.result.asset),crypto.randomUUID(),galleryJobs.map(job=>job.query.mutationId),receipts as CmsMediaSelectionReceipt[]);
     }}>선택한 사진을 갤러리로 넣기</button></div>}
   </section></div>;
 }
