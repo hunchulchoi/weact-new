@@ -7,7 +7,7 @@
  */
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
-foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','CmsOrder','Cms','CmsDemoScope','CmsBridge','CmsLogout','DomainAnimalBridge','DomainAnimalDashboard','PopupInput','PopupBridge','PopupMutation','ScheduleInput','ScheduleBridge','ScheduleMutation','DomainAnimalPhotoBridge','DomainAnimalThumbnailBridge','DomainAnimalMutationInput','DomainAnimalMutation','CmsMutationInput','CmsCreateInput','CmsEditorTitle','CmsCreate','CmsLifecycle','CmsVisibility','CmsTrash','CmsRevision','CmsEditorTable','CmsEditorLinkCard','CmsEditorBody','CmsMutation','CmsUploadInput','CmsUpload','CmsEditor','ClientEditorChrome','SearchText','Nori','CmsSearch','CmsEffects','CmsRedirect','CmsBoard','CmsMedia','Contents','PublicContentBridge','PublicContentBatchBridge','PublicContentPhotoBridge','PublicStoriesBridge','PublicHero','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Maintenance','Collector','GarbageCollector','HtmlCache','ImageCache','MigrationManifest','MigrationDryRun','AdminChrome','DemoLogin','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','CmsOrder','Cms','CmsDemoScope','CmsBridge','CmsLogout','DomainAnimalBridge','DomainAnimalDashboard','PopupInput','PopupBridge','PopupMutation','ScheduleInput','ScheduleBridge','ScheduleMutation','DomainAnimalPhotoBridge','DomainAnimalThumbnailBridge','DomainAnimalMutationInput','DomainAnimalMutation','CmsMutationInput','CmsCreateInput','CmsEditorTitle','CmsCreate','CmsLifecycle','CmsVisibility','CmsTrash','CmsRevision','CmsEditorTable','CmsEditorLinkCard','CmsEditorBody','CmsMutation','CmsUploadInput','CmsUpload','CmsEditor','ClientEditorChrome','SearchText','Nori','CmsSearch','CmsEffects','CmsRedirect','CmsBoard','CmsMedia','Contents','PublicContentBridge','PublicPageBridge','PublicContentBatchBridge','PublicContentPhotoBridge','PublicStoriesBridge','PublicHero','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Maintenance','Collector','GarbageCollector','HtmlCache','ImageCache','MigrationManifest','MigrationDryRun','AdminChrome','DemoLogin','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
 \Weact\CmsEditor::register();
 \Weact\ClientEditorChrome::register();
 \Weact\AdminChrome::register();
@@ -35,6 +35,7 @@ foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','CmsOrder','C
 \Weact\Maintenance::register();
 \Weact\MigrationDryRun::register();
 \Weact\PublicContentBridge::register();
+\Weact\PublicPageBridge::register();
 \Weact\PublicContentPhotoBridge::register();
 \Weact\PublicStoriesBridge::register();
 add_action('rest_api_init',[\Weact\RestApi::class,'register']);
