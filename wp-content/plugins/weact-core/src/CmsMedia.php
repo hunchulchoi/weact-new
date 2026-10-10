@@ -460,6 +460,66 @@ final class CmsMedia
         if($id){clean_post_cache($id);wp_cache_delete($id,'post_meta');}
         if($owner){clean_post_cache($owner);wp_cache_delete($owner,'post_meta');}
     }
+    private function publicRows(string $sql,int &$remaining): array
+    {
+        global $wpdb;$wpdb->last_error='';$rows=$wpdb->get_results($sql,ARRAY_A);
+        if(!is_array($rows)||$wpdb->last_error!=='')throw new \DomainException('Public media unavailable');
+        foreach($rows as$row)foreach($row as$value){if($value!==null&&!is_string($value)&&!is_int($value))throw new \DomainException();$remaining-=strlen((string)$value);if($remaining<0)throw new \DomainException();}return$rows;
+    }
+    private function publicPost(int $id,bool $owner,int &$remaining): array
+    {
+        global $wpdb;$prefix=$wpdb->prefix;if(!preg_match('/^[a-zA-Z0-9_]+$/D',$prefix))throw new \DomainException();
+        $names=$owner?['ID','post_type','post_status','post_password','post_author','post_date','post_date_gmt','post_modified_gmt','post_name','post_title','post_excerpt','post_content']:['ID','post_type','post_status','post_parent','post_author','post_mime_type'];
+        $caps=$owner?['post_title'=>1200,'post_excerpt'=>65536,'post_content'=>1048576]:[];
+        $bytes='1+'.implode('+',array_map(static fn($name)=>"OCTET_LENGTH(COALESCE($name,''))",$names));$tests=["($bytes)>$remaining"];foreach($caps as$key=>$cap)$tests[]="OCTET_LENGTH(COALESCE($key,''))>$cap";$over='('.implode(' OR ',$tests).')';$columns=[];foreach($names as$name)$columns[]="CASE WHEN $over THEN NULL ELSE $name END $name";
+        $tag=$owner?'public_media_owner':'public_media_attachment';$sql="SELECT /* $tag */ ".implode(',',$columns).",$over row_oversized FROM {$prefix}posts WHERE ID=%d LIMIT 2";
+        $rows=$this->publicRows($wpdb->prepare($sql,$id),$remaining);if(count($rows)!==1)throw new \DomainException();$row=$rows[0];
+        if(count($row)!==count($names)+1||array_diff(array_keys($row),[...$names,'row_oversized'])||!in_array($row['row_oversized']??null,[0,'0'],true)||(string)($row['ID']??'')!==(string)$id)throw new \DomainException();
+        if($owner){foreach($caps as$key=>$cap)if(!is_string($row[$key]??null)||strlen($row[$key])>$cap||!preg_match('//u',$row[$key]))throw new \DomainException();}
+        elseif(($row['post_type']??null)!=='attachment'||($row['post_status']??null)==='trash')throw new \DomainException();return$row;
+    }
+    /** The aggregate/count checks apply before LONGTEXT crosses the SQL boundary. */
+    private function publicMeta(int $id,int $owner,int &$remaining): array
+    {
+        global $wpdb;$table=$wpdb->prefix.'postmeta';$keys="'_thumbnail_id','_weact_cms_media','_weact_cms_media_fenced','_wp_attached_file','_wp_attachment_image_alt'";
+        $where="post_id IN ($id,$owner) AND meta_key IN ($keys) AND BINARY meta_key IN ($keys)";$limit=min(655360,$remaining);
+        $safe="bounds.row_count<=10 AND bounds.total_bytes<=$limit AND per.key_count=1 AND OCTET_LENGTH(m.meta_value)<=CASE WHEN BINARY m.meta_key='_wp_attachment_image_alt' THEN 8192 ELSE 65536 END";
+        $sql="SELECT /* public_media_metadata */ CASE WHEN $safe THEN m.post_id ELSE NULL END post_id,CASE WHEN $safe THEN m.meta_id ELSE NULL END meta_id,CASE WHEN $safe THEN m.meta_key ELSE NULL END meta_key,CASE WHEN $safe THEN m.meta_value ELSE NULL END meta_value,NOT ($safe) meta_oversized FROM $table m JOIN (SELECT post_id,BINARY meta_key meta_key,COUNT(*) key_count FROM $table WHERE $where GROUP BY post_id,BINARY meta_key) per ON per.post_id=m.post_id AND BINARY per.meta_key=BINARY m.meta_key CROSS JOIN (SELECT COUNT(*) row_count,COALESCE(SUM(OCTET_LENGTH(meta_key)+OCTET_LENGTH(meta_value)+OCTET_LENGTH(post_id)+OCTET_LENGTH(meta_id)+1),0) total_bytes FROM $table WHERE $where) bounds WHERE m.post_id IN ($id,$owner) AND m.meta_key IN ($keys) AND BINARY m.meta_key IN ($keys) ORDER BY m.meta_id LIMIT 11";
+        $rows=$this->publicRows($sql,$remaining);if(count($rows)>10)throw new \DomainException();$seen=[];$last=0;
+        foreach($rows as$row){if(count($row)!==5||array_diff(array_keys($row),['post_id','meta_id','meta_key','meta_value','meta_oversized'])||!in_array($row['meta_oversized']??null,[0,'0'],true))throw new \DomainException();$post=$row['post_id'];$key=$row['meta_key'];$value=$row['meta_value'];$metaId=$row['meta_id'];
+            if(!in_array((string)$post,[(string)$id,(string)$owner],true)||!is_string($key)||!in_array($key,['_thumbnail_id',self::META,self::FENCE,'_wp_attached_file','_wp_attachment_image_alt'],true)||isset($seen[$post][$key])||!is_string($value)||strlen($value)>($key==='_wp_attachment_image_alt'?8192:65536)||!preg_match('//u',$value)||(!is_string($metaId)&&!is_int($metaId))||!preg_match('/^[1-9][0-9]*$/D',(string)$metaId)||strlen((string)$metaId)>strlen((string)PHP_INT_MAX)||strlen((string)$metaId)===strlen((string)PHP_INT_MAX)&&strcmp((string)$metaId,(string)PHP_INT_MAX)>0||(int)$metaId<=$last)throw new \DomainException();$last=(int)$metaId;$seen[$post][$key]=$value;
+        }return$rows;
+    }
+    private function publicMetaValue(?string $raw)
+    {
+        if($raw===null)return'';if($raw==='N;'||preg_match('/^[abisOdC]:/',$raw)){
+            $value=@unserialize($raw,['allowed_classes'=>false,'max_depth'=>32]);if($value===false&&$raw!=='b:0;')throw new \DomainException();
+            // PHP serialized references can cycle without exceeding unserialize's max_depth.
+            $walk=static function($v,int $depth=0)use(&$walk):void{if($depth>32||is_object($v)||is_resource($v))throw new \DomainException();if(is_array($v))foreach($v as$item)$walk($item,$depth+1);};$walk($value);return$value;
+        }return$raw;
+    }
+    /** Request-local only; no post cache loads, storage work or metadata defaults. */
+    private function publicSnapshot(int $id,int $owner): array
+    {
+        if($owner<1)throw new \DomainException();$remaining=4194304;$row=$this->publicPost($owner,true,$remaining);$asset=$this->publicPost($id,false,$remaining);$meta=$this->publicMeta($id,$owner,$remaining);$values=[];foreach($meta as$item)$values[$item['post_id']][$item['meta_key']]=$item['meta_value'];
+        $post=new \WP_Post((object)array_replace($row,['ID'=>$owner,'filter'=>'raw']));$attachment=new \WP_Post((object)array_replace($asset,['ID'=>$id,'filter'=>'raw']));
+        $reader=function($value,$postId,$key,$single)use($id,$owner,$values){if(!in_array((string)$postId,[(string)$id,(string)$owner],true)||!in_array($key,['_thumbnail_id',self::META,self::FENCE,'_wp_attached_file','_wp_attachment_image_alt'],true))throw new \DomainException();$raw=$values[$postId][$key]??null;$decoded=$this->publicMetaValue($raw);if($single)return[$decoded??''];return$raw===null?[]:[$decoded];};
+        add_filter('get_post_metadata',$reader,PHP_INT_MAX,4);
+        try{$m=$this->manifest($id,false,$attachment);if(!$m||!Cms::isPublicPost($post)||!$this->uses($post,$id,false,$attachment))throw new \DomainException();}
+        finally{remove_filter('get_post_metadata',$reader,PHP_INT_MAX);}
+        $afterMeta=$this->publicMeta($id,$owner,$remaining);$afterAsset=$this->publicPost($id,false,$remaining);$afterOwner=$this->publicPost($owner,true,$remaining);
+        if(serialize($meta)!==serialize($afterMeta)||serialize($asset)!==serialize($afterAsset)||serialize($row)!==serialize($afterOwner))throw new \DomainException();
+        return ['owner'=>$row,'attachment'=>$asset,'metadata'=>$meta,'manifest'=>$m];
+    }
+    private function publicServe(array $p,int $id,int $owner): \WP_REST_Response
+    {
+        $before=$this->publicSnapshot($id,$owner);$m=$before['manifest'];$variant=$p['variant']??'';$v=$m['variants'][$variant]??null;
+        if(!$v||(string)$m['version']!==($p['version']??null)||$m['uuid']!==($p['uuid']??null)||$v['sha256']!==($p['sha']??null))throw new \DomainException();
+        $bytes=(($this->storageFactory)())->get('derivatives',$v['key']);
+        if(strlen($bytes)!==$v['bytes']||hash('sha256',$bytes)!==$v['sha256']||(new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes)!=='image/webp')throw new \DomainException();$info=@getimagesizefromstring($bytes);if(!$info||$info[0]!==$v['width']||$info[1]!==$v['height'])throw new \DomainException();
+        $after=$this->publicSnapshot($id,$owner);if(serialize($before)!==serialize($after))throw new \DomainException();
+        return new \WP_REST_Response($bytes,200,['Content-Type'=>'image/webp','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff','Content-Length'=>(string)strlen($bytes)]);
+    }
     /** Only saved owner references are listed; native global media inventory stays private. */
     public function libraryForBridge(array $query)
     {
@@ -577,7 +637,9 @@ final class CmsMedia
         try{
             $p=$request->get_url_params();$id=(int)($p['attachment']??0);$owner=(int)($p['owner']??0);
             if($id<1 || $owner<0 || (string)$id!==($p['attachment']??null) || (string)$owner!==($p['owner']??null))throw new \DomainException();
-            $this->fresh($id,$owner);$private=$this->nonceValid($request) && Cms::canManage();
+            $private=$this->nonceValid($request) && Cms::canManage();
+            if(!$private)return $this->publicServe($p,$id,$owner);
+            $this->fresh($id,$owner);
             $m=$this->manifest($id);$variant=$p['variant']??'';$v=$m['variants'][$variant]??null;
             if(!$m || !$v || (string)$m['version']!==($p['version']??null) || $m['uuid']!==($p['uuid']??null) || $v['sha256']!==($p['sha']??null) || !$this->allowed($id,$owner,$private))throw new \DomainException();
             $bytes=(($this->storageFactory)())->get('derivatives',$v['key']);

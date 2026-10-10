@@ -11,12 +11,13 @@ namespace {
 define('ABSPATH','/usr/src/wordpress/');
 $GLOBALS['manager']=true;$GLOBALS['posts']=[];$GLOBALS['meta']=[];$GLOBALS['hooks']=[];$GLOBALS['nonce']='';
 function add_filter($name,$callback,$priority=10,$argc=1){$GLOBALS['hooks'][$name]=[$callback,$argc];}
+function remove_filter($name,$callback,$priority=10){if(($GLOBALS['hooks'][$name][0]??null)===$callback)unset($GLOBALS['hooks'][$name]);}
 function add_action($name,$callback,$priority=10,$argc=1){add_filter($name,$callback,$priority,$argc);}
 function add_shortcode($tag,$callback){}
 function register_rest_route($ns,$path,$args){$GLOBALS['route']=[$ns,$path,$args];}
-function get_post($id){return $GLOBALS['posts'][$id]??null;}
+function get_post($id){return $id instanceof WP_Post?$id:($GLOBALS['posts'][$id]??null);}
 function get_posts($args){return array_values(array_filter($GLOBALS['posts'],fn($p)=>in_array($p->post_type,\Weact\Cms::TYPES,true)));}
-function get_post_meta($id,$key,$single=true){return $GLOBALS['meta'][$id][$key]??'';}
+function get_post_meta($id,$key,$single=true){$value=apply_filters('get_post_metadata',null,$id,$key,$single);if($value!==null)return$single&&is_array($value)?$value[0]:$value;return $GLOBALS['meta'][$id][$key]??'';}
 function update_post_meta($id,$key,$value){if(!empty($GLOBALS['meta_fail']) || ($GLOBALS['meta_fail_key']??null)===$key)return false;$GLOBALS['meta'][$id][$key]=$value;return true;}
 function clean_post_cache($id){}
 function wp_cache_delete($id,$group){}
@@ -28,7 +29,7 @@ function wp_create_nonce($a){return 'valid';}
 function wp_verify_nonce($n,$a){return $n==='valid';}
 function current_user_can($cap,...$args){return $GLOBALS['manager'] && !in_array($cap.(!empty($args)?':'.$args[0]:''),$GLOBALS['denied_caps']??[],true);}
 function is_admin(){return $GLOBALS['admin']??false;}
-function get_post_thumbnail_id($id){return (int)get_post_meta($id,'_thumbnail_id');}
+function get_post_thumbnail_id($id){return (int)get_post_meta($id instanceof WP_Post?$id->ID:$id,'_thumbnail_id');}
 function parse_blocks($content){return json_decode($content,true)??[];}
 function get_post_mime_type($post){return $post->post_mime_type??'image/png';}
 function wp_get_image_mime($file){return is_file($file)?(new finfo(FILEINFO_MIME_TYPE))->file($file):false;}
@@ -52,6 +53,19 @@ class WP_Error {public function __construct(public $code,public $message,public 
 class WP_REST_Response {public function __construct(public $data=[],public $status=200,public $headers=[]){} public function get_data(){return $this->data;}public function set_data($v){$this->data=$v;}public function get_headers(){return $this->headers;}public function get_status(){return $this->status;} }
 class Request {public function __construct(public $params,public $headers=[],public $method='GET',public $route='/weact/v1/cms-media/test'){ }public function get_method(){return $this->method;}public function get_url_params(){return $this->params;}public function get_header($key){return $this->headers[$key]??'';}public function get_param($key){return $key==='_wpnonce'?$GLOBALS['nonce']:null;}public function get_route(){return $this->route;} }
 class Store {public $objects=[];public $fail=false;public $onGet=null;public $gets=0;public function put($kind,$key,$bytes,$mime){if($this->fail)throw new RuntimeException('secret');$this->objects[$kind.'/'.$key]=$bytes;}public function get($kind,$key){$this->gets++;if($this->onGet)($this->onGet)();return $this->objects[$kind.'/'.$key];}}
+// Public binary snapshots use the actual new bounded SELECT path; no DB connection.
+require_once '/usr/src/wordpress/wp-includes/class-wp-post.php';if(!defined('ARRAY_A'))define('ARRAY_A','ARRAY_A');
+$wpdb=new class {public $prefix='weactnew_',$last_error='';function prepare($sql,...$args){foreach($args as$arg)$sql=preg_replace('/%[ds]/',is_int($arg)?(string)$arg:"'".addslashes((string)$arg)."'",$sql,1);return$sql;}
+    function get_results($sql,$mode){
+        if(str_contains($sql,'public_media_metadata')){
+            preg_match('/post_id IN \(([0-9]+),([0-9]+)\)/',$sql,$match);$rows=[];$seen=[];$size=0;$largest=false;
+            foreach(array_unique([(int)$match[1],(int)$match[2]])as$id)foreach($GLOBALS['meta'][$id]??[]as$key=>$value){if(!in_array($key,['_thumbnail_id','_weact_cms_media','_weact_cms_media_fenced','_wp_attached_file','_wp_attachment_image_alt'],true))continue;$raw=is_array($value)?serialize($value):(string)$value;$size+=strlen($raw)+strlen($key);$largest=$largest||strlen($raw)>($key==='_wp_attachment_image_alt'?8192:65536);$rows[]=['post_id'=>(string)$id,'meta_id'=>(string)(count($rows)+1),'meta_key'=>$key,'meta_value'=>$raw,'meta_oversized'=>'0'];}
+            if($largest||$size>655360||count($rows)>10)foreach($rows as&$row){$row['meta_value']=null;$row['meta_oversized']='1';}return$rows;
+        }
+        preg_match('/WHERE ID=([0-9]+)/',$sql,$match);$id=(int)($match[1]??0);if(!isset($GLOBALS['posts'][$id]))return[];$owner=str_contains($sql,'public_media_owner');
+        $keys=$owner?['ID','post_type','post_status','post_password','post_author','post_date','post_date_gmt','post_modified_gmt','post_name','post_title','post_excerpt','post_content']:['ID','post_type','post_status','post_parent','post_author','post_mime_type'];$object=$GLOBALS['posts'][$id];$row=[];foreach($keys as$key)$row[$key]=(string)($object->$key??($key==='post_author'?'0':''));$row['row_oversized']='0';if($owner)foreach(['post_title'=>1200,'post_excerpt'=>65536,'post_content'=>1048576]as$key=>$limit)if(strlen($row[$key])>$limit){$row[$key]=null;$row['row_oversized']='1';}return[$row];
+    }
+};
 require '/app/wp-content/plugins/weact-core/src/ImageProcessor.php';
 require '/app/wp-content/plugins/weact-core/src/CmsMedia.php';
 require '/usr/src/wordpress/wp-admin/includes/image.php';
