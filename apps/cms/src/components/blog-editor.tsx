@@ -5,7 +5,8 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhotoAttrs } from '@/lib/editor/cms-photo';
-import { cmsGalleryFromAssets, moveGalleryPhoto, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
+import { cmsGalleryFromAssets, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
+import {SelectedGalleryOrder} from './SelectedGalleryOrder';
 import {replaceSelectedCmsPhoto} from '@/lib/editor/cms-photo-replacement';
 import {SelectedPhotoReplacement} from './SelectedPhotoReplacement';
 import {SelectedLinkCardUrl} from './SelectedLinkCardUrl';
@@ -762,10 +763,17 @@ export function BlogEditor(props: BlogEditorProps) {
         <label>사진 대체 텍스트<input maxLength={2000} value={selectedPhoto.attrs.alt} onChange={e=>updatePhoto('alt',e.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
         <label>사진 설명<textarea maxLength={4000} value={selectedPhoto.attrs.caption} onChange={e=>updatePhoto('caption',e.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
         <div className="be-photo-actions">
-          <button type="button" disabled={selectedPhoto.index===0 || composing} onClick={()=>editor && (selectedPhoto.gallery?moveGalleryPhoto(editor,-1):moveCmsPhoto(editor,-1))}>사진 위로</button>
-          <button type="button" disabled={selectedPhoto.index===selectedPhoto.count-1 || composing} onClick={()=>editor && (selectedPhoto.gallery?moveGalleryPhoto(editor,1):moveCmsPhoto(editor,1))}>사진 아래로</button>
+          {!selectedPhoto.gallery&&<button type="button" disabled={selectedPhoto.index===0 || composing} onClick={()=>editor && moveCmsPhoto(editor,-1)}>사진 위로</button>}
+          {!selectedPhoto.gallery&&<button type="button" disabled={selectedPhoto.index===selectedPhoto.count-1 || composing} onClick={()=>editor && moveCmsPhoto(editor,1)}>사진 아래로</button>}
           <button type="button" disabled={composing} onClick={()=>editor && removeSelectedCmsPhoto(editor)}>사진 삭제</button>
         </div>
+        {selectedPhoto.gallery && editor && <SelectedGalleryOrder editor={editor} target={selectedPhoto}
+          owner={{resource:document.resource,id:document.id,version:document.version}} scopeToken={props.previewScopeToken??initialDocument}
+          enabled={editable && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable && !composing && busy===null}
+          canAct={()=>editable && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable
+            && metadataAuthority.current.source===initialDocument && metadataAuthority.current.document.id===document.id
+            && metadataAuthority.current.document.resource===document.resource && metadataAuthority.current.document.version===document.version
+            && editor.isEditable && !editor.isDestroyed && !busyRef.current && !composingRef.current && !editor.view.composing && !editor.view.dom.closest('[inert]')}/>}
         <SelectedPhotoReplacement key={document.resource+':'+document.id+':'+document.version+':'+selectedPhoto.pos+':'+JSON.stringify(selectedPhoto.attrs)} resource={document.resource} id={document.id}
           enabled={editable && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable && !composing && busy===null}
           onReplace={asset=>{

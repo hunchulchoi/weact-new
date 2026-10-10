@@ -1,0 +1,8 @@
+.be-gallery-order{min-width:0;padding:16px 0;color:#203c31;}
+.be-gallery-order h3{margin:0 0 8px;font-size:1rem;}
+.be-gallery-order p{margin:0 0 12px;line-height:1.6;overflow-wrap:anywhere;}
+.be-gallery-order__actions{display:flex;flex-wrap:wrap;gap:8px;}
+.be-gallery-order__actions button{box-sizing:border-box;min-height:44px;max-width:100%;padding:10px 16px;border:1px solid #146d63;border-radius:8px;background:#fff;color:#146d63;font:inherit;white-space:normal;cursor:pointer;}
+.be-gallery-order__actions button:focus-visible{outline:3px solid #146d63;outline-offset:3px;}
+.be-gallery-order__actions button:disabled{cursor:default;opacity:.5;}
+@media(max-width:500px){.be-gallery-order__actions button{flex:1 1 140px;min-width:0;}}
