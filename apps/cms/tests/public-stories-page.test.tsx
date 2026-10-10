@@ -11,7 +11,7 @@ vi.mock('@/server/config',()=>({loadConfig:h.config}));
 vi.mock('@/server/public-stories-source',()=>({PublicStoriesSource:class{list=h.list;}}));
 vi.mock('next/navigation',()=>({notFound:h.notFound}));
 // CP120 view is qualified separately; this suite observes only safe route props.
-vi.mock('@/components/PublicStoriesView',()=>({PublicStoriesView:({page}:{page:PublicStoriesPage})=><div data-testid="public-stories-props">{JSON.stringify(page)}</div>}));
+vi.mock('@/components/PublicStoriesView',()=>({PublicStoriesView:({page,pilotLinks}:{page:PublicStoriesPage;pilotLinks?:boolean})=><div data-testid="public-stories-props" data-pilot-links={String(pilotLinks===true)}>{JSON.stringify(page)}</div>}));
 const id='abcdef12-1234-4234-8234-123456789012';
 const page=():PublicStoriesPage=>({category:'rescue',layout:'gallery',page:1,perPage:24,hasMore:false,items:[{publicId:id,version:'sha256:'+'a'.repeat(64),kind:'story',category:'rescue',title:'공개 구조 소식',summary:'현장 이야기',publishedAt:null,modifiedAt:'2026-10-11T00:00:00Z',publication:'published',url:'/?content='+id,textOnly:true}]});
 beforeEach(()=>{++h.request;h.config.mockReturnValue({sourceOrigin:'https://weact-new.devfor.link'});h.list.mockResolvedValue(page());h.notFound.mockImplementation(()=>{throw new Error('NEXT_HTTP_ERROR_FALLBACK;404');});});
@@ -52,3 +52,5 @@ describe('public list SSR pilot decoded Next searchParams contract',()=>{
   h.config.mockImplementationOnce(()=>{throw new Error('PRIVATE config');});expect(await loadPublicStoriesPage('rescue',1)).toEqual({kind:'unavailable'});expect(h.list).not.toHaveBeenCalled();
  });
 });
+
+it('explicitly enables reviewed pilot item links in the actual public stories SSRroute',async()=>{render(await PublicStoriesPageRoute());expect(screen.getByTestId('public-stories-props').getAttribute('data-pilot-links')).toBe('true');const metadata=await generateMetadata({});expect(metadata.alternates).toEqual({canonical:'https://weact-new.devfor.link/?view=stories&tab=rescue&page=1'});expect(metadata.robots).toMatchObject({index:false,follow:false});expect(h.list).toHaveBeenCalledOnce();});

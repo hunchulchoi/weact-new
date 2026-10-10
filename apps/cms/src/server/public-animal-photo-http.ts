@@ -11,9 +11,9 @@ const invalid=()=>new PublicContentSourceError('INVALID_REQUEST',400),unavailabl
 type Dependencies={config?:()=>CmsConfig;sourceFactory?:(origin:string)=>Pick<PublicAnimalPhotoSource,'read'>};
 type Owner=string|Promise<{id:string}>;
 function identity(request:Request,id:string):PublicAnimalPhotoInput{
- const url=new URL(request.url),variant=url.searchParams.get('variant');
- if(typeof id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)||url.pathname!=='/public/animal-photos/'+id||url.hash||(variant!=='card_320'&&variant!=='card_640')||url.search!=='?variant='+variant)throw invalid();
- return {publicId:id,variant};
+ const url=new URL(request.url),variant=url.searchParams.get('variant'),position=url.searchParams.get('position');
+ if(typeof id!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)||url.pathname!=='/public/animal-photos/'+id||url.hash||(variant!=='card_320'&&variant!=='card_640')||url.search!=='?variant='+variant+(position===null?'':'&position='+position)||position!==null&&(!/^(?:0|[1-9][0-9]?)$/.test(position)||Number(position)>39))throw invalid();
+ return position===null?{publicId:id,variant}:{publicId:id,variant,position:Number(position)};
 }
 function safeError(error:unknown):PublicContentSourceError{
  if(error instanceof PublicContentSourceError){

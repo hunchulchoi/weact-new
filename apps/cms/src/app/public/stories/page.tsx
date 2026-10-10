@@ -23,7 +23,7 @@ export async function generateMetadata(props:Props={}):Promise<Metadata>{
  */
 export default async function PublicStoriesPageRoute(props:Props={}){
  const {query,result}=await receipt(props);
- if(result.kind==='ready')return <main id="main"><PublicStoriesView page={result.page}/></main>;
+ if(result.kind==='ready')return <main id="main"><PublicStoriesView page={result.page} pilotLinks/></main>;
  const message=result.kind==='changed'?'소식 목록이 변경되었습니다. 다시 불러와 주세요.':'공개 소식을 잠시 불러올 수 없습니다. 다시 시도해 주세요.';
  const retry='/public/stories?'+new URLSearchParams({category:query.category,page:String(query.page)});
  return <main id="main" className="entry"><h1>활동 소식</h1><p role="status">{message}</p><a className="button" href={retry}>다시 불러오기</a><p><a href="/public/stories">첫 페이지로 돌아가기</a></p></main>;

@@ -1,0 +1,9 @@
+.weact-public-rich-page { width: min(100%, 1000px); margin: 0 auto; padding: clamp(28px, 5vw, 64px) clamp(16px, 4vw, 40px); box-sizing: border-box; min-width: 0; color: #243d34; overflow-wrap: anywhere; }
+.weact-public-rich-page__header { padding-bottom: 24px; margin-bottom: 24px; border-bottom: 2px solid #146d63; }
+.weact-public-rich-page h1 { margin: 0 0 20px; font-size: clamp(28px, 5vw, 42px); line-height: 1.4; white-space: pre-wrap; }
+.weact-public-rich-page__summary { font-size: 18px; line-height: 1.85; white-space: pre-wrap; margin-bottom: 0; }
+.weact-public-rich-page__date { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; color: #526b60; }
+.weact-public-rich-page__date dt { font-weight: 700; }
+.weact-public-rich-page__date dd { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.weact-public-rich-page .weact-public-rich-body { tab-size: 4; }
+@media (max-width: 500px) { .weact-public-rich-page { padding: 28px 16px; } .weact-public-rich-page__summary { font-size: 16px; } .weact-public-rich-page__header { padding-bottom: 20px; margin-bottom: 20px; } }

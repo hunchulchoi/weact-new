@@ -1,0 +1,9 @@
+.weact-animal-gallery{min-width:0;max-width:640px;margin-block:24px;color:#146d63;overflow-wrap:anywhere;}
+.weact-animal-gallery .weact-animal-photo{margin:0 0 12px;}
+.weact-animal-gallery__position{margin:0 0 12px;font-size:.9rem;line-height:1.7;}
+.weact-animal-gallery__navigation,.weact-animal-gallery__choices{display:flex;flex-wrap:wrap;gap:8px;margin-block:12px;}
+.weact-animal-gallery button{box-sizing:border-box;min-width:44px;min-height:44px;max-width:100%;padding:10px 14px;border:1px solid #146d63;border-radius:8px;background:#fff;color:#146d63;font:inherit;cursor:pointer;}
+.weact-animal-gallery button[aria-pressed=true]{background:#146d63;color:#fff;}
+.weact-animal-gallery button:focus-visible{outline:3px solid #146d63;outline-offset:3px;}
+.weact-animal-gallery button:disabled{opacity:.5;cursor:default;}
+@media(max-width:500px){.weact-animal-gallery{max-width:100%;}.weact-animal-gallery__navigation button{flex:1 1 140px;min-width:0;white-space:normal;}}

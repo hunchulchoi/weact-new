@@ -1,7 +1,7 @@
 import type {Metadata} from 'next';
 import {notFound} from 'next/navigation';
-import {PublicPageView} from '@/components/PublicPageView';
-import {loadPublicPagePage} from '@/server/public-page-page';
+import {PublicRichPageView} from '@/components/PublicRichPageView';
+import {loadPublicRichPagePage} from '@/server/public-rich-page-page';
 import {publicPageSlug} from '@/server/public-page-value';
 export const dynamic='force-dynamic';
 type Props={params:Promise<{page:string}>;searchParams?:Promise<Record<string,string|string[]|undefined>>};
@@ -9,7 +9,7 @@ const robots={index:false,follow:false,googleBot:{index:false,follow:false}};
 async function receipt(props:Props){
  const params=await props.params,query=props.searchParams?await props.searchParams:{};
  if(!params||typeof params!=='object'||Array.isArray(params)||Object.keys(params).length!==1||!Object.hasOwn(params,'page')||!publicPageSlug(params.page)||!query||typeof query!=='object'||Array.isArray(query)||Object.keys(query).length!==0)notFound();
- const page=params.page,result=await loadPublicPagePage(page);
+ const page=params.page,result=await loadPublicRichPagePage(page);
  if(result.kind==='not-found')notFound();return{page,result};
 }
 export async function generateMetadata(props:Props):Promise<Metadata>{
@@ -23,7 +23,7 @@ export async function generateMetadata(props:Props):Promise<Metadata>{
  */
 export default async function PublicPagePage(props:Props){
  const {page,result}=await receipt(props);
- if(result.kind==='ready')return <main id="main"><PublicPageView content={result.content}/></main>;
+ if(result.kind==='ready')return <main id="main"><PublicRichPageView content={result.content}/></main>;
  const message=result.kind==='changed'?'페이지가 변경되었습니다. 다시 불러와 주세요.':'공개 안내 페이지를 잠시 불러올 수 없습니다. 다시 시도해 주세요.';
  return <main id="main" className="entry"><h1>공개 안내 페이지</h1><p role="status">{message}</p><a className="button" href={'/public/pages/'+page}>다시 불러오기</a><p><a href="/">위액트 홈으로 돌아가기</a></p></main>;
 }

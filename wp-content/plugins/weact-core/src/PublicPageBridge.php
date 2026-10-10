@@ -73,7 +73,7 @@ final class PublicPageBridge
             if(array_key_exists($key,$defaults))return[$defaults[$key]];return$single?['']:[];
         };
     }
-    public static function get(string $slug,array $query=[],string $rawQuery=''): array|\WP_Error {
+    private static function receipt(string $slug,array $query,string $rawQuery,bool $rich): array|\WP_Error {
         if(!in_array($slug,self::SLUGS,true)||$query!==[]||$rawQuery!=='')return self::error('INVALID_REQUEST',400);
         try{
             global $wpdb;if(!preg_match('/^[a-zA-Z0-9_]+$/D',$wpdb->prefix))self::fail();
@@ -84,7 +84,9 @@ final class PublicPageBridge
                 if(!preg_match('/^sha256:[a-f0-9]{64}$/D',$version))self::fail();
                 $published=get_post_meta($id,'_weact_cms_imported',true)?(get_post_meta($id,'_weact_source_published_at',true)?:null):$before['post_date_gmt'];
                 $publishedAt=self::iso($published);if($publishedAt!==null&&$publishedAt>gmdate('Y-m-d\TH:i:s\Z'))return self::error('NOT_FOUND',404);
-                $result=['page'=>$slug,'version'=>$version,'title'=>self::text($before['post_title'],1200,false),'summary'=>self::text($before['post_excerpt'],65536),'bodyText'=>self::text($before['post_content'],1048576),'publishedAt'=>$publishedAt,'modifiedAt'=>self::iso($before['post_modified_gmt']),'publication'=>'published'];
+                $result=['page'=>$slug,'version'=>$version,'title'=>self::text($before['post_title'],1200,false),'summary'=>self::text($before['post_excerpt'],65536)];
+                if($rich)$result+=PublicRichBodyParser::parse($before['post_content']);else$result['bodyText']=self::text($before['post_content'],1048576);
+                $result+=['publishedAt'=>$publishedAt,'modifiedAt'=>self::iso($before['post_modified_gmt']),'publication'=>'published'];
                 if($result['title']===''||$result['modifiedAt']===null)self::fail();
             }finally{remove_filter('get_post_metadata',$filter,PHP_INT_MAX);}
             $freshMetadata=self::metadata($id);$after=self::owner($slug);if($after instanceof \WP_Error)return$after;
@@ -92,8 +94,19 @@ final class PublicPageBridge
             if(serialize($before)!==serialize($after)||serialize($metadata)!==serialize($freshMetadata))return self::error('CONFLICT',409);return$result;
         }catch(\Throwable $error){return self::error('SOURCE_UNAVAILABLE',503);}
     }
+    public static function get(string $slug,array $query=[],string $rawQuery=''): array|\WP_Error {return self::receipt($slug,$query,$rawQuery,false);}
+    public static function getRich(string $slug,array $query=[],string $rawQuery=''): array|\WP_Error {return self::receipt($slug,$query,$rawQuery,true);}
     public static function register(): void {
-        add_action('rest_api_init',static function(){register_rest_route('weact/v1','/public-cms/pages/(?P<page>about|volunteer|donate|stories)',[
+        add_action('rest_api_init',static function(){
+            register_rest_route('weact/v1','/public-cms/page-bodies/(?P<page>about|volunteer|donate|stories)',[
+                'methods'=>'GET','permission_callback'=>static fn($request)=>$request->get_method()==='GET'?true:self::error('METHOD_NOT_ALLOWED',405),
+                'callback'=>static function($request){
+                    if($request->get_method()!=='GET')return self::error('METHOD_NOT_ALLOWED',405);
+                    $value=self::getRich((string)($request->get_url_params()['page']??''),$request->get_query_params(),(string)($_SERVER['QUERY_STRING']??''));if($value instanceof \WP_Error)return$value;
+                    $response=new \WP_REST_Response($value);$response->header('Cache-Control','private, no-store');$response->header('X-Content-Type-Options','nosniff');return$response;
+                },
+            ]);
+            register_rest_route('weact/v1','/public-cms/pages/(?P<page>about|volunteer|donate|stories)',[
             'methods'=>'GET','permission_callback'=>static fn($request)=>$request->get_method()==='GET'?true:self::error('METHOD_NOT_ALLOWED',405),
             'callback'=>static function($request){
                 if($request->get_method()!=='GET')return self::error('METHOD_NOT_ALLOWED',405);

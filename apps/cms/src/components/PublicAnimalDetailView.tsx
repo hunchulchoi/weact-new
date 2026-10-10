@@ -1,4 +1,7 @@
 import {useId} from 'react';
+import {publicPilotLink} from '@/lib/public-pilot-link';
+import type {PublicAnimalGalleryMetadata} from '@/contracts/public-animal-gallery';
+import {PublicAnimalGallery} from './PublicAnimalGallery';
 import {PublicAnimalPhoto} from './PublicAnimalPhoto';
 import type {PublicAnimalDetail} from '@/contracts/public-animal-detail';
 import './public-animal-detail-view.css';
@@ -26,7 +29,7 @@ function published(value:unknown):boolean{
 const REQUIRED=['publicId','name','species','sex','neuterStatus','breedLabel','sizeLabel','birthDate','birthPrecision','ageMonths','weightKg','adoptionStatus','applicationStatus','isHallOfFame','healthText','personalityText','careNotes','rescueBackground','rescueDate','rescueLocation','rescueProject','relatedContents'];
 function valid(animal:PublicAnimalDetail):boolean{
  if(!animal||typeof animal!=='object'||Array.isArray(animal)||Object.getPrototypeOf(animal)!==Object.prototype||REQUIRED.some(key=>!Object.hasOwn(animal,key)))return false;
- if(typeof animal.publicId!=='string'||!UUID.test(animal.publicId)||!text(animal.name,480,120)||animal.name===''||typeof animal.species!=='string'||!/^[a-z][a-z0-9_-]{0,31}$/.test(animal.species)||!Object.hasOwn(SEX,animal.sex)||!Object.hasOwn(NEUTER,animal.neuterStatus)||!Object.hasOwn(ADOPTION,animal.adoptionStatus)||!Object.hasOwn(APPLICATION,animal.applicationStatus)||typeof animal.isHallOfFame!=='boolean')return false;
+ if(typeof animal.publicId!=='string'||animal.publicId.length!==36||!UUID.test(animal.publicId)||!text(animal.name,480,120)||animal.name===''||typeof animal.species!=='string'||!/^[a-z][a-z0-9_-]{0,31}$/.test(animal.species)||!Object.hasOwn(SEX,animal.sex)||!Object.hasOwn(NEUTER,animal.neuterStatus)||!Object.hasOwn(ADOPTION,animal.adoptionStatus)||!Object.hasOwn(APPLICATION,animal.applicationStatus)||typeof animal.isHallOfFame!=='boolean')return false;
  if(!optional(animal.breedLabel,256,64)||!optional(animal.sizeLabel,256,64)||!['exact','month','year','estimated','unknown'].includes(animal.birthPrecision)||(animal.birthDate!==null&&!date(animal.birthDate))||(animal.birthDate===null)!==(animal.birthPrecision==='unknown'))return false;
  if(animal.birthDate!==null&&((animal.birthPrecision==='month'&&!animal.birthDate.endsWith('-01'))||(animal.birthPrecision==='year'&&!animal.birthDate.endsWith('-01-01'))))return false;
  if(animal.ageMonths!==null&&(!Number.isSafeInteger(animal.ageMonths)||Object.is(animal.ageMonths,-0)||animal.ageMonths<0))return false;
@@ -34,15 +37,15 @@ function valid(animal:PublicAnimalDetail):boolean{
  for(const field of ['healthText','personalityText','careNotes','rescueBackground'] as const)if(!optional(animal[field],65535,undefined,true))return false;
  if((animal.rescueDate!==null&&!date(animal.rescueDate))||!optional(animal.rescueLocation,1020,255)||!optional(animal.rescueProject,764,191)||!Array.isArray(animal.relatedContents)||animal.relatedContents.length>6)return false;
  const seen=new Set<string>();return animal.relatedContents.every(item=>{
-  if(!item||typeof item!=='object'||typeof item.publicId!=='string'||!UUID.test(item.publicId)||seen.has(item.publicId)||!text(item.title,1200)||!text(item.summary,65535,undefined,true)||!Object.hasOwn(RELATION,item.relation)||!published(item.publishedAt))return false;
+  if(!item||typeof item!=='object'||typeof item.publicId!=='string'||item.publicId.length!==36||!UUID.test(item.publicId)||seen.has(item.publicId)||!text(item.title,1200)||!text(item.summary,65535,undefined,true)||!Object.hasOwn(RELATION,item.relation)||!published(item.publishedAt))return false;
   seen.add(item.publicId);return true;
  });
 }
-export type PublicAnimalDetailViewProps={animal:PublicAnimalDetail;showPhoto?:boolean};
+export type PublicAnimalDetailViewProps={animal:PublicAnimalDetail;showPhoto?:boolean;gallery?:PublicAnimalGalleryMetadata;pilotLinks?:boolean};
 /** Current public facts only: URLs, application capability and media authority are not view props. */
-export function PublicAnimalDetailView({animal,showPhoto=false}:PublicAnimalDetailViewProps){
+export function PublicAnimalDetailView({animal,showPhoto=false,gallery,pilotLinks=false}:PublicAnimalDetailViewProps){
  const heading=useId(),factsHeading=useId(),relatedHeading=useId();
- if(!valid(animal))return <p role="alert">공개된 친구 정보를 확인할 수 없습니다.</p>;
+ if(!valid(animal)||(gallery!==undefined&&(!gallery||gallery.publicId!==animal.publicId)))return <p role="alert">공개된 친구 정보를 확인할 수 없습니다.</p>;
  const classification=animal.isHallOfFame?'honorary':animal.adoptionStatus==='adopted'?'adopted':animal.applicationStatus==='open'?'available':'preparing';
  const species=Object.hasOwn(SPECIES,animal.species)?SPECIES[animal.species as keyof typeof SPECIES]:animal.species;
  const age=animal.ageMonths===null?'정보 확인 중':Math.floor(animal.ageMonths/12)+'살 '+animal.ageMonths%12+'개월'+(animal.birthPrecision==='exact'?'':' (추정)');
@@ -51,10 +54,10 @@ export function PublicAnimalDetailView({animal,showPhoto=false}:PublicAnimalDeta
  return <article className="weact-public-animal" aria-labelledby={heading}>
   <nav aria-label="친구 목록 이동" className="weact-public-animal__navigation"><a href="/public/animals"><span aria-hidden="true">←</span> 친구 목록으로 돌아가기</a></nav>
   <header className="weact-public-animal__header"><p className="weact-public-animal__classification"><span>공개 분류</span><strong>{CLASSIFICATION[classification]}</strong></p><h1 id={heading}>{animal.name}</h1></header>
-  {showPhoto&&<PublicAnimalPhoto publicId={animal.publicId} variant="card_640"/>}
+  {gallery!==undefined?<PublicAnimalGallery metadata={gallery}/>:showPhoto&&<PublicAnimalPhoto publicId={animal.publicId} variant="card_640"/>}
   <section aria-labelledby={factsHeading} className="weact-public-animal__facts-section"><h2 id={factsHeading}>기본 정보</h2><dl className="weact-public-animal__facts">{facts.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
   <div className="weact-public-animal__stories">{stories.filter(([,value])=>value!==null&&value!=='').map(([label,value])=><section key={label} aria-label={label!}><h2>{label}</h2><p>{value}</p></section>)}</div>
-  {animal.relatedContents.length>0&&<section aria-labelledby={relatedHeading} className="weact-public-animal__related"><h2 id={relatedHeading}>이 친구의 새로운 소식</h2><ul>{animal.relatedContents.map(item=><li key={item.publicId}><a href={'/?content='+item.publicId}>
+  {animal.relatedContents.length>0&&<section aria-labelledby={relatedHeading} className="weact-public-animal__related"><h2 id={relatedHeading}>이 친구의 새로운 소식</h2><ul>{animal.relatedContents.map(item=><li key={item.publicId}><a href={pilotLinks===true?publicPilotLink('/?content='+item.publicId):'/?content='+item.publicId}>
    <span className="weact-public-animal__relation">{RELATION[item.relation]}</span>
    {item.title!==''&&<h3>{item.title}</h3>}
    {item.summary!==''&&<p className="weact-public-animal__related-summary">{item.summary}</p>}
