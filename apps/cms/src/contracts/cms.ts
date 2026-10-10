@@ -45,6 +45,9 @@ export type BlogEditorProps = {
   allowPublish?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onSave?: (input: EditorSaveInput) => Promise<EditorDocument>;
+  onConflictLatest?:(input:EditorSaveInput,signal:AbortSignal)=>Promise<EditorDocument>;
+  onConflictRebase?:(latest:EditorDocument)=>void;
+  onConflictBusyChange?:(busy:boolean)=>void;
   onLinkThumbnail?: (input:LinkThumbnailInput,signal:AbortSignal)=>Promise<CmsMediaUploadResult|null>;
   onLinkMetadata?: (input:LinkMetadataInput,signal:AbortSignal)=>Promise<LinkMetadataResult>;
   onPreview?: (input: EditorSaveInput) => Promise<string>;

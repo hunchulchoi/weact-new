@@ -26,6 +26,7 @@ import {DEFAULT_CMS_FILTERS,type CmsGridNavigation} from '@/contracts/cms-grid-n
 import {cmsGridUrl,parseCmsGridSearch} from '@/lib/cms-grid-navigation';
 import {LOGOUT_ERROR,navigateAfterLogout,requestLogout} from '@/lib/logout-client';
 import {createBulkPublication} from '@/lib/bulk-publication';
+import {readConflictDocument,conflictMediaAllowed,missingConflictPhotos} from '@/lib/editor-conflict-client';
 import type {BulkPublicationController,BulkPublicationIntent,BulkPublicationResult,BulkPublicationTarget} from '@/contracts/cms-bulk-publication';
 import {BulkPublicationStatus} from './BulkPublicationStatus';
 const DEFAULT_GRID_COLUMNS:CmsGridColumnVisibility={author:true,modifiedAt:true,publicUrl:true};
@@ -81,6 +82,8 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const bulkProcessing=useRef(false),bulkOperation=useRef<BulkPublicationController|null>(null),bulkNetwork=useRef<AbortController|null>(null);
   const disposeBulk=()=>{const operation=bulkOperation.current;bulkOperation.current=null;bulkNetwork.current?.abort();bulkNetwork.current=null;operation?.dispose();bulkProcessing.current=false;};
   const clearBulk=()=>{disposeBulk();setBulkBusy(false);setBulkState(null);};
+  const [conflictReadBusy,setConflictReadBusy]=useState(false),[conflictBaseline,setConflictBaseline]=useState<EditorDocument|null>(null),[conflictMediaNotice,setConflictMediaNotice]=useState<string|null>(null);
+  const comparing=useRef(false),conflictController=useRef<AbortController|null>(null);
   const pending=useRef<{hash:string;id:string}|null>(null);
   const first=useRef(true);const active=useRef<AbortController|null>(null);
   const resource=resources.find(r=>r.id===resourceId && r.operations.view);
@@ -107,6 +110,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
       const freshDocument=authorityChanged&&old.initialDocument===initialDocument?null:initialDocument;
       const freshPage=authorityChanged&&old.initialPage===initialPage?null:initialPage;
       const scopedSeed={...seed,id:freshDocument?.resource===seed.resource?freshDocument.id:null};
+      comparing.current=false;setConflictReadBusy(false);setConflictBaseline(null);setConflictMediaNotice(null);conflictController.current?.abort();
       generation.current++;active.current?.abort();abortMetadata();logoutController.current?.abort();
       saving.current=false;restoring.current=false;trashing.current=false;changingVisibility.current=false;uploading.current=false;composition.current=false;creatingDraft.current=0;loggingOut.current=false;
       setSaveBusy(false);setRestoreBusy(false);setTrashBusy(false);setVisibilityBusy(false);setUploadBusy(false);setComposing(false);setCreateBusy(false);setLogoutPending(false);setLogoutError(null);
@@ -133,12 +137,12 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
       .catch(e=>{if(!controller.signal.aborted&&generation.current===initiated)setError(e.message);}).finally(()=>{if(!controller.signal.aborted&&generation.current===initiated)setLoading(false);});
     return()=>controller.abort();
   },[resourceId,filters,page,retry]);
-  useEffect(()=>()=>{active.current?.abort();logoutController.current?.abort();disposeBulk();},[]);
+  useEffect(()=>()=>{conflictController.current?.abort();active.current?.abort();logoutController.current?.abort();disposeBulk();},[]);
   useEffect(()=>{metadataMounted.current=true;return()=>{metadataMounted.current=false;for(const controller of metadataRequests.current)controller.abort();metadataRequests.current.clear();};},[]);
   const leave=()=>{
-    if(bulkProcessing.current || loggingOut.current || creatingDraft.current || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current || historyRestoring.current)return false;
+    if(comparing.current || bulkProcessing.current || loggingOut.current || creatingDraft.current || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current || historyRestoring.current)return false;
     if(dirty && !window.confirm('저장하지 않은 변경이 있습니다. 다른 화면으로 이동할까요?'))return false;
-    abortMetadata();documentRef.current=null;
+    conflictController.current?.abort();setConflictBaseline(null);setConflictMediaNotice(null);abortMetadata();documentRef.current=null;
     clearBulk();
     setRestoreNotice(null);setTrashNotice(null);setVisibilityNotice(null);saving.current=false;restoring.current=false;trashing.current=false;changingVisibility.current=false;uploading.current=false;composition.current=false;setSaveBusy(false);setRestoreBusy(false);setTrashBusy(false);setVisibilityBusy(false);setUploadBusy(false);setComposing(false);setCreating(null);setPhotoToInsert(null);setFeaturedToSelect(null);setGalleryToInsert(null);setInsertedTokens([]);generation.current++;active.current?.abort();pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);return true;
   };
@@ -195,7 +199,8 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const save=async(input:EditorSaveInput)=>{
     const payload={id:input.id,resource:input.resource,version:input.version,title:input.title,html:input.html,category:input.category,intent:input.intent,...(Object.hasOwn(input,'featuredMedia')?{featuredMedia:input.featuredMedia}:{})};
     const initiated=generation.current;
-    if(loggingOut.current || restoring.current || trashing.current || changingVisibility.current || document?.status==='trash')throw new EditorRequestError('FORBIDDEN');
+    if(comparing.current || loggingOut.current || restoring.current || trashing.current || changingVisibility.current || document?.status==='trash')throw new EditorRequestError('FORBIDDEN');
+    if(conflictBaseline&&missingConflictPhotos(input,conflictBaseline)>0)throw new EditorRequestError('UNSUPPORTED_CONTENT');
     saving.current=true;setSaveBusy(true);setRestoreNotice(null);setTrashNotice(null);setVisibilityNotice(null);
     try{
     const hash=JSON.stringify(payload);
@@ -205,10 +210,16 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     if(!response.ok){const data=await response.json().catch(()=>null);throw new EditorRequestError(typeof data?.error?.code==='string'?data.error.code:'SOURCE_UNAVAILABLE');}
     const saved:EditorDocument=await response.json();
     if(pending.current?.id===mutationId)pending.current=null;
-    if(generation.current===initiated){active.current?.abort();setDocument(saved);setHistory(null);setHistoryBusy(false);setHistoryError(null);}
+    if(generation.current===initiated){active.current?.abort();setDocument(saved);setConflictBaseline(null);setConflictMediaNotice(null);setHistory(null);setHistoryBusy(false);setHistoryError(null);}
     return saved;
     }finally{if(generation.current===initiated){saving.current=false;setSaveBusy(false);}}
   };
+  const conflictLatest=async(input:EditorSaveInput,signal:AbortSignal)=>{
+    const owner=documentRef.current,initiated=generation.current;if(!owner||owner.id!==input.id||owner.resource!==input.resource||owner.version!==input.version||saving.current||restoring.current||trashing.current||changingVisibility.current||uploading.current||composition.current||loggingOut.current)throw new EditorRequestError('FORBIDDEN');
+    const controller=new AbortController();conflictController.current?.abort();conflictController.current=controller;const abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
+    try{const latest=await readConflictDocument(owner,controller.signal);if(controller.signal.aborted||generation.current!==initiated||documentRef.current!==owner)throw new EditorRequestError('SOURCE_UNAVAILABLE');return latest;}finally{signal.removeEventListener('abort',abort);if(conflictController.current===controller)conflictController.current=null;}
+  };
+  const conflictRebase=(latest:EditorDocument)=>{const owner=documentRef.current;if(!owner||latest.id!==owner.id||latest.resource!==owner.resource||latest.version===owner.version||saving.current||restoring.current||trashing.current||changingVisibility.current||uploading.current||composition.current||loggingOut.current)return;pending.current=null;active.current?.abort();setDocument(latest);setConflictBaseline(latest);setDirty(true);setHistory(null);setHistoryError(null);setHistoryBusy(false);};
   const restore=async(input:EditorRestoreInput,signal:AbortSignal)=>{
     if(loggingOut.current || !document || !resourceId || input.id!==document.id || input.resource!==document.resource || input.version!==document.version || !['draft','publish'].includes(document.status) || !document.operations.edit || !document.compatibility.editable || !history?.canRestore || history.version!==document.version || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current)throw new EditorRequestError('FORBIDDEN');
     const initiated=generation.current;const original=document;const controller=new AbortController();active.current?.abort();active.current=controller;
@@ -349,7 +360,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   };
   const dismissBulk=()=>{if(bulkProcessing.current)return;clearBulk();setResult(null);setRetry(value=>value+1);};
   const logout=async()=>{
-    if(bulkProcessing.current || loggingOut.current || creatingDraft.current || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current)return;
+    if(comparing.current || bulkProcessing.current || loggingOut.current || creatingDraft.current || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current)return;
     if(dirty && !window.confirm('저장하지 않은 변경이 있습니다. 저장하지 않고 로그아웃할까요?'))return;
     const initiated=generation.current,controller=new AbortController();logoutController.current=controller;loggingOut.current=true;setLogoutPending(true);setLogoutError(null);
     let completed=false;
@@ -362,27 +373,28 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     finally{if(metadataMounted.current && !completed && generation.current===initiated){loggingOut.current=false;setLogoutPending(false);}if(logoutController.current===controller)logoutController.current=null;}
   };
   const choosePhoto=(asset:CmsMediaLibraryItem,token:string)=>{if(document?.operations.edit && document.compatibility.editable)setPhotoToInsert({asset,token,version:document.version});};
-  const chooseFeatured=(asset:CmsMediaLibraryItem,token:string)=>{if(document?.operations.edit && document.compatibility.editable)setFeaturedToSelect({asset,token,version:document.version});};
+  const chooseFeatured=(asset:CmsMediaLibraryItem,token:string)=>{if(conflictBaseline&&!conflictMediaAllowed(asset,conflictBaseline)){setConflictMediaNotice('이전 업로드 사진은 최신 글에 연결되어 있지 않습니다. 사진 목록에서 다시 선택해 주세요.');return;}if(document?.operations.edit && document.compatibility.editable && !comparing.current && (!conflictBaseline||asset===null||conflictMediaAllowed(asset,conflictBaseline)))setFeaturedToSelect({asset,token,version:document.version});};
   const chooseGallery=(assets:CmsMediaLibraryItem[],token:string,sourceTokens?:string[])=>{if(document?.operations.edit && document.compatibility.editable)setGalleryToInsert({assets,token,sourceTokens,version:document.version});};
   return <><p className="prototype-note" role="status">메뉴를 선택해 자료를 확인하세요.</p>
     <WorkspaceShell resources={resources} selectedResourceId={resourceId} actorLabel={actorLabel}
-      onLogout={logout} logoutPending={logoutPending} logoutBlocked={bulkBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing || createBusy} logoutError={logoutError}
+      onLogout={logout} logoutPending={logoutPending} logoutBlocked={conflictReadBusy || bulkBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing || createBusy} logoutError={logoutError}
       onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}
       onSelect={id=>{if(allowedIds.includes(id))navigateList({resource:id,id:null,filters:{...DEFAULT_CMS_FILTERS},page:1});}}>
       {!resource?<p>열람할 수 있는 업무 메뉴가 없습니다.</p>:creating===resource.id && category?<WorkspacePanel resource={resource}><DraftCreateForm key={resource.id} resource={resource.id as EditorCreateInput['resource']} category={category} onCreate={create} onDirtyChange={setDirty} onCancel={()=>{if(leave())setCreating(null);}}/></WorkspacePanel>:document?<div className="prototype-editor">
         <button type="button" className="button" onClick={()=>navigateList({...navigation.current,id:null})}>목록으로</button>
-        <TrashActions key={'trash:'+document.resource+':'+document.id+':'+document.version} document={document} blocked={saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onAction={trashAction}/>
+        <TrashActions key={'trash:'+document.resource+':'+document.id+':'+document.version} document={document} blocked={conflictReadBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onAction={trashAction}/>
         {trashNotice && <p role="status">{trashNotice}</p>}
         {document.status!=='trash' && <>
-        <VisibilityActions key={'visibility:'+document.resource+':'+document.id+':'+document.version} document={document} blocked={saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onAction={visibilityAction}/>
+        <VisibilityActions key={'visibility:'+document.resource+':'+document.id+':'+document.version} document={document} blocked={conflictReadBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onAction={visibilityAction}/>
         {visibilityNotice && <p role="status">{visibilityNotice}</p>}
-        <button type="button" className="button" disabled={historyBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy} onClick={revisions}>{historyBusy?'이력 불러오는 중…':'수정 이력'}</button>
+        <button type="button" className="button" disabled={conflictReadBusy || historyBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy} onClick={revisions}>{historyBusy?'이력 불러오는 중…':'수정 이력'}</button>
         {historyError && <p role="alert">{historyError}</p>}
         {restoreNotice && <p role="status">{restoreNotice}</p>}
-        {history && <RevisionHistory key={'history:'+document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} version={document.version} page={history} enabled={['draft','publish'].includes(document.status) && document.operations.edit && document.compatibility.editable} blocked={saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onRestore={restore} currentDocument={{id:document.id,resource:document.resource,version:document.version,title:document.title,html:document.html}}/>}
-        <DocumentMedia key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} enabled={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>
-        {document.operations.edit && document.compatibility.editable && <PendingMediaUploads pickerRef={uploadPicker} key={'upload:'+document.resource+':'+document.id+':'+editorEpoch} resource={document.resource} id={document.id} version={document.version} enabled={!restoreBusy && !trashBusy && !visibilityBusy} onBusyChange={busy=>{uploading.current=busy;setUploadBusy(busy);}} insertedTokens={insertedTokens} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>}
-        <div data-revision-editor-lock inert={restoreBusy || trashBusy || visibilityBusy} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}><BlogEditor onRequestMediaUpload={metadataEnabled?requestMediaUpload:undefined} key={'editor:'+document.resource+':'+document.id+':'+editorEpoch} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} onContentPreview={previewEnabled?contentPreview:undefined} onPreviewAuthorityDenied={previewDenied} previewScopeToken={previewScopeToken} onLinkMetadata={metadataEnabled?linkMetadata:undefined} onLinkThumbnail={metadataEnabled?linkThumbnail:undefined} allowPublish={document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy?save:undefined}/></div>
+        {history && <RevisionHistory key={'history:'+document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} version={document.version} page={history} enabled={['draft','publish'].includes(document.status) && document.operations.edit && document.compatibility.editable} blocked={conflictReadBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onRestore={restore} currentDocument={{id:document.id,resource:document.resource,version:document.version,title:document.title,html:document.html}}/>}
+        <DocumentMedia key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} enabled={document.operations.edit && document.compatibility.editable && !conflictReadBusy && !restoreBusy && !trashBusy && !visibilityBusy} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>
+        {document.operations.edit && document.compatibility.editable && <PendingMediaUploads pickerRef={uploadPicker} key={'upload:'+document.resource+':'+document.id+':'+editorEpoch} resource={document.resource} id={document.id} version={document.version} enabled={!conflictReadBusy && !restoreBusy && !trashBusy && !visibilityBusy} onBusyChange={busy=>{uploading.current=busy;setUploadBusy(busy);}} insertedTokens={insertedTokens} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>}
+        {conflictMediaNotice&&<p role="alert">{conflictMediaNotice}</p>}
+        <div data-revision-editor-lock inert={restoreBusy || trashBusy || visibilityBusy} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}><BlogEditor onRequestMediaUpload={metadataEnabled?requestMediaUpload:undefined} key={'editor:'+document.resource+':'+document.id+':'+editorEpoch} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} onConflictLatest={conflictLatest} onConflictRebase={conflictRebase} onConflictBusyChange={busy=>{comparing.current=busy;setConflictReadBusy(busy);}} onContentPreview={previewEnabled?contentPreview:undefined} onPreviewAuthorityDenied={previewDenied} previewScopeToken={previewScopeToken} onLinkMetadata={metadataEnabled?linkMetadata:undefined} onLinkThumbnail={metadataEnabled?linkThumbnail:undefined} allowPublish={document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy?save:undefined}/></div>
         </>}
       </div>:<WorkspacePanel resource={resource}>{bulkState&&<BulkPublicationStatus intent={bulkState.intent} snapshot={bulkState.snapshot} busy={bulkBusy} onRetry={id=>void retryBulk(id)} onDismiss={dismissBulk}/>}<ContentGrid resource={resource} result={result} loading={loading} error={error}
         columnVisibility={gridColumns.resource===resource.id?gridColumns.visibility:DEFAULT_GRID_COLUMNS} onColumnVisibilityChange={visibility=>setGridColumns({resource:resource.id,visibility})}

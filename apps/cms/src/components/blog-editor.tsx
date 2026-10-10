@@ -23,14 +23,16 @@ import sanitizeHtml from 'sanitize-html';
 import type { BlogEditorProps, EditorDocument, EditorSaveInput, StoryCategory } from '@/contracts/cms';
 import { buildExtensions } from '@/lib/editor/extensions';
 import { CATEGORIES, isStoryResource, statusLabel } from '@/lib/editor/document';
-import { editorErrorMessage } from '@/lib/editor/request-error';
+import { editorErrorMessage,EditorRequestError } from '@/lib/editor/request-error';
+import {EditorConflictComparison} from './EditorConflictComparison';
+import {missingConflictPhotos} from '@/lib/editor-conflict-client';
 import { normalizeCmsMediaUrl } from '@/lib/media-url';
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import {ContentPreview} from './ContentPreview';
 import {EditorHistoryControls,resetEditorHistory} from './EditorHistoryControls';
 import './blog-editor.css';
 
-type BusyKind = 'draft' | 'save' | 'publish' | 'unpublish' | 'preview' | 'upload' | null;
+type BusyKind = 'draft' | 'save' | 'publish' | 'unpublish' | 'preview' | 'upload' | 'conflict' | null;
 type MetadataTarget={kind:'form';url:string;title:string;titleSerial:number}|{kind:'card';pos:number;node:ProseMirrorNode;url:string;title:string};
 type StoredLinkMetadata=NonNullable<ReturnType<typeof validateLinkCardMetadata>>;
 type MetadataDisplay={target:MetadataTarget;state:'loading'|'success'|'failure'|'canceled';message:string;proposedTitle?:string;proposedMetadata?:StoredLinkMetadata};
@@ -94,6 +96,8 @@ export function BlogEditor(props: BlogEditorProps) {
   const [busy, setBusy] = useState<BusyKind>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [conflict,setConflict]=useState(false),[conflictBaseline,setConflictBaseline]=useState<EditorDocument|null>(null);
+  const conflictMediaRef=useRef(conflictBaseline);conflictMediaRef.current=conflictBaseline;const [,refreshConflictMedia]=useState(0);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [composing, setComposingState] = useState(false);
   const composingRef=useRef(false);
@@ -167,7 +171,7 @@ export function BlogEditor(props: BlogEditorProps) {
   const canPublish=editable && document.status==='draft' && (document.lifecycle?document.lifecycle.publish===true:!lifecycleRequired.current && props.allowPublish===true);
   const canUnpublish=editable && document.status==='publish' && document.lifecycle?.unpublish===true;
 
-  const bump = useCallback(() => { changeRef.current += 1; setDirty(true); }, []);
+  const bump = useCallback(() => { changeRef.current += 1; setDirty(true);if(conflictMediaRef.current)refreshConflictMedia(value=>value+1); }, []);
 
   const editor = useEditor({
     extensions: buildExtensions({canPasteLinkCard:()=>!busyRef.current && !composingRef.current && pasteEditableRef.current,onPastedLinkCard:pos=>metadataPasteRef.current(pos)}),
@@ -201,7 +205,7 @@ export function BlogEditor(props: BlogEditorProps) {
       resetEditorHistory(editor);
       setTitle(initialDocument.title);setCategory(initialDocument.category);setFeatured(initialDocument.featuredPhoto??null);featuredChanged.current=false;
       inserted.current.clear();featuredTokens.current.clear();galleryTokens.current.clear();
-      setDirty(false);setError('');setNotice('');changeRef.current++;
+      setDirty(false);setError('');setNotice('');setConflict(false);setConflictBaseline(null);changeRef.current++;
     }
     setDocument(initialDocument);lastSource.current=initialDocument;lastHistoryScope.current=props.previewScopeToken;
   },[initialDocument,editor,props.previewScopeToken,discardInlineLink,setComposing]);
@@ -599,7 +603,7 @@ export function BlogEditor(props: BlogEditorProps) {
       try { return await run(isCurrent); }
       catch (cause) {
         // Failures from an obsolete owner never become errors on the current document.
-        if(isCurrent())setError(editorErrorMessage(cause));
+        if(isCurrent()){setError(editorErrorMessage(cause));if(cause instanceof EditorRequestError&&cause.code==='CONFLICT')setConflict(true);}
         return undefined;
       } finally {
         // An old completion must never unlock another owner's newer request.
@@ -618,19 +622,20 @@ export function BlogEditor(props: BlogEditorProps) {
         if (!onSave) return;
         const pending = input(intent),sourceVersion=saveAuthority.current.source.version,sourceKind=saveAuthority.current.document.source;
         if ([...pending.title].length>300) {setError('제목은 최대 300자까지 입력할 수 있습니다.');return;}
+        if(conflictBaseline&&missingConflictPhotos(pending,conflictBaseline)>0){setError('이전 사진의 현재 연결을 확인할 수 없습니다. 사진을 제거하거나 다시 선택한 뒤 저장해 주세요.');return;}
         const saved = await onSave(pending),current=saveAuthority.current;
         if(!isCurrent() || !current.onSave || !current.source.operations.view || !current.source.operations.edit || !current.source.compatibility.editable || !current.document.operations.view || !current.document.operations.edit || !current.document.compatibility.editable || editor?.view.dom.closest('[inert]'))return;
         if(current.source.id!==pending.id || current.source.resource!==pending.resource || current.source.source!==sourceKind || current.document.id!==pending.id || current.document.resource!==pending.resource || current.document.source!==sourceKind)return;
         if(saved.id!==pending.id || saved.resource!==pending.resource || saved.source!==sourceKind)throw new Error('Invalid save response identity');
         if((current.source.version!==sourceVersion && current.source.version!==saved.version) || (current.document.version!==pending.version && current.document.version!==saved.version))return;
-        setDocument(saved);
+        setDocument(saved);setConflict(false);setConflictBaseline(null);
         setCategoryIfAllowed(saved.category);
         // Only clear the dirty flag when nothing was typed after the save snapshot.
         if (changeRef.current === pending.changeCount) {setDirty(false);featuredChanged.current=false;}
         setNotice(intent === 'publish' ? '게시했습니다.' : intent === 'unpublish' ? '초안으로 전환했습니다.' : intent === 'draft' ? '임시 저장했습니다.' : '저장했습니다.');
       });
     },
-    [guard,onSave,input,editable,canPublish,canUnpublish,editor,initialDocument,document.id,document.resource,document.source],
+    [guard,onSave,input,conflictBaseline,editable,canPublish,canUnpublish,editor,initialDocument,document.id,document.resource,document.source],
   );
 
   // Category cannot leave the source's permitted set; the contract carries the
@@ -723,7 +728,8 @@ export function BlogEditor(props: BlogEditorProps) {
 
 
 
-  const saveDisabled = busy !== null || composing || !onSave;
+  let unresolvedPhotos=0;try{if(conflictBaseline)unresolvedPhotos=missingConflictPhotos(input('save'),conflictBaseline);}catch{unresolvedPhotos=1;}
+  const saveDisabled = busy !== null || composing || !onSave || unresolvedPhotos>0;
   const draftable = document.status === 'draft';
   let featuredSrc:string|null=null;
   if(featured){
@@ -904,6 +910,8 @@ export function BlogEditor(props: BlogEditorProps) {
       <input ref={galleryRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => { upload(e.target.files); e.target.value = ''; }} />
 
       <div className="be-footer">
+        {unresolvedPhotos>0&&<p role="alert">이전 사진 {unresolvedPhotos}장의 현재 연결을 확인할 수 없습니다. 사진 삭제·교체 또는 대표 사진 해제로 정리한 뒤 저장해 주세요.</p>}
+        {conflict&&props.onConflictLatest&&<EditorConflictComparison owner={document} scopeToken={props.previewScopeToken??initialDocument} snapshot={()=>input('save')} load={props.onConflictLatest} disabled={!editable||composing||busy!==null} canAct={()=>!busyRef.current&&!composingRef.current&&!editor?.view.composing&&!editor?.view.dom.closest('[inert]')} onBusy={active=>{busyRef.current=active;setBusy(active?'conflict':null);props.onConflictBusyChange?.(active);}} onDenied={props.onPreviewAuthorityDenied} onRebase={latest=>{if(!editable||busyRef.current||composingRef.current||editor?.view.composing||editor?.view.dom.closest('[inert]'))return;props.onConflictRebase?.(latest);setDocument(latest);setConflictBaseline(latest);if(!featuredChanged.current)setFeatured(latest.featuredPhoto??null);setConflict(false);setError('');setNotice('최신 버전을 기준으로 내 입력을 유지했습니다. 내용을 확인한 뒤 다시 저장해 주세요.');setDirty(true);}}/>}
         <p className="be-message" role="status" aria-live="polite">{error || notice}{composing ? ' · 입력 중…' : ''}</p>
         <div className="be-actions">
           {draftable ? (
