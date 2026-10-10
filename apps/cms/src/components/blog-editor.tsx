@@ -102,6 +102,15 @@ export function BlogEditor(props: BlogEditorProps) {
   const fileRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
+  const operationEpoch=useRef(0),operationSequence=useRef(0),operationMounted=useRef(true);
+  const operationKey=JSON.stringify([initialDocument.id,initialDocument.resource,initialDocument.source,initialDocument.operations.view,initialDocument.operations.edit,initialDocument.compatibility.editable]);
+  const operationBoundary=useRef({key:operationKey,scope:props.previewScopeToken});
+  if(operationBoundary.current.key!==operationKey || !Object.is(operationBoundary.current.scope,props.previewScopeToken)){
+    operationEpoch.current++;operationBoundary.current={key:operationKey,scope:props.previewScopeToken};
+  }
+  const activeOperation=useRef<{sequence:number;epoch:number;kind:Exclude<BusyKind,null>}|null>(null);
+  const saveAuthority=useRef({source:initialDocument,document,onSave});saveAuthority.current={source:initialDocument,document,onSave};
+  useEffect(()=>{operationMounted.current=true;return()=>{operationMounted.current=false;operationEpoch.current++;activeOperation.current=null;};},[]);
   const pasteEditableRef=useRef(false);
   const changeRef = useRef(0);
   const inserted = useRef(new Set<string>());
@@ -180,6 +189,7 @@ export function BlogEditor(props: BlogEditorProps) {
     const nowEditable=initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable;
     if(ownerChanged || authorityChanged || scopeChanged){
       if(!editor)return;
+      activeOperation.current=null;busyRef.current=false;setBusy(null);
       metadataAbortRef.current();discardInlineLink();setComposing(false);
       setLinkCardForm(false);setLinkCardUrl('');setLinkCardTitle('');setLinkCardError('');setLinkCardMetadata(null);setLinkCardThumbnail(null);
       formCurrent.current={open:false,url:'',title:'',titleSerial:0};linkCardSubmitted.current=false;
@@ -566,22 +576,20 @@ export function BlogEditor(props: BlogEditorProps) {
   );
 
   const guard = useCallback(
-    async <T,>(kind: Exclude<BusyKind, null>, run: () => Promise<T>): Promise<T | undefined> => {
-      if (busyRef.current) return undefined;
-      metadataAbortRef.current();
-      busyRef.current = true;
-      setBusy(kind);
-      setError('');
-      setNotice('');
-      try {
-        return await run();
-      } catch (cause) {
-        // Input state is kept as-is; publishing UI reverts because the document never changes.
-        setError(editorErrorMessage(cause));
+    async <T,>(kind: Exclude<BusyKind, null>, run: (isCurrent:()=>boolean) => Promise<T>): Promise<T | undefined> => {
+      if (busyRef.current || !operationMounted.current) return undefined;
+      const token={sequence:++operationSequence.current,epoch:operationEpoch.current,kind};
+      activeOperation.current=token;
+      const isCurrent=()=>operationMounted.current && activeOperation.current===token && operationEpoch.current===token.epoch && busyRef.current;
+      metadataAbortRef.current();busyRef.current = true;setBusy(kind);setError('');setNotice('');
+      try { return await run(isCurrent); }
+      catch (cause) {
+        // Failures from an obsolete owner never become errors on the current document.
+        if(isCurrent())setError(editorErrorMessage(cause));
         return undefined;
       } finally {
-        busyRef.current = false;
-        setBusy(null);
+        // An old completion must never unlock another owner's newer request.
+        if(activeOperation.current===token){activeOperation.current=null;busyRef.current=false;if(operationMounted.current)setBusy(null);}
       }
     },
     [],
@@ -589,14 +597,18 @@ export function BlogEditor(props: BlogEditorProps) {
 
   const save = useCallback(
     (intent: 'draft' | 'save' | 'publish' | 'unpublish') => {
-      if (!editable || !onSave || composing || busyRef.current) return;
+      if (!editable || !onSave || composingRef.current || editor?.view.composing || editor?.view.dom.closest('[inert]') || busyRef.current || !initialDocument.operations.view || !initialDocument.operations.edit || !initialDocument.compatibility.editable || initialDocument.id!==document.id || initialDocument.resource!==document.resource || initialDocument.source!==document.source) return;
       if(intent==='publish' && (!canPublish || !window.confirm('이 글의 제목, 본문, 사진을 위액트 홈페이지에 공개할까요? 저장하지 않은 변경도 함께 저장됩니다.')))return;
       if(intent==='unpublish' && (!canUnpublish || !window.confirm('이 글을 초안으로 전환하여 위액트 홈페이지에서 내릴까요? 저장하지 않은 변경도 함께 저장됩니다.')))return;
-      return guard(intent, async () => {
+      return guard(intent, async isCurrent => {
         if (!onSave) return;
-        const pending = input(intent);
+        const pending = input(intent),sourceVersion=saveAuthority.current.source.version,sourceKind=saveAuthority.current.document.source;
         if ([...pending.title].length>300) {setError('제목은 최대 300자까지 입력할 수 있습니다.');return;}
-        const saved = await onSave(pending);
+        const saved = await onSave(pending),current=saveAuthority.current;
+        if(!isCurrent() || !current.onSave || !current.source.operations.view || !current.source.operations.edit || !current.source.compatibility.editable || !current.document.operations.view || !current.document.operations.edit || !current.document.compatibility.editable || editor?.view.dom.closest('[inert]'))return;
+        if(current.source.id!==pending.id || current.source.resource!==pending.resource || current.source.source!==sourceKind || current.document.id!==pending.id || current.document.resource!==pending.resource || current.document.source!==sourceKind)return;
+        if(saved.id!==pending.id || saved.resource!==pending.resource || saved.source!==sourceKind)throw new Error('Invalid save response identity');
+        if((current.source.version!==sourceVersion && current.source.version!==saved.version) || (current.document.version!==pending.version && current.document.version!==saved.version))return;
         setDocument(saved);
         setCategoryIfAllowed(saved.category);
         // Only clear the dirty flag when nothing was typed after the save snapshot.
@@ -604,7 +616,7 @@ export function BlogEditor(props: BlogEditorProps) {
         setNotice(intent === 'publish' ? '게시했습니다.' : intent === 'unpublish' ? '초안으로 전환했습니다.' : intent === 'draft' ? '임시 저장했습니다.' : '저장했습니다.');
       });
     },
-    [guard, onSave, input,editable,composing,canPublish,canUnpublish],
+    [guard,onSave,input,editable,canPublish,canUnpublish,editor,initialDocument,document.id,document.resource,document.source],
   );
 
   // Category cannot leave the source's permitted set; the contract carries the
@@ -613,9 +625,10 @@ export function BlogEditor(props: BlogEditorProps) {
 
   const preview = useCallback(
     () =>
-      guard('preview', async () => {
+      guard('preview', async isCurrent => {
         if (!onPreview) return;
         const url = await onPreview(input('save'));
+        if(!isCurrent())return;
         // The preview contract returns a URL; only same-origin pages may embed.
         const parsed = new URL(url, window.location.origin);
         if (parsed.origin !== window.location.origin || !/^https?:$/.test(parsed.protocol)) {
@@ -630,8 +643,9 @@ export function BlogEditor(props: BlogEditorProps) {
   const upload = useCallback(
     (files: FileList | null) => {
       if (!files?.length || !onUpload || !editor) return;
-      void guard('upload', async () => {
+      void guard('upload', async isCurrent => {
         const assets = await onUpload([...files]);
+        if(!isCurrent())return;
         const prepared = assets.map(asset => {
           const src = normalizeCmsMediaUrl(asset.url);
           if (!src) throw new Error('사진 주소를 확인해 주세요.');
