@@ -22,8 +22,9 @@ const props=(publicId=id)=>({params:Promise.resolve({id:publicId})});
 beforeEach(()=>{++h.request;h.config.mockReturnValue({sourceOrigin:'https://weact-new.devfor.link'});h.detail.mockResolvedValue(content());h.notFound.mockImplementation(()=>{throw new Error('NEXT_HTTP_ERROR_FALLBACK;404');});});
 afterEach(()=>{vi.clearAllMocks();});
 describe('public document SSR pilot, without root routing cutover',()=>{
- it('renders only the public text article through one anonymous validated source call',async()=>{
+ it('renders the public text article and opt-in selected photo through one anonymous validated document source call',async()=>{
   render(await PublicContentPage(props()));expect(screen.getByRole('heading',{level:1}).textContent).toBe('공개 구조 소식');expect(screen.getByText('안전한 본문')).toBeTruthy();expect(screen.getByText('날짜 미상')).toBeTruthy();expect(h.detail).toHaveBeenCalledExactlyOnceWith(id);expect(dynamic).toBe('force-dynamic');expect(screen.queryByRole('button',{name:'로그아웃'})).toBeNull();
+  expect(document.querySelector('img')?.getAttribute('src')).toBe('/public/photos/'+id+'?'+new URLSearchParams({documentVersion:content().version,variant:'card_640'}));expect(document.querySelector('img')?.getAttribute('alt')).toBe('');
  });
  it('uses one request-scoped receipt for metadata and body even if the source would change',async()=>{
   h.detail.mockResolvedValueOnce(content()).mockResolvedValueOnce({...content(),title:'다른 버전'});
@@ -57,6 +58,6 @@ describe('public document SSR pilot, without root routing cutover',()=>{
   h.config.mockImplementationOnce(()=>{throw new Error('PRIVATE configuration');});const result=await loadPublicContentPage(id);expect(result).toEqual({kind:'unavailable'});expect(h.detail).not.toHaveBeenCalled();
  });
  it('escapes source text instead of executing arbitrary markup or image links',async()=>{
-  h.detail.mockResolvedValue({...content(),title:'<img src="https://evil/">',bodyText:'<script>PRIVATE</script>'});render(await PublicContentPage(props()));expect(screen.getByRole('heading',{level:1}).textContent).toBe('<img src="https://evil/">');expect(document.querySelectorAll('script,img,iframe')).toHaveLength(0);
+  h.detail.mockResolvedValue({...content(),title:'<img src="https://evil/">',bodyText:'<script>PRIVATE</script>'});render(await PublicContentPage(props()));expect(screen.getByRole('heading',{level:1}).textContent).toBe('<img src="https://evil/">');expect(document.querySelectorAll('script,iframe')).toHaveLength(0);expect(document.querySelectorAll('img')).toHaveLength(1);expect(document.querySelector('img')?.getAttribute('src')).toMatch(/^\/public\/photos\//);expect(document.querySelector('img')?.getAttribute('src')).not.toContain('evil');
  });
 });

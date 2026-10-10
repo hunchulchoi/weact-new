@@ -7,6 +7,19 @@ import {PublicContentArticle} from '../src/components/PublicContentArticle';
 const content=():PublicContent=>({publicId:'12345678-1234-4234-8234-123456789012',version:'sha256:'+'a'.repeat(64),kind:'story',category:'rescue',title:'안전한 곳으로 옮겨진 동물들의 소식',summary:'구조 후 현장의 이야기를 전합니다.',bodyText:'첫 번째 문단\n두 번째 문단\n\n마지막 문단',publishedAt:null,modifiedAt:'2026-10-11T03:00:00Z',publication:'published',url:'/?content=12345678-1234-4234-8234-123456789012',textOnly:true});
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 describe('public canonical text article',()=>{
+ it('opts into only one verified decorative article photo and explains the selected-photo slice',()=>{
+  const c=content();render(<PublicContentArticle content={c} showPhoto/>);const img=document.querySelector('img')!;
+  expect(img.getAttribute('src')).toBe('/public/photos/'+c.publicId+'?'+new URLSearchParams({documentVersion:c.version,variant:'card_640'}));expect(img.getAttribute('alt')).toBe('');expect(screen.getByRole('figure',{name:'글 사진'})).toBeTruthy();expect(screen.getByRole('note').textContent).toContain('선택 사진 한 장');expect(screen.getByRole('note').textContent).toContain('본문 전체 사진·갤러리·표·영상');expect(screen.getByText('첫 번째 문단')).toBeTruthy();
+ });
+ it('does not infer a photo from source HTML, externalURL or a nonboolean opt-in',()=>{
+  render(<PublicContentArticle content={{...content(),url:'https://evil/image',bodyText:'<img src="https://evil/">'}} showPhoto={'true' as unknown as boolean}/>);expect(document.querySelector('img')).toBeNull();
+ });
+ it('keeps invalid current photo proof from causing an image request even with photo opt-in',()=>{
+  render(<PublicContentArticle content={{...content(),publicId:'https://evil/',version:'bad'}} showPhoto/>);expect(document.querySelector('img')).toBeNull();expect(screen.getByText('글 사진을 불러올 수 없습니다.')).toBeTruthy();
+ });
+ it('does not render any photo or private body for a nonpublic article in photo mode',()=>{
+  render(<PublicContentArticle content={{...content(),publication:'private' as any,bodyText:'PRIVATE'}} showPhoto/>);expect(document.querySelector('img')).toBeNull();expect(document.body.textContent).not.toContain('PRIVATE');
+ });
  it('renders a labelled public article, canonicaltitle/category and LF paragraphs',()=>{const c=content();render(<PublicContentArticle content={c}/>);const article=screen.getByRole('article',{name:c.title});expect(within(article).getByRole('heading',{level:1,name:c.title})).toBeTruthy();expect(within(article).getByText('구조 소식')).toBeTruthy();expect(within(article).getByText(c.summary)).toBeTruthy();const body=article.querySelector('.weact-public-article__body');expect([...body!.querySelectorAll('p')].map(p=>p.textContent)).toEqual(c.bodyText.split('\n'));});
  it('shows unknown publicationdate and never substitutes modifieddate or arbitrarycreatedAt',()=>{const c={...content(),createdAt:'2020-01-01T00:00:00Z'};render(<PublicContentArticle content={c}/>);expect(screen.getByText('날짜 미상')).toBeTruthy();expect(document.querySelector('time')).toBeNull();expect(document.body.textContent).not.toMatch(/2020|2026/);});
  it('preserves the source UTC datetime while displaying the Korean calendardate',()=>{render(<PublicContentArticle content={{...content(),publishedAt:'2026-10-10T20:30:00Z'}}/>);const time=document.querySelector('time');expect(time?.getAttribute('datetime')).toBe('2026-10-10T20:30:00Z');expect(time?.textContent).toMatch(/2026.*10.*11/);expect(screen.getByText(/한국시간/)).toBeTruthy();expect(screen.queryByText('날짜 미상')).toBeNull();});
