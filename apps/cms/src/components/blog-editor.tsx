@@ -6,6 +6,8 @@ import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhotoAttrs } from '@/lib/editor/cms-photo';
 import { cmsGalleryFromAssets, moveGalleryPhoto, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
+import {replaceSelectedCmsPhoto} from '@/lib/editor/cms-photo-replacement';
+import {SelectedPhotoReplacement} from './SelectedPhotoReplacement';
 import { activeCmsTable, cmsTableCan, runCmsTableCommand, type CmsTableCommand } from '@/lib/editor/cms-table';
 import { normalizeLinkCard } from '@/lib/link-card';
 import {validateLinkCardThumbnail} from '@/lib/link-card-thumbnail';
@@ -102,7 +104,7 @@ export function BlogEditor(props: BlogEditorProps) {
   const galleryTokens = useRef(new Set<string>());
   const featuredChanged = useRef(false);
   const [featured,setFeatured] = useState<CmsMediaLibraryItem|null>(initialDocument.featuredPhoto??null);
-  const [selectedPhoto,setSelectedPhoto] = useState<{pos:number;attrs:CmsPhotoAttrs;index:number;count:number;gallery:boolean}|null>(null);
+  const [selectedPhoto,setSelectedPhoto] = useState<{pos:number;node:ProseMirrorNode;attrs:CmsPhotoAttrs;index:number;count:number;gallery:boolean}|null>(null);
   const [tableContext,setTableContext] = useState<ReturnType<typeof activeCmsTable>>(null);
   const [selectedLinkCard,setSelectedLinkCard] = useState<{pos:number;attrs:CmsLinkCardAttrs}|null>(null);
   const [linkCardForm,setLinkCardForm] = useState(false);
@@ -188,7 +190,7 @@ export function BlogEditor(props: BlogEditorProps) {
       const {selection,doc}=editor.state;
       setTableContext(activeCmsTable(editor));
       if (selection instanceof NodeSelection && selection.node.type.name==='cmsPhoto' && (selection.$from.depth===0 || selection.$from.parent.type.name==='cmsGallery')) {
-        setSelectedPhoto({pos:selection.from,attrs:selection.node.attrs as CmsPhotoAttrs,index:selection.$from.index(),count:selection.$from.parent.childCount,gallery:selection.$from.parent.type.name==='cmsGallery'});
+        setSelectedPhoto({pos:selection.from,node:selection.node,attrs:selection.node.attrs as CmsPhotoAttrs,index:selection.$from.index(),count:selection.$from.parent.childCount,gallery:selection.$from.parent.type.name==='cmsGallery'});
       } else setSelectedPhoto(null);
       setSelectedLinkCard(selection instanceof NodeSelection && selection.node.type.name==='cmsLinkCard' && selection.$from.depth===0?{pos:selection.from,attrs:selection.node.attrs as CmsLinkCardAttrs}:null);
     };
@@ -756,6 +758,13 @@ export function BlogEditor(props: BlogEditorProps) {
           <button type="button" disabled={selectedPhoto.index===selectedPhoto.count-1 || composing} onClick={()=>editor && (selectedPhoto.gallery?moveGalleryPhoto(editor,1):moveCmsPhoto(editor,1))}>사진 아래로</button>
           <button type="button" disabled={composing} onClick={()=>editor && removeSelectedCmsPhoto(editor)}>사진 삭제</button>
         </div>
+        <SelectedPhotoReplacement key={document.resource+':'+document.id+':'+document.version+':'+selectedPhoto.pos+':'+JSON.stringify(selectedPhoto.attrs)} resource={document.resource} id={document.id}
+          enabled={editable && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable && !composing && busy===null}
+          onReplace={asset=>{
+            if(!editor || !editable || !initialDocument.operations.view || !initialDocument.operations.edit || !initialDocument.compatibility.editable
+              || initialDocument.id!==document.id || initialDocument.resource!==document.resource || composingRef.current || editor.view.composing || busyRef.current || busy!==null)return false;
+            return replaceSelectedCmsPhoto(editor,selectedPhoto,asset,{resource:document.resource,id:document.id});
+          }}/>
       </aside>}
 
       <section className="be-featured" aria-label="대표 사진">
