@@ -46,6 +46,10 @@ final class CmsLifecycle
     public static function target(\WP_Post $post,string $intent): array|\WP_Error
     {
         $status=$post->post_status;
+        if($intent==='save' && in_array($status,['private','future'],true)){
+            if($status==='future' && ($post->post_date_gmt==='0000-00-00 00:00:00' || $post->post_date_gmt<=gmdate('Y-m-d H:i:s')))return CmsMutation::error('UNSUPPORTED_CONTENT',422);
+            return ['status'=>$status,'date'=>$post->post_date,'dateGmt'=>$post->post_date_gmt];
+        }
         if(!in_array($status,['draft','publish'],true) || !in_array($intent,['draft','save','publish','unpublish'],true)
             || ($intent==='draft' && $status!=='draft') || ($intent==='publish' && $status!=='draft') || ($intent==='unpublish' && $status!=='publish'))return CmsMutation::error('UNSUPPORTED_CONTENT',422);
         if($status==='publish'){

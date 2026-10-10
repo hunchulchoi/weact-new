@@ -36,10 +36,10 @@ describe('owner lifecycle permission and save status boundary',()=>{
     const result=await source({...data,status:'publish',html,lifecycle:{publish:false,unpublish:true}}).detail(session,input.resource,input.id);
     expect(result.compatibility.editable).toBe(true);expect(result.lifecycle).toEqual({publish:false,unpublish:true});expect(result.html).toContain('data-weact-photo="1"');expect(result.html).toContain('data-weact-table="1"');expect(result.html).not.toContain('wp-json');
   });
-  it.each([['draft','draft'],['publish','publish'],['unpublish','draft'],['save','draft'],['save','publish']])('accepts %s save response state %s',async(intent,status)=>{
+  it.each([['draft','draft'],['publish','publish'],['unpublish','draft'],['save','draft'],['save','publish'],['save','private'],['save','future']])('accepts %s save response state %s',async(intent,status)=>{
     fixture();const result=await source({...data,status}).save({...input,intent},session);expect(result.status).toBe(status);
   });
-  it.each([['draft','publish'],['publish','draft'],['unpublish','publish'],['save','private'],['save','pending'],['save','future'],['save','trash']])('rejects %s save response state %s',async(intent,status)=>{
+  it.each([['draft','publish'],['publish','draft'],['unpublish','publish'],['save','pending'],['save','trash']])('rejects %s save response state %s',async(intent,status)=>{
     fixture();await expect(source({...data,status}).save({...input,intent},session)).rejects.toMatchObject({code:'SOURCE_UNAVAILABLE',status:503});
   });
   it('sends the exact unpublish intent to the established native endpoint and preserves conflict errors',async()=>{

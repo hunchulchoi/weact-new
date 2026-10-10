@@ -305,7 +305,7 @@ PHP: `.../detail?resource=stories.rescue&id=10`
 ## 11. 잔여 결함 (문서 밖 Root 후속)
 
 1. `home` / `adopt` 어댑터 미구현.
-2. 실제 고객 자료의 쓰기는 readonly. 소유 fixture의 edit/create·게시/초안 전환·managed 이력 복원·휴지통/초안 되돌리기를 연결했으며 고객 권한·전체 상태 전환은 후속.
+2. 실제 고객 자료의 쓰기는 readonly. 소유 fixture의 edit/create·게시/초안 전환·managed 이력 복원·휴지통/초안 되돌리기·비공개/예약을 연결했으며 고객 권한·전체 상태 전환은 후속.
 3. items 상한 5000건 초과 시 bridge 예외 → 503 경로; 대량 데이터 페이지 전략 후속.
 4. `cms.ts` 주석/타입이 “UUID를 id로”처럼 읽히면 구현과 어긋남 — 코드 주석 정리는 Root.
 5. auth-boundary 문서의 구 path(`manage/bridge/*`)는 본 계약 path로 대체된 상태 — 해당 docs는 별도 소유자 갱신.
@@ -336,3 +336,28 @@ PHP: `.../detail?resource=stories.rescue&id=10`
 - 동일 action/UUID/입력 및 현재 결과 버전 replay만 성공. route 변경/오래된 버전/UUID 재사용409,
   잘못된 상태422, 권한403, 세션401, 기본 쓰기 비활성503. 캐시 헤더는 기존 공통 계약과 같다.
 - trash의 본문·사진·managed revision preview/restore는 제공하지 않는다. 영구 삭제 경로 없음.
+
+
+## CP68 비공개·예약 API
+
+- POST `/api/cms/visibility` → 고정 native `/weact/v1/next-cms/visibility`.
+- 정확한 `{id:'wp:N',resource:활동5종,version:'sha256:…',intent,mutationId:UUID4}`만 받는다.
+  intent는 `private/draft/schedule/cancelSchedule`; schedule만 추가 `scheduledAt` 필수.
+  날짜는 실제 달력과 일치하는 UTC 초 단위 `YYYY-MM-DDTHH:mm:ssZ`다. 제목/본문/actor 입력 없음.
+- 성공은 최신 `EditorDocument`. 선택적 `visibility:{private,draft,schedule,cancelSchedule}`는
+  모두 boolean이고 native 상태·별도 권한·Next 쓰기 설정·view로 제한한다. 부재는 false다.
+  `scheduledAt`은 future에서만 canonical UTC이며 다른 상태/기존 adapter는 null이다.
+- `private`는 draft/publish→private, `draft`는 private→draft, `schedule`은 draft→future,
+  `cancelSchedule`은 future→draft. 새 UUID의 잘못된 전환422. 현재 결과 버전의 같은 UUID replay는
+  추가 쓰기 없이 성공한다. route/입력 변경 또는 오래된 receipt409다.
+- schedule은 native 현재+60초 이상, 365일 이내이고 별도 fixture grant 만료 전이어야 한다.
+  BFF는 날짜 형식을 확인하고 시간/권한은 native가 결정한다. 응답 유실의 동일 요청 재시도는
+  현재 결과 receipt 확인을 새 예약 시간 검사보다 먼저 한다.
+- private/future 일반 `save`는 상태·local/GMT 날짜·예약 plan을 보존한다. 이미 due인 future의
+  일반 save는422이며 native 자동 공개를 일으키지 않는다. restore/trash는 여전히 draft/publish
+  전용이다. private는 먼저 초안으로 전환한 뒤 명시적으로 게시한다.
+- Cookie/Origin과 view/edit/publish, 별도 action/dependent edit grant를 확인한다. worker intent
+  `runSchedule`은 browser 입력400이며 서버 범위에서만 사용한다. worker 범위는 REST 인증이
+  아니고 지정한 owner/resource 외 객체를 읽을 수 없다. 원시 쿠키/nonce는 예약 plan에 없다.
+- 미발행 본문/목록/검색/공개 사진은 차단된다. 승인된 관리자만 본문·현재 saved 사진을 읽는다.
+  비공개/예약 이력은 제목·시간 목록만 읽으며 선택 본문 preview/restore는 닫혀 있다.

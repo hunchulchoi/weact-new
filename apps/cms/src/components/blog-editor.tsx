@@ -456,7 +456,7 @@ export function BlogEditor(props: BlogEditorProps) {
               {busy === 'draft' ? '저장 중…' : '임시 저장'}
             </button>
           ) : (
-            <button type="button" className="be-secondary" disabled={saveDisabled} title="공개된 글은 임시 저장으로 내릴 수 없습니다" onClick={() => save('save')}>
+            <button type="button" className="be-secondary" disabled={saveDisabled} title="현재 공개 상태를 유지하며 저장합니다" onClick={() => save('save')}>
               {busy === 'save' ? '저장 중…' : '저장'}
             </button>
           )}

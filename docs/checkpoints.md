@@ -922,3 +922,64 @@
   복구하고 ready 및 flags를 확인했다. SQL/본문/쿠키/토큰은 artifact에 저장하지 않았다.
 - 비공개·예약·실제 고객 쓰기·OS IME 최종 검수·orphan/검색 후처리 재처리 및 main/G4/G5
   전환은 후속이다. checkpoint 완료로 관련 전체 이슈를 완료 표시하지 않는다.
+
+
+## CP68 — 비공개·예약 게시 (2026-10-10)
+
+- #50/#53/#54/#57/#58, `feat/next-cms`. 상태 전용 공개 관리 메뉴와 비공개→초안,
+  초안→예약, 예약→초안 취소를 연결했다. 미저장 변경은 전환으로 저장되지 않음을 알리고
+  실패/취소는 dirty 입력을 보존한다. 저장/복원/휴지통/사진 처리/IME 중 전환 잠금,
+  한국어 확인·처리중 표시, 성공 remount와 최신 문서 재열기를 구현했다.
+- 정확한 id/resource/version/intent/mutationId와 schedule 전용 canonical UTC scheduledAt만
+  받는다. 활동5종 본인 fixture에 최대1시간 별도 visibility grant 및 view/edit/publish를
+  검증한다. private/draft의 editPrivate, schedule의 editScheduled+runSchedule,
+  cancel의 editScheduled, worker의 editScheduled+schedule 의존성을 별도로 확인한다.
+- 상태만 변경하며 제목·본문·요약·대표사진·UUID·slug·작성자·source·원문 snapshot을 보존한다.
+  private/draft/cancel은 날짜를 보존하고 schedule은 UTC→WP local 날짜를 서버에서 설정한다.
+  private/future 일반 save는 현재 상태/날짜/plan을 유지하며 due future save는422로 막는다.
+  선택한 이력 preview/restore와 trash는 계속 draft/publish 전용이며 이 상태에서 닫힌다.
+- 예약 plan8필드와 상태/프로젝션/전후 리비전/버전/receipt를 동일 연결·READ COMMITTED·owner
+  행 잠금 트랜잭션으로 기록한다. plan을 버전 해시에 포함하고 취소/발행 때 원자 제거한다.
+  잠금 전/뒤/COMMIT 직전에 같은 grant·현재 계정·정책을 검사한다. browser의 같은 현재 결과
+  receipt는 쓰기 없이 재전달하며 새 UUID 반복422/오래된 version·route·입력 변경409다.
+- server job UUID와 exact grant SHA256로 due worker를 제한하고 현재 read/view/edit/publish,
+  계정 비활성화/권한·grant 철회/만료를 재검사한다. 쿠키/세션 토큰을 plan에 저장하지 않으며
+  로그아웃만으로 승인된 예약은 취소되지 않는다. scoped server session은 지정 owner/resource
+  전용이고 REST 인증으로 인정하지 않는다. unknown/early/canceled/published job은 no-op.
+  같은 pre-lock snapshot의 동시 worker receipt 경합409로 실제 발행 한 번만 성공한다.
+- native future hook을 scoped writer 안에서 제거/복구하고 native 무조건 발행 callback은
+  마커 글에서만 차단한다. custom exact id/job 이벤트는 COMMIT 뒤 등록/정리한다. 리뷰에서
+  scheduler false/error 및 single-event 소비 후 실패의 재시도 누락을 찾아 고쳤다. durable
+  plan을 live authority로 재검사해 누락 작업을 재등록하며 due 재시도는30초다. init 복구는
+  count1행+최대100 plan을30초 슬롯의 페이지 순환으로 읽어 뒤쪽 ID의 누락도 검사한다.
+- 사진/S3 삭제·승격은 없고 검색 enqueue는 COMMIT 뒤다. private/future 공개 본문·목록·
+  검색·공개 사진은 qualification으로 차단되며 본인 승인 관리자 사진/library는 유지된다.
+- TDD RED→GREEN: native module/shared writer, BFF input/source/HTTP, UI 부재를 재현했다.
+  날짜/기한·의존 grant·dirty 실패·동일 UUID·처리 잠금·late generation·server 응답 검증,
+  누락 cron 복구·소비 후 worker503 재시도·scoped actor 복구·동시 worker receipt를 추가했다.
+- 최종 Node24.21.0 전체60파일1,168 tests, TypeScript·production build GREEN.
+  pinned PHP8.2 visibility35/추가mutation40(기존67 포함107), 전체25 suite 및 lint GREEN.
+  기존 trash48/mutation87/nativeguard47, revisions43/restore82/media15/body39/lifecycle33,
+  제목22/생성입력45/생성34/표53/갤러리20/업로드입력166/업로드82/native125/library35/
+  bridge52/저장42/저장입력43 회귀를 통과했다. offline fixture protocol2 GREEN.
+- 첫 실기462.970초(진단 HOLD 포함)는 fixture가 cron timestamp를 최초 예약 시각으로만
+  검사해 legitimate durable retry 이벤트를 거부하며 RED였다. exact own id/job/plan을 유지하고
+  최초 시각 또는 due 이후 현재+31초 이내 retry만 허용하도록 fixture 검사를 고쳤다.
+  원래 실행을 엄격히 inspect/cleanup하여 잔여6종0을 확인한 뒤 새 실행으로 재검증했다.
+  initial-red-proof/recovery-proof/stage-proof artifact를 별도로 보존했다.
+- 최종 stage 실기531.115초 PASS. canonical writes19/counter20/native revisions39,
+  private/future 일반 저장과 상태 전환의 본문·사진·날짜·plan 보존, receipt replay/409,
+  별도 DB connection 정책403/grant403/계정401 회수6건의 완전 롤백 및 cache 제거를 통과했다.
+- 375/1440 browser에서 취소·dirty403 재시도·composition 잠금·busy/inert·재열기·사진 overflow를
+  검증했다. 실제 OS 키보드 IME 합격을 대신하지 않는다. 공개 본문/목록/검색/사진 GET·HEAD/
+  library 차단과 private/future 선택 이력·trash 차단을 확인했다.
+- due worker의 정책/누락 grant/만료/runSchedule 제거/계정 비활성화5종 차단을 확인했다.
+  쿠키 없이 세션 토큰 제거 후 동시 owned CLI worker2개 중 발행은 정확히1회(counter+1)였다.
+  early/unknown/stale/canceled job no-op, native future cron0 및 native hook enabled/disabled
+  우회 차단을 검증했다. 전환 중 업로드1/S3 객체5개의 inventory는 변하지 않았다.
+- users/posts/media/projections/options/S3Objects cleanup6종 모두0, own 검색/cron도 정리했다.
+  CP67 후=CP68 전=CP68 후 census가 generated_at 외 동일했다. ID/상태/매체 checksum/DDL
+  부분 검증이며 전체 본문 백업은 아니다. WP scope=disabled, Next write=0/scope=disabled로
+  복구하고 ready 및 runtime flags를 확인했다. SQL/본문/쿠키/토큰을 artifact에 저장하지 않았다.
+- 실제 고객 쓰기·OS IME 최종 검수·orphan/검색 후처리 재처리 및 main/G4/G5 전환은 후속이다.
+  checkpoint 완료로 관련 전체 이슈를 완료 표시하지 않는다.

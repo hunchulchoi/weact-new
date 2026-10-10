@@ -1,4 +1,4 @@
-# Next CMS 저장 경로 — CP56–67
+# Next CMS 저장 경로 — CP56–68
 
 기준: `feat/next-cms`, 2026-10-10. 관련 Plane: WK158999-53 / 54 / 57 / 58.
 
@@ -9,11 +9,11 @@
 - `WEACT_NEXT_CMS_BRIDGE_ENABLED=1`, `WEACT_NEXT_CMS_WRITE_SCOPE=fixture`
 - 환경 `staging`, 데이터 범위 `weact-new`, 테이블 접두사 `weactnew_`
 - UUID 형식의 `_weact_next_cms_fixture_run` 마커
-- 현재 로그인 사용자가 작성한 `draft`, CP65 별도 lifecycle grant가 있는 `publish`
+- 현재 로그인 사용자가 작성한 `draft`, CP65 별도 lifecycle grant가 있는 `publish`, CP68 별도 edit grant가 있는 `private/future`
 - 개인 리소스 권한의 `view`와 `edit`가 모두 true
 - 관리자·운영자는 개인 권한 외에도 기존 `edit_post` 권한을 확인
 
-실제 자료의 원문, UUID, 카테고리, 작성자, 원본 URL을 바꾸는 쓰기는 열지 않았다. 신규 활동글 초안은 CP64 서버 grant를 가진 fixture에서 검증한다. fixture 게시·초안 전환은 CP65, managed 이력의 내용 복원은 CP66, 휴지통·초안 되돌리기는 CP67 범위다. 실제 자료 쓰기·비공개·예약·영구 삭제와 전체 서비스의 단일 쓰기 경로 전환은 후속 범위다. 현재 제한은 별도 승인을 요청하는 절차가 아니라 아직 검증되지 않은 기능을 여는 것을 막는 구현 게이트다.
+실제 자료의 원문, UUID, 카테고리, 작성자, 원본 URL을 바꾸는 쓰기는 열지 않았다. 신규 활동글 초안은 CP64 서버 grant를 가진 fixture에서 검증한다. fixture 게시·초안 전환은 CP65, managed 이력의 내용 복원은 CP66, 휴지통·초안 되돌리기는 CP67 범위다. 비공개·예약은 CP68 fixture에서 검증한다. 실제 자료 쓰기·영구 삭제와 전체 서비스의 단일 쓰기 경로 전환은 후속 범위다. 현재 제한은 별도 승인을 요청하는 절차가 아니라 아직 검증되지 않은 기능을 여는 것을 막는 구현 게이트다.
 
 ## CP64 신규 초안 할당
 
@@ -139,7 +139,7 @@ SQL·리비전·프로젝션·메타·COMMIT 실패는 롤백한다. 부모 글,
 
 ## 검증 한계
 
-순수 테스트와 stage의 소유 테스트 문서로 동시 저장·재시도·네이티브 오류 주입을 검증한다. 검증 후 테스트 계정·글·리비전·프로젝션을 삭제하고 보존 census를 비교한다. census는 식별자·상태·매체와 DDL의 부분 검증이며 모든 원문을 포함한 백업은 아니다. 정형 사진·갤러리·대표사진·표 및 draft/publish 전환과 managed 내용 복원은 fixture에서 검증한다. 비공개·예약·영구 삭제와 검색 후처리 재처리, 고객 쓰기와 G4/G5 컷오버는 후속 범위다.
+순수 테스트와 stage의 소유 테스트 문서로 동시 저장·재시도·네이티브 오류 주입을 검증한다. 검증 후 테스트 계정·글·리비전·프로젝션을 삭제하고 보존 census를 비교한다. census는 식별자·상태·매체와 DDL의 부분 검증이며 모든 원문을 포함한 백업은 아니다. 정형 사진·갤러리·대표사진·표 및 draft/publish 전환과 managed 내용 복원은 fixture에서 검증한다. 영구 삭제와 검색 후처리 재처리, 고객 쓰기와 G4/G5 컷오버는 후속 범위다.
 
 
 ## CP67 휴지통·초안 되돌리기
@@ -182,3 +182,47 @@ insert/update 차단은 쓰기 설정이 disabled여도 유지된다. 영구 삭
 가능하다. 되돌린 후 본인 saved 사진은 비공개 경로에서 다시 조회할 수 있다.
 UI는 한국어 확인/취소/처리중 표시, save/restore/upload/IME 중 전환 잠금, 실패 시 dirty
 입력과 동일 요청 UUID 보존, 성공 시 편집기 재생성과 로컬 사진 대기열 초기화를 제공한다.
+
+
+## CP68 비공개·예약 및 서버 발행
+
+상태 전용 API는 본문·제목·요약·대표사진·원본 source·UUID·slug를 그대로 유지한다.
+private/draft/cancel은 기존 날짜도 보존한다. schedule만 서버가 UTC 예약 날짜와 WP local 날짜를
+설정하며 최종 발행은 그 날짜와 마지막으로 저장한 본문을 유지한다. editor의 미저장 입력은
+전환으로 저장되지 않으며 확인 화면이 이를 알린다. 실패/취소는 dirty 입력을 보존하고 성공은
+서버 문서로 remount한다. 저장/복원/휴지통/사진 처리/IME 중 전환을 잠근다.
+
+별도 `_weact_next_cms_fixture_visibility_grant`는 정확한 5필드
+`{version:1,run,resources,actions,expiresAt}`이고 최대1시간이다. action은
+private/draft/schedule/cancelSchedule/editPrivate/editScheduled/runSchedule.
+private/draft에는 editPrivate, schedule에는 editScheduled+runSchedule, cancel에는
+editScheduled, worker에는 editScheduled+schedule이 필요하다. 읽기/수정과 상태 전환 권한을
+구분하며 전환은 view/edit/publish를 모두 확인한다. 기존 lifecycle/restore/trash grant를
+대신하지 않는다. 잠금 전/뒤/COMMIT 직전에 같은 grant·현재 정책·계정을 재검사한다.
+
+예약 plan `_weact_next_cms_schedule`은 정확한 단일 8필드
+`{version:1,id,actor,run,resource,job:서버UUID4,scheduledAt,grantHash}`다.
+버전 해시에 포함하며 상태/프로젝션/리비전/버전/receipt와 같은 트랜잭션에서 추가/삭제한다.
+normal future save는 그대로 보존한다. worker는 원래 grant의 exact SHA256와 현재 계정의
+read/view/edit/publish 및 action 권한을 검사한다. 쿠키/세션 토큰을 저장하지 않으며 로그아웃만으로
+승인된 예약은 취소되지 않는다. 계정 비활성화, 정책/별도 grant 회수·만료는 발행을 차단한다.
+worker 범위는 지정한 owner/resource에만 적용되고 REST permission은 이 범위를 거절한다.
+
+소유 future writer 안에서 core `_future_post_hook`을 잠시 제거/복구해 무조건 발행하는
+`publish_future_post` 이벤트를 만들지 않는다. core 이벤트 handler도 마커 글은 무시하고
+다른 글은 기존 callback으로 위임한다. `weact_next_cms_publish_fixture`는 exact id/job만
+COMMIT 뒤 등록한다. 취소/발행은 plan 제거와 COMMIT 후 exact event 정리로 처리한다.
+custom worker는 owner CAS writer로 진입하며 동시 두 worker 중 한 번만 커밋한다.
+이미 published/취소/다른 job/아직 이른 job은 no-op; 같은 pre-lock snapshot의 worker receipt
+경합은409다. browser의 성공 receipt replay는 기존대로 최신 문서를 반환한다.
+
+이벤트 등록 false/error와 readback 불일치를 검사한다. COMMIT 이후 실패는 canonical 성공을
+유지하고 durable plan에서 복구한다. init에서 count 1행+최대100 future plan을 읽으며 30초 슬롯으로
+조회 페이지를 순환해 뒤쪽 ID도 검사한다. 누락된 exact job만 새 live authority 검사를 거쳐
+등록한다. cron이 single event를 소비한 뒤 worker가 실패한 경우 finally에서도 복구한다.
+이미 due인 작업은30초 후 재시도한다. 취소/회수/만료/성공 발행은 복구로 공개되지 않는다.
+회복은 WP 요청/cron이 계속 실행되는 것에 의존하며 전역 cron을 실행하거나 설정을 바꾸지 않는다.
+
+사진/객체 삭제·승격은 없고 검색 enqueue는 COMMIT 뒤다. public qualification은 private/future의
+공개 본문·목록·검색·사진을 즉시 거절한다. restore/trash는 이 상태에서 닫히며 먼저 초안으로
+전환해야 한다. 실제 고객 쓰기·영구 삭제·OS IME 최종 검수·G4/G5/main 전환은 후속 범위다.

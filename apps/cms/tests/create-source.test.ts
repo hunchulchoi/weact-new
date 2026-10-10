@@ -14,11 +14,11 @@ function request(body=JSON.stringify(input),options:{method?:string;origin?:stri
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
 describe('activity draft creation source and real catchall handler',()=>{
   it('sends only fixed creation fields with the server source nonce and returns safe editor detail',async()=>{
-    fixture();const fetcher=vi.fn(async()=>json({...document,storageSecret:'private',actor:999,fixtureRun:'private'}));
+    fixture();const fetcher=vi.fn(async()=>json({...document,storageSecret:'private-storage-canary',actor:999,fixtureRun:'private-run-canary'}));
     const source=new WordPressSource('http://localhost:18080',fetcher);
     const result=await source.create({...input,title:'  구조 소식  '},session);
     expect(result.id).toBe('wp:123');expect(result.status).toBe('draft');expect(result.compatibility.editable).toBe(true);
-    expect(JSON.stringify(result)).not.toMatch(/storageSecret|private|fixtureRun|restNonce|Cookie/);
+    expect(JSON.stringify(result)).not.toMatch(/storageSecret|private-storage-canary|private-run-canary|fixtureRun|restNonce|Cookie/);
     const [url,init]=fetcher.mock.calls[0]! as unknown as [string,RequestInit];
     expect(url).toBe('http://localhost:18080/wp-json/weact/v1/next-cms/create');expect(init.method).toBe('POST');
     expect(init.headers).toMatchObject({Cookie:session.cookie,'X-WP-Nonce':session.restNonce});expect(JSON.parse(init.body as string)).toEqual(input);

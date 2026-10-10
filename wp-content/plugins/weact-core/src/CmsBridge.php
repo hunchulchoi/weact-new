@@ -35,6 +35,8 @@ final class CmsBridge
                 'callback'=>static function($r){try {$input=$r->get_json_params();return is_array($input)?CmsCreate::create($input):self::error('INVALID_REQUEST',400);}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
             register_rest_route('weact/v1','/next-cms/restore',['methods'=>'POST','permission_callback'=>[self::class,'permission'],
                 'callback'=>static function($r){try {$input=$r->get_json_params();return is_array($input)?CmsMutation::restore($input):self::error('INVALID_REQUEST',400);}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
+            register_rest_route('weact/v1','/next-cms/visibility',['methods'=>'POST','permission_callback'=>[self::class,'permission'],
+                'callback'=>static function($r){try {$input=$r->get_json_params();return is_array($input)?CmsVisibility::change($input):self::error('INVALID_REQUEST',400);}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
             foreach(['trash','untrash']as$action)register_rest_route('weact/v1','/next-cms/'.$action,['methods'=>'POST','permission_callback'=>[self::class,'permission'],
                 'callback'=>static function($r)use($action){try {$input=$r->get_json_params();return is_array($input)?CmsTrash::$action($input):self::error('INVALID_REQUEST',400);}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
         });
@@ -62,6 +64,7 @@ final class CmsBridge
     /** Explicit logged-in cookie: no application password, claimed actor, or POST expiry grace. */
     public static function session()
     {
+        if(class_exists(CmsVisibility::class) && CmsVisibility::workerActive())return CmsVisibility::workerSession();
         $cookie=$_COOKIE[LOGGED_IN_COOKIE]??null;
         if(!is_string($cookie) || strlen($cookie)>4096)return self::error('AUTH_REQUIRED',401);
         $id=wp_validate_auth_cookie($cookie,'logged_in');
@@ -94,6 +97,7 @@ final class CmsBridge
     }
     public static function permission($r)
     {
+        if(class_exists(CmsVisibility::class) && CmsVisibility::workerActive())return self::error('AUTH_REQUIRED',401);
         $result=self::session();if($result instanceof \WP_Error)return$result;
         $nonce=$r->get_header('x_wp_nonce');
         return is_string($nonce) && wp_verify_nonce($nonce,'wp_rest')?true:self::error('AUTH_REQUIRED',401);
@@ -135,6 +139,15 @@ final class CmsBridge
         $user=get_userdata(get_current_user_id());$policy=get_user_meta($user->ID,'_weact_client_permissions',true);
         $allowed=in_array('weact_client',(array)$user->roles,true) || $policy!=='' ? self::allowed($resource,'publish'):user_can($user,'publish_weact_contents');
         return $allowed?true:self::error('FORBIDDEN',403);
+    }
+    public static function visibilityPermission(\WP_Post $post,string $action): true|\WP_Error
+    {
+        $resource=self::resource($post);
+        if($post->post_type!=='weact_story' || !$resource || !in_array($action,['private','draft','schedule','cancelSchedule','editPrivate','editScheduled','runSchedule'],true))return self::error('FORBIDDEN',403);
+        $owner=self::postFor($resource,$post->ID,'edit');if($owner instanceof \WP_Error)return $owner;
+        if(in_array($action,['editPrivate','editScheduled'],true))return true;
+        $user=get_userdata(get_current_user_id());$policy=get_user_meta($user->ID,'_weact_client_permissions',true);
+        return (in_array('weact_client',(array)$user->roles,true) || $policy!=='' ? self::allowed($resource,'publish'):user_can($user,'publish_weact_contents'))?true:self::error('FORBIDDEN',403);
     }
     public static function deletionPermission(\WP_Post $post): true|\WP_Error
     {
@@ -189,11 +202,12 @@ final class CmsBridge
     }
     public static function version(\WP_Post $p): string
     {
-        $meta=[];foreach(['_weact_public_id','_weact_board_tab','_weact_content_kind','_weact_source_url','_weact_cms_import_source_url','_weact_source_published_at','_weact_cms_imported','_weact_next_cms_version','_thumbnail_id','_weact_next_cms_trash_state']as$key)$meta[$key]=get_post_meta($p->ID,$key,true);
+        $meta=[];foreach(['_weact_public_id','_weact_board_tab','_weact_content_kind','_weact_source_url','_weact_cms_import_source_url','_weact_source_published_at','_weact_cms_imported','_weact_next_cms_version','_thumbnail_id','_weact_next_cms_trash_state','_weact_next_cms_schedule']as$key)$meta[$key]=get_post_meta($p->ID,$key,true);
         return 'sha256:'.hash('sha256',serialize([$p->ID,$p->post_type,$p->post_name,$p->post_title,$p->post_content,$p->post_excerpt,$p->post_status,$p->post_password,$p->post_author,$p->post_date,$p->post_date_gmt,$p->post_modified_gmt,$meta]));
     }
     public static function postFor(string $resource,int $id,string $operation='view'): \WP_Post|\WP_Error
     {
+        if(class_exists(CmsVisibility::class) && !CmsVisibility::workerOwns($resource,$id))return self::error('FORBIDDEN',403);
         $session=self::session();if($session instanceof \WP_Error)return$session;
         if(!in_array($operation,['view','edit','delete'],true) || !self::allowed($resource,$operation)
             || ($operation==='delete' && !self::allowed($resource,'edit')))return self::error('FORBIDDEN',403);
@@ -278,6 +292,8 @@ final class CmsBridge
         if(class_exists(CmsMedia::class) && Cms::isPublicPost($p) && !(class_exists(CmsMutation::class) && CmsMutation::editable($p)))$html=CmsMedia::renderBody($html,$p->ID,false);
         $lifecycle=class_exists(CmsLifecycle::class)?CmsLifecycle::flags($p):['publish'=>false,'unpublish'=>false];
         return self::summary($p)+['html'=>$html,'featuredPhoto'=>$featured,'lifecycle'=>$lifecycle,
-            'trash'=>class_exists(CmsTrash::class)?CmsTrash::flags($p):['trash'=>false,'untrash'=>false]];
+            'trash'=>class_exists(CmsTrash::class)?CmsTrash::flags($p):['trash'=>false,'untrash'=>false],
+            'visibility'=>class_exists(CmsVisibility::class)?CmsVisibility::flags($p):['private'=>false,'draft'=>false,'schedule'=>false,'cancelSchedule'=>false],
+            'scheduledAt'=>class_exists(CmsVisibility::class)?CmsVisibility::scheduledAt($p):null];
     }
 }

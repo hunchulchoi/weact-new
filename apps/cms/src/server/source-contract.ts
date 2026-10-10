@@ -1,5 +1,5 @@
 import 'server-only';
-import type { CmsResource, ContentPage, ContentSummary, CmsStatus, StoryCategory } from '@/contracts/cms';
+import type { CmsResource, ContentPage, ContentSummary, CmsStatus, StoryCategory, VisibilityFlags } from '@/contracts/cms';
 export const RESOURCE_IDS = ['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report'] as const;
 export const STATUSES = ['publish','draft','private','pending','future','trash'] as const;
 export const SORTS = ['modified_desc','modified_asc','published_desc','title_asc','title_desc'] as const;
@@ -74,6 +74,15 @@ export function trashValue(value:unknown,resource:string,status:CmsStatus,allowe
   if(keys.length!==2 || keys.some(key=>!['trash','untrash'].includes(key)) || typeof row.trash!=='boolean' || typeof row.untrash!=='boolean')throw new Error('Invalid source trash permission');
   const enabled=allowed && resource.startsWith('stories.') && resource!=='stories.intro';
   return {trash:enabled && ['draft','publish'].includes(status) && row.trash,untrash:enabled && status==='trash' && row.untrash};
+}
+/** State-only native grants are independent of ordinary editor permissions. */
+export function visibilityValue(value:unknown,resource:string,status:CmsStatus,allowed:boolean,scheduledAt:string|null):VisibilityFlags {
+  if(value===undefined)return {private:false,draft:false,schedule:false,cancelSchedule:false};
+  const row=record(value),keys=['private','draft','schedule','cancelSchedule'];
+  if(Object.keys(row).length!==keys.length || Object.keys(row).some(key=>!keys.includes(key)) || keys.some(key=>typeof row[key]!=='boolean'))throw new Error('Invalid source visibility');
+  const enabled=allowed && resource.startsWith('stories.') && resource!=='stories.intro';
+  return {private:enabled && ['draft','publish'].includes(status) && row.private===true,draft:enabled && status==='private' && row.draft===true,
+    schedule:enabled && status==='draft' && row.schedule===true,cancelSchedule:enabled && status==='future' && scheduledAt!==null && row.cancelSchedule===true};
 }
 /** Lifecycle grants are online source authority, additionally narrowed to this editor's state. */
 export function lifecycleValue(value:unknown,resource:string,status:CmsStatus,editable:boolean):{publish:boolean;unpublish:boolean} {
