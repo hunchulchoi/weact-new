@@ -32,6 +32,31 @@ foreach([['1'],['0','1'],[true],[0],false] as $bad){reset_policy();$meta['_weact
 foreach([[],[''],['0']] as $active){reset_policy();$meta['_weact_client_disabled']=$active;check(B::menuPermission('view')===true,'active marker');}
 reset_policy();$actor=0;status(B::menuPermission('view'),401);reset_policy();$cap=false;status(B::menuPermission('view'),403);reset_policy();$role='guest';status(B::menuPermission('view'),403);
 reset_policy();$afterMeta=function($key){$GLOBALS['wpdb']->last_error='private SQL failure';};status(B::menuPermission('view'),503);
+// CP315: reject non-plain policy trees before PHP serialization can invoke code.
+class PolicySerializeProbe {public function __serialize():array {++$GLOBALS['serializeCalls'];return [];}}
+class PolicySleepProbe {public function __sleep():array {++$GLOBALS['serializeCalls'];return [];}}
+foreach([new PolicySerializeProbe(),new PolicySleepProbe(),new \stdClass(),static fn()=>true]as$object){
+    reset_policy();$GLOBALS['serializeCalls']=0;$raw=$good;$raw['extension']=$object;$meta['_weact_client_permissions']=[$raw];$reply=B::menuPermission('view');
+    check($GLOBALS['serializeCalls']===0,'policy object never serialized');status($reply,503);
+}
+// References are not authority, even when their referent is a scalar or an acyclic array.
+foreach([true,['safe'=>'value']]as$value){reset_policy();$raw=$good;$raw['extension']=&$value;$meta['_weact_client_permissions']=[$raw];status(B::menuPermission('view'),503);unset($raw,$value);}
+reset_policy();$recursive=[];$recursive['self']=&$recursive;$raw=$good;$raw['extension']=$recursive;$meta['_weact_client_permissions']=[$raw];status(B::menuPermission('view'),503);unset($raw,$recursive);
+foreach([INF,-INF,NAN,"\xff",['nested'=>"\xff"],["\xff"=>'valid']]as$value){reset_policy();$raw=$good;$raw['extension']=$value;$meta['_weact_client_permissions']=[$raw];status(B::menuPermission('view'),503);}
+// The complete stored policy is validated, not just the requested adopt flags.
+foreach(['view','create','edit','delete','publish']as$op){foreach(['adopt','stories.rescue','future.resource']as$resource){reset_policy();$raw=$good;$raw['resources'][$resource][$op]='true';$meta['_weact_client_permissions']=[$raw];status(B::menuPermission('view'),503);}}
+foreach(['create','delete']as$op){reset_policy();$raw=$good;$raw['accounts']=[$op=>1];$meta['_weact_client_permissions']=[$raw];status(B::menuPermission('edit'),503);}
+foreach([['version'=>1],['version'=>1,'resources'=>null],['version'=>1,'resources'=>[0=>[]]],['version'=>1,'resources'=>['adopt'=>['view'=>true],'other'=>true]],$good+['accounts'=>false]]as$raw){reset_policy();$meta['_weact_client_permissions']=[$raw];status(B::menuPermission('view'),503);}
+// Known limits are inclusive; unknown ordinary metadata is inspected but preserved.
+reset_policy();$raw=$good;$raw['extension']=[null,true,false,1,-1,1.25,'한글',[],['nested'=>['value'=>"\tplain"]]];$raw['accounts']=['create'=>false,'delete'=>true,'extension'=>['value'=>2]];$raw['resources']['future.resource']=['extension'=>['value'=>1]];
+$meta['_weact_client_permissions']=[$raw];check(B::menuPermission('edit')===true,'valid unknown plain metadata');check($meta['_weact_client_permissions'][0]===$raw,'policy original values preserved');
+$nested='leaf';for($i=0;$i<15;++$i)$nested=['child'=>$nested];reset_policy();$raw=$good;$raw['extension']=$nested;$meta['_weact_client_permissions']=[$raw];check(B::menuPermission('view')===true,'tree depth16 accepted');
+$nested=['child'=>$nested];reset_policy();$raw=$good;$raw['extension']=$nested;$meta['_weact_client_permissions']=[$raw];status(B::menuPermission('view'),503);
+foreach([array_fill(0,1001,null),array_fill(0,10,array_fill(0,1000,null)),str_repeat('x',65536)]as$value){reset_policy();$raw=$good;$raw['extension']=$value;$meta['_weact_client_permissions']=[$raw];status(B::menuPermission('view'),503);}
+reset_policy();$raw=$good;$raw['extension']=array_fill(0,1000,null);$meta['_weact_client_permissions']=[$raw];check(B::menuPermission('view')===true,'array1000 accepted');
+reset_policy();$raw=$good;for($i=0;$i<15;++$i)$raw['extension'.$i]=null;$meta['_weact_client_permissions']=[$raw];status(B::menuPermission('view'),503);
+reset_policy();$raw=$good;for($i=0;$i<100;++$i)$raw['resources']['extension'.$i]=[];$meta['_weact_client_permissions']=[$raw];status(B::menuPermission('view'),503);
+reset_policy();$raw=['version'=>1,'resources'=>[]];$meta['_weact_client_permissions']=[$raw];status(B::menuPermission('view'),403);
 // Route policy uses captured URL identity and the native method only.
 reset_policy();$user->roles=['weact_client'];$meta['_weact_client_permissions']=[$good];
 check(A::managePermission(new Request('GET'))===true,'direct GET view');status(A::managePermission(new Request('POST')),403);

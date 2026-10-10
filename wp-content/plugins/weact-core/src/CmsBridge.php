@@ -72,7 +72,9 @@ final class CmsBridge
         $parts=wp_parse_auth_cookie($cookie,'logged_in');$expiry=$parts['expiration']??null;
         if(!is_string($expiry) || !ctype_digit($expiry) || (int)$expiry<=time())return self::error('AUTH_REQUIRED',401);
         $user=get_userdata($id);
-        if(!$user instanceof \WP_User || get_user_meta($id,'_weact_client_disabled',true)==='1')return self::error('AUTH_REQUIRED',401);
+        if(!$user instanceof \WP_User)return self::error('AUTH_REQUIRED',401);
+        $personal=self::personalAuthority($id);if($personal instanceof \WP_Error)return $personal;
+        if($personal['disabled'])return self::error('AUTH_REQUIRED',401);
         if(!user_can($user,'read'))return self::error('FORBIDDEN',403);
         wp_set_current_user($id);
         $hasView=false;foreach(array_keys(self::catalog())as$resource)if(self::allowed($resource)){$hasView=true;break;}
@@ -118,17 +120,55 @@ final class CmsBridge
         if(!isset(self::catalog()[$resource]))return false;
         return self::policyAllows($resource,$operation);
     }
+    /** Native false-row shape is essential: a first allow row is not authority
+     * when duplicate metadata or a source error makes its meaning ambiguous. */
+    private static function personalAuthority(int $id): array|\WP_Error
+    {
+        try{
+            global $wpdb;$values=[];
+            foreach(['_weact_client_permissions','_weact_client_disabled']as$key){
+                if(isset($wpdb))$wpdb->last_error='';$rows=get_user_meta($id,$key,false);
+                if((isset($wpdb) && $wpdb->last_error!=='') || !is_array($rows) || !array_is_list($rows) || count($rows)>1)return self::error('SOURCE_UNAVAILABLE',503);
+                $values[$key]=$rows[0]??null;
+            }
+            $disabled=$values['_weact_client_disabled'];if(!in_array($disabled,[null,'','0','1'],true))return self::error('SOURCE_UNAVAILABLE',503);
+            $raw=$values['_weact_client_permissions'];
+            if($raw!==null && $raw!==''){
+                if(!is_array($raw) || count($raw)>16 || ($raw['version']??null)!==1 || !is_array($raw['resources']??null) || count($raw['resources'])>100)return self::error('SOURCE_UNAVAILABLE',503);
+                $nodes=0;if(!self::policyTree($raw,0,$nodes) || strlen(serialize($raw))>65536)return self::error('SOURCE_UNAVAILABLE',503);
+                foreach($raw['resources']as$key=>$operations){
+                    if(!is_string($key) || !is_array($operations))return self::error('SOURCE_UNAVAILABLE',503);
+                    foreach(['view','create','edit','delete','publish']as$op)if(array_key_exists($op,$operations) && !is_bool($operations[$op]))return self::error('SOURCE_UNAVAILABLE',503);
+                }
+                if(array_key_exists('accounts',$raw)){
+                    if(!is_array($raw['accounts']))return self::error('SOURCE_UNAVAILABLE',503);
+                    foreach(['create','delete']as$op)if(array_key_exists($op,$raw['accounts']) && !is_bool($raw['accounts'][$op]))return self::error('SOURCE_UNAVAILABLE',503);
+                }
+            }
+            return ['policy'=>$raw,'disabled'=>$disabled==='1'];
+        }catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
+    }
+    private static function policyTree(mixed $value,int $depth,int &$nodes): bool
+    {
+        if($depth>16 || ++$nodes>10000)return false;
+        if(is_array($value)){if(count($value)>1000)return false;foreach($value as$key=>$child){
+            if(\ReflectionReference::fromArrayElement($value,$key)!==null || (!is_int($key) && (!is_string($key) || !preg_match('//u',$key))) || !self::policyTree($child,$depth+1,$nodes))return false;
+        }return true;}
+        return $value===null || is_bool($value) || is_int($value) || (is_float($value) && is_finite($value)) || (is_string($value) && preg_match('//u',$value)===1);
+    }
     /** Shared policy predicate. Management menus never enter the content catalog. */
     private static function policyAllows(string $resource,string $operation): bool
     {
+        try {
+        if(!in_array($operation,['view','create','edit','delete','publish'],true))return false;
         if($operation==='view' && class_exists(CmsDemoScope::class) && !CmsDemoScope::allowsResource($resource))return false;
         $user=get_userdata(get_current_user_id());if(!$user instanceof \WP_User)return false;
-        $raw=get_user_meta($user->ID,'_weact_client_permissions',true);
-        if(in_array('weact_client',(array)$user->roles,true) || $raw!=='')
-            return is_array($raw) && ($raw['version']??null)===1 && is_array($raw['resources']??null)
-                && is_array($raw['resources'][$resource]??null) && ($raw['resources'][$resource]['view']??null)===true
+        $personal=self::personalAuthority($user->ID);if($personal instanceof \WP_Error || $personal['disabled'])return false;$raw=$personal['policy'];
+        if(in_array('weact_client',(array)$user->roles,true) || ($raw!==null && $raw!==''))
+            return is_array($raw) && is_array($raw['resources'][$resource]??null) && ($raw['resources'][$resource]['view']??null)===true
                 && ($operation==='view' || ($raw['resources'][$resource][$operation]??null)===true);
         return user_can($user,'edit_weact_contents');
+        }catch(\Throwable $e){return false;}
     }
     public static function managementSession(string $resource): array|\WP_Error
     {
@@ -136,7 +176,9 @@ final class CmsBridge
         $actor=get_current_user_id();if($actor>0){clean_user_cache($actor);wp_cache_delete($actor,'user_meta');}wp_set_current_user(0);
         $session=CmsLogout::session();if($session instanceof \WP_Error)return$session;
         $actor=$session['actor']['id'];clean_user_cache($actor);wp_cache_delete($actor,'user_meta');wp_set_current_user(0);wp_set_current_user($actor);
-        $user=get_userdata($actor);if(!$user instanceof \WP_User || get_user_meta($actor,'_weact_client_disabled',true)==='1')return self::error('AUTH_REQUIRED',401);
+        $user=get_userdata($actor);if(!$user instanceof \WP_User)return self::error('AUTH_REQUIRED',401);
+        $personal=self::personalAuthority($actor);if($personal instanceof \WP_Error)return $personal;
+        if($personal['disabled'])return self::error('AUTH_REQUIRED',401);
         if(!user_can($user,'read') || !self::policyAllows($resource,'view'))return self::error('FORBIDDEN',403);return$session;
     }
     public static function managementPermission(string $resource,string $operation='view'): true|\WP_Error
@@ -157,8 +199,9 @@ final class CmsBridge
         if($post->post_type!=='weact_story' || !$resource || !in_array($action,['publish','unpublish','editPublished'],true))return self::error('FORBIDDEN',403);
         $owner=self::postFor($resource,$post->ID,'edit');if($owner instanceof \WP_Error)return$owner;
         if($action==='editPublished')return true;
-        $user=get_userdata(get_current_user_id());$policy=get_user_meta($user->ID,'_weact_client_permissions',true);
-        $allowed=in_array('weact_client',(array)$user->roles,true) || $policy!=='' ? self::allowed($resource,'publish'):user_can($user,'publish_weact_contents');
+        $user=get_userdata(get_current_user_id());if(!$user instanceof \WP_User)return self::error('AUTH_REQUIRED',401);
+        $personal=self::personalAuthority($user->ID);if($personal instanceof \WP_Error)return $personal;if($personal['disabled'])return self::error('AUTH_REQUIRED',401);$policy=$personal['policy'];
+        $allowed=in_array('weact_client',(array)$user->roles,true) || ($policy!==null && $policy!=='') ? self::allowed($resource,'publish'):user_can($user,'publish_weact_contents');
         return $allowed?true:self::error('FORBIDDEN',403);
     }
     public static function visibilityPermission(\WP_Post $post,string $action): true|\WP_Error
@@ -167,8 +210,9 @@ final class CmsBridge
         if($post->post_type!=='weact_story' || !$resource || !in_array($action,['private','draft','schedule','cancelSchedule','editPrivate','editScheduled','runSchedule'],true))return self::error('FORBIDDEN',403);
         $owner=self::postFor($resource,$post->ID,'edit');if($owner instanceof \WP_Error)return $owner;
         if(in_array($action,['editPrivate','editScheduled'],true))return true;
-        $user=get_userdata(get_current_user_id());$policy=get_user_meta($user->ID,'_weact_client_permissions',true);
-        return (in_array('weact_client',(array)$user->roles,true) || $policy!=='' ? self::allowed($resource,'publish'):user_can($user,'publish_weact_contents'))?true:self::error('FORBIDDEN',403);
+        $user=get_userdata(get_current_user_id());if(!$user instanceof \WP_User)return self::error('AUTH_REQUIRED',401);
+        $personal=self::personalAuthority($user->ID);if($personal instanceof \WP_Error)return $personal;if($personal['disabled'])return self::error('AUTH_REQUIRED',401);$policy=$personal['policy'];
+        return (in_array('weact_client',(array)$user->roles,true) || ($policy!==null && $policy!=='') ? self::allowed($resource,'publish'):user_can($user,'publish_weact_contents'))?true:self::error('FORBIDDEN',403);
     }
     public static function deletionPermission(\WP_Post $post): true|\WP_Error
     {
@@ -185,10 +229,11 @@ final class CmsBridge
     /** Internal authority snapshot only; never included in a browser response. */
     private static function readAuthority(): array
     {
-        $id=get_current_user_id();$user=get_userdata($id);
+        $id=get_current_user_id();$user=get_userdata($id);$personal=self::personalAuthority($id);
         return ['actor'=>$id,'roles'=>$user instanceof \WP_User?(array)$user->roles:[],
             'caps'=>$user instanceof \WP_User?(array)($user->allcaps??[]):[],
-            'policy'=>get_user_meta($id,'_weact_client_permissions',true),
+            'policy'=>$personal instanceof \WP_Error?$personal:$personal['policy'],
+            'disabled'=>$personal instanceof \WP_Error?$personal:$personal['disabled'],
             'demoScope'=>class_exists(CmsDemoScope::class)?CmsDemoScope::authority():null];
     }
     private static function workspaceResources(): array

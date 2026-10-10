@@ -16,7 +16,7 @@ function home_url($path='/'){return 'https://weact-new.devfor.link'.$path;}
 function wp_create_nonce($action){return 'abc1234567';}
 function user_can($user,$cap,...$args){return $cap==='read' && $GLOBALS['readCap'];}
 function current_user_can($cap,...$args){return false;}
-function get_user_meta($id,$key,$single=true){return $GLOBALS['userMeta'][$id][$key]??'';}
+function get_user_meta($id,$key,$single=true){$value=$GLOBALS['userMeta'][$id][$key]??'';return $single?$value:($value===''?[]:[$value]);}
 function get_post_meta($id,$key,$single=true){$value=$GLOBALS['meta'][$id][$key]??null;return $single?($value??''):($value===null?[]:[$value]);}
 function get_post($id){return $GLOBALS['posts'][$id]??null;}
 function clean_user_cache($id){$GLOBALS['cacheEvents'][]=['user',$id];}

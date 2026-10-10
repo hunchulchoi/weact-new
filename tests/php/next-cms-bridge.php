@@ -10,7 +10,7 @@ function wp_validate_auth_cookie($c,$s){return $GLOBALS['valid'] && $c==='signed
 function wp_parse_auth_cookie($c,$s){return ['expiration'=>(string)($GLOBALS['now']+300)];}
 function wp_set_current_user($id){return $GLOBALS['actor'];}
 function get_userdata($id){return $id===7?$GLOBALS['actor']:false;}
-function get_user_meta($id,$key,$single){return $GLOBALS['userMeta'][$key]??'';}
+function get_user_meta($id,$key,$single){$value=$GLOBALS['userMeta'][$key]??'';return $single?$value:($value===''?[]:[$value]);}
 function user_can($u,$cap,...$args){return $GLOBALS['caps'] && ($cap!=='edit_weact_contents' || $GLOBALS['nativeEdit']) && ($cap!=='publish_weact_contents' || $GLOBALS['nativePublish']) && !($cap==='read_post' && in_array($args[0],$GLOBALS['readDenied'],true));}
 function current_user_can($cap,...$args){return user_can($GLOBALS['actor'],$cap,...$args);}
 function wp_create_nonce($action){return 'abc1234567';}

@@ -17,9 +17,13 @@ export async function clientManagementEntry(mode:'permissions'|'accounts',search
   if(searchParams&&Object.keys(await searchParams).length)throw new CmsSourceError('INVALID_REQUEST',400);
   const config=loadConfig();loginUrl=loginLocation(config.sourceOrigin,config.publicOrigin);
   const page=mode==='permissions'?await new ClientPermissionsSource(config.sourceOrigin).load(rawCookie):await new ClientAccountsSource(config.sourceOrigin).load(rawCookie);
+  if(mode==='permissions')return <>
+   <PermissionMatrixWorkspace initialPage={page as Awaited<ReturnType<ClientPermissionsSource['load']>>} allowDraftReview/>
+   <section className="entry" aria-label="권한 관리 도구"><nav aria-label="관리 업무"><a href="/admin">콘텐츠 관리</a> <a href="/admin/dashboard">대시보드</a> <a href="/admin/client-permissions">최신 설정 다시 확인</a></nav><EntryLogout/></section>
+  </>;
   return <main id="main" className="entry"><img className="entry-logo" src="/brand/weact-logo.svg" width="149" height="81" alt="위액트"/><h1>{title}</h1>
    <nav aria-label="관리 업무"><a href="/admin">콘텐츠 관리</a> <a href="/admin/dashboard">대시보드</a> <a href={'/admin/client-'+mode}>최신 설정 다시 확인</a></nav>
-   {mode==='permissions'?<PermissionMatrixWorkspace initialPage={page as Awaited<ReturnType<ClientPermissionsSource['load']>>}/>:<ClientAccountList initialPage={page as Awaited<ReturnType<ClientAccountsSource['load']>>} scopeToken={page.actor.id+':'+page.version}/>}
+   <ClientAccountList initialPage={page as Awaited<ReturnType<ClientAccountsSource['load']>>} scopeToken={page.actor.id+':'+page.version}/>
    <EntryLogout/>
   </main>;
  }catch(error){

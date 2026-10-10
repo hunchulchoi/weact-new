@@ -59,11 +59,29 @@ final class DomainAnimalBridge
             if(!current_user_can('weact_manage') || !in_array(weact_role(),['operator','admin'],true))return self::error('FORBIDDEN',403);
             $raw=$metadata('_weact_client_permissions');
             if($raw===null || $raw==='')return in_array('weact_client',(array)$user->roles,true)?self::error('FORBIDDEN',403):true;
-            if(!is_array($raw) || ($raw['version']??null)!==1 || !is_array($raw['resources']??[]) || count($raw)>16 || count($raw['resources']??[])>100 || strlen(serialize($raw))>65536)throw new \RuntimeException('Animal policy unavailable');
-            $flags=$raw['resources']['adopt']??[];if(!is_array($flags))throw new \RuntimeException('Animal policy unavailable');
-            foreach(['view','create','edit','delete']as$op)if(array_key_exists($op,$flags) && !is_bool($flags[$op]))throw new \RuntimeException('Animal policy unavailable');
+            if(!is_array($raw) || count($raw)>16 || ($raw['version']??null)!==1 || !is_array($raw['resources']??null) || count($raw['resources'])>100)throw new \RuntimeException('Animal policy unavailable');
+            // Inspect the plain tree first: serialize must never execute stored objects.
+            $nodes=0;if(!self::policyTree($raw,0,$nodes) || strlen(serialize($raw))>65536)throw new \RuntimeException('Animal policy unavailable');
+            foreach($raw['resources']as$key=>$operations){
+                if(!is_string($key) || !is_array($operations))throw new \RuntimeException('Animal policy unavailable');
+                foreach(['view','create','edit','delete','publish']as$op)if(array_key_exists($op,$operations) && !is_bool($operations[$op]))throw new \RuntimeException('Animal policy unavailable');
+            }
+            if(array_key_exists('accounts',$raw)){
+                if(!is_array($raw['accounts']))throw new \RuntimeException('Animal policy unavailable');
+                foreach(['create','delete']as$op)if(array_key_exists($op,$raw['accounts']) && !is_bool($raw['accounts'][$op]))throw new \RuntimeException('Animal policy unavailable');
+            }
+            $flags=$raw['resources']['adopt']??[];
             return ($flags['view']??null)===true && ($operation==='view' || ($flags[$operation]??null)===true)?true:self::error('FORBIDDEN',403);
         }catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
+    }
+    /** Same bounded plain-policy grammar as the CMS verifier; unknown metadata is not rewritten. */
+    private static function policyTree(mixed $value,int $depth,int &$nodes): bool
+    {
+        if($depth>16 || ++$nodes>10000)return false;
+        if(is_array($value)){if(count($value)>1000)return false;foreach($value as$key=>$child){
+            if(\ReflectionReference::fromArrayElement($value,$key)!==null || (!is_int($key) && (!is_string($key) || !preg_match('//u',$key))) || !self::policyTree($child,$depth+1,$nodes))return false;
+        }return true;}
+        return $value===null || is_bool($value) || is_int($value) || (is_float($value) && is_finite($value)) || (is_string($value) && preg_match('//u',$value)===1);
     }
     public static function permission($request): true|\WP_Error {$value=self::session();if($value instanceof \WP_Error)return$value;$nonce=$request->get_header('x_wp_nonce');return is_string($nonce) && wp_verify_nonce($nonce,'wp_rest')?true:self::error('AUTH_REQUIRED',401);}
     private static function authority(array $session): array {$user=get_userdata($session['actor']['id']);if(!$user instanceof \WP_User)throw new \RuntimeException();return ['id'=>$session['actor']['id'],'role'=>weact_role(),'roles'=>$user->roles,'caps'=>$user->allcaps];}

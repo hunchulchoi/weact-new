@@ -10,7 +10,7 @@ function check($ok,$label){$GLOBALS['checks']++;if(!$ok)throw new RuntimeExcepti
 function get_current_user_id(){return $GLOBALS['actor'];}
 function wp_set_current_user($id){$GLOBALS['actor']=$id;return get_userdata($id);}
 function get_userdata($id){return $id>0?new WP_User($id):false;}
-function get_user_meta($id,$key,$single=true){return $GLOBALS['userMeta'][$id][$key]??'';}
+function get_user_meta($id,$key,$single=true){$value=$GLOBALS['userMeta'][$id][$key]??'';return $single?$value:($value===''?[]:[$value]);}
 function metadata_exists($type,$id,$key){return $type==='user'&&array_key_exists($key,$GLOBALS['userMeta'][$id]??[]);}
 function get_post_meta($id,$key,$single=true){$value=$GLOBALS['meta'][$id][$key]??'';if(is_callable($GLOBALS['postHook'])&&$key==='_weact_public_id'){$h=$GLOBALS['postHook'];$GLOBALS['postHook']=null;$h();}return $single?$value:($value===''?[]:[$value]);}
 function get_post($id){return $GLOBALS['posts'][$id]??null;}

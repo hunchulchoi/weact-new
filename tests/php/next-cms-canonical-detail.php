@@ -9,7 +9,7 @@ function check($ok,$label){$GLOBALS['checks']++;if(!$ok)throw new RuntimeExcepti
 function get_current_user_id(){return $GLOBALS['actor'];}function wp_set_current_user($id){$GLOBALS['actor']=$id;}
 function get_userdata($id){if($id<1)return false;$u=new WP_User($id);$u->roles=$GLOBALS['roles'];$u->allcaps=$GLOBALS['caps'];return$u;}
 function user_can($u,$cap,...$args){return $GLOBALS['caps'][$cap]??false;}function current_user_can($cap,...$args){return user_can(get_userdata(get_current_user_id()),$cap,...$args);}
-function get_user_meta($id,$key,$single=true){return $GLOBALS['userMeta'][$id][$key]??'';}
+function get_user_meta($id,$key,$single=true){$value=$GLOBALS['userMeta'][$id][$key]??'';return $single?$value:($value===''?[]:[$value]);}
 function metadata_exists($type,$id,$key){return array_key_exists($key,$GLOBALS['userMeta'][$id]??[]);}
 function get_post_meta($id,$key,$single=true){$v=$GLOBALS['meta'][$id][$key]??'';if($GLOBALS['postMetaHook'] && $key==='_weact_next_cms_version'){$h=$GLOBALS['postMetaHook'];$GLOBALS['postMetaHook']=null;$h();}return$v;}
 function get_post($id){$p=$GLOBALS['posts'][$id]??null;return $p?clone$p:null;}

@@ -71,6 +71,7 @@ final class RestApi
     }
     public static function managePermission($request=null)
     {
+        if(!is_user_logged_in())return new \WP_Error('weact_forbidden','접근 권한이 없습니다.',['status'=>401]);
         if(!is_object($request) || !method_exists($request,'get_method') || !method_exists($request,'get_url_params') || !method_exists($request,'get_route'))return new \WP_Error('weact_forbidden','접근 권한이 없습니다.',['status'=>403]);
         $method=$request->get_method();$route=$request->get_route();$url=$request->get_url_params();
         if(!is_string($route) || !is_array($url))return new \WP_Error('weact_forbidden','접근 권한이 없습니다.',['status'=>403]);
