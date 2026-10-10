@@ -4,7 +4,7 @@
 `NativeSearchCandidateProjector`. This is an actual independent read pipeline,
 not a new serving route. It is not registered in WordPress and does not change
 public search, writes, index persistence or a migration gate. MVP #61 remains
-incomplete until ranking/fuzzy parity and a separately authorized serving path
+incomplete until full-corpus/runtime parity and a separately authorized serving path
 are qualified.
 
 ## API and trusted inputs
@@ -50,24 +50,18 @@ an analyzer failure fallback.
 
 ## Matching, rank and current authority
 
-Results require every prepared term to occur exactly in at least one indexed
-field. Suggestions require every prepared term to match a token prefix in at
-least one field. Suffixes/substrings do not match. Terms may match different
-fields; matching does not depend on source dates or import order.
+CP223 delegates ranking to `NativeSearchRanker`, which reconstructs the complete
+snapshot and applies the pinned Relevanssi 4.28.4 TF/IDF policy. Title weight is 6;
+summary and body weights are 1. Exact results require every prepared term. If
+there are no exact term rows anywhere in the corpus, results use the vendor's
+conditional prefix/suffix fuzzy pass; an incomplete AND result or a revoked exact
+candidate does not trigger fuzzy. Suggestions use prefix AND only.
 
-The implemented score is the sum of matched occurrence counts, with title
-weight 6, summary weight 1 and body weight 1. Title weight 6 comes from
-`CmsSearch::options()['relevanssi_title_boost']`; `relevanssi_index_excerpt` and
-the body remain enabled. `NativeSearchTokenPlan` includes the category label in
-body tokens, as the current `CmsSearch::index` path does. Equal scores use stable
-original identity byte order, independent of snapshot insertion order.
-
-**This score is not Relevanssi rank equivalence.** Corpus document frequency,
-TF-IDF/IDF calculation, vendor hooks, native ID tie behavior, SQL collation and
-vendor fuzzy `sometimes` fallback are not implemented. Exact byte token AND
-and prefix AND are the demonstrated matching subset. No fuzzy match is invented
-when exact results are empty. A fuzzy/ranking compatibility checkpoint is still
-needed before replacing the current Relevanssi+Nori runtime.
+Equal scores use stable original identity byte order. Vendor SQL tie order,
+collation, synonym/phrase/stemming hooks, cached DF and saved weights are outside
+this demonstrated subset. See [ranker compatibility](next-cms-native-search-ranker.md)
+and [reader integration](next-cms-native-reader-ranking.md). This change does not
+register a public route or activate persistent index serving.
 
 After ranking, the entire matching set is passed through the current projector
 in batches of at most 100 candidates and at most 8 MiB of default-escaped source
@@ -94,7 +88,7 @@ its own authority and migration proof.
 
 Existing snapshot limits are reused: 1000 complete records, 16 MiB canonical
 encoded record bytes, 4 MiB per record, 1 MiB total token strings per record and
-50,000 distinct field entries per record. The reader adds a total budget of
+50,000 distinct field entries per record. The delegated ranker enforces a total budget of
 4,000,000 field-term comparisons, current-projector batches of 100/8 MiB and a
 512 KiB default-escaped JSON response cap. Overflow refuses the complete read;
 it never silently returns fewer candidates or truncates index content.

@@ -4,12 +4,13 @@ namespace Weact;
 require_once __DIR__.'/NativeSearchIndexSnapshot.php';
 require_once __DIR__.'/NativeSearchCandidateProjector.php';
 require_once __DIR__.'/NativeSearchQueryPlan.php';
+require_once __DIR__.'/NativeSearchRanker.php';
 
 /** Unregistered memory reader. Index receipts are candidates, never serving grants.
- * Exact AND/results and prefix AND/suggest only; not Relevanssi TF-IDF/fuzzy parity. */
+ * The pinned rank policy produces candidates; current projection owns output. */
 final class NativeSearchIndexReader
 {
-    private const COMPARISONS=4000000,RESPONSE_BYTES=524288,BATCH_BYTES=8388608;
+    private const RESPONSE_BYTES=524288,BATCH_BYTES=8388608;
     private NativeSearchCandidateProjector $projector;
     public function __construct(NativeSearchCandidateProjector $trustedProjector){$this->projector=$trustedProjector;}
     private static function fail():never{throw new \RuntimeException('Search index reader unavailable');}
@@ -31,37 +32,17 @@ final class NativeSearchIndexReader
             $seen['t:'.$term]=true;
         }return$value;
     }
-    private static function validated(array$snapshot):array
-    {
-        if(array_keys($snapshot)!==['generation','recordCount','totalBytes','records']||!is_array($snapshot['records']))self::fail();
-        // Reconstruct every complete record/generation, including nonmatches.
-        $canonical=(new NativeSearchIndexSnapshot())->replace($snapshot['records']);
-        if($canonical!==$snapshot)self::fail();return$canonical;
-    }
-    private static function score(array$record,array$terms,bool$prefix,int&$comparisons):int
-    {
-        $score=0;
-        foreach($terms as$term){$weight=0;
-            foreach(['titleTerms'=>6,'summaryTerms'=>1,'bodyTerms'=>1]as$field=>$boost){
-                foreach($record[$field]as$entry){
-                    if(++$comparisons>self::COMPARISONS)self::fail();
-                    if($prefix?str_starts_with($entry['token'],$term):$entry['token']===$term)$weight+=$entry['count']*$boost;
-                }
-            }
-            if($weight===0)return 0;$score+=$weight;
-        }return$score;
-    }
     public function search(array$snapshot,array$preparedQuery,?\DateTimeImmutable$asOf=null):array
     {
         try{
-            $plan=self::plan($preparedQuery);$snapshot=self::validated($snapshot);
+            $plan=self::plan($preparedQuery);
+            // Ranker reconstructs the entire snapshot, including nonmatches and
+            // empty-term requests, and enforces the shared comparison budget.
+            $ranked=(new NativeSearchRanker())->rank($snapshot,$plan);
             $result=['query'=>$plan['query'],'items'=>[],'page'=>$plan['page'],'has_more'=>false,'terms'=>$plan['terms']];
             if(!$plan['terms'])return$result;
-            $comparisons=0;$ranked=[];
-            foreach($snapshot['records']as$record){$score=self::score($record,$plan['terms'],$plan['mode']==='suggest',$comparisons);
-                if($score>0)$ranked[]=['id'=>$record['id'],'digest'=>$record['sourceDigest'],'score'=>$score,'bytes'=>strlen(self::encode($record['document'],true))];
-            }
-            usort($ranked,static fn($a,$b)=>($b['score']<=>$a['score'])?:strcmp($a['id'],$b['id']));
+            $documentBytes=[];
+            foreach($snapshot['records']as$record)$documentBytes[$record['id']]=strlen(self::encode($record['document'],true));
             $clock=($asOf??new \DateTimeImmutable('now',new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('UTC'));
             $current=[];$batch=[];$bytes=0;
             $flush=function()use(&$batch,&$bytes,&$current,$clock):void{
@@ -72,8 +53,9 @@ final class NativeSearchIndexReader
                 $batch=[];$bytes=0;
             };
             foreach($ranked as$candidate){
-                if(count($batch)>=100||$bytes+$candidate['bytes']>self::BATCH_BYTES)$flush();
-                $batch[]=['id'=>$candidate['id'],'digest'=>$candidate['digest']];$bytes+=$candidate['bytes'];
+                $size=$documentBytes[$candidate['id']];
+                if(count($batch)>=100||$bytes+$size>self::BATCH_BYTES)$flush();
+                $batch[]=$candidate;$bytes+=$size;
             }$flush();
             $result['has_more']=count($current)>$plan['offset']+$plan['limit'];
             foreach(array_slice($current,$plan['offset'],$plan['limit'])as$document){

@@ -32,8 +32,8 @@ $both=record(4,'구조','동물');$prefix=record(5,'구조대 동물원');$suffi
 ok(count(reader([$both,$prefix,$suffix])->search(snapshot([$both,$prefix,$suffix]),query(['구조','동물']),$now)['items'])===1);
 $suggest=reader([$both,$prefix,$suffix])->search(snapshot([$both,$prefix,$suffix]),query(['구조','동물'],'suggest'),$now);ok(array_column($suggest['items'],'title')===[$prefix['document']['title'],$both['document']['title']]);
 ok(reader([$suffix])->search(snapshot([$suffix]),query(['구조'],'suggest'),$now)['items']===[]);
-// Results deliberately do not implement the vendor's sometimes prefix/suffix fuzzy fallback.
-ok(reader([$prefix])->search(snapshot([$prefix]),query(['구조']),$now)['items']===[]);
+// Results use the pinned sometimes fuzzy policy when no exact row exists.
+ok(count(reader([$prefix])->search(snapshot([$prefix]),query(['구조']),$now)['items'])===1);
 $repeated=record(7,'구조 구조');ok(reader([$a,$repeated])->search(snapshot([$a,$repeated]),query(),$now)['items'][0]['title']===$repeated['document']['title']);
 $moreBody=record(8,'','','구조 구조 구조 구조 구조 구조 구조');ok(reader([$a,$moreBody])->search(snapshot([$a,$moreBody]),query(),$now)['items'][0]['title']===$moreBody['document']['title']);
 // Equal scores use original stable identity byte order, independent of input order/dates.
@@ -81,7 +81,7 @@ $calls=[];$bigResult=reader($big,$calls)->search(snapshot($big),query(),$now);ok
 // The comparison guard is counted for each actual field-term comparison, not
 // per response item. Probe just below the internal bound without allocating an
 // adversarial 150k-entry corpus in the pinned default heap.
-$score=new ReflectionMethod(R::class,'score');$spent=3999999;denied(static function()use($score,$both,&$spent){$score->invokeArgs(null,[$both,['구조'],false,&$spent]);});ok($spent===4000001);
+$comparison=new ReflectionMethod(Weact\NativeSearchRanker::class,'comparison');$spent=3999999;try{$comparison->invokeArgs(null,[&$spent]);$comparison->invokeArgs(null,[&$spent]);throw new LogicException('Missing rank budget refusal');}catch(RuntimeException$e){ok($e->getMessage()==='Search ranking unavailable'&&$e->getPrevious()===null);}ok($spent===4000001);
 // Source failure after an earlier successful batch never returns partial data.
 $batch=0;$p=new P(static function($ids)use(&$batch,$large){if(++$batch===2)throw new RuntimeException('PRIVATE late source failure');$out=[];foreach($ids as$id)foreach($large as$item)if($item['document']['publicId']===$id)$out[]=$item['document'];return$out;},fn()=>[]);denied(fn()=>(new R($p))->search(snapshot($large),query(),$now));ok($batch===2);
 // Actual existing SELECT-only native adapters participate in the serving path.
