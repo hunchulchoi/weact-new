@@ -2,6 +2,9 @@
 declare(strict_types=1);
 namespace Weact;
 
+// Pure editor URL grammar; no WordPress bootstrap or remote metadata lookup.
+require_once __DIR__.'/CmsEditorLinkCard.php';
+
 /** Inert, read-only conversion of a bounded known HTML subset into display JSON.
  * Publication and current owner authority remain the caller's responsibility.
  */
@@ -87,9 +90,15 @@ final class PublicRichBodyParser
             }
             if(!$node instanceof \DOMElement)self::fail();$tag=$node->tagName;
             if(in_array($tag,['script','style'],true))continue;
-            if($tag==='br'){self::attrs($node);if($marks)self::fail();$this->count($depth);$result[]=['type'=>'hardBreak'];continue;}
+            if($tag==='br'){self::attrs($node);if(array_filter($marks,static fn($mark)=>$mark['type']!=='link'))self::fail();$this->count($depth);$result[]=['type'=>'hardBreak'];continue;}
             $next=$marks;
-            if($tag==='a'){if($table)self::fail();$attrs=self::attrs($node,['href'],['target','rel','class','title']);foreach($attrs as$value)self::text($value,4096);$this->links++;}
+            if($tag==='a'){
+                if($table)self::fail();$attrs=self::attrs($node,['href'],['target','rel','class','title']);foreach($attrs as$value)self::text($value,4096);
+                if(CmsEditorLinkCard::ordinaryUrl($attrs['href'])){
+                    if(in_array(['type'=>'code'],$next,true))self::fail();
+                    $next[]=['type'=>'link','attrs'=>['href'=>$attrs['href']]];
+                }else $this->links++;
+            }
             elseif($tag==='span'){if($table)self::fail();self::attrs($node);}
             else{
                 $mapping=['strong'=>'bold','b'=>'bold','em'=>'italic','i'=>'italic','u'=>'underline','s'=>'strike','code'=>'code'];

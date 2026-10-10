@@ -1,5 +1,5 @@
 /** Display structures only. This type does not authorize publication or media. */
-export type PublicRichMark = {type: 'bold' | 'italic' | 'underline' | 'strike' | 'code'};
+export type PublicRichMark = {type: 'bold' | 'italic' | 'underline' | 'strike' | 'code'} | {type:'link';attrs:{href:string}};
 export type PublicRichInline = {type: 'text'; text: string; marks?: PublicRichMark[]} | {type: 'hardBreak'};
 export type PublicRichAlignment = 'left' | 'center' | 'right' | 'justify' | null;
 export type PublicRichParagraph = {type: 'paragraph'; attrs: {textAlign: PublicRichAlignment}; content: PublicRichInline[]};

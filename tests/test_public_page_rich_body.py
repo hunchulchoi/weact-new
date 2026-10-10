@@ -28,7 +28,19 @@ class PublicPageRichBodyTests(unittest.TestCase):
         fixtures = json.loads(result.stdout)
         self.assertIsInstance(fixtures, list)
         program = """
-        import {publicRichBodyValue} from './apps/cms/src/lib/public-rich-body.ts';
+        import {registerHooks} from 'node:module';
+        import {pathToFileURL} from 'node:url';
+        const bodyURL=pathToFileURL(process.cwd()+'/apps/cms/src/lib/public-rich-body.ts');
+        const linkURL=new URL('./public-rich-link.ts',bodyURL);
+        // Mirror the two known bundler imports; unexpected/missing modules still fail.
+        registerHooks({resolve(specifier,context,nextResolve){
+          if(context.parentURL===bodyURL.href && specifier==='./public-rich-link')
+            return nextResolve(linkURL.href,context);
+          if(context.parentURL===linkURL.href && specifier==='./link-card')
+            return nextResolve(new URL('./link-card.ts',bodyURL).href,context);
+          return nextResolve(specifier,context);
+        }});
+        const {publicRichBodyValue}=await import(bodyURL.href);
         let input=''; for await (const chunk of process.stdin) input+=chunk;
         const fixtures=JSON.parse(input);
         for(const fixture of fixtures){

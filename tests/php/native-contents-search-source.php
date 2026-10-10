@@ -37,4 +37,6 @@ foreach(['0001-01-01 00:00:00'=>'0001-01-01T00:00:00Z','2021-01-01 00:00:00.1'=>
 $m=metadata();$m[]=['id'=>'8','key'=>'private_unused','value'=>'initial'];$before=row(1,$m);$m[6]['value']='changed';$afterRow=row(1,$m);denied(fn()=>source([$before],[$afterRow])->batch(0,2,$now));ok(source([$before])->batch(0,2,$now)['documents'][0]['snapshotDigest']!==$d['snapshotDigest']);
 $bad=$r;$bad['metadata_json']=str_repeat('x',8388609);denied(fn()=>source([$bad])->batch(0,2,$now));
 ok(source([])->batch(0,2,$now)===['documents'=>[],'nextCursor'=>null]);ok(!defined('ABSPATH')&&!class_exists('WP_Post')&&!function_exists('get_post'));
+// Indexed narrowing preserves exact byte identity while avoiding full metadata scans.
+foreach($calls as[$sql,$params]){foreach(['identity_count','owner_identity','identity']as$alias)ok(str_contains($sql,"$alias.meta_key='_weact_public_id' AND BINARY $alias.meta_key='_weact_public_id'"));}
 echo "native contents search source assertions passed: $checks\n";

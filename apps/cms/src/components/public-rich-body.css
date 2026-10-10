@@ -18,3 +18,6 @@
 .weact-public-rich-body .weact-rich-align-justify { text-align: justify; }
 .weact-public-rich-body .weact-public-rich-body__notice { font-size: .86rem; color: #63756b; }
 @media (max-width: 500px) { .weact-public-rich-body td, .weact-public-rich-body th { padding: .45rem .6rem; } .weact-public-rich-body blockquote { padding-inline: .75rem; } }
+
+.weact-public-rich-body a { color: #146d63; text-decoration: underline; text-underline-offset: .18em; overflow-wrap: anywhere; }
+.weact-public-rich-body a:focus-visible { outline: 3px solid #146d63; outline-offset: 3px; }

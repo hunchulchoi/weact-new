@@ -1,5 +1,7 @@
 import type {PublicRichAlignment, PublicRichBlock, PublicRichBodyValue, PublicRichCell, PublicRichInline, PublicRichListItem, PublicRichMark, PublicRichParagraph, PublicRichTable} from '@/contracts/public-rich-body';
 
+import {publicRichLinkHref} from './public-rich-link';
+
 const encoder = new TextEncoder();
 const RAW_BYTES = 2 * 1024 * 1024;
 const TEXT_BYTES = 1024 * 1024;
@@ -97,14 +99,14 @@ export function publicRichBodyValue(input: unknown): PublicRichBodyValue {
       if (typeof mark.type !== 'string' || seen.has(mark.type)) invalid(); seen.add(mark.type);
       if (mark.type === 'link') {
         if (table) invalid();
-        const attrs = object(mark.attrs, ['href'], ['target', 'rel', 'class', 'title']); text(attrs.href, 4096);
-        for (const key of ['target', 'rel', 'class', 'title']) if (attrs[key] !== undefined && attrs[key] !== null) text(attrs[key], 4096);
-        omittedLinks++; continue;
+        const attrs = object(mark.attrs, ['href']);
+        const href=publicRichLinkHref(attrs.href);if(href===null)invalid();
+        marks.push({type:'link',attrs:{href}});continue;
       }
       if (mark.type === 'textStyle') { if (table || (mark.attrs !== undefined && Object.keys(object(mark.attrs, [])).length)) invalid(); continue; }
       if (![...BASIC_MARKS, ...(table ? [] : ['code'])].includes(mark.type)) invalid();
       if (mark.attrs !== undefined) object(mark.attrs, []);
-      marks.push({type: mark.type as PublicRichMark['type']});
+      marks.push({type: mark.type as Exclude<PublicRichMark,{type:'link'}>['type']});
     }
     if (seen.has('code') && seen.size !== 1) invalid();
     return {type: 'text', text: content, ...(marks.length ? {marks} : {})};

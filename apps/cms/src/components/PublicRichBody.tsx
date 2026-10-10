@@ -13,11 +13,12 @@ function inline(parts: PublicRichInline[]): ReactNode {
       else if (mark.type === 'underline') node = <u>{node}</u>;
       else if (mark.type === 'strike') node = <s>{node}</s>;
       else if (mark.type === 'code') node = <code>{node}</code>;
+      else if (mark.type === 'link') node = <a href={mark.attrs.href} rel="noopener noreferrer">{node}</a>;
     }
     return <span key={index}>{node}</span>;
   });
 }
-/** Inert structured display. The caller must obtain a current public-authorized receipt. */
+/** Validated structured display. The caller must obtain a current public-authorized receipt. */
 export function PublicRichBody({document}: {document: unknown}) {
   const body = publicRichBodyValue(document);
   let tables = 0;

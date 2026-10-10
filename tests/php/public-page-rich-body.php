@@ -32,7 +32,30 @@ $samples=[
  '<p>페이지 원문</p><figure class="wp-block-gallery has-nested-images columns-default is-cropped"><figure class="wp-block-image size-full"><img src="https://PRIVATE.invalid/one" class="wp-image-1" alt="원문" /></figure></figure>',
  '<!-- wp:gallery {"linkTo":"none"} --><figure class="wp-block-gallery has-nested-images columns-default is-cropped">'.image().'<p>유실 없이 보존</p><p><strong>마지막 문단</strong></p>',
 ];
-if(($argv[1]??'')==='--parity'){echo json_encode(array_map([P::class,'parse'],$samples),JSON_THROW_ON_ERROR);exit;}
+// CP188: exact original canonical ordinary href, never a normalized/fabricated URL.
+$linkSamples=[];
+foreach(['https://weact.org/','http://weact.org/','https://weact.org/path?x=1&y=2','https://www.youtube.com/watch?v=abcdefghijk']as$url){
+ $html='<p>앞<a href="'.htmlspecialchars($url,ENT_QUOTES|ENT_HTML5,'UTF-8').'" target="_blank" rel="noopener" title="원문"><strong>링크</strong></a>뒤</p>';
+ $linkSamples[]=$html;$value=P::parse($html);$linked=$value['document']['content'][0]['content'][1];
+ check($linked===['type'=>'text','text'=>'링크','marks'=>[['type'=>'link','attrs'=>['href'=>$url]],['type'=>'bold']]],'CP188 exact safe original href + nested text mark');
+ check($value['omittedLinks']===0&&$value['omittedMedia']===0,'CP188 approved ordinary link preserved');
+ check(!str_contains(json_encode($value),'target')&&!str_contains(json_encode($value),'noopener'),'CP188 raw target/rel/title not wire authority');
+}
+foreach(['//weact.org/','/relative','#part','javascript:alert(1)','data:text/html,x','https://user:secret@weact.org/','https://weact.org:443/','https://127.0.0.1/','https://private.invalid/','https://WEACT.org/','https://weact.org','https://weact.org/../x','https://weact.org/%2e/x','https://weact.org/%0a','https://weact.org/%5C','https://weact.org/%7f','https://weact.org/%zz','https://weact.org/\\x',"https://weact.org/\t",'https://weact.org/#part','https://youtu.be/abcdefghijk']as$url){
+ $value=P::parse('<p><a href="'.htmlspecialchars($url,ENT_QUOTES|ENT_HTML5,'UTF-8').'">보존</a></p>');
+ check($value['omittedLinks']===1&&$value['document']['content'][0]['content']===[['type'=>'text','text'=>'보존']],'CP188 rejected href omits authority but preserves real text');
+}
+foreach(['<p><a href="https://weact.org/" onclick="bad">text</a></p>','<p><a href="https://weact.org/"><a href="https://weact.org/">nested</a></a></p>','<p><a href="https://weact.org/"><code>code</code></a></p>','<p><code><a href="https://weact.org/">code</a></code></p>',str_replace('<p>셀 0-0</p>','<p><a href="https://weact.org/">table</a></p>',canonicalTable())]as$html)rejected($html);
+$value=P::parse('<p><a href="https://weact.org/">첫째<br>둘째</a></p>');
+check($value['document']['content'][0]['content'][1]===['type'=>'hardBreak'],'CP188 existing linked break remains inert');
+check($value['document']['content'][0]['content'][2]['marks']===[['type'=>'link','attrs'=>['href'=>'https://weact.org/']]],'CP188 href retained after break');
+$maxHref='https://weact.org/'.str_repeat('x',2048-strlen('https://weact.org/'));
+$value=P::parse('<p><a href="'.$maxHref.'">최대</a></p>');check($value['document']['content'][0]['content'][0]['marks'][0]['attrs']['href']===$maxHref&&$value['omittedLinks']===0,'CP188 editor URL maximum2048bytes preserved');
+$value=P::parse('<p><a href="'.$maxHref.'x">초과 글자</a></p>');check($value['omittedLinks']===1&&!isset($value['document']['content'][0]['content'][0]['marks']),'CP188 over2048URL omits navigation only');
+$urlFixtures=json_decode(file_get_contents(__DIR__.'/../../apps/cms/tests/fixtures/public-rich-link-urls.json'),true,512,JSON_THROW_ON_ERROR);
+foreach($urlFixtures['approved']as$url){$html='<p><a href="'.htmlspecialchars($url,ENT_QUOTES|ENT_HTML5,'UTF-8').'">공통 링크</a></p>';$value=P::parse($html);check($value['omittedLinks']===0&&$value['document']['content'][0]['content'][0]['marks']===[['type'=>'link','attrs'=>['href'=>$url]]],'CP188 shared approved original URL');$linkSamples[]=$html;}
+foreach($urlFixtures['rejected']as$url){$value=P::parse('<p><a href="'.htmlspecialchars($url,ENT_QUOTES|ENT_HTML5,'UTF-8').'">공통 문구</a></p>');check($value['omittedLinks']===1&&$value['document']['content'][0]['content']===[['type'=>'text','text'=>'공통 문구']],'CP188 shared rejected URL preserves child text');}
+if(($argv[1]??'')==='--parity'){echo json_encode(array_map([P::class,'parse'],[...$samples,...$linkSamples]),JSON_THROW_ON_ERROR);exit;}
 foreach($samples as$html){$result=P::parse($html);check(array_keys($result)===['document','omittedMedia','omittedLinks'],'exact safe parser shape');check(($result['document']['type']??null)==='doc','real structured doc');check(!preg_match('/PRIVATE|href|src|attachment|innerHTML/',json_encode($result)),'raw media/URL/HTML never emitted');}
 $value=P::parse($samples[7]);check($value['omittedMedia']===3&&count($value['document']['content'])===2,'photo/gallery hidden prose preserved');
 $value=P::parse($samples[8]);check($value['omittedLinks']===1&&count($value['document']['content'])===2,'link text preserved active nodes hidden');check($value['document']['content'][0]['content'][0]['text']==='링크 문구','actual anchor text remains');
@@ -64,6 +87,10 @@ function row(){return['ID'=>'12','post_type'=>'weact_page','post_name'=>'about',
 class DB {public $prefix='weactnew_',$last_error='',$reads=0,$after=null,$queries=[];function prepare($sql,...$args){return$sql;}function get_results($sql,$mode){$this->reads++;$this->queries[]=$sql;if($this->after)($this->after)($sql,$this->reads);if(str_contains($sql,'meta_id'))return$GLOBALS['metadata'];return$GLOBALS['owners'];}function query($sql){throw new \RuntimeException('No DML');}function insert(...$args){throw new \RuntimeException('No inserts');}function update(...$args){throw new \RuntimeException('No updates');}}
 function resetFixture(){global$wpdb;$wpdb=new DB;$GLOBALS['owners']=[row()];$GLOBALS['metadata']=[];$GLOBALS['metaHook']=null;$GLOBALS['filters']=[];$GLOBALS['routes']=[];$GLOBALS['wp_meta_keys']=['post'=>['weact_page'=>[]]];}
 resetFixture();$plain=B::get('about');$plainSql=$wpdb->queries;resetFixture();$rich=B::getRich('about');check(is_array($rich),'anonymous rich page receipt');check(array_keys($rich)===['page','version','title','summary','document','omittedMedia','omittedLinks','publishedAt','modifiedAt','publication'],'exact10 rich receipt');foreach(['page','version','title','summary','publishedAt','modifiedAt','publication']as$key)check($rich[$key]===$plain[$key],'legacy canonical field unchanged '.$key);check($wpdb->queries===$plainSql&&$wpdb->reads===4,'same bounded SELECTs no extra reads');check($rich['document']['content'][0]['type']==='heading','actual HTML becomes structured nodes');check($GLOBALS['filters']===[],'scoped filter cleaned');
+resetFixture();$GLOBALS['owners'][0]['post_content']='<p><a href="https://weact.org/path?x=1&amp;y=2">원문 주소</a></p>';$plain=B::get('about');$rich=B::getRich('about');
+check($rich['version']===$plain['version']&&count($rich)===10,'CP188 link display never changes original receipt version/schema');
+check($rich['document']['content'][0]['content'][0]['marks']===[['type'=>'link','attrs'=>['href'=>'https://weact.org/path?x=1&y=2']]],'CP188 native public receipt carries only approved original link');
+resetFixture();$GLOBALS['owners'][0]['post_content']='<p><a href="https://weact.org/">원문</a></p>';$wpdb->after=static function($sql,$reads){if($reads===3)$GLOBALS['owners'][0]['post_content']='<p><a href="https://weact.org/changed">원문</a></p>';};status(B::getRich('about'),409);check($GLOBALS['filters']===[],'CP188 changed original href rejected before emit and filters restored');
 foreach(['about','volunteer','donate','stories']as$slug){resetFixture();$GLOBALS['owners'][0]['post_name']=$slug;check(B::getRich($slug)['page']===$slug,'real fixed page slug');}
 foreach(['unknown','About','%61bout']as$slug){resetFixture();status(B::getRich($slug),400);check($wpdb->reads===0,'invalid slug zero SQL');}
 resetFixture();status(B::getRich('about',['q'=>'PRIVATE']),400);check($wpdb->reads===0,'query zero SQL');resetFixture();status(B::getRich('about',[],'x=1'),400);check($wpdb->reads===0,'rawquery zero SQL');
