@@ -3,6 +3,7 @@ import {loadConfig} from './config';
 import {WordPressSource,CmsSourceError} from './wordpress-source';
 import {summaryValue} from './source-contract';
 import {previewInput,previewOwnerId,previewHtml} from './content-preview-value';
+import {prepareForEditor} from './content-compatibility';
 import type {CmsPreviewInput,CmsPreviewResult} from '@/contracts/cms-preview';
 type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
 // Match the native detail transport envelope, including bounded legacy titles/media metadata.
@@ -50,7 +51,7 @@ export class ContentPreviewSource{
   }).authenticate(cookie);
  }
  private async detail(session:Awaited<ReturnType<WordPressSource['authenticate']>>,id:string,input:CmsPreviewInput,signal:AbortSignal){
-  const raw=await this.json(this.origin+'/wp-json/weact/v1/next-cms/detail?'+new URLSearchParams({resource:input.resource,id:id.slice(3)}),{method:'GET',headers:{Accept:'application/json',Cookie:session.cookie,'X-WP-Nonce':session.restNonce},cache:'no-store',redirect:'error'},signal);
+  const raw=await this.json(this.origin+'/wp-json/weact/v1/next-cms/detail?'+new URLSearchParams({resource:input.resource,id:id.slice(3),format:'canonical'}),{method:'GET',headers:{Accept:'application/json',Cookie:session.cookie,'X-WP-Nonce':session.restNonce},cache:'no-store',redirect:'error'},signal);
   let summary,html:string;try{summary=summaryValue(raw,input.resource,false);if(summary.id!==id||!raw||typeof raw!=='object'||typeof(raw as Record<string,unknown>).html!=='string'||!((raw as Record<string,unknown>).html as string).isWellFormed())throw unavailable();html=(raw as Record<string,unknown>).html as string;}catch{throw unavailable();}
   if(summary.status==='trash')throw new CmsSourceError('FORBIDDEN',403);if(summary.version!==input.version)throw new CmsSourceError('CONFLICT',409);
   // Local write masks do not erase the upstream rights snapshot used for this fence.
@@ -67,12 +68,15 @@ export class ContentPreviewSource{
   timer=setTimeout(()=>controller.abort(),5000);
   const operation=(async()=>{
    const session=await this.authenticate(cookie,signal),before=await this.detail(session,id,input,signal);
-   const prepared=previewHtml(input.html,before.html,{resource:input.resource,id});
+   const context={resource:input.resource,id},title=before.rights.edit?input.title:before.summary.title.trim();
+   if(!before.rights.edit&&input.title!==title)throw new CmsSourceError('CONFLICT',409);
+   const reviewed=before.rights.edit?input.html:prepareForEditor(before.html,context).html;
+   const prepared=previewHtml(reviewed,before.html,context);
    const fresh=await this.authenticate(cookie,signal);if(fresh.actorId!==session.actorId)throw new CmsSourceError('FORBIDDEN',403);
    const after=await this.detail(fresh,id,input,signal);
    if(before.html!==after.html||JSON.stringify(before.summary)!==JSON.stringify(after.summary)||JSON.stringify(before.rights)!==JSON.stringify(after.rights))throw new CmsSourceError('CONFLICT',409);
    if(signal.aborted)throw unavailable();if(session.expiresAt<=Date.now()||fresh.expiresAt<=Date.now())throw new CmsSourceError('AUTH_REQUIRED',401);
-   return {id,...input,html:prepared.html};
+   return {id,...input,title,html:prepared.html,...(prepared.photos.length?{photos:prepared.photos}:{})};
   })();
   try{return await Promise.race([operation,aborted]);}catch(error){if(error instanceof CmsSourceError)throw error;throw unavailable();}finally{clearTimeout(timer);signal.removeEventListener('abort',abort);controller.abort();}
  }

@@ -5,7 +5,7 @@ import {resourceId} from './source-contract';
 import {prepareForEditor} from './content-compatibility';
 import {isEditorPhoto,type PhotoContext} from './cms-photo-body';
 import {CmsSourceError} from './wordpress-source';
-import {CMS_PREVIEW_MAX_HTML_BYTES,type CmsPreviewInput} from '@/contracts/cms-preview';
+import {CMS_PREVIEW_MAX_HTML_BYTES,type CmsPreviewInput,type CmsPreviewPhoto} from '@/contracts/cms-preview';
 type Node=DefaultTreeAdapterMap['node'];
 const invalid=()=>new CmsSourceError('INVALID_REQUEST',400);
 const unsupported=()=>new CmsSourceError('UNSUPPORTED_CONTENT',422);
@@ -33,12 +33,12 @@ function parse(html:string){
  };inspect(document);if(malformed)throw unsupported();return document;
 }
 /** Retain proof in server memory; it is not a media URL or a browser grant. */
-export function previewHtml(input:string,canonical:string,context:PhotoContext):{html:string;references:string[]}{
+export function previewHtml(input:string,canonical:string,context:PhotoContext):{html:string;references:string[];photos:CmsPreviewPhoto[]}{
  if(!input.isWellFormed()||!canonical.isWellFormed())throw unsupported();
  parse(canonical);parse(input);
  const original=prepareForEditor(canonical,context),prepared=prepareForEditor(input,context);
  if(!original.compatibility.editable||!prepared.compatibility.editable)throw unsupported();
- const allowed=new Set<string>(),references:string[]=[],edits:{start:number;end:number}[]=[];
+ const allowed=new Set<string>(),references:string[]=[],photos:CmsPreviewPhoto[]=[],edits:{start:number;end:number;index:number}[]=[];
  const collect=(node:Node,permit:boolean)=>{
   const identity=reference(node,context);
   if(identity){
@@ -46,17 +46,21 @@ export function previewHtml(input:string,canonical:string,context:PhotoContext):
    else{
     if(!allowed.has(identity)||references.length>=1000)throw unsupported();references.push(identity);
     if(!('childNodes'in node))throw unsupported();const image=node.childNodes[0],location=image?.sourceCodeLocation;
-    if(!location)throw unsupported();edits.push({start:location.startOffset,end:location.endOffset});
+    if(!location||!image||!('attrs'in image))throw unsupported();
+    const [attachment,uuid,assetVersion,sha]=JSON.parse(identity) as [string,string,string,string],alt=image.attrs.find(attribute=>attribute.name==='alt')?.value;
+    if(typeof alt!=='string')throw unsupported();const index=photos.length;
+    photos.push({attachment:Number(attachment),uuid,assetVersion:Number(assetVersion),sha,index,alt});
+    edits.push({start:location.startOffset,end:location.endOffset,index});
    }
   }
   if('childNodes'in node)node.childNodes.forEach(child=>collect(child,permit));
  };
  collect(parse(original.html),true);collect(parse(prepared.html),false);
- let html=prepared.html;for(const edit of edits.sort((a,b)=>b.start-a.start))html=html.slice(0,edit.start)+'<p>사진 (미리보기에서는 생략됩니다)</p>'+html.slice(edit.end);
+ let html=prepared.html;for(const edit of edits.sort((a,b)=>b.start-a.start))html=html.slice(0,edit.start)+`<span data-weact-preview-photo="${edit.index}">사진 미리보기</span>`+html.slice(edit.end);
  html=sanitizeHtml(html,{
   allowedTags:['p','h2','h3','strong','b','em','i','u','s','a','br','ul','ol','li','blockquote','hr','table','tbody','tr','td','th','figure','figcaption','span','aside'],
-  allowedAttributes:{td:['colspan','rowspan'],th:['colspan','rowspan']},allowedSchemes:[],allowProtocolRelative:false,
+  allowedAttributes:{td:['colspan','rowspan'],th:['colspan','rowspan'],span:['data-weact-preview-photo']},allowedSchemes:[],allowProtocolRelative:false,
  });
  if(Buffer.byteLength(html)>CMS_PREVIEW_MAX_HTML_BYTES)throw unsupported();
- return {html,references};
+ return {html,references,photos};
 }

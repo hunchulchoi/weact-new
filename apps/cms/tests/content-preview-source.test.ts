@@ -1,10 +1,13 @@
 // @vitest-environment node
 import {afterEach,describe,it,expect,vi} from 'vitest';
 import {ContentPreviewSource} from '@/server/content-preview-source';
+import {prepareForEditor} from '@/server/content-compatibility';
 const origin='http://localhost:18080',cookie='wordpress_logged_in_'+'a'.repeat(32)+'=owned',id='wp:12',resource='stories.rescue',version='sha256:'+'a'.repeat(64);
 const input={resource,version,title:'저장 전 제목',html:'<p>저장 전 본문</p>'};
-const document=()=>({id,resource,source:'wordpress',sourceId:12,publicId:'12345678-1234-4234-8234-123456789012',title:'원래 제목',status:'draft',category:'rescue',author:'위액트',createdAt:'2026-10-10T00:00:00Z',modifiedAt:'2026-10-10T00:00:00Z',publishedAt:null,publicUrl:null,version,operations:{view:true,create:false,edit:false,delete:false},html:'<p>원래 본문</p>'});
+const document=()=>({id,resource,source:'wordpress',sourceId:12,publicId:'12345678-1234-4234-8234-123456789012',title:'원래 제목',status:'draft',category:'rescue',author:'위액트',createdAt:'2026-10-10T00:00:00Z',modifiedAt:'2026-10-10T00:00:00Z',publishedAt:null,publicUrl:null,version,operations:{view:true,create:false,edit:true,delete:false},html:'<p>원래 본문</p>'});
 const auth=(actor=7)=>Response.json({actor:{id:actor,label:'관리자'},restNonce:'abc1234567',expiresAt:Date.now()+60000});
+const photoUuid='12345678-1234-4234-8234-123456789012',photoSha='b'.repeat(64);
+const nativePhoto='<!-- wp:image '+JSON.stringify({id:91,weactNextCms:1,uuid:photoUuid,version:1,sha:photoSha})+' -->\n<figure class="wp-block-image"><img src="https://weact-new.devfor.link/wp-json/weact/v1/cms-media/12/91/'+photoUuid+'/v1/'+photoSha+'/detail_960.webp" alt="구조 동물" class="wp-image-91" /><figcaption>구조 현장</figcaption></figure>\n<!-- /wp:image -->';
 afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();});
 describe('current authenticated owner preview source',()=>{
  it('uses only GETs and permits reviewed read-only content while writes are disabled',async()=>{
@@ -66,10 +69,38 @@ describe('current authenticated owner preview source',()=>{
  it.each(['title','author','createdAt','modifiedAt','publishedAt','edit','create','delete'])('rejects shifted %s metadata even when the opaque version was reused',async kind=>{
   let reads=0;const fetcher=vi.fn(async(url:string)=>{
    if(url.includes('admin-post'))return auth();const dto:Record<string,unknown>=document();
-   if(++reads===2){if(['title','author'].includes(kind))dto[kind]='다른 정보';else if(['createdAt','modifiedAt','publishedAt'].includes(kind))dto[kind]='2026-10-11T00:00:00Z';else(dto.operations as Record<string,boolean>)[kind]=true;}
+   if(++reads===2){if(['title','author'].includes(kind))dto[kind]='다른 정보';else if(['createdAt','modifiedAt','publishedAt'].includes(kind))dto[kind]='2026-10-11T00:00:00Z';else(dto.operations as Record<string,boolean>)[kind]=kind!=='edit';}
    return Response.json(dto);
   });
   await expect(new ContentPreviewSource(origin,fetcher).preview(cookie,id,input)).rejects.toMatchObject({status:409});
+ });
+ it('requests the authenticated canonical detail format on both sides of the preview',async()=>{
+  const fetcher=vi.fn(async(url:string)=>url.includes('admin-post')?auth():Response.json(document()));
+  await new ContentPreviewSource(origin,fetcher).preview(cookie,id,input);
+  for(const[url]of fetcher.mock.calls.filter(([url])=>url.includes('/detail?')))expect(new URL(url).searchParams.get('format')).toBe('canonical');
+ });
+ it('uses the current saved canonical body for a view-only published document instead of unsaved HTML',async()=>{
+  vi.stubEnv('WEACT_CMS_WRITE_ENABLED','0');const dto={...document(),status:'publish',publishedAt:'2026-10-10T00:00:00Z',publicUrl:'https://weact-new.devfor.link/?content=owned',operations:{view:true,create:false,edit:false,delete:false}};
+  const fetcher=vi.fn(async(url:string)=>url.includes('admin-post')?auth():Response.json(dto));
+  const result=await new ContentPreviewSource(origin,fetcher).preview(cookie,id,{...input,title:'  원래 제목  ',html:'<script>unsaved input cannot grant anything</script>'});
+  expect(result).toEqual({id,resource,version,title:'원래 제목',html:dto.html});expect(result).not.toHaveProperty('photos');
+ });
+ it('rejects a changed unsaved title for view-only canonical preview',async()=>{
+  const dto={...document(),operations:{view:true,create:false,edit:false,delete:false}},fetcher=vi.fn(async(url:string)=>url.includes('admin-post')?auth():Response.json(dto));
+  await expect(new ContentPreviewSource(origin,fetcher).preview(cookie,id,input)).rejects.toMatchObject({status:409});expect(fetcher).toHaveBeenCalledTimes(2);
+ });
+ it('returns saved published photo metadata with no URL or extra identity fields in read-only mode',async()=>{
+  const dto={...document(),status:'publish',publishedAt:'2026-10-10T00:00:00Z',publicUrl:'https://weact-new.devfor.link/?content=owned',html:nativePhoto,operations:{view:true,create:false,edit:false,delete:false}};
+  const fetcher=vi.fn(async(url:string)=>{if(url.includes('admin-post'))return auth();expect(new URL(url).searchParams.get('format')).toBe('canonical');return Response.json(dto);});
+  const result=await new ContentPreviewSource(origin,fetcher).preview(cookie,id,{...input,title:dto.title,html:'<p>입력된 본문에서 사진을 빼도 저장된 정본을 표시</p>'});
+  expect(result).toEqual({id,resource,version,title:dto.title,html:'<figure><span data-weact-preview-photo="0">사진 미리보기</span><figcaption>구조 현장</figcaption></figure>',photos:[{attachment:91,uuid:photoUuid,assetVersion:1,sha:photoSha,index:0,alt:'구조 동물'}]});
+  expect(fetcher).toHaveBeenCalledTimes(4);expect(JSON.stringify(result)).not.toMatch(/https:|src=|href=|nonce/);
+ });
+ it('allows edited alt and caption only on the currently saved photo identity',async()=>{
+  const dto={...document(),html:nativePhoto},wire=prepareForEditor(nativePhoto,{resource,id}).html.replace('alt="구조 동물"','alt="바뀐 설명"').replace('구조 현장','바뀐 캡션');
+  const fetcher=vi.fn(async(url:string)=>url.includes('admin-post')?auth():Response.json(dto));
+  const result=await new ContentPreviewSource(origin,fetcher).preview(cookie,id,{...input,html:wire});
+  expect(result.photos).toEqual([{attachment:91,uuid:photoUuid,assetVersion:1,sha:photoSha,index:0,alt:'바뀐 설명'}]);expect(result.html).toContain('<figcaption>바뀐 캡션</figcaption>');
  });
  it('preserves number-like strings, booleans and stable reordered source keys',async()=>{
   let reads=0;const dto={...document(),title:'원문 1e0 -0 1.0',html:'<p>원문 1e0 -0 1.0</p>'};

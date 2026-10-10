@@ -96,7 +96,7 @@ export class ContentPreviewMediaSource{
   };
  }
  private async canonical(session:ValidatedSourceSession,input:CmsPreviewMediaInput,signal:AbortSignal){
-  const bytes=await this.buffer(this.origin+'/wp-json/weact/v1/next-cms/detail?'+new URLSearchParams({resource:input.resource,id:input.id.slice(3)}),{method:'GET',headers:{Accept:'application/json',Cookie:session.cookie,'X-WP-Nonce':session.restNonce},cache:'no-store',redirect:'error'},signal,false);
+  const bytes=await this.buffer(this.origin+'/wp-json/weact/v1/next-cms/detail?'+new URLSearchParams({resource:input.resource,id:input.id.slice(3),format:'canonical'}),{method:'GET',headers:{Accept:'application/json',Cookie:session.cookie,'X-WP-Nonce':session.restNonce},cache:'no-store',redirect:'error'},signal,false);
   const raw=strictJson(bytes);let summary,html:string,rights:unknown;
   try{summary=summaryValue(raw,input.resource,false);if(summary.id!==input.id||!raw||typeof raw!=='object')throw unavailable();const row=raw as Record<string,unknown>;if(typeof row.html!=='string'||!row.html.isWellFormed())throw unavailable();html=row.html;const ops=row.operations as Record<string,boolean>;rights={view:ops.view,create:ops.create,edit:ops.edit,delete:ops.delete};}catch{throw unavailable();}
   if(summary.status==='trash')throw new CmsSourceError('FORBIDDEN',403);if(summary.version!==input.documentVersion)throw conflict();

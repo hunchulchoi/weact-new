@@ -19,8 +19,9 @@ describe('read-only supported content preview',()=>{
  });
  it('allows only currently referenced photos, omits binary URLs and retains captions',()=>{
   const wire=prepareForEditor(native,context).html,result=previewHtml(wire,native,context);
-  expect(result.html).toContain('사진 (미리보기에서는 생략됩니다)');expect(result.html).toContain('<figcaption>구조 현장</figcaption>');
+  expect(result.html).toContain('<span data-weact-preview-photo="0">사진 미리보기</span>');expect(result.html).toContain('<figcaption>구조 현장</figcaption>');
   expect(result.html).not.toMatch(/<img|src=|data-attachment|api\/cms\/media/);expect(result.references).toHaveLength(1);
+  expect(result).toHaveProperty('photos',[{attachment:91,uuid,assetVersion:1,sha,index:0,alt:'구조 동물'}]);
  });
  it.each(['attachment','uuid','version','sha'])('rejects a foreign or pending %s photo identity',kind=>{
   let wire=prepareForEditor(native,context).html;
@@ -34,10 +35,24 @@ describe('read-only supported content preview',()=>{
  it('preserves gallery captions while omitting every image',()=>{
   const original='<!-- wp:gallery {"weactNextCms":1} -->\n<figure class="wp-block-gallery has-nested-images">'+native+native+'</figure>\n<!-- /wp:gallery -->',wire=prepareForEditor(original,context).html;
   const result=previewHtml(wire,original,context);expect(result.references).toHaveLength(2);expect(result.html.match(/구조 현장/g)).toHaveLength(2);expect(result.html).not.toMatch(/<img|src=/);
+  expect(result).toHaveProperty('photos',[{attachment:91,uuid,assetVersion:1,sha,index:0,alt:'구조 동물'},{attachment:91,uuid,assetVersion:1,sha,index:1,alt:'구조 동물'}]);
  });
  it('validates an owned card thumbnail and returns static card text without a URL',()=>{
   const photo=native.slice(native.indexOf('\n')+1,native.lastIndexOf('\n')).replace('<figcaption>구조 현장</figcaption>','<figcaption></figcaption>');
   const original='<!-- wp:html '+JSON.stringify({weactNextCms:1,weactLinkCard:3,thumbnail:attrs})+' -->\n<aside class="weact-link-card" data-fetched-at="2026-10-10T06:00:00.000Z">'+photo+'<a href="https://weact.org/" rel="noopener noreferrer"><strong>구조 현장</strong><span>weact.org</span><p>활동 설명</p></a></aside>\n<!-- /wp:html -->';
-  const result=previewHtml(prepareForEditor(original,context).html,original,context);expect(result.references).toHaveLength(1);expect(result.html).toContain('활동 설명');expect(result.html).not.toMatch(/<img|src=|href=|data-/);
+  const result=previewHtml(prepareForEditor(original,context).html,original,context);expect(result.references).toHaveLength(1);expect(result.html).toContain('활동 설명');expect(result.html).not.toMatch(/<img|src=|href=|data-attachment/);expect(result.html).toContain('data-weact-preview-photo="0"');
+ });
+ it('keeps the old identity references while bounding photos at one thousand',()=>{
+  const wire=prepareForEditor(native,context).html;expect(previewHtml(wire.repeat(1000),native,context).references).toHaveLength(1000);
+  expect(()=>previewHtml(wire.repeat(1001),native,context)).toThrow();
+ });
+ it('refuses caller-created placeholder markers and invalid photo alt metadata',()=>{
+  const wire=prepareForEditor(native,context).html;
+  expect(()=>previewHtml('<span data-weact-preview-photo="0">사진 미리보기</span>',native,context)).toThrow();
+  for(const alt of ['x'.repeat(2001),'bad&#13;alt','[gallery]'])expect(()=>previewHtml(wire.replace('alt="구조 동물"','alt="'+alt+'"'),native,context)).toThrow();
+ });
+ it('returns decoded literal alt text only as metadata while preserving safe placeholder HTML',()=>{
+  const wire=prepareForEditor(native,context).html.replace('alt="구조 동물"','alt="&lt;/span&gt;&lt;img src=&quot;evil&quot;&gt;&amp;🐕"');
+  const result=previewHtml(wire,native,context);expect(result.photos[0]?.alt).toBe('</span><img src="evil">&🐕');expect(result.html).not.toMatch(/<img|src=|evil/);
  });
 });

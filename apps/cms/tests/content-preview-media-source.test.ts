@@ -26,6 +26,7 @@ describe('canonical saved preview image source',()=>{
   expect(await new ContentPreviewMediaSource(origin,fetch).read(cookie,input())).toEqual({bytes:new Uint8Array(bytes),mime:'image/webp',width:4,height:6});
   expect(fetch).toHaveBeenCalledTimes(7);expect(fetch.mock.calls.filter(([url])=>url.includes('/media?'))).toHaveLength(1);
   for(const[url,init]of fetch.mock.calls){expect(url.startsWith(origin+'/')).toBe(true);expect(init.method).toBe('GET');expect(init.body).toBeUndefined();expect(init.cache).toBe('no-store');expect(init.redirect).toBe('error');}
+  for(const[url]of fetch.mock.calls.filter(([url])=>url.includes('/detail?')))expect(new URL(url).searchParams.get('format')).toBe('canonical');
  });
  it.each(['extra','url','id','documentVersion','attachment','assetVersion','uuid','sha'])('rejects malformed %s input without bootstrap or binary fetch',async kind=>{
   const value:Record<string,unknown>=input();if(kind==='extra'||kind==='url')value.url='https://evil/image';if(kind==='id')value.id='12';if(kind==='documentVersion')value.documentVersion='v1';if(kind==='attachment')value.attachment=0;if(kind==='assetVersion')value.assetVersion='2';if(kind==='uuid')value.uuid=uuid.toUpperCase().replace('1','A');if(kind==='sha')value.sha='A'.repeat(64);
