@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useLayoutEffect,useRef,useState} from 'react';
 import sanitizeHtml from 'sanitize-html';
 import type {EditorRestoreInput,RevisionDetail,RevisionPage} from '@/contracts/cms-revisions';
 import {EditorRequestError} from '@/lib/editor/request-error';
@@ -12,7 +12,7 @@ function previewHtml(html:string){return sanitizeHtml(html,{allowedTags:['p','h2
 export function RevisionHistory({resource,id,version,page,enabled,blocked,dirty,onRestore}:Props){
  const [detail,setDetail]=useState<RevisionDetail|null>(null),[loading,setLoading]=useState(false),[restoring,setRestoring]=useState(false),[error,setError]=useState<string|null>(null);
  const active=useRef<AbortController|null>(null),sequence=useRef(0),mounted=useRef(true),busy=useRef(false),pending=useRef<{hash:string;mutationId:string}|null>(null);
- useEffect(()=>{mounted.current=true;sequence.current++;active.current?.abort();setDetail(null);setError(null);setLoading(false);setRestoring(false);busy.current=false;pending.current=null;return()=>{mounted.current=false;sequence.current++;active.current?.abort();};},[resource,id,version]);
+ useLayoutEffect(()=>{mounted.current=true;sequence.current++;active.current?.abort();setDetail(null);setError(null);setLoading(false);setRestoring(false);busy.current=false;pending.current=null;return()=>{mounted.current=false;sequence.current++;active.current?.abort();};},[resource,id,version]);
  const row=detail?page.items.find(item=>item.id===detail.revisionId):null;
  const eligible=enabled && page.contentId===id && page.version===version && page.canRestore===true && row?.restorable===true && detail?.restorable===true && detail.version===version && row.revisionVersion===detail.revisionVersion;
  async function select(revisionId:number){

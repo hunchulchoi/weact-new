@@ -6,7 +6,8 @@ import { AuthenticatedWorkspace } from '@/components/authenticated-workspace';
 import { EntryLogout } from '@/components/EntryLogout';
 import { selectSourceCookie } from '@/server/source-session';
 import { AnimalSource } from '@/server/animal-source';
-import {contentNavigation,type AdminQuery} from '@/server/admin-navigation';
+import type {AdminQuery} from '@/server/admin-navigation';
+import {contentGridNavigation} from '@/server/grid-navigation';
 import {PopupSource} from '@/server/popup-source';
 import {ScheduleSource} from '@/server/schedule-source';
 export const dynamic = 'force-dynamic';
@@ -35,12 +36,12 @@ export default async function AdminPage({searchParams}:{searchParams?:Promise<Ad
     const session=identity.value;
     if([popupIdentity,scheduleIdentity].some(value=>value.status==='fulfilled' && value.value.session.actorId!==session.actorId)){animalsAvailable=false;popupsAvailable=false;schedulesAvailable=false;throw new CmsSourceError('SOURCE_UNAVAILABLE',503);}
     const workspace=await source.workspace(session);
-    const navigation=contentNavigation(searchParams?await searchParams:{});
+    const navigation=contentGridNavigation(searchParams?await searchParams:{});
     const resource=navigation.resource?workspace.resources.find(r=>r.id===navigation.resource && r.operations.view):workspace.resources.find(r=>r.id==='stories.rescue')??workspace.resources[0];
     if(navigation.resource && !resource)throw new CmsSourceError('FORBIDDEN',403);
     const initialDocument=navigation.id && resource?await source.detail(session,resource.id,navigation.id):null;
-    const initialPage=resource && !initialDocument?await source.items(session,{resource:resource.id,page:1,perPage:20,q:'',status:'all',sort:'modified_desc'}):null;
-    return <><nav aria-label="관리 업무"><a className="button" href="/admin/dashboard">대시보드</a>{animalsAvailable && <a className="button" href="/admin/animals">개체관리</a>}{popupsAvailable && <a className="button" href="/admin/popups">팝업 관리</a>}{schedulesAvailable && <a className="button" href="/admin/schedules">일정 관리</a>}</nav><AuthenticatedWorkspace actorLabel={workspace.actor.label} resources={workspace.resources} initialResourceId={resource?.id??null} initialPage={initialPage} {...(initialDocument?{initialDocument}:{})}/></>;
+    const initialPage=resource && !initialDocument?await source.items(session,{resource:resource.id,page:navigation.page,perPage:20,...navigation.filters}):null;
+    return <><nav aria-label="관리 업무"><a className="button" href="/admin/dashboard">대시보드</a>{animalsAvailable && <a className="button" href="/admin/animals">개체관리</a>}{popupsAvailable && <a className="button" href="/admin/popups">팝업 관리</a>}{schedulesAvailable && <a className="button" href="/admin/schedules">일정 관리</a>}</nav><AuthenticatedWorkspace actorLabel={workspace.actor.label} resources={workspace.resources} initialResourceId={resource?.id??null} initialPage={initialPage} initialFilters={navigation.filters} initialPageNumber={navigation.page} {...(initialDocument?{initialDocument}:{})}/></>;
   } catch(error) {
     const message=error instanceof CmsSourceError?error.message:'기존 자료 연결을 확인해 주세요.';
     return <main id="main" className="entry"><img className="entry-logo" src="/brand/weact-logo.svg" width="149" height="81" alt="위액트"/>

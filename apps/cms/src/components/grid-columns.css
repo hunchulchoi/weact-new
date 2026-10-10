@@ -1,0 +1,28 @@
+.weact-grid { min-width: 0; max-width: 100%; }
+.weact-grid__columns { min-width: 0; max-width: 100%; }
+.weact-grid__columns-toggle { min-height: 44px; }
+.weact-grid__columns-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  min-width: 0;
+  max-width: 100%;
+  margin: 12px 0 0;
+  padding: 6px 12px 10px;
+  border: 1px solid var(--ws-line, #d8e3d8);
+  border-radius: 8px;
+  background: var(--ws-surface, #fafcf8);
+  color: var(--ws-ink, #263b2c);
+}
+.weact-grid__columns-options[hidden] { display: none; }
+.weact-grid__columns-options legend { padding: 0 4px; font-size: 13px; font-weight: 600; }
+.weact-grid__columns-options label { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.weact-grid__columns-options input { width: 18px; height: 18px; margin: 0; accent-color: var(--ws-brand, #2b6537); }
+.weact-grid__columns-toggle:focus-visible,
+.weact-grid__columns-options input:focus-visible { outline: 3px solid var(--ws-brand, #2b6537); outline-offset: 3px; }
+@media (max-width: 500px) {
+  .weact-grid__columns { flex-basis: 100%; width: 100%; }
+  .weact-grid__columns-options { width: 100%; box-sizing: border-box; }
+  .weact-grid__columns-options label { flex-basis: 100%; }
+  .weact-grid__table-wrap { max-width: 100%; }
+}

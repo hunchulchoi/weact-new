@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useLayoutEffect,useRef,useState} from 'react';
 import {ANIMAL_STATES} from '@/contracts/domain-animals';
 import type {AnimalStateAxis,DomainAnimalHistory} from '@/contracts/domain-animal-history';
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -32,7 +32,7 @@ export function AnimalStateHistory({id,version,onAuthorityDenied}:{id:string;ver
  const [state,setState]=useState<ReadState>({owner,loading:false,history:null,error:null,status:null});
  const currentOwner=useRef(owner),generation=useRef(0),controller=useRef<AbortController|null>(null),pending=useRef(false),deniedCallback=useRef(onAuthorityDenied);
  currentOwner.current=owner;deniedCallback.current=onAuthorityDenied;
- useEffect(()=>{controller.current?.abort();generation.current++;pending.current=false;setState({owner,loading:false,history:null,error:null,status:null});return()=>{controller.current?.abort();generation.current++;pending.current=false;};},[owner]);
+ useLayoutEffect(()=>{controller.current?.abort();generation.current++;pending.current=false;setState({owner,loading:false,history:null,error:null,status:null});return()=>{controller.current?.abort();generation.current++;pending.current=false;};},[owner]);
  const visible=state.owner===owner?state:{owner,loading:false,history:null,error:null,status:null};
  async function load(){
   if(!validOwner || pending.current)return;

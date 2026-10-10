@@ -1,13 +1,15 @@
 'use client';
 
 import './workspace.css';
+import './grid-columns.css';
 import {
   flexRender,
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
+  type VisibilityState,
 } from '@tanstack/react-table';
-import { useMemo } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type {
   CmsFilters,
   CmsStatus,
@@ -51,6 +53,13 @@ const SORT_OPTIONS: Array<{ value: CmsFilters['sort']; label: string }> = [
   { value: 'title_desc', label: '제목 역순' },
 ];
 
+const OPTIONAL_COLUMNS = [
+  { id: 'author', label: '작성자' },
+  { id: 'modifiedAt', label: '수정일' },
+  { id: 'publicUrl', label: '공개 위치' },
+] as const;
+const DEFAULT_COLUMNS: VisibilityState = { author: true, modifiedAt: true, publicUrl: true };
+
 function formatDate(value: string | null): string {
   if (!value) return '—';
   const date = new Date(value);
@@ -75,21 +84,32 @@ export function ContentGrid({
   onEdit,
   onCreate,
 }: ContentGridProps) {
+  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(DEFAULT_COLUMNS);
+  const [columnsExpanded, setColumnsExpanded] = useState(false);
+  const columnsId = useId();
+  const columnsToggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    setColumnVisibility(DEFAULT_COLUMNS);
+    setColumnsExpanded(false);
+  }, [resource.id]);
   const canCreate = Boolean(onCreate) && resource.operations.create;
   const columns = useMemo<ColumnDef<ContentSummary>[]>(() => {
     const cols: ColumnDef<ContentSummary>[] = [
       {
         id: 'title',
+        enableHiding: false,
         header: '제목',
         cell: ({ row }) => row.original.title,
       },
       {
         id: 'status',
+        enableHiding: false,
         header: '상태',
         cell: ({ row }) => STATUS_LABEL[row.original.status] ?? row.original.status,
       },
       {
         id: 'category',
+        enableHiding: false,
         header: '분류',
         cell: ({ row }) =>
           row.original.category ? CATEGORY_LABEL[row.original.category] : '—',
@@ -117,28 +137,29 @@ export function ContentGrid({
           ),
       },
     ];
-    if (onEdit) {
-      cols.push({
-        id: 'actions',
-        header: '작업',
-        cell: ({ row }) =>
-          row.original.operations.view ? (
-            <button
-              type="button"
-              className="weact-workspace__btn"
-              onClick={() => onEdit(row.original.id)}
-            >
-              {row.original.operations.edit ? '수정' : '보기'}
-            </button>
-          ) : null,
-      });
-    }
+    cols.push({
+      id: 'actions',
+      enableHiding: false,
+      header: '작업',
+      cell: ({ row }) =>
+        onEdit && row.original.operations.view ? (
+          <button
+            type="button"
+            className="weact-workspace__btn"
+            onClick={() => onEdit(row.original.id)}
+          >
+            {row.original.operations.edit ? '수정' : '보기'}
+          </button>
+        ) : null,
+    });
     return cols;
   }, [onEdit]);
 
   const table = useReactTable({
     data: result?.items ?? [],
     columns,
+    state: { columnVisibility },
+    onColumnVisibilityChange: setColumnVisibility,
     getCoreRowModel: getCoreRowModel(),
     getRowId: (row) => row.id,
   });
@@ -158,6 +179,42 @@ export function ContentGrid({
             onChange={(event) => onFiltersChange({ ...filters, q: event.target.value })}
           />
         </label>
+        <div className="weact-grid__columns">
+          <button
+            ref={columnsToggle}
+            type="button"
+            className="weact-workspace__btn weact-grid__columns-toggle"
+            aria-expanded={columnsExpanded}
+            aria-controls={columnsId}
+            onClick={() => setColumnsExpanded((expanded) => !expanded)}
+          >
+            표시할 열
+          </button>
+          <fieldset
+            id={columnsId}
+            className="weact-grid__columns-options"
+            hidden={!columnsExpanded}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                setColumnsExpanded(false);
+                columnsToggle.current?.focus();
+              }
+            }}
+          >
+            <legend>표시할 열</legend>
+            {OPTIONAL_COLUMNS.map(({ id, label }) => (
+              <label key={id}>
+                <input
+                  type="checkbox"
+                  checked={table.getColumn(id)?.getIsVisible() ?? true}
+                  onChange={table.getColumn(id)?.getToggleVisibilityHandler()}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        </div>
         <label className="weact-grid__field">
           상태
           <select

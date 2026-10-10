@@ -13,19 +13,19 @@ function doc(id:number,title:string):EditorDocument{return {id:'wp:'+id,source:'
 const a=doc(10,'첫 글'),b=doc(11,'둘째 글');
 const list={items:[a,b],total:2,page:1,perPage:20,hasMore:false};
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
-function setup(){render(<AuthenticatedWorkspace actorLabel="운영자" resources={[resource]} initialResourceId={resource.id} initialPage={list}/>);}
-it('keeps the new editor and its unsaved title when an old save finishes late',async()=>{
- let finish!:(response:Response)=>void;
- const pending=new Promise<Response>(resolve=>{finish=resolve;});
+function setup(){const view=render(<AuthenticatedWorkspace actorLabel="운영자" resources={[resource]} initialResourceId={resource.id} initialPage={list}/>);return view;}
+it('blocks normal navigation until the current save completes, then opens another editor',async()=>{
+ let finish!:(response:Response)=>void;const pending=new Promise<Response>(resolve=>{finish=resolve;});
  vi.stubGlobal('fetch',vi.fn(async(path:string)=>path.endsWith('/save')?pending:path.includes('detail?')?Response.json(path.includes('wp%3A11')?b:a):Response.json(list)));
- vi.spyOn(window,'confirm').mockReturnValue(true);setup();
- fireEvent.click(screen.getAllByRole('button',{name:'수정'})[0]!);await screen.findByRole('textbox',{name:/^제목$/});
- fireEvent.change(screen.getByRole('textbox',{name:/^제목$/}),{target:{value:'첫 글 저장'}});fireEvent.click(screen.getByRole('button',{name:'임시 저장'}));
- fireEvent.click(screen.getByRole('button',{name:'목록으로'}));await screen.findByText('둘째 글');fireEvent.click(screen.getAllByRole('button',{name:'수정'})[1]!);
- await waitFor(()=>expect((screen.getByRole('textbox',{name:/^제목$/}) as HTMLInputElement).value).toBe('둘째 글'));
- fireEvent.change(screen.getByRole('textbox',{name:/^제목$/}),{target:{value:'둘째 글 미저장'}});
- await act(async()=>{finish(Response.json({...a,title:'첫 글 저장',version:'sha256:'+'b'.repeat(64)}));await pending;});
- await waitFor(()=>expect((screen.getByRole('textbox',{name:/^제목$/}) as HTMLInputElement).value).toBe('둘째 글 미저장'));
+ vi.spyOn(window,'confirm').mockReturnValue(true);setup();fireEvent.click(screen.getAllByRole('button',{name:'수정'})[0]!);await screen.findByRole('textbox',{name:/^제목$/});
+ fireEvent.change(screen.getByRole('textbox',{name:/^제목$/}),{target:{value:'첫 글 저장'}});fireEvent.click(screen.getByRole('button',{name:'임시 저장'}));fireEvent.click(screen.getByRole('button',{name:'목록으로'}));expect(screen.getByRole('textbox',{name:/^제목$/})).toHaveProperty('value','첫 글 저장');
+ await act(async()=>{finish(Response.json({...a,title:'첫 글 저장',version:'sha256:'+'b'.repeat(64)}));await pending;});fireEvent.click(screen.getByRole('button',{name:'목록으로'}));await screen.findByText('둘째 글');fireEvent.click(screen.getAllByRole('button',{name:'수정'})[1]!);await waitFor(()=>expect(screen.getByRole('textbox',{name:/^제목$/})).toHaveProperty('value','둘째 글'));
+});
+it('keeps new authoritative owner edits when an old scope save finishes late',async()=>{
+ let finish!:(response:Response)=>void;const pending=new Promise<Response>(resolve=>{finish=resolve;});vi.stubGlobal('fetch',vi.fn(async(path:string)=>path.endsWith('/save')?pending:Response.json(a)));
+ const view=render(<AuthenticatedWorkspace actorLabel="운영자" resources={[resource]} initialResourceId={resource.id} initialPage={list} initialDocument={a}/>);fireEvent.change(screen.getByRole('textbox',{name:/^제목$/}),{target:{value:'첫 글 저장'}});fireEvent.click(screen.getByRole('button',{name:'임시 저장'}));
+ view.rerender(<AuthenticatedWorkspace actorLabel="새 담당자" resources={[resource]} initialResourceId={resource.id} initialPage={list} initialDocument={b}/>);await waitFor(()=>expect(screen.getByRole('textbox',{name:/^제목$/})).toHaveProperty('value','둘째 글'));fireEvent.change(screen.getByRole('textbox',{name:/^제목$/}),{target:{value:'둘째 글 미저장'}});
+ await act(async()=>{finish(Response.json({...a,title:'첫 글 저장',version:'sha256:'+'b'.repeat(64)}));await pending;});expect(screen.getByRole('textbox',{name:/^제목$/})).toHaveProperty('value','둘째 글 미저장');
 });
 it('does not discard unsaved input when leaving is cancelled',async()=>{
  vi.stubGlobal('fetch',vi.fn(async()=>Response.json(a)));const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);setup();
