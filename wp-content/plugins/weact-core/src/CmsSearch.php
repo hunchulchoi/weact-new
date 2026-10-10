@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 namespace Weact;
+require_once __DIR__.'/NativeSearchQueryPlan.php';
 /** Nori prepares Korean stems; Relevanssi stores and ranks native public CMS text. */
 final class CmsSearch
 {
@@ -216,22 +217,21 @@ final class CmsSearch
     }
     public function search($value,int $page=1,string $mode='results'): array
     {
+        // Preserve validation-before-configuration/index errors. The planner
+        // also validates its standalone callers, but owns all term preparation.
         $value=SearchText::query($value);if($page<1 || $page>1000 || !in_array($mode,['results','suggest'],true))throw new \DomainException('Invalid search page');
         if(!function_exists('relevanssi_do_query'))throw new \RuntimeException('Search index unavailable');
-        $terms=array_values(array_unique($this->analyzer()->tokens($value)));
-        $last=preg_split('/\s+/u',$value);$last=(string)end($last);
-        if(mb_strlen($last,'UTF-8')>=2 && preg_match('/^[\p{L}\p{N}]+$/uD',$last) && !$this->analyzer()->tokens($last))$terms[]=mb_strtolower($last,'UTF-8');
-        $terms=array_values(array_unique($terms));
-        if(count($terms)>32)throw new \DomainException('Search query limit');
-        $limit=$mode==='suggest'?6:24;$result=['query'=>$value,'items'=>[],'page'=>$page,'has_more'=>false,'terms'=>$terms];if(!$terms)return $result;
+        $plan=(new NativeSearchQueryPlan($this->analyzer()))->prepare($value,$page,$mode);
+        $value=$plan['query'];$terms=$plan['terms'];$limit=$plan['limit'];
+        $result=['query'=>$value,'items'=>[],'page'=>$page,'has_more'=>false,'terms'=>$terms];if(!$terms)return $result;
         $query=new \WP_Query();$query->parse_query(['s'=>implode(' ',$terms),'post_type'=>Cms::TYPES,'post_status'=>'publish',
-            'has_password'=>false,'fields'=>'ids','posts_per_page'=>$limit,'paged'=>$mode==='suggest'?1:$page,'_weact_public_search'=>true]);
+            'has_password'=>false,'fields'=>'ids','posts_per_page'=>$limit,'paged'=>intdiv($plan['offset'],$limit)+1,'_weact_public_search'=>true]);
         $this->querying=true;self::$activeQuery=$this;$this->mode=$mode;$this->verified=[];
         // Also install the instance fence for explicitly constructed CLI/test services.
         add_filter('relevanssi_post_ok',[$this,'postOk'],100,2);
         try{$this->primeCandidates();relevanssi_do_query($query);global $wpdb;if($wpdb->last_error)throw new \RuntimeException('Search index unavailable');}
         finally{$this->querying=false;self::$activeQuery=null;remove_filter('relevanssi_post_ok',[$this,'postOk'],100);}
-        $result['has_more']=(int)$query->found_posts>$limit*($mode==='suggest'?1:$page);
+        $result['has_more']=(int)$query->found_posts>$plan['offset']+$limit;
         foreach(array_slice($query->posts,0,$limit)as$hit){$id=$hit instanceof \WP_Post?(int)$hit->ID:(int)$hit;$post=$this->current($id);if(!$post)continue;
             $title=self::plain($post->post_title);$excerpt=SearchText::excerpt(self::plain($post->post_excerpt.' '.$post->post_content),$terms);
             $result['items'][]=['title'=>$title,'excerpt'=>$excerpt,'label'=>self::label($post),'url'=>Cms::link($post),

@@ -401,6 +401,9 @@ export function ContentGrid({
               </tbody>
             </table>
           </div>
+        </>
+      ) : null}
+      {!loading && !error && result ? (
           <div className="weact-grid__pager">
             <span>
               전체 {total}건 · {page}페이지
@@ -424,7 +427,6 @@ export function ContentGrid({
               </button>
             </div>
           </div>
-        </>
       ) : null}
       </div>
       {activeConfirmation ? <div className="weact-grid__bulk-backdrop"><div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={dialogTitleId} className="weact-grid__bulk-dialog" onKeyDown={event => {
