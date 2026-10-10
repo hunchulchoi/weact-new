@@ -22,7 +22,7 @@ class FakePDO extends PDO {
  public function exec(string $sql):int|false {$this->commands[]=$sql;return $this->fault==='session'?false:0;}
  public function query(string $sql,?int $fetchMode=null,mixed ...$args):PDOStatement|false {$this->commands[]=$sql;return new FakeStatement([['active'=>$this->active?'1':'0','read_only'=>$this->fault==='readonly'?'0':'1','isolation'=>'READ-COMMITTED']]);}
  public function inTransaction():bool {return $this->active;}
- public function beginTransaction():bool {$this->active=true;return true;}
+ public function beginTransaction():bool {if($this->fault==='beginFalse')return false;$this->active=true;if($this->fault==='beginActiveThrow')throw new RuntimeException('PRIVATE BEGIN');return $this->fault!=='beginActiveFalse';}
  public function rollBack():bool {++$this->rollbacks;if($this->fault==='rollback')return false;$this->active=false;return true;}
 }
 function metadata(array$changes=[]){$m=['_weact_public_id'=>'12345678-1234-4234-8234-123456789abc','_weact_board_tab'=>'rescue','_weact_content_kind'=>'story','_weact_cms_imported'=>'1','_weact_source_published_at'=>'','_weact_source_url'=>'https://weactkorea.org/base/board/act_read.php?com_board_basic=read_form&com_board_idx=70&com_board_id=16'];$m=array_replace($m,$changes);$out=[];foreach($m as$key=>$value)$out[]=['id'=>(string)(count($out)+1),'key'=>$key,'value'=>$value];return$out;}
@@ -35,5 +35,7 @@ $db=new FakePDO;ob_start();$summary=NativeContentsSourceDryRun::execute($env,fn(
 $db=new FakePDO;$db->rows=[row()];ob_start();$summary=NativeContentsSourceDryRun::execute($env,fn()=>$db);ok(ob_get_clean()==='');ok($summary['documentCount']===1&&$summary['unknownPublishedAtCount']===1&&$summary['sourceIdentityCount']===1&&$summary['transactionClosed']);ok(!str_contains(json_encode($summary),'PRIVATE')&&!str_contains(json_encode($summary),'한국어')&&!str_contains(json_encode($summary),'12345678'));ok(count($db->prepared)===2);foreach($db->prepared as $q)ok(str_starts_with($q,'SELECT '));
 foreach(['readonly','session','prepare','rollback','fetchSilent','close']as$fault){$db=new FakePDO;$db->fault=$fault;bad(fn()=>NativeContentsSourceDryRun::execute($env,fn()=>$db));}
 $db=new FakePDO;$db->active=true;bad(fn()=>NativeContentsSourceDryRun::execute($env,fn()=>$db));ok($db->commands===[]&&$db->rollbacks===0);
+foreach(['beginActiveFalse','beginActiveThrow']as$fault){$db=new FakePDO;$db->fault=$fault;bad(fn()=>NativeContentsSourceDryRun::execute($env,fn()=>$db));ok($db->rollbacks===1&&!$db->active&&$db->prepared===[]);}
+$db=new FakePDO;$db->fault='beginFalse';bad(fn()=>NativeContentsSourceDryRun::execute($env,fn()=>$db));ok($db->rollbacks===0&&!$db->active&&$db->prepared===[]);
 $db=new FakePDO;$db->rows=[row()];bad(fn()=>NativeContentsSourceDryRun::execute(array_replace($env,['WEACT_SEARCH_SOURCE_LIMIT'=>'1','WEACT_SEARCH_SOURCE_MAX_BATCHES'=>'1']),fn()=>$db));ok($db->rollbacks===1&&!$db->active);
 ok(!defined('ABSPATH')&&!class_exists('WP_Post'));echo "native source dry-run assertions passed: $checks\n";

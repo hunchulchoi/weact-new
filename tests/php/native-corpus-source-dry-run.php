@@ -24,7 +24,7 @@ class CorpusPDO extends PDO {
  public function query(string$sql,?int$fetchMode=null,mixed...$args):PDOStatement|false{$this->commands[]=$sql;++$this->verifications;if($this->fault==='verifyQuery')return false;$s=new CorpusStatement($this,$sql,true);$this->statements[]=$s;
  $s->rows=[['active'=>$this->active?'1':'0','read_only'=>$this->fault==='readonly'||$this->fault==='lateReadonly'&&$this->verifications===2?'0':'1','isolation'=>$this->fault==='isolation'?'REPEATABLE-READ':'READ-COMMITTED','statement_limit'=>$this->fault==='deadline'||$this->fault==='lateDeadline'&&$this->verifications===2?'0.000000':$this->limitReport]];if($this->fault==='verifyExtra')$s->rows[]=$s->rows[0];return$s;}
  public function inTransaction():bool{return$this->active;}
- public function beginTransaction():bool{++$this->begins;if($this->fault==='begin')return false;$this->active=true;return true;}
+ public function beginTransaction():bool{++$this->begins;if($this->fault==='begin')return false;$this->active=true;if($this->fault==='beginActiveThrow')throw new RuntimeException('PRIVATE BEGIN');return$this->fault!=='beginActiveFalse';}
  public function rollBack():bool{++$this->rollbacks;if($this->fault==='rollbackThrow')throw new RuntimeException('PRIVATE ROLLBACK');if($this->fault==='rollback')return false;$this->active=false;return true;}
  public function commit():bool{throw new RuntimeException('Commit prohibited');}
  public function rowsFor(string$sql,array$bound):array{
@@ -56,6 +56,7 @@ $db=new CorpusPDO;foreach(['about','volunteer','donate','stories']as$i=>$slug)$d
 $db=new CorpusPDO;$db->contents=[row()];$hidden=pageRow();$hidden['post_status']='private';$db->pages=[$hidden];$result=NativeCorpusSourceDryRun::execute($env,fn()=>$db);ok($result['contentsCount']===1&&$result['pagesCount']===0);
 $db=new CorpusPDO;$db->persistent=0;ok(NativeCorpusSourceDryRun::execute($env,fn()=>$db)['transactionClosed']);
 $db=new CorpusPDO;$db->active=true;bad(fn()=>NativeCorpusSourceDryRun::execute($env,fn()=>$db));ok($db->commands===[]&&$db->rollbacks===0);bad(fn()=>NativeCorpusSourceDryRun::execute($env,fn()=>false));
+foreach(['beginActiveFalse','beginActiveThrow']as$fault){$db=new CorpusPDO;$db->fault=$fault;bad(fn()=>NativeCorpusSourceDryRun::execute($env,fn()=>$db));ok($db->begins===1&&$db->rollbacks===1&&!$db->active&&$db->statements===[]);}
 $db=new CorpusPDO;$db->contents=[row()];bad(fn()=>NativeCorpusSourceDryRun::execute(array_replace($env,['WEACT_SEARCH_SOURCE_LIMIT'=>'1','WEACT_SEARCH_SOURCE_MAX_BATCHES'=>'1']),fn()=>$db));ok($db->rollbacks===1&&!$db->active);
 $db=new CorpusPDO;$db->contents=[row()];$db->pages=[pageRow()];bad(fn()=>NativeCorpusSourceDryRun::execute(array_replace($env,['WEACT_SEARCH_SOURCE_MAX_DOCUMENTS'=>'1']),fn()=>$db));ok($db->rollbacks===1&&!$db->active);
 $internal=array_replace($env,['WEACT_SEARCH_SOURCE_REMOTE_ALLOW'=>'0','WEACT_SEARCH_SOURCE_INTERNAL_ALLOW'=>'1','WEACT_SEARCH_SOURCE_DB_HOST'=>'mariadb']);$db=new CorpusPDO;ok(NativeCorpusSourceDryRun::execute($internal,fn()=>$db)['complete']);bad(fn()=>NativeCorpusSourceDryRun::execute(array_replace($internal,['WEACT_SEARCH_SOURCE_DB_PORT'=>'3307']),fn()=>new CorpusPDO));

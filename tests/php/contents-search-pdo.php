@@ -22,7 +22,7 @@ class FakePDO extends PDO {
  public function exec(string $sql):int|false {$this->commands[]=$sql;return $this->fault==='session'?false:0;}
  public function query(string $sql,?int $fetchMode=null,mixed ...$args):PDOStatement|false {$this->commands[]=$sql;return new FakeStatement([['active'=>$this->active?'1':'0','read_only'=>$this->fault==='readonly'?'0':'1','isolation'=>'READ-COMMITTED']]);}
  public function inTransaction():bool {return $this->active;}
- public function beginTransaction():bool {$this->active=true;return true;}
+ public function beginTransaction():bool {if($this->fault==='beginFalse')return false;$this->active=true;if($this->fault==='beginActiveThrow')throw new RuntimeException('PRIVATE BEGIN');return $this->fault!=='beginActiveFalse';}
  public function rollBack():bool {++$this->rollbacks;if($this->fault==='rollback')return false;$this->active=false;return true;}
 }
 $db=new FakePDO;$db->rows=[['id'=>'1']];$read=new Weact\PdoContentsSearchReader($db);$rows=$read('SELECT id FROM domain_contents WHERE id>:after LIMIT :limit',['after'=>0,'limit'=>1]);
@@ -51,4 +51,6 @@ $second=$doc;$second['id']='2';$second['public_id']='22345678-1234-5234-8234-123
 ob_start();$summary=ContentsSourceDryRun::execute($env,fn()=>$db);$stdout=ob_get_clean();ok($stdout==='');ok($summary['documentCount']===2&&$summary['unknownPublishedAtCount']===1&&$summary['sourceIdentityCount']===0);ok(preg_match('/^[a-f0-9]{64}$/D',$summary['aggregateDigest'])===1);ok(!str_contains(json_encode($summary),'SYNTHETIC_PRIVATE'));ok(count($db->prepared)===2);
 foreach([['WEACT_SEARCH_SOURCE_MAX_DOCUMENTS'=>'1'],['WEACT_SEARCH_SOURCE_LIMIT'=>'1','WEACT_SEARCH_SOURCE_MAX_BATCHES'=>'1']]as$limits){$db=new FakePDO;$db->rows=isset($limits['WEACT_SEARCH_SOURCE_LIMIT'])?[$doc]:[$doc,$second];bad(fn()=>ContentsSourceDryRun::execute(array_replace($env,$limits),fn()=>$db));ok($db->rollbacks===1&&!$db->active);}
 $db=new FakePDO;$db->active=true;bad(fn()=>ContentsSourceDryRun::execute($env,fn()=>$db));ok($db->commands===[]&&$db->rollbacks===0);
+foreach(['beginActiveFalse','beginActiveThrow']as$fault){$db=new FakePDO;$db->fault=$fault;bad(fn()=>ContentsSourceDryRun::execute($env,fn()=>$db));ok($db->rollbacks===1&&!$db->active&&$db->prepared===[]);}
+$db=new FakePDO;$db->fault='beginFalse';bad(fn()=>ContentsSourceDryRun::execute($env,fn()=>$db));ok($db->rollbacks===0&&!$db->active&&$db->prepared===[]);
 ok(!defined('ABSPATH')&&!class_exists('WP_Post'));echo 'Contents PDO '.$checks." assertions passed\n";

@@ -36,7 +36,7 @@ final class ContentsSourceDryRun
     /** The injected factory is a trusted test/connection seam, never external input. */
     public static function execute(array $env,callable $factory): array
     {
-        self::$phase='configuration';$c=self::config($env);$pdo=null;$began=false;$failed=false;$closed=false;$result=null;
+        self::$phase='configuration';$c=self::config($env);$pdo=null;$began=false;$beginAttempted=false;$failed=false;$closed=false;$result=null;
         try{
             self::$phase='connection';$pdo=$factory('mysql:host='.$c['host'].';port='.$c['port'].';dbname='.$c['name'].';charset=utf8mb4',$c['user'],$c['password'],
                 [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_PERSISTENT=>false,PDO::ATTR_TIMEOUT=>5]);
@@ -44,7 +44,7 @@ final class ContentsSourceDryRun
             self::$phase='transaction';if($pdo->inTransaction())throw new RuntimeException();
             foreach(['SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED','SET SESSION TRANSACTION READ ONLY','SET SESSION max_statement_time=5']as$sql)
                 if($pdo->exec($sql)===false)throw new RuntimeException();
-            if(!$pdo->beginTransaction())throw new RuntimeException();$began=true;self::verifyTransaction($pdo);
+            $beginAttempted=true;if(!$pdo->beginTransaction())throw new RuntimeException();$began=true;self::verifyTransaction($pdo);
             self::$phase='source';$source=new Weact\ContentsSearchSource($c['prefix'],$reader);$cursor=0;$batches=0;$count=0;$unknown=0;$identities=0;$h=hash_init('sha256');
             $now=new DateTimeImmutable('now',new DateTimeZone('UTC'));
             do{
@@ -59,7 +59,7 @@ final class ContentsSourceDryRun
                 'documentCount'=>$count,'unknownPublishedAtCount'=>$unknown,'sourceIdentityCount'=>$identities,'batches'=>$batches,'aggregateDigest'=>hash_final($h)];
         }catch(Throwable $e){$failed=true;}
         finally{
-            if($began){self::$phase=$failed?self::$phase:'cleanup';try{$closed=$pdo->inTransaction()&&$pdo->rollBack()&&!$pdo->inTransaction();}catch(Throwable $e){$closed=false;}}
+            if($beginAttempted){self::$phase=$failed?self::$phase:'cleanup';try{$active=$pdo->inTransaction();$closed=$active?$pdo->rollBack()&&!$pdo->inTransaction():!$began;}catch(Throwable $e){$closed=false;}}
         }
         if($failed||!$closed)throw new RuntimeException('Search source dry-run unavailable');$result['transactionClosed']=true;return$result;
     }

@@ -30,14 +30,14 @@ final class NativeCorpusSourceDryRun
     /** Trusted factory seam for offline tests; configuration and PDO stay private. */
     public static function execute(array $env,callable $factory): array
     {
-        self::$phase='configuration';$config=NativeContentsSourceDryRun::config($env);$pdo=null;$began=false;$failed=false;$closed=false;$summary=null;
+        self::$phase='configuration';$config=NativeContentsSourceDryRun::config($env);$pdo=null;$began=false;$beginAttempted=false;$failed=false;$closed=false;$summary=null;
         try{
             self::$phase='connection';$pdo=$factory('mysql:host='.$config['host'].';port='.$config['port'].';dbname='.$config['name'].';charset=utf8mb4',$config['user'],$config['password'],
                 [PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_EMULATE_PREPARES=>false,PDO::ATTR_PERSISTENT=>false,PDO::ATTR_TIMEOUT=>5]);
             self::require($pdo instanceof PDO&&in_array($pdo->getAttribute(PDO::ATTR_PERSISTENT),[false,0],true));
             self::$phase='transaction';self::require(!$pdo->inTransaction());
             foreach(['SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED','SET SESSION TRANSACTION READ ONLY','SET SESSION max_statement_time=5']as$sql)self::require($pdo->exec($sql)!==false);
-            self::require($pdo->beginTransaction());$began=true;self::verifyTransaction($pdo);
+            $beginAttempted=true;self::require($pdo->beginTransaction());$began=true;self::verifyTransaction($pdo);
             // One UTC whole-second clock for both sources, never supplied by env.
             $clock=new DateTimeImmutable(gmdate('Y-m-d H:i:s'),new DateTimeZone('UTC'));
             self::$phase='contents';$contents=new Weact\NativePdoContentsSearchSource($pdo,$config['prefix']);$cursor=0;$batches=0;$contentsCount=0;$contentUnknown=0;$identities=0;$hash=hash_init('sha256');
@@ -61,7 +61,7 @@ final class NativeCorpusSourceDryRun
                 'sourceIdentityCount'=>$identities,'batches'=>$batches,'aggregateDigest'=>hash_final($hash)];
         }catch(Throwable $error){$failed=true;}
         finally{
-            if($began){if(!$failed)self::$phase='cleanup';try{$closed=$pdo->inTransaction()&&$pdo->rollBack()&&!$pdo->inTransaction();}catch(Throwable$error){$closed=false;}}
+            if($beginAttempted){if(!$failed)self::$phase='cleanup';try{$active=$pdo->inTransaction();$closed=$active?$pdo->rollBack()&&!$pdo->inTransaction():!$began;}catch(Throwable$error){$closed=false;}}
         }
         if($failed||!$closed)throw new RuntimeException('Search corpus dry-run unavailable');$summary['transactionClosed']=true;return$summary;
     }
