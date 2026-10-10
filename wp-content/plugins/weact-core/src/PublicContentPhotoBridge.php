@@ -71,10 +71,21 @@ final class PublicContentPhotoBridge
                 }catch(\Throwable $e){$fault??=self::error('SOURCE_UNAVAILABLE',503);throw$e;}
             };
             add_filter('get_post_metadata',$filter,PHP_INT_MAX,4);
-            $image=Cms::storyImage(new \WP_Post((object)array_replace($owner,['ID'=>$ownerId])),$variant);if($fault)return$fault;if($image===null)return self::error('NOT_FOUND',404);
-            $identity=self::parse($image,$ownerId,$variant);$id=$identity['attachment'];$asset=self::attachment($id);if($asset instanceof \WP_Error)return$asset;
+            $assets=[];
+            $resolver=static function(int $attachment,int $postId,string $name)use($uuid,$owner,$ownerId,&$fault,&$assets):?array {
+                if($fault!==null)return null;
+                try{
+                    if($postId!==$ownerId)self::failed();$current=self::owner($uuid);if($current instanceof \WP_Error){$fault=$current;return null;}
+                    if(serialize($current)!==serialize($owner)){$fault=self::error('CONFLICT',409);return null;}
+                    $asset=self::attachment($attachment);if($asset instanceof \WP_Error)return null;
+                    if(isset($assets[$attachment])&&serialize($assets[$attachment])!==serialize($asset)){$fault=self::error('CONFLICT',409);return null;}$assets[$attachment]=$asset;
+                    return CmsMedia::publicImageFromSnapshots(new \WP_Post((object)array_replace($current,['ID'=>$ownerId,'filter'=>'raw'])),new \WP_Post((object)array_replace($asset,['ID'=>$attachment,'filter'=>'raw'])),$name);
+                }catch(\Throwable $e){$fault??=self::error('SOURCE_UNAVAILABLE',503);return null;}
+            };
+            $image=Cms::storyImage(new \WP_Post((object)array_replace($owner,['ID'=>$ownerId,'filter'=>'raw'])),$variant,$resolver);if($fault)return$fault;if($image===null)return self::error('NOT_FOUND',404);
+            $identity=self::parse($image,$ownerId,$variant);$id=$identity['attachment'];$asset=self::attachment($id);if($asset instanceof \WP_Error)return$asset;if(!isset($assets[$id])||serialize($asset)!==serialize($assets[$id]))return self::error('CONFLICT',409);
             $manifest=get_post_meta($id,CmsMedia::META,true);$shape=self::image($identity,$image,$manifest,$variant);
-            $again=CmsMedia::publicImage($id,$ownerId,$variant);if($fault)return$fault;if($again===null)return self::error('NOT_FOUND',404);if(serialize($again)!==serialize($image))return self::error('CONFLICT',409);
+            $again=$resolver($id,$ownerId,$variant);if($fault)return$fault;if($again===null)return self::error('NOT_FOUND',404);if(serialize($again)!==serialize($image))return self::error('CONFLICT',409);
             remove_filter('get_post_metadata',$filter,PHP_INT_MAX);$filter=null;
             $after=self::doc($uuid);if($after instanceof \WP_Error)return$after;if(serialize($doc)!==serialize($after))return self::error('CONFLICT',409);
             // Hooks above may mutate metadata or native rows. The final receipts below have no metadata callbacks.

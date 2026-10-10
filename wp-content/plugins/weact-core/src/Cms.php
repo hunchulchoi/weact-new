@@ -173,10 +173,16 @@ final class Cms
         if($post->post_type==='weact_story')$row['board_tab']=CmsCategory::category($post);
         return $row;
     }
-    public static function storyImage(\WP_Post $post,string $variant='card_640'): ?array
+    /** Optional resolver is internal-only for validated raw bounded snapshots;
+     * it must enforce current owner/asset fences. The default public path is unchanged.
+     */
+    public static function storyImage(\WP_Post $post,string $variant='card_640',?callable $imageResolver=null): ?array
     {
         if(!self::isPublicPost($post) || !class_exists(CmsMedia::class))return null;
-        $id=(int)get_post_thumbnail_id($post->ID);
+        $snapshotResolver=$imageResolver!==null;
+        if($snapshotResolver){$post=clone $post;$post->filter='raw';}
+        $imageResolver=$imageResolver??static fn(int $id,int $owner,string $name)=>CmsMedia::publicImage($id,$owner,$name);
+        $id=(int)get_post_thumbnail_id($snapshotResolver?$post:$post->ID);
         $first=static function(array $blocks)use(&$first):int{
             foreach($blocks as$block){
                 $name=$block['blockName']??'';$attrs=$block['attrs']??[];
@@ -187,9 +193,9 @@ final class Cms
             }
             return 0;
         };
-        if($id){$image=CmsMedia::publicImage($id,$post->ID,$variant);if($image)return $image;}
+        if($id){$image=$imageResolver($id,(int)$post->ID,$variant);if($image)return $image;}
         $id=$first(parse_blocks($post->post_content));
-        return $id?CmsMedia::publicImage($id,$post->ID,$variant):null;
+        return $id?$imageResolver($id,(int)$post->ID,$variant):null;
     }
     public static function publicStories(int $limit=24,int $offset=0,string $kind=''): array
     {

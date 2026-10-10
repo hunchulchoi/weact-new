@@ -212,9 +212,9 @@ final class CmsMedia
         if(in_array($cap,['edit_post','delete_post'],true) && !empty($args[0]) && $this->manifest((int)$args[0],true))return ['edit_weact_contents'];
         return $caps;
     }
-    private function manifest(int $id,bool $includeFenced=false): ?array
+    private function manifest(int $id,bool $includeFenced=false,?\WP_Post $snapshot=null): ?array
     {
-        $post=get_post($id);
+        $post=$snapshot??get_post($id);
         if(!$post || $post->post_type!=='attachment' || (!$includeFenced && ($post->post_status==='trash' || get_post_meta($id,self::FENCE,true)!=='')))return null;
         $m=get_post_meta($id,self::META,true);
         if(!is_array($m) || !is_string($m['uuid']??null) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D',$m['uuid']??'') || !is_int($m['version']??null) || $m['version']<1)return null;
@@ -237,12 +237,12 @@ final class CmsMedia
         }
         return ['width'=>$main['width'],'height'=>$main['height'],'file'=>'weact-cms-private/'.$m['uuid'].'/v'.$m['version'].'/detail_1600.webp','filesize'=>$main['bytes'],'sizes'=>$sizes,'image_meta'=>[]];
     }
-    private function uses($post,int $id,bool $parentFallback=false): bool
+    private function uses($post,int $id,bool $parentFallback=false,?\WP_Post $snapshot=null): bool
     {
         if(!$post || !in_array($post->post_type,Cms::TYPES,true))return false;
-        $attachment=get_post($id);
+        $attachment=$snapshot??get_post($id);
         if($parentFallback && $attachment && (int)$attachment->post_parent===(int)$post->ID)return true;
-        if((int)get_post_thumbnail_id($post->ID)===$id)return true;
+        if((int)get_post_thumbnail_id($snapshot!==null?$post:$post->ID)===$id)return true;
         $walk=function(array $blocks)use(&$walk,$id,$post):bool{
             foreach($blocks as$b){
                 if(($b['blockName']??'')==='core/html' && class_exists(CmsEditorLinkCard::class)){
@@ -291,19 +291,39 @@ final class CmsMedia
             $self=new self();$self->fresh($attachmentId,$postId);
             $post=get_post($postId);$m=$self->manifest($attachmentId);
             if(!$m || !Cms::isPublicPost($post) || !$self->uses($post,$attachmentId))return null;
-            $makeUrl=static function(string $name)use($attachmentId,$postId,$m):string{
-                $v=$m['variants'][$name];
-                return rest_url("weact/v1/cms-media/$postId/$attachmentId/{$m['uuid']}/v{$m['version']}/{$v['sha256']}/$name.webp");
-            };
-            $set=[];
-            foreach(str_starts_with($variant,'card_')?['card_320','card_640']:['detail_960','detail_1600']as$name){
-                $width=$m['variants'][$name]['width'];$set[$width]=$makeUrl($name).' '.$width.'w';
-            }
-            $alt=get_post_meta($attachmentId,'_wp_attachment_image_alt',true);
-            $alt=is_string($alt)?trim(function_exists('wp_strip_all_tags')?wp_strip_all_tags($alt):strip_tags($alt)):'';
-            $v=$m['variants'][$variant];
-            return ['url'=>$makeUrl($variant),'width'=>$v['width'],'height'=>$v['height'],'srcset'=>implode(', ',$set),'alt'=>$alt];
+            return self::publicProjection($attachmentId,$postId,$variant,$m);
         }catch(\Throwable $e){return null;}
+    }
+    /** @internal Caller supplies fresh bounded SQL snapshots and retains final raw
+     * owner/attachment/metadata publication fences and a bounded fixed-key metadata
+     * reader (including absent values). No post cache is loaded by this helper.
+     * This is not a REST grant and cannot authorize a draft or an unreferenced asset.
+     */
+    public static function publicImageFromSnapshots(\WP_Post $owner,\WP_Post $attachment,string $variant='card_640'): ?array
+    {
+        if((int)$owner->ID<1 || (int)$attachment->ID<1 || !in_array($variant,self::VARIANTS,true))return null;
+        foreach(['post_title'=>1200,'post_excerpt'=>65536,'post_content'=>1048576]as$key=>$limit)if(!is_string($owner->$key??null)||strlen($owner->$key)>$limit||!preg_match('//u',$owner->$key))return null;
+        try{
+            $owner=clone $owner;$owner->filter='raw';
+            $self=new self();$id=(int)$attachment->ID;$m=$self->manifest($id,false,$attachment);
+            if(!$m || !Cms::isPublicPost($owner) || !$self->uses($owner,$id,false,$attachment))return null;
+            return self::publicProjection($id,(int)$owner->ID,$variant,$m);
+        }catch(\Throwable $e){return null;}
+    }
+    private static function publicProjection(int $attachmentId,int $postId,string $variant,array $m): array
+    {
+        $makeUrl=static function(string $name)use($attachmentId,$postId,$m):string{
+            $v=$m['variants'][$name];
+            return rest_url("weact/v1/cms-media/$postId/$attachmentId/{$m['uuid']}/v{$m['version']}/{$v['sha256']}/$name.webp");
+        };
+        $set=[];
+        foreach(str_starts_with($variant,'card_')?['card_320','card_640']:['detail_960','detail_1600']as$name){
+            $width=$m['variants'][$name]['width'];$set[$width]=$makeUrl($name).' '.$width.'w';
+        }
+        $alt=get_post_meta($attachmentId,'_wp_attachment_image_alt',true);
+        $alt=is_string($alt)?trim(function_exists('wp_strip_all_tags')?wp_strip_all_tags($alt):strip_tags($alt)):'';
+        $v=$m['variants'][$variant];
+        return ['url'=>$makeUrl($variant),'width'=>$v['width'],'height'=>$v['height'],'srcset'=>implode(', ',$set),'alt'=>$alt];
     }
     public function attachmentUrl($original,int $id): string
     {
