@@ -1,4 +1,4 @@
-# Next CMS 링크 메타 조회 — CP72/CP73/CP74/CP75
+# Next CMS 링크 메타 조회 — CP72–CP76
 
 Plane #47/M10, `feat/next-cms`의 서버 기반 체크포인트다. CP70/CP71 카드의 wire/native
 계약은 그대로다. CP73에 아래 에디터 조회 UI를 연결했다. 런타임 gate는 닫혀 있다.
@@ -118,7 +118,7 @@ query string, 잘못된 리소스/ID/SHA/URL, 8KiB 초과 및 비정상 UTF-8 �
   새 DB/S3 쓰기·stage 인증 fixture 쓰기·census는 수행하지 않았다.
 - CP72 당시 후속이던 조회/재시도 UI와 stale 응답/제목 보존은 CP73에서 구현했다.
 - #47은 In Progress다. CP74에 설명/조회시각 저장을 추가했다.
-  CP75에 이미지 transport/cache와 managed 썸네일을 추가했다. oEmbed/선택 재생은 후속이다. 공개 Next·고객 쓰기·독립 source
+  CP75에 이미지 transport/cache와 managed 썸네일을 추가했다. CP76에 [클릭 후 선택 재생](next-cms-link-player.md)을 추가했으며 oEmbed 조회는 남아 있다. 공개 Next·고객 쓰기·독립 source
   adapter 및 G4/G5/main 전환은 완료되지 않았다.
 
 ## CP74 저장과 재조회 제안
@@ -131,7 +131,7 @@ stale 보호를 따른다. 입력칸을 수정하지 않고 나올 때는 제안
 
 저장 wire/native 형식과 stage 리비전 증거는 [카드 계약](next-cms-link-cards.md#설명조회시각-저장--cp74)에 있다.
 조회시각의 유효한 형식은 실제 조회·출처를 인증하는 증거가 아니다. CP74 당시 후속이던
-이미지는 CP75에 추가했으며 oEmbed·플레이어는 남아 있다. 운영 조회 gate는 계속 닫혀 있다.
+이미지는 CP75, 선택 플레이어는 CP76에 추가했다. oEmbed 조회는 남아 있으며 운영 조회 gate는 계속 닫혀 있다.
 
 ## CP75 서버 이미지 후보와 managed 썸네일
 
@@ -145,7 +145,7 @@ stale 보호를 따른다. 입력칸을 수정하지 않고 나올 때는 제안
 native decoder 취소 한계와 검증 상태를 기록했다. Node2,175/PHP32/타입/build는 통과했고,
 loopback prototype 브라우저9도 통과했다. 전체 Node에는 실제 example.com DNS/TLS opt-in1 PASS가
 포함된다. Stage 소유4 tests/18.304초 PASS: native REST upload1/attachment1/신규5 S3객체와
-4 canonical writes, pending 승격/리비전 왕복/detail photoCount1/v2 전환/projection/고정점/
+4 canonical writes, pending 승격/리비전 왕복/detail photoCount1/일반 링크 왕복/projection/고정점/
 invalid422 rollback/날짜/inventory를 확인했다. cleanup6종 잔여0, census PASS다.
 custom16 tables 포함 scoped read-only snapshot이 generated_at만 제외하고 정확히 일치하고
 changedSections=[]다. 증거: `artifacts/next-cms-cp75-census-comparison.json`. 전체 백업은 아니다.

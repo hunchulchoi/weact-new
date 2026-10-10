@@ -11,7 +11,7 @@ function weact_asset_versions(string $directory): array
         if($digest===false)throw new RuntimeException('Required theme asset is unavailable');
         $versions[$asset]=$digest;
     }
-    foreach(['assets/search.js','assets/search.css'] as $asset){
+    foreach(['assets/search.js','assets/search.css','assets/link-player.js'] as $asset){
         $path=rtrim($directory,'/').'/'.$asset;
         if(is_file($path))$versions[$asset]=hash_file('sha256',$path);
     }

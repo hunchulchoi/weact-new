@@ -3,8 +3,9 @@
 Plane #47/M10의 저장 가능한 썸네일 체크포인트다. 외부 `og:image` 주소는 서버에서만
 사용하고, 검증·정규화한 이미지 bytes를 기존 WordPress/MinIO 미디어 경로로 업로드한다.
 브라우저와 저장된 카드에는 원격 이미지 주소·S3 주소·인증 nonce를 넣지 않는다.
-기존 [v1 정적 카드와 v2 메타 카드](next-cms-link-cards.md)는 유지한다. iframe, oEmbed,
-자동 영상 재생은 구현하지 않았다. YouTube 카드도 링크와 정적 사진이다.
+기존 [v1 정적 카드와 v2 메타 카드](next-cms-link-cards.md)는 유지한다. CP75의 저장된
+YouTube 카드도 링크와 정적 사진이다. CP76은 [클릭 후 플레이어](next-cms-link-player.md)를
+일시적인 DOM으로 추가했다. iframe을 저장하지 않으며 oEmbed 조회·자동 재생은 구현하지 않았다.
 
 ## 조회·업로드 경계
 

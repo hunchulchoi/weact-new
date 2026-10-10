@@ -1,4 +1,4 @@
-# Next CMS 저장 경로 — CP56–75
+# Next CMS 저장 경로 — CP56–76
 
 기준: `feat/next-cms`, 2026-10-10. 관련 Plane: WK158999-53 / 54 / 57 / 58 / 62.
 
@@ -330,7 +330,7 @@ description/fetchedAt/썸네일을 저장하는 계약과 공개 런타임 gate�
   prototype 증거다. 실제 고객 인증 조회나 OS IME 검수는 아니며 Next/WP 쓰기 gate는 disabled다.
 - 상세 계약은 [링크 카드](next-cms-link-cards.md), SSRF/조회 계약은 [메타 조회](next-cms-link-metadata.md).
   #47/M10은 In Progress. CP74 당시 후속인 썸네일은 CP75에 추가했고,
-  oEmbed·선택 재생·공개 Next/G4/G5/main은 남아 있다.
+  선택 재생은 CP76에서 추가했다. oEmbed·공개 Next/G4/G5/main은 남아 있다.
 
 ## CP75 링크 카드 managed 썸네일
 
@@ -350,11 +350,23 @@ SSRF transport·sharp/byte/pixel/time/cache 한도와 exact wire/native는
 Root Node92파일/2,175 tests·PHP32묶음·타입/build·loopback prototype 브라우저9 PASS.
 전체 Node에는 실제 example.com DNS/TLS opt-in1 PASS가 포함된다. Stage 소유4 tests/18.304초
 PASS: CLI native REST upload1/attachment1/신규5 S3객체,4 canonical writes, pending 승격/
-revision 왕복/detail photoCount1/v2 전환/projection/고정점/invalid422 rollback/날짜/inventory를
+revision 왕복/detail photoCount1/일반 링크 왕복/projection/고정점/invalid422 rollback/날짜/inventory를
 확인했다. qualifier의 외부 요청/S3쓰기는0이고 최종 소유 inventory 읽기는 허용했다.
 cleanup6종 잔여0, census PASS다. custom16 tables 포함 scoped read-only snapshot이
 generated_at만 제외하고 정확히 일치하고 changedSections=[]다. 전체 백업은 아니다.
 증거: `artifacts/next-cms-cp75-census-comparison.json`. 기존 CP74 Stage 회귀5 tests/29.353초/
 9 canonical writes도 PASS/cleanup0이다. HTTP BFF end-to-end
 Stage 업로드를 검증한 것은 아니며 live WP/Next 쓰기는 disabled다. #47은 In Progress로
-oEmbed·선택 영상 재생·고객 인수 검수·실제 자료 쓰기/cutover가 남아 있다.
+CP75 당시 후속이던 선택 영상 재생은 CP76에서 추가했다. oEmbed·고객 인수 검수·실제 자료 쓰기/cutover는 남아 있다.
+
+## CP76 저장과 분리된 선택 재생
+
+유튜브 canonical 카드의 **동영상 보기**를 누른 뒤에만 고정 nocookie iframe을 만든다.
+편집기 NodeView와 기존 공개 테마 DOM을 확장하며 v1/v2/v3 wire/native 저장, KSES,
+revision·projection·사진 참조를 변경하지 않는다. 저장·복사·재열기에는 플레이어를 넣지 않는다.
+권한 상실·저장·조합·inert 상태에서 편집기 플레이어를 닫고 공개 테마도 카드 변경·제거를 검사한다.
+
+최종 Next 2,204개와 별도 실제 DNS/TLS opt-in 1개, 공개 Node 34개, 타입·production build,
+loopback 편집기 브라우저 10개와 공개 테마/asset-version/합성 브라우저 16개가 통과했다.
+CP76 DB/S3 쓰기 0, live WP/Next scope disabled다. 실제 YouTube 재생·고객 인증 BFF·공개 Next
+cutover 검증은 아니다. 자세한 정책과 증거는 [선택 재생 계약](next-cms-link-player.md)에 있다.

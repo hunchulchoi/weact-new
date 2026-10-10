@@ -111,3 +111,11 @@
 .be-body aside[data-weact-link-card="3"]>figure figcaption{display:none}
 .be-body aside[data-weact-link-card="3"]>a{min-width:0}
 @media(max-width:500px){.be-body aside[data-weact-link-card="3"]{grid-template-columns:96px minmax(0,1fr);gap:.75rem}.be-body aside[data-weact-link-card="3"]>figure[data-weact-photo],.be-body aside[data-weact-link-card="3"]>figure[data-weact-photo] img{width:96px}.be-body aside[data-weact-link-card="3"]>figure[data-weact-photo] img{height:72px}}
+
+/* Player UI lives only in the NodeView, never in saved card HTML. */
+.be-body .weact-video-controls,.be-body .weact-video-player{grid-column:1/-1;min-width:0}
+.be-body .weact-video-controls{padding:0 1rem 1rem;display:flex;flex-wrap:wrap;align-items:center;gap:.6rem}
+.be-body .weact-video-controls p{flex-basis:100%;font-size:.85rem}.be-body aside[data-weact-link-card] .weact-video-controls a{display:inline;padding:0;font-size:.85rem}
+.be-body .weact-video-controls button{font:inherit;padding:.45rem .75rem;border:1px solid #367c50;border-radius:.45rem;background:#fff;color:#245733;cursor:pointer}
+.be-body .weact-video-controls button[hidden]{display:none}.be-body .weact-video-controls button:focus-visible{outline:2px solid #367c50;outline-offset:3px}
+.be-body .weact-video-player iframe{display:block;border:0;width:100%;max-width:100%;aspect-ratio:16/9;min-height:200px}

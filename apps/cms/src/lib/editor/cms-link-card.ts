@@ -1,6 +1,7 @@
 import {Node} from '@tiptap/core';
 import type {DOMOutputSpec} from '@tiptap/pm/model';
 import {normalizeLinkCard} from '../link-card';
+import {mountLinkPlayer} from '../link-player';
 import {validateLinkCardMetadata} from '../link-card-metadata';
 import {validateLinkCardThumbnail} from '../link-card-thumbnail';
 import {parseCmsPhoto,type CmsPhotoAttrs} from './cms-photo';
@@ -48,7 +49,7 @@ export const CmsLinkCard=Node.create<{canPaste:()=>boolean;onPasted?: (pos:numbe
     const figure:DOMOutputSpec=['figure',{'data-weact-photo':'1','data-attachment':String(thumbnail.attachment),'data-uuid':thumbnail.uuid,'data-version':String(thumbnail.version),'data-sha':thumbnail.sha},['img',{src:thumbnail.src,alt:thumbnail.alt}],['figcaption',{}]];
     return ['aside',{'data-weact-link-card':'3','data-fetched-at':metadata.fetchedAt},figure,anchor];
   },
-  addNodeView(){return ({node})=>{
+  addNodeView(){return ({node,view})=>{
     const card=normalizeLinkCard(node.attrs.url,node.attrs.title);
     const metadata=validateLinkCardMetadata(node.attrs.description,node.attrs.fetchedAt);
     const thumbnail=validateLinkCardThumbnail(node.attrs.thumbnail);
@@ -68,7 +69,13 @@ export const CmsLinkCard=Node.create<{canPaste:()=>boolean;onPasted?: (pos:numbe
     dom.append(anchor);
     // Editing a card must select it rather than navigate away with unsaved content.
     const prevent=(event:Event)=>event.preventDefault();anchor.addEventListener('click',prevent);
-    return {dom,destroy(){anchor.removeEventListener('click',prevent);}};
+    const currentEditor=this.editor;
+    const player=card?mountLinkPlayer(dom,card,()=>this.editor.isEditable && this.options.canPaste() && !view.composing):null;
+    const reset=()=>player?.close(),sync=()=>player?.sync();
+    view.dom.addEventListener('weact-link-player-reset',reset);this.editor.on('transaction',sync);
+    return {dom,ignoreMutation:()=>true,stopEvent:event=>event.target instanceof globalThis.Node && !!dom.querySelector('.weact-video-controls')?.contains(event.target),destroy(){
+      player?.destroy();anchor.removeEventListener('click',prevent);view.dom.removeEventListener('weact-link-player-reset',reset);currentEditor.off('transaction',sync);
+    }};
   }},
 });
 export default CmsLinkCard;

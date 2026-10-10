@@ -148,6 +148,13 @@ export function BlogEditor(props: BlogEditorProps) {
   });
 
   useEffect(()=>{
+    if(!editor || editor.isDestroyed)return;
+    // Player DOM is temporary; stop it when the editing authority or interaction changes.
+    editor.view.dom.dispatchEvent(new Event('weact-link-player-reset'));
+    return ()=>{if(!editor.isDestroyed)editor.view.dom.dispatchEvent(new Event('weact-link-player-reset'));};
+  },[editor,initialDocument,document.version,editable,busy,composing]);
+
+  useEffect(()=>{
     const previous=lastSource.current;
     if(previous===initialDocument)return;
     // Refresh authority separately from local input; a save response may arrive after more typing.
@@ -205,7 +212,7 @@ export function BlogEditor(props: BlogEditorProps) {
     if(!editor)return;
     // An outside mutation can make the workspace inert without changing editor props.
     const observer=new MutationObserver(records=>{
-      if(records.some(record=>record.target instanceof Element && record.target.contains(editor.view.dom) && record.oldValue===null))cancelMetadata();
+      if(records.some(record=>record.target instanceof Element && record.target.contains(editor.view.dom) && record.oldValue===null)){cancelMetadata();editor.view.dom.dispatchEvent(new Event('weact-link-player-reset'));}
     });
     observer.observe(window.document.body,{subtree:true,attributes:true,attributeFilter:['inert'],attributeOldValue:true});
     return()=>observer.disconnect();
