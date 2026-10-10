@@ -177,6 +177,24 @@ final class CmsMedia
         if(is_array($pending) && ($pending['state']??null)==='pending' && !CmsUpload::mayReadPending($owner,$id,$resource))return null;
         return ['manifest'=>$m,'pending'=>$pending];
     }
+    /** Managed revision caller holds owner/attachment locks; saved bytes need no new upload receipt. */
+    public function photoForRestore(\WP_Post $owner,string $resource,array $identity): ?array
+    {
+        $id=$identity['attachment'];$this->fresh($id,0);$m=$this->manifest($id);$asset=get_post($id);$pending=get_post_meta($id,CmsUpload::PENDING,true);$run=get_post_meta($owner->ID,'_weact_next_cms_fixture_run',true);
+        if(!$m || !$asset instanceof \WP_Post || $asset->post_status!=='inherit' || (int)$asset->post_parent!==$owner->ID
+            || !in_array($owner->post_type,Cms::TYPES,true) || !in_array($owner->post_status,['draft','publish'],true)
+            || !is_string($run) || !preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$run)
+            || (int)$owner->post_author!==get_current_user_id() || (int)$asset->post_author!==get_current_user_id()
+            || $m['uuid']!==$identity['uuid'] || $m['version']!==$identity['version'] || $m['variants']['detail_960']['sha256']!==$identity['sha']
+            || !is_array($pending) || count($pending)!==9 || array_diff(array_keys($pending),['version','owner','resource','actor','fixtureRun','expiresAt','mutationId','requestHash','state'])
+            || ($pending['version']??null)!==1 || ($pending['state']??null)!=='saved' || ($pending['owner']??null)!==$owner->ID
+            || ($pending['resource']??null)!==$resource || ($pending['actor']??null)!==get_current_user_id()
+            || ($pending['fixtureRun']??null)!==$run
+            || !is_int($pending['expiresAt']??null) || $pending['expiresAt']<1
+            || !is_string($pending['mutationId']??null) || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D',$pending['mutationId'])
+            || !is_string($pending['requestHash']??null) || !preg_match('/^[a-f0-9]{64}$/D',$pending['requestHash']))return null;
+        return ['manifest'=>$m,'pending'=>$pending];
+    }
     private function bridgeUses(\WP_Post $post,int $id,string $resource): bool
     {
         return $this->uses($post,$id) || (class_exists(CmsUpload::class) && CmsUpload::mayReadPending($post,$id,$resource));

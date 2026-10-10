@@ -13,7 +13,7 @@
 - 개인 리소스 권한의 `view`와 `edit`가 모두 true
 - 관리자·운영자는 개인 권한 외에도 기존 `edit_post` 권한을 확인
 
-실제 자료의 원문, UUID, 카테고리, 작성자, 원본 URL을 바꾸는 쓰기는 열지 않았다. 신규 활동글 초안은 CP64 서버 grant를 가진 fixture에서 검증한다. fixture 게시·초안 전환은 CP65에서 검증한다. 실제 자료 쓰기·비공개·예약·휴지통 전환·삭제·복원과 전체 서비스의 단일 쓰기 경로 전환은 후속 범위다. 현재 제한은 별도 승인을 요청하는 절차가 아니라 아직 검증되지 않은 기능을 여는 것을 막는 구현 게이트다.
+실제 자료의 원문, UUID, 카테고리, 작성자, 원본 URL을 바꾸는 쓰기는 열지 않았다. 신규 활동글 초안은 CP64 서버 grant를 가진 fixture에서 검증한다. fixture 게시·초안 전환은 CP65, managed 이력의 내용 복원은 CP66 범위다. 실제 자료 쓰기·비공개·예약·휴지통 전환·삭제와 전체 서비스의 단일 쓰기 경로 전환은 후속 범위다. 현재 제한은 별도 승인을 요청하는 절차가 아니라 아직 검증되지 않은 기능을 여는 것을 막는 구현 게이트다.
 
 ## CP64 신규 초안 할당
 
@@ -63,6 +63,35 @@ same UUID replay는 결과가 publish여도 동작하지만 이후 버전이 달
 
 ## 요청 및 세션
 
+### CP66 수정 이력 복원
+
+복원은 `CmsMutation`의 같은 트랜잭션을 사용한다. 별도 최대1시간 복원 grant와 온라인
+view/edit·owner/run을 확인하며 공개 글은 `editPublished`도 필요하다. 현재 글을 먼저,
+선택한 리비전을 다음으로 잠그고 현재 글/리비전의 fingerprint를 검사한다. 클라이언트는
+서버가 읽을 revision ID/hash만 지정한다. 요청 hash는 서버가 본문을 선택하기 전에
+정확한6개 입력으로 생성하여 같은 UUID의 save/restore 및 다른 source 재사용을 거절한다.
+
+선택한 리비전은 inherit, 같은 부모/작성자, 비자동저장, 단일 featured/lifecycle 메타와
+지원하는 native 본문만 허용한다. fingerprint에는 본문·제목·요약·native row identity/날짜와
+리비전 메타를 포함한다. 원문의 제목/본문과 당시 대표사진을 적용하고 현재 공개 상태/
+local·GMT 날짜/요약·source identity를 보존한다. 새 전/후 리비전을 만들고 restore receipt에
+`restoreSource:{id,version}`을 남기며 과거 리비전이나 원문 snapshot은 수정하지 않는다.
+
+사진·갤러리·표는 지원하는 native 정본 바이트를 그대로 복원한다. attachment ID를 정렬해
+잠그고 manifest·UUID/version/SHA·fence, inherit 상태·부모·작성자 및 동일 run/resource의
+정확한 saved pending 메타를 검증한다. saved 사진은 과거 pending 만료 날짜가 지나도
+복원할 수 있지만 pending 상태의 사진을 복원으로 승격하지 않는다. 대표사진-only 참조도
+같은 검사에 포함한다. S3 PUT/DELETE나 업로드 receipt 갱신은 없다.
+
+COMMIT 직전 복원 grant·온라인 정책/토큰·원문 identity/snapshot·선택한 리비전 hash·
+모든 사진 proof를 다시 검증한다. 실패 시 원자 롤백 후 신규 리비전, 선택한 리비전,
+owner 및 검사한 사진 캐시를 비운다. native hooks/프로젝션과 COMMIT 뒤 검색 예약은
+기존 저장 경로와 같다. 외부 검색 후처리 실패의 재처리는 별도 후속이다.
+
+미리보기 본문은 별도 복원 권한을 확인한 뒤 반환하며 마지막 private scan 뒤 온라인
+권한과 현재 글 버전을 다시 확인한다. Next는 inert preview로 정제하여 이미지/URL을
+제거한다. 원천 snapshot·계정·S3 키나 과거 사진 bytes를 미리보기에 반환하지 않는다.
+
 브라우저 → `POST /api/cms/save` → 온라인 WP 세션 확인 → 고정된 `POST /weact/v1/next-cms/save`.
 
 - 브라우저 Origin은 별도로 검증한 `WEACT_CMS_PUBLIC_ORIGIN`과 비교한다. 프록시의 내부 URL이나 요청 Host를 권한 근거로 삼지 않는다.
@@ -110,4 +139,4 @@ SQL·리비전·프로젝션·메타·COMMIT 실패는 롤백한다. 부모 글,
 
 ## 검증 한계
 
-순수 테스트와 stage의 소유 테스트 문서로 동시 저장·재시도·네이티브 오류 주입을 검증한다. 검증 후 테스트 계정·글·리비전·프로젝션을 삭제하고 보존 census를 비교한다. census는 식별자·상태·매체와 DDL의 부분 검증이며 모든 원문을 포함한 백업은 아니다. 정형 사진·갤러리·대표사진·표 및 draft/publish 전환은 fixture에서 검증한다. 비공개·예약·휴지통·복원과 검색 후처리 재처리, 고객 쓰기와 G4/G5 컷오버는 후속 범위다.
+순수 테스트와 stage의 소유 테스트 문서로 동시 저장·재시도·네이티브 오류 주입을 검증한다. 검증 후 테스트 계정·글·리비전·프로젝션을 삭제하고 보존 census를 비교한다. census는 식별자·상태·매체와 DDL의 부분 검증이며 모든 원문을 포함한 백업은 아니다. 정형 사진·갤러리·대표사진·표 및 draft/publish 전환과 managed 내용 복원은 fixture에서 검증한다. 비공개·예약·휴지통과 검색 후처리 재처리, 고객 쓰기와 G4/G5 컷오버는 후속 범위다.

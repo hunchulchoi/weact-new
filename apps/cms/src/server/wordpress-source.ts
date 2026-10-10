@@ -6,6 +6,9 @@ import { actorValue, record, resourceId, workspaceValue, pageValue, summaryValue
 import { prepareForEditor } from './content-compatibility';
 import { mutationInput } from './mutation-input';
 import { createInput } from './create-input';
+import {restoreInput,ownerId,revisionId} from './restore-input';
+import {revisionPageValue,revisionDetailValue} from './revision-value';
+import type {RevisionPage,RevisionDetail} from '@/contracts/cms-revisions';
 import type { CmsFilters, EditorDocument } from '@/contracts/cms';
 
 export class CmsSourceError extends Error {
@@ -123,15 +126,28 @@ export class WordPressSource {
     } catch { throw new CmsSourceError('SOURCE_UNAVAILABLE', 503); }
   }
 
-  async revisions(session:ValidatedSourceSession|null, resource:string, id:string) {
+  async revisions(session:ValidatedSourceSession|null, resource:string, id:string):Promise<RevisionPage> {
     this.requireSession(session);this.requireResource(resource);
-    if(!/^wp:[1-9][0-9]{0,14}$/.test(id) || !Number.isSafeInteger(Number(id.slice(3))))throw new CmsSourceError('INVALID_REQUEST',400);
+    try{ownerId(id);}catch{throw new CmsSourceError('INVALID_REQUEST',400);}
     const data=await this.request('weact/v1/next-cms/revisions?'+new URLSearchParams({resource,id:id.slice(3)}),session);
     try {
-      const row=record(data);if(row.contentId!==id || !Array.isArray(row.items) || row.items.length>20)throw new Error();
-      const items=row.items.map(v=>{const r=record(v);if(!Number.isSafeInteger(r.id) || (r.id as number)<1 || r.parentId!==Number(id.slice(3)) || typeof r.title!=='string' || r.title.length>10000 || !(r.modifiedAt===null || typeof r.modifiedAt==='string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(r.modifiedAt)))throw new Error();return {id:r.id as number,parentId:r.parentId as number,title:r.title,modifiedAt:r.modifiedAt as string|null};});
-      if(new Set(items.map(r=>r.id)).size!==items.length)throw new Error();return {contentId:id,items};
+      return revisionPageValue(data,id,this.writesEnabled);
     }catch{throw new CmsSourceError('SOURCE_UNAVAILABLE',503);}
+  }
+  async revision(session:ValidatedSourceSession|null,resource:string,id:string,rid:number):Promise<RevisionDetail> {
+    this.requireSession(session);this.requireResource(resource);
+    try{ownerId(id);revisionId(rid);}catch{throw new CmsSourceError('INVALID_REQUEST',400);}
+    const data=await this.request('weact/v1/next-cms/revision?'+new URLSearchParams({resource,id:id.slice(3),revisionId:String(rid)}),session);
+    try{return revisionDetailValue(data,resource,id,rid,this.writesEnabled);}catch{throw new CmsSourceError('SOURCE_UNAVAILABLE',503);}
+  }
+  async restore(input:unknown,session?:ValidatedSourceSession|null):Promise<EditorDocument> {
+    if(!this.writesEnabled)throw new CmsSourceError('WRITE_DISABLED',503);
+    this.requireSession(session??null);
+    let validated;try{validated=restoreInput(input);}catch{throw new CmsSourceError('INVALID_REQUEST',400);}
+    const result=await this.request('weact/v1/next-cms/restore',session!,undefined,validated);
+    const document=this.document(result,validated.resource,validated.id);
+    if(!['draft','publish'].includes(document.status))throw new CmsSourceError('SOURCE_UNAVAILABLE',503);
+    return document;
   }
   async save(input: unknown, session?: ValidatedSourceSession | null): Promise<EditorDocument> {
     if (!this.writesEnabled) throw new CmsSourceError('WRITE_DISABLED', 503);

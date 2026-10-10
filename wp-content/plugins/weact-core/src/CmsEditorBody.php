@@ -169,6 +169,27 @@ final class CmsEditorBody
         if(strlen($native)>2097152)return$invalid();
         return ['html'=>$native,'photos'=>$photos,'pendingIds'=>array_values($pending),'featuredId'=>$featuredId];
     }
+    /** Native bytes come from a locked, fingerprinted managed revision, never client HTML. */
+    public static function prepareRestore(string $html,\WP_Post $owner,string $resource,int $featured): array|\WP_Error
+    {
+        $invalid=static fn()=>CmsMutation::error('UNSUPPORTED_CONTENT',422);
+        if(strlen($html)>2097152 || !mb_check_encoding($html,'UTF-8') || !self::supportedNative($html,$owner))return $invalid();
+        $photos=[];
+        $walk=static function(array $blocks)use(&$walk,&$photos,$owner):void{foreach($blocks as$block){
+            if(($block['blockName']??null)==='core/image'){$photo=self::nativePhoto($block,$owner->ID);if(!$photo)throw new \DomainException('Unsupported revision photo');$photos[]=['photo'=>$photo];}
+            if(!empty($block['innerBlocks']))$walk($block['innerBlocks']);
+        }};$walk(parse_blocks($html));
+        $media=new CmsMedia();
+        if($featured>0){$asset=$media->bridgeAsset($owner,$resource,$featured);if(!$asset)return $invalid();
+            $photos[]=['photo'=>['id'=>$featured,'weactNextCms'=>1,'uuid'=>$asset['image']['uuid'],'version'=>$asset['image']['version'],'sha'=>$asset['image']['sha'],'alt'=>'','caption'=>'']];
+        }
+        global $wpdb;$ids=array_unique(array_column(array_column($photos,'photo'),'id'));sort($ids,SORT_NUMERIC);
+        foreach($ids as$id)if((int)$wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE ID=%d FOR UPDATE",$id))!==$id)return $invalid();
+        foreach($photos as&$entry){$photo=$entry['photo'];$identity=['attachment'=>$photo['id'],'uuid'=>$photo['uuid'],'version'=>$photo['version'],'sha'=>$photo['sha']];
+            $proof=$media->photoForRestore($owner,$resource,$identity);if(!$proof)return $invalid();$entry['identity']=$identity;$entry['proof']=$proof;
+        }unset($entry);
+        return ['html'=>$html,'photos'=>$photos,'pendingIds'=>[],'featuredId'=>$featured,'restoring'=>true];
+    }
     public static function promote(array &$prepared): void
     {
         global $wpdb;
@@ -186,7 +207,7 @@ final class CmsEditorBody
         $media=new CmsMedia();
         foreach($prepared['photos']as$entry){
             if(in_array($entry['photo']['id'],$prepared['pendingIds'],true) && ($entry['proof']['pending']['expiresAt']??0)<=(int)floor(microtime(true)*1000))return false;
-            if($media->photoForSave($owner,$resource,$entry['identity'])!==$entry['proof'])return false;
+            if((!empty($prepared['restoring'])?$media->photoForRestore($owner,$resource,$entry['identity']):$media->photoForSave($owner,$resource,$entry['identity']))!==$entry['proof'])return false;
         }return true;
     }
 }

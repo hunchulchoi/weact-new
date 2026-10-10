@@ -13,7 +13,7 @@ foreach(['class-wp-block-parser-block.php','class-wp-block-parser-frame.php','cl
 }
 namespace Weact {class CmsMutation {static function basicSupported($html){return !str_contains($html,'<!--') && !preg_match('/\[(?:\/?[a-z][\w-]*)(?:\s|\])/i',$html) && strip_tags($html,'<p><h2><h3><strong><b><em><i><u><s><br><ul><ol><li><blockquote><hr>')===$html && !preg_match('/<\w+\s+[^>]*>/',$html);}static function error($c,$s){return new \WP_Error($c,'safe',['status'=>$s]);}}
 class CmsUpload {const PENDING='_weact_next_cms_pending_media';}
-class CmsMedia {function photoForSave($post,$resource,$identity){return $GLOBALS['authorized']?['manifest'=>['uuid'=>$identity['uuid']],'pending'=>\get_post_meta($identity['attachment'],CmsUpload::PENDING,true)]:null;}}
+class CmsMedia {function photoForSave($post,$resource,$identity){return $GLOBALS['authorized']?['manifest'=>['uuid'=>$identity['uuid']],'pending'=>\get_post_meta($identity['attachment'],CmsUpload::PENDING,true)]:null;}function photoForRestore($post,$resource,$identity){return $GLOBALS['authorized'] && (\get_post_meta($identity['attachment'],CmsUpload::PENDING,true)['state']??null)==='saved'?$this->photoForSave($post,$resource,$identity):null;}function bridgeAsset($owner,$resource,$id){return ['image'=>['uuid'=>$GLOBALS['uuid'],'version'=>1,'sha'=>$GLOBALS['sha']]];}}
 }
 namespace {
 require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsEditorBody.php';

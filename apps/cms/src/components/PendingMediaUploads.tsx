@@ -6,7 +6,7 @@ import type { CmsMediaUploadQuery, CmsMediaUploadResult } from '@/contracts/medi
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import './document-media.css';
 
-type Props = {resource:string;id:string;version:string;enabled:boolean;onInsert?:(asset:CmsMediaLibraryItem,token:string)=>void;insertedTokens?:readonly string[];onFeatured?:(asset:CmsMediaLibraryItem,token:string)=>void;onInsertGallery?:(assets:CmsMediaLibraryItem[],token:string,sourceTokens?:string[])=>void};
+type Props = {onBusyChange?:(busy:boolean)=>void;resource:string;id:string;version:string;enabled:boolean;onInsert?:(asset:CmsMediaLibraryItem,token:string)=>void;insertedTokens?:readonly string[];onFeatured?:(asset:CmsMediaLibraryItem,token:string)=>void;onInsertGallery?:(assets:CmsMediaLibraryItem[],token:string,sourceTokens?:string[])=>void};
 type State = 'pending' | 'uploading' | 'success' | 'failure' | 'canceled';
 type Job = {file:File;query:CmsMediaUploadQuery;state:State;valid:boolean;error:string|null;result:CmsMediaUploadResult|null};
 const RESOURCES = new Set(['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report']);
@@ -65,17 +65,18 @@ function UploadedPhoto({result}:{result:CmsMediaUploadResult}) {
     : <p>사진을 확인할 수 없습니다.</p>}<figcaption>{result.asset.caption || result.asset.alt || '설명 없는 사진'}</figcaption></figure>;
 }
 
-function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],onFeatured,onInsertGallery}:Props) {
+function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],onFeatured,onInsertGallery,onBusyChange}:Props) {
   const [jobs,setJobs] = useState<Job[]>([]);
   const [selected,setSelected] = useState<string[]>([]);
   const [notice,setNotice] = useState<string|null>(null);
   const input = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
+  const inFlight=useRef(0),busyListener=useRef(onBusyChange);busyListener.current=onBusyChange;
   const active = useRef<{id:string;controller:AbortController}|null>(null);
   const canUpload = enabled === true && validOwner(resource,id,version);
   useEffect(()=>{
-    mounted.current=true;
-    return ()=>{mounted.current=false;active.current?.controller.abort();active.current=null;};
+    mounted.current=true;busyListener.current?.(inFlight.current>0);
+    return ()=>{mounted.current=false;active.current?.controller.abort();active.current=null;busyListener.current?.(false);};
   },[]);
   function cancel(mutationId:string) {
     const running = active.current;
@@ -92,7 +93,7 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
     const next=jobs.find(job=>job.state==='pending' && job.valid);
     if (!next) return;
     const running={id:next.query.mutationId,controller:new AbortController()};
-    active.current=running;
+    active.current=running;inFlight.current++;busyListener.current?.(true);
     setJobs(rows=>rows.map(job=>job.query.mutationId===running.id?{...job,state:'uploading',error:null}:job));
     const current=()=>mounted.current && active.current===running && !running.controller.signal.aborted;
     void (async()=>{
@@ -111,6 +112,7 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
       } catch (error) {
         if (current()) setJobs(rows=>rows.map(job=>job.query.mutationId===running.id?{...job,state:'failure',error:error instanceof SafeUploadError?error.message:GENERIC}:job));
       } finally {
+        inFlight.current=Math.max(0,inFlight.current-1);if(mounted.current)busyListener.current?.(inFlight.current>0);
         if (active.current===running) {active.current=null;if(mounted.current)setJobs(rows=>[...rows]);}
       }
     })();

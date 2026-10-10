@@ -90,13 +90,22 @@ final class CmsMutation
     }
     public static function save(array $raw): array|\WP_Error
     {
+        return self::write($raw,false);
+    }
+    public static function restore(array $raw): array|\WP_Error
+    {
+        return self::write($raw,true);
+    }
+    private static function write(array $raw,bool $restoring): array|\WP_Error
+    {
         if(!self::enabled())return self::error('WRITE_DISABLED',503);
-        $input=CmsMutationInput::validate($raw);if($input instanceof \WP_Error)return$input;
+        $input=$restoring?CmsRevision::input($raw):CmsMutationInput::validate($raw);if($input instanceof \WP_Error)return$input;
         if(!isset($input['mutationId']))return self::error('INVALID_REQUEST',400);
         $id=(int)substr($input['id'],3);$actor=get_current_user_id();
         $post=CmsBridge::postFor($input['resource'],$id,'edit');if($post instanceof \WP_Error)return$post;
         if(!self::editable($post))return self::error('FORBIDDEN',403);
-        $action=in_array($input['intent'],['publish','unpublish'],true)?$input['intent']:($post->post_status==='publish'?'editPublished':null);
+        $restoreAuthority=$restoring?CmsRevision::authorize($post):null;if($restoreAuthority instanceof \WP_Error)return $restoreAuthority;
+        $action=!$restoring && in_array($input['intent'],['publish','unpublish'],true)?$input['intent']:($post->post_status==='publish'?'editPublished':null);
         $authority=null;
         if($action!==null){
             if(!class_exists(CmsLifecycle::class))return self::error('UNSUPPORTED_CONTENT',422);
@@ -131,7 +140,11 @@ final class CmsMutation
                 if($currentAuthority instanceof \WP_Error)return self::rollback($currentAuthority,$id);
                 if($currentAuthority!==$authority)return self::rollback(self::error('FORBIDDEN',403),$id);
             }
-            $before=clone$post;$current=CmsBridge::version($post);$identity=$authority!==null?self::identity($post):null;
+            if($restoring){$currentRestoreAuthority=CmsRevision::authorize($post);
+                if($currentRestoreAuthority instanceof \WP_Error)return self::rollback($currentRestoreAuthority,$id);
+                if($currentRestoreAuthority!==$restoreAuthority)return self::rollback(self::error('FORBIDDEN',403),$id);
+            }
+            $before=clone$post;$current=CmsBridge::version($post);$identity=$authority!==null || $restoring?self::identity($post):null;
             $hash=hash('sha256',serialize($input));$receipts=get_post_meta($id,'_weact_next_cms_mutation_receipts',true);if(!is_array($receipts))$receipts=[];
             if(isset($receipts[$input['mutationId']])){
                 $receipt=$receipts[$input['mutationId']];
@@ -142,15 +155,26 @@ final class CmsMutation
                 return CmsBridge::detail(['resource'=>$input['resource'],'id'=>$id]);
             }
             if(!hash_equals($current,$input['version']))return self::rollback(self::error('CONFLICT',409),$id);
+            $restoreRecord=null;
+            if($restoring){
+                $revisionId=$input['revisionId'];
+                if((int)$wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE ID=%d FOR UPDATE",$revisionId))!==$revisionId)return self::rollback(self::error('NOT_FOUND',404),$id);
+                clean_post_cache($revisionId);wp_cache_delete($revisionId,'post_meta');
+                $restoreRecord=CmsRevision::record($post,$revisionId);if($restoreRecord instanceof \WP_Error)return self::rollback($restoreRecord,$id);
+                if(!hash_equals($restoreRecord['version'],$input['revisionVersion']))return self::rollback(self::error('CONFLICT',409),$id);
+                $input['title']=$restoreRecord['post']->post_title;$input['html']=$restoreRecord['post']->post_content;$input['intent']='save';
+            }
             $target=class_exists(CmsLifecycle::class)?CmsLifecycle::target($post,$input['intent']):['status'=>'draft','date'=>$post->post_date,'dateGmt'=>$post->post_date_gmt];
             if($target instanceof \WP_Error)return self::rollback($target,$id);
             if(!self::supported($post->post_content,$post)
                 || strip_tags($input['title'])!==$input['title'])return self::rollback(self::error('UNSUPPORTED_CONTENT',422),$id);
-            $prepared=class_exists(CmsEditorBody::class)?CmsEditorBody::prepare($input['html'],$post,$input['resource'],is_array($input['featuredMedia']??null)?$input['featuredMedia']:null):
-                (self::basicSupported($input['html'])?['html'=>$input['html'],'photos'=>[],'pendingIds'=>[]]:self::error('UNSUPPORTED_CONTENT',422));
+            $prepared=$restoring && class_exists(CmsEditorBody::class)?CmsEditorBody::prepareRestore($input['html'],$post,$input['resource'],$restoreRecord['featuredId']):
+                (class_exists(CmsEditorBody::class)?CmsEditorBody::prepare($input['html'],$post,$input['resource'],is_array($input['featuredMedia']??null)?$input['featuredMedia']:null):
+                (self::basicSupported($input['html']) && (!$restoring || $restoreRecord['featuredId']===0)?['html'=>$input['html'],'photos'=>[],'pendingIds'=>[],'featuredId'=>$restoring?0:null]:self::error('UNSUPPORTED_CONTENT',422)));
             if($prepared instanceof \WP_Error)return self::rollback($prepared,$id);
             $canonical=$prepared['html'];$featuredBefore=(int)get_post_meta($id,'_thumbnail_id',true);
-            $expectedFeatured=array_key_exists('featuredMedia',$input)?(int)($prepared['featuredId']??0):$featuredBefore;
+            $writesFeatured=$restoring || array_key_exists('featuredMedia',$input);
+            $expectedFeatured=$writesFeatured?(int)($prepared['featuredId']??0):$featuredBefore;
             if(function_exists('add_filter') && class_exists(CmsEditorTitle::class)){
                 $titles=[$post->post_title,$input['title']];$type=$post->post_type;
                 $titleFilter=CmsEditorTitle::filter(static function($data,$raw,$update)use($id,$type,$titles){
@@ -163,7 +187,7 @@ final class CmsMutation
             self::$writing=$id;
             if(class_exists(CmsEditorBody::class))CmsEditorBody::promote($prepared);
             if(get_post_meta($id,'_weact_next_cms_original_snapshot',true)==='')self::meta($id,'_weact_next_cms_original_snapshot',['version'=>2,'title'=>$post->post_title,'html'=>$post->post_content,'excerpt'=>$post->post_excerpt,'featuredId'=>$featuredBefore]);
-            if($authority!==null && get_post_meta($id,'_weact_next_cms_original_lifecycle',true)==='')self::meta($id,'_weact_next_cms_original_lifecycle',CmsLifecycle::state($before));
+            if(($authority!==null || $restoring) && get_post_meta($id,'_weact_next_cms_original_lifecycle',true)==='')self::meta($id,'_weact_next_cms_original_lifecycle',CmsLifecycle::state($before));
             $originalLifecycle=get_post_meta($id,'_weact_next_cms_original_lifecycle',true);
             $originalBody=get_post_meta($id,'_weact_next_cms_original_snapshot',true);
             if(function_exists('add_action')){
@@ -171,8 +195,8 @@ final class CmsMutation
                 add_action('wp_insert_post',$revisionTracker,PHP_INT_MAX,2);
             }
             self::snapshot($before);
-            if(array_key_exists('featuredMedia',$input)){
-                if($input['featuredMedia']===null){
+            if($writesFeatured){
+                if($expectedFeatured===0){
                     $wpdb->last_error='';delete_post_meta($id,'_thumbnail_id');
                     if($wpdb->last_error!=='' || get_post_meta($id,'_thumbnail_id',true)!=='')throw new \RuntimeException('Thumbnail clear failed');
                 }elseif($expectedFeatured>0){self::meta($id,'_thumbnail_id',$expectedFeatured);}
@@ -193,6 +217,7 @@ final class CmsMutation
             self::meta($id,'_weact_next_cms_version',(int)get_post_meta($id,'_weact_next_cms_version',true)+1);
             $version=CmsBridge::version($after);
             $receipts[$input['mutationId']]=['actor'=>$actor,'requestHash'=>$hash,'afterVersion'=>$version,'revisionId'=>$revision];
+            if($restoring)$receipts[$input['mutationId']]['restoreSource']=['id'=>$input['revisionId'],'version'=>$input['revisionVersion']];
             self::meta($id,'_weact_next_cms_mutation_receipts',array_slice($receipts,-20,null,true));
             // Durable work marker written in the same transaction. Search scheduling happens only after COMMIT.
             self::meta($id,'_weact_next_cms_effect_pending',$version);
@@ -211,7 +236,14 @@ final class CmsMutation
             if((int)get_post_meta($id,'_thumbnail_id',true)!==$expectedFeatured || $fresh->post_content!==$canonical || $fresh->post_title!==$input['title'] || CmsBridge::version($fresh)!==$version
                 || $fresh->post_status!==$target['status'] || $fresh->post_date!==$target['date'] || $fresh->post_date_gmt!==$target['dateGmt']
                 || (class_exists(CmsEditorBody::class) && !CmsEditorBody::verify($prepared,$fresh,$input['resource'])))throw new \RuntimeException('Final canonical proof changed');
-            if($authority!==null){
+            if($restoring){
+                $freshRestoreAuthority=CmsRevision::authorize($fresh);if($freshRestoreAuthority instanceof \WP_Error)return self::rollback($freshRestoreAuthority,$id);
+                if($freshRestoreAuthority!==$restoreAuthority)return self::rollback(self::error('FORBIDDEN',403),$id);
+                clean_post_cache($input['revisionId']);wp_cache_delete($input['revisionId'],'post_meta');
+                $freshRevision=CmsRevision::record($fresh,$input['revisionId']);if($freshRevision instanceof \WP_Error)return self::rollback($freshRevision,$id);
+                if($freshRevision['version']!==$input['revisionVersion'])return self::rollback(self::error('CONFLICT',409),$id);
+            }
+            if($identity!==null){
                 if(self::identity($fresh)!==$identity || get_post_meta($id,'_weact_next_cms_original_lifecycle',true)!==$originalLifecycle
                     || get_post_meta($id,'_weact_next_cms_original_snapshot',true)!==$originalBody)throw new \RuntimeException('Lifecycle identity or original changed');
                 self::verifyProjection($fresh,$canonical,$target);
@@ -231,7 +263,9 @@ final class CmsMutation
         } finally {
             try{if(!$committed){
                 foreach($revisionIds as$revisionId){wp_cache_delete($revisionId,'posts');wp_cache_delete($revisionId,'post_meta');}
-                foreach(is_array($prepared)?($prepared['pendingIds']??[]):[] as$attachment){clean_post_cache($attachment);wp_cache_delete($attachment,'post_meta');}
+                $mediaIds=is_array($prepared)?array_unique(array_merge($prepared['pendingIds']??[],array_column(array_column($prepared['photos']??[],'photo'),'id'))):[];
+                foreach($mediaIds as$attachment){clean_post_cache($attachment);wp_cache_delete($attachment,'post_meta');}
+                if($restoring && isset($input['revisionId'])){clean_post_cache($input['revisionId']);wp_cache_delete($input['revisionId'],'post_meta');}
                 clean_post_cache($id);wp_cache_delete($id,'posts');wp_cache_delete($id,'post_meta');
                 if(function_exists('wp_cache_set_posts_last_changed'))wp_cache_set_posts_last_changed();
                 wp_cache_delete('weact_cms_sync_error','options');wp_cache_delete('alloptions','options');wp_cache_delete('notoptions','options');

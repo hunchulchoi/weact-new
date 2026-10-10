@@ -823,3 +823,49 @@
   WRITE_ENABLED=0/WRITE_SCOPE=disabled로 복구하고 ready 응답을 확인했다.
 - 비공개·예약·휴지통·리비전 복원·실제 고객 쓰기·OS IME 최종 검수·orphan 재처리 및
   main/G4/G5 전환은 후속이다. 이번 checkpoint로 관련 전체 이슈를 완료 표시하지 않는다.
+
+## CP66 — 수정 이력 미리보기·내용 복원 (2026-10-10)
+
+- #50/#53/#54/#57/#58, `feat/next-cms`. 기존 최근20건 이력 목록에 선택/미리보기와
+  한국어 복원 확인·취소·spinner를 연결했다. 현재 글/선택한 이력의 version을 확인하고,
+  실패하면 편집 입력/dirty/미리보기를 보존하며 성공하면 서버 본문으로 편집기를 다시 연다.
+- 서버 최대1시간 restore grant와 현재 owner/run의 view/edit를 확인한다. 공개 글은 별도
+  editPublished grant도 필요하다. 두 번째 비공개 원문 검사 뒤 세션/권한/owner version을
+  다시 확인하며 다른 작성자/부모·자동저장·중복/누락 메타·임의 원문은 복원 대상에서 제외한다.
+- GET revision의 native 정본은 Next에서 inert preview로 정제한다. 과거 사진은 안내 문구로
+  대체하고 img/src/href/미디어 identity를 제거한다. 과거 사진 bytes나 snapshot 메타를
+  반환하지 않는다. 기존 권한의 제목/시간 metadata 목록은 호환되며 빠진 복원 권한은 false다.
+- POST restore는 정확한 id/resource/version/revisionId/revisionVersion/mutationId만 받는다.
+  owner와 선택한 revision 행을 잠그고 두 version을 확인한다. 서버가 선택한 제목/본문/
+  대표사진을 적용하며 현재 공개 상태/local·GMT 날짜/요약/source identity와 원문 snapshot을
+  유지한다. 새 전/후 리비전 및 restoreSource receipt를 같은 저장 트랜잭션에 기록한다.
+- 제거된 본인 saved 사진·갤러리·표도 native 정본 바이트로 복원한다. 정렬한 attachment 행
+  잠금 뒤 manifest/UUID/version/SHA/fence·부모/작성자/run/resource·정확한 saved 메타를
+  검사한다. 과거 pending 만료 시각은 saved 복원을 막지 않으며 pending 승격이나 S3 쓰기는 없다.
+- COMMIT 직전에 온라인 정책/토큰/동일 restore grant·선택한 이력 hash·원문 identity와
+  모든 사진 proof를 다시 확인한다. 실패 시 본문/상태/대표사진/리비전/프로젝션/버전/receipt를
+  롤백하고 owner·선택한 이력·새 리비전·검사한 사진 캐시를 비운다. 검색 예약은 COMMIT 뒤다.
+- TDD RED→GREEN: 입력/리비전 모듈·미리보기/복원 UI·HTTP 경로 부재 및 saved 사진
+  restore resolver 부재를 재현했다. 현재 상태 보존·UUID 재사용·이력 변조·private 두 번째
+  scan 뒤 권한/토큰 회수와 실패/늦은 UI 응답·업로드 취소 후 네트워크 종료 잠금 회귀를 추가했다.
+- 최종 Node24.21.0 전체50파일903 tests, production build/TypeScript GREEN.
+  pinned PHP8.2 revisions43/추가restore15(기존67 포함82)/restore media15/추가body8
+  (사진31 포함39), 기존 lifecycle33/bridge46/저장42/저장입력43/제목22/생성입력45/생성34/
+  표53/갤러리20/library35/업로드입력166/업로드82/공통매체22/native125/조회30 및 lint GREEN.
+  offline protocol2 tests GREEN, actual stage는 별도 opt-in으로 실행했다.
+- 실제 stage181.208초 PASS. own created posts2/counters[12,1], canonical saves11 중
+  restore4/native revisions24, 새 사진2/S3 객체10개를 검증했다. 같은 UUID 동시 restore2요청은
+  한 번만 커밋했고 replay 추가 쓰기 없음, 과거 gallery2/표/대표사진 복원과 draft 이력을
+  publish에 복원할 때 현재 공개 상태/날짜 보존 및 다시 연결된 사진 GET·HEAD가 통과했다.
+- unknown/다른 부모404, autosave/메타 없는·보호 원문422, 이력 변조/stale409, fenced 사진422,
+  restore grant 부재/만료/변조403·다른 actor403·미인증401을 확인했다. native write 뒤
+  별도 DB 연결의 정책403/토큰401/restore grant403 회수3건에서 전체 롤백/cache 제거 통과.
+- 실제375/1440 browser에서 미리보기에는 사진 요청이 없고 현재 본문/DB가 불변이며,
+  닫기·복원 취소·composition 잠금·403 후 dirty 입력 보존·권한 복구 후 재시도와
+  복원 성공/재열기가 통과했다. 실제 OS 키보드 IME 합격을 대신하지 않는다.
+- users/posts/media/projections/options/S3Objects cleanup6종 모두0, own 검색 색인/cron 정리.
+  CP65 후→CP66 전 및 CP66 전후 census는 generated_at 외 동일. ID/상태/매체 checksum/
+  DDL 부분 검증이며 전체 본문 백업은 아니다. WP WRITE_SCOPE=disabled와 Next
+  WRITE_ENABLED=0/WRITE_SCOPE=disabled로 복구하고 ready 응답을 확인했다.
+- 비공개·예약·휴지통·실제 고객 쓰기·OS IME 최종 검수·orphan 재처리 및 main/G4/G5 전환은
+  후속이다. 관련 전체 이슈는 이번 내용 복원 checkpoint로 완료 표시하지 않는다.

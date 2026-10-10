@@ -8,6 +8,8 @@ import { ContentGrid } from './content-grid';
 import { BlogEditor } from './blog-editor';
 import { DocumentMedia } from './document-media';
 import { PendingMediaUploads } from './PendingMediaUploads';
+import { RevisionHistory } from './RevisionHistory';
+import type { EditorRestoreInput, RevisionPage } from '@/contracts/cms-revisions';
 import { DraftCreateForm } from './DraftCreateForm';
 import type { EditorCreateInput } from '@/contracts/cms-create';
 import { EditorRequestError } from '@/lib/editor/request-error';
@@ -37,7 +39,10 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const [galleryToInsert,setGalleryToInsert]=useState<{token:string;assets:CmsMediaLibraryItem[];version:string;sourceTokens?:string[]}|null>(null);
   const [insertedTokens,setInsertedTokens]=useState<string[]>([]);
   const [dirty,setDirty]=useState(false);const generation=useRef(0);
-  const [history,setHistory]=useState<Array<{id:number;title:string;modifiedAt:string|null}>|null>(null);
+  const [history,setHistory]=useState<RevisionPage|null>(null);
+  const [saveBusy,setSaveBusy]=useState(false),[restoreBusy,setRestoreBusy]=useState(false),[uploadBusy,setUploadBusy]=useState(false),[composing,setComposing]=useState(false);
+  const saving=useRef(false),restoring=useRef(false),uploading=useRef(false),composition=useRef(false);
+  const [editorEpoch,setEditorEpoch]=useState(0),[restoreNotice,setRestoreNotice]=useState<string|null>(null);
   const [historyBusy,setHistoryBusy]=useState(false);const [historyError,setHistoryError]=useState<string|null>(null);
   const pending=useRef<{hash:string;id:string}|null>(null);
   const first=useRef(true);const active=useRef<AbortController|null>(null);
@@ -56,7 +61,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   useEffect(()=>()=>active.current?.abort(),[]);
   const leave=()=>{
     if(dirty && !window.confirm('저장하지 않은 변경이 있습니다. 다른 화면으로 이동할까요?'))return false;
-    setCreating(null);setPhotoToInsert(null);setFeaturedToSelect(null);setGalleryToInsert(null);setInsertedTokens([]);generation.current++;active.current?.abort();pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);return true;
+    setRestoreNotice(null);saving.current=false;restoring.current=false;uploading.current=false;composition.current=false;setSaveBusy(false);setRestoreBusy(false);setUploadBusy(false);setComposing(false);setCreating(null);setPhotoToInsert(null);setFeaturedToSelect(null);setGalleryToInsert(null);setInsertedTokens([]);generation.current++;active.current?.abort();pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);return true;
   };
   const open=async(id:string)=>{
     if(!resourceId || !leave())return;active.current?.abort();const controller=new AbortController();active.current=controller;
@@ -80,7 +85,11 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   };
   const save=async(input:EditorSaveInput)=>{
     const payload={id:input.id,resource:input.resource,version:input.version,title:input.title,html:input.html,category:input.category,intent:input.intent,...(Object.hasOwn(input,'featuredMedia')?{featuredMedia:input.featuredMedia}:{})};
-    const initiated=generation.current;const hash=JSON.stringify(payload);
+    const initiated=generation.current;
+    if(restoring.current)throw new EditorRequestError('FORBIDDEN');
+    saving.current=true;setSaveBusy(true);setRestoreNotice(null);
+    try{
+    const hash=JSON.stringify(payload);
     if(pending.current?.hash!==hash)pending.current={hash,id:crypto.randomUUID()};
     const mutationId=pending.current.id;
     const response=await fetch('/api/cms/save',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,mutationId})});
@@ -89,12 +98,28 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     if(pending.current?.id===mutationId)pending.current=null;
     if(generation.current===initiated){active.current?.abort();setDocument(saved);setHistory(null);setHistoryBusy(false);setHistoryError(null);}
     return saved;
+    }finally{if(generation.current===initiated){saving.current=false;setSaveBusy(false);}}
+  };
+  const restore=async(input:EditorRestoreInput,signal:AbortSignal)=>{
+    if(!document || !resourceId || input.id!==document.id || input.resource!==document.resource || input.version!==document.version || !document.operations.edit || !document.compatibility.editable || !history?.canRestore || history.version!==document.version || saving.current || restoring.current || uploading.current || composition.current)throw new EditorRequestError('FORBIDDEN');
+    const initiated=generation.current;const original=document;const controller=new AbortController();active.current?.abort();active.current=controller;
+    const abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)controller.abort();
+    restoring.current=true;setRestoreBusy(true);setRestoreNotice(null);
+    try{
+      const response=await fetch('/api/cms/restore',{method:'POST',cache:'no-store',credentials:'same-origin',redirect:'error',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({id:input.id,resource:input.resource,version:input.version,revisionId:input.revisionId,revisionVersion:input.revisionVersion,mutationId:input.mutationId})});
+      if(!response.ok){const data=await response.json().catch(()=>null);throw new EditorRequestError(typeof data?.error?.code==='string'?data.error.code:'SOURCE_UNAVAILABLE');}
+      const saved:EditorDocument=await response.json();
+      if(saved.id!==original.id || saved.resource!==original.resource || saved.source!=='wordpress' || saved.status!==original.status || saved.publishedAt!==original.publishedAt || saved.createdAt!==original.createdAt || saved.publicId!==original.publicId || typeof saved.html!=='string' || typeof saved.title!=='string' || !/^sha256:[a-f0-9]{64}$/.test(saved.version))throw new EditorRequestError('SOURCE_UNAVAILABLE');
+      if(controller.signal.aborted || signal.aborted || generation.current!==initiated)return;
+      setPhotoToInsert(null);setFeaturedToSelect(null);setGalleryToInsert(null);setInsertedTokens([]);pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);
+      setDocument(saved);setEditorEpoch(n=>n+1);setRestoreNotice('수정 이력을 복원했습니다.');
+    }finally{signal.removeEventListener('abort',abort);if(generation.current===initiated){restoring.current=false;setRestoreBusy(false);}}
   };
   const revisions=async()=>{
-    if(!document || !resourceId)return;
+    if(!document || !resourceId || saving.current || restoring.current)return;
     active.current?.abort();const controller=new AbortController();active.current=controller;
     const initiated=generation.current;setHistoryBusy(true);setHistoryError(null);
-    try{const data=await read<{items:Array<{id:number;title:string;modifiedAt:string|null}>}>('revisions?'+new URLSearchParams({resource:resourceId,id:document.id}),controller.signal);if(!controller.signal.aborted && initiated===generation.current)setHistory(data.items);}
+    try{const data=await read<RevisionPage>('revisions?'+new URLSearchParams({resource:resourceId,id:document.id}),controller.signal);if(!controller.signal.aborted && initiated===generation.current)setHistory(data);}
     catch(e){if(!controller.signal.aborted && initiated===generation.current)setHistoryError(e instanceof Error?e.message:'수정 이력을 불러올 수 없습니다.');}
     finally{if(!controller.signal.aborted && initiated===generation.current)setHistoryBusy(false);}
   };
@@ -106,12 +131,13 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
       onSelect={id=>{if(!leave())return;setResourceId(id);setPage(1);setFilters({q:'',status:'all',sort:'modified_desc'});}}>
       {!resource?<p>열람할 수 있는 업무 메뉴가 없습니다.</p>:creating===resource.id && category?<WorkspacePanel resource={resource}><DraftCreateForm key={resource.id} resource={resource.id as EditorCreateInput['resource']} category={category} onCreate={create} onDirtyChange={setDirty} onCancel={()=>{if(leave())setCreating(null);}}/></WorkspacePanel>:document?<div className="prototype-editor">
         <button type="button" className="button" onClick={()=>{if(!leave())return;setDocument(null);setRetry(n=>n+1);}}>목록으로</button>
-        <button type="button" className="button" disabled={historyBusy} onClick={revisions}>{historyBusy?'이력 불러오는 중…':'수정 이력'}</button>
+        <button type="button" className="button" disabled={historyBusy || saveBusy || restoreBusy} onClick={revisions}>{historyBusy?'이력 불러오는 중…':'수정 이력'}</button>
         {historyError && <p role="alert">{historyError}</p>}
-        {history && <section aria-label="수정 이력 목록"><h2>수정 이력</h2>{history.length?<ol>{history.map(row=><li key={row.id}><strong>{row.title}</strong> · {row.modifiedAt?new Date(row.modifiedAt).toLocaleString('ko-KR'):'시간 정보 없음'}</li>)}</ol>:<p>저장된 수정 이력이 없습니다.</p>}</section>}
-        <DocumentMedia key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} enabled={document.operations.edit && document.compatibility.editable} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>
-        {document.operations.edit && document.compatibility.editable && <PendingMediaUploads key={'upload:'+document.resource+':'+document.id} resource={document.resource} id={document.id} version={document.version} enabled={true} insertedTokens={insertedTokens} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>}
-        <BlogEditor key={'editor:'+document.resource+':'+document.id} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} allowPublish={document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable?save:undefined}/>
+        {restoreNotice && <p role="status">{restoreNotice}</p>}
+        {history && <RevisionHistory key={'history:'+document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} version={document.version} page={history} enabled={document.operations.edit && document.compatibility.editable} blocked={saveBusy || restoreBusy || uploadBusy || composing} dirty={dirty} onRestore={restore}/>}
+        <DocumentMedia key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} enabled={document.operations.edit && document.compatibility.editable && !restoreBusy} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>
+        {document.operations.edit && document.compatibility.editable && <PendingMediaUploads key={'upload:'+document.resource+':'+document.id+':'+editorEpoch} resource={document.resource} id={document.id} version={document.version} enabled={!restoreBusy} onBusyChange={busy=>{uploading.current=busy;setUploadBusy(busy);}} insertedTokens={insertedTokens} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>}
+        <div data-revision-editor-lock inert={restoreBusy} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={()=>{composition.current=false;setComposing(false);}}><BlogEditor key={'editor:'+document.resource+':'+document.id+':'+editorEpoch} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} allowPublish={document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable && !restoreBusy?save:undefined}/></div>
       </div>:<WorkspacePanel resource={resource}><ContentGrid resource={resource} result={result} loading={loading} error={error}
         filters={filters} onFiltersChange={f=>{if(!leave())return;setFilters(f);setPage(1);}} onPageChange={n=>{if(leave())setPage(n);}} onRetry={()=>{if(leave())setRetry(n=>n+1);}} onEdit={open} onCreate={category?startCreate:undefined}/></WorkspacePanel>}
     </WorkspaceShell></>;

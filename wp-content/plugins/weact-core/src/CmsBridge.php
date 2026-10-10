@@ -17,7 +17,7 @@ final class CmsBridge
             return $response;
         },20,3);
         add_action('rest_api_init',static function(){
-            foreach(['workspace','items','detail','revisions']as$name)register_rest_route('weact/v1','/next-cms/'.$name,[
+            foreach(['workspace','items','detail','revisions','revision']as$name)register_rest_route('weact/v1','/next-cms/'.$name,[
                 'methods'=>'GET','permission_callback'=>[self::class,'permission'],
                 'callback'=>static function($r)use($name){
                     try { return $name==='workspace'?self::workspace():self::$name($r->get_query_params()); }
@@ -33,6 +33,8 @@ final class CmsBridge
                 'callback'=>static function($r){try {$input=$r->get_json_params();return is_array($input)?CmsMutation::save($input):self::error('INVALID_REQUEST',400);}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
             register_rest_route('weact/v1','/next-cms/create',['methods'=>'POST','permission_callback'=>[self::class,'permission'],
                 'callback'=>static function($r){try {$input=$r->get_json_params();return is_array($input)?CmsCreate::create($input):self::error('INVALID_REQUEST',400);}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
+            register_rest_route('weact/v1','/next-cms/restore',['methods'=>'POST','permission_callback'=>[self::class,'permission'],
+                'callback'=>static function($r){try {$input=$r->get_json_params();return is_array($input)?CmsMutation::restore($input):self::error('INVALID_REQUEST',400);}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}}]);
         });
     }
     public static function isBootstrapRequest(): bool
@@ -219,12 +221,20 @@ final class CmsBridge
         $resource=$query['resource']??null;$id=filter_var($query['id']??null,FILTER_VALIDATE_INT);
         if(!is_string($resource) || $id===false || $id<1)return self::error('INVALID_REQUEST',400);
         $post=self::postFor($resource,$id);if($post instanceof \WP_Error)return$post;
+        $grant=class_exists(CmsRevision::class)?CmsRevision::authorize($post):null;$controlled=is_array($grant);$version=self::version($post);
         $rows=[];foreach(wp_get_post_revisions($id,['numberposts'=>20])as$revision){
             $rows[]=['id'=>(int)$revision->ID,'parentId'=>$id,'title'=>wp_strip_all_tags($revision->post_title),
-                'modifiedAt'=>self::iso($revision->post_modified_gmt)];
+                'modifiedAt'=>self::iso($revision->post_modified_gmt)]+($controlled?CmsRevision::summary($post,$revision):[]);
         }
-        return ['contentId'=>'wp:'.$id,'items'=>$rows];
+        if($controlled){
+            $session=self::refreshSession();if($session instanceof \WP_Error)return $session;clean_post_cache($id);wp_cache_delete($id,'post_meta');
+            $fresh=self::postFor($resource,$id,'edit');if($fresh instanceof \WP_Error)return $fresh;
+            $current=CmsRevision::authorize($fresh);if($current instanceof \WP_Error)return $current;
+            if($current!==$grant || self::version($fresh)!==$version)return new \WP_Error('CONFLICT','다른 곳에서 수정된 글입니다.',['status'=>409]);
+        }
+        return ['contentId'=>'wp:'.$id,'items'=>$rows]+($controlled?['version'=>$version,'canRestore'=>true]:[]);
     }
+    public static function revision(array $query): array|\WP_Error {return CmsRevision::detail($query);}
     public static function detail(array $query)
     {
         $session=self::session();if($session instanceof \WP_Error)return$session;

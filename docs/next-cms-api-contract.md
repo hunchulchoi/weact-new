@@ -199,6 +199,42 @@ markup은 편집 원문에 섞지 않는다. `publicUrl`은 성공한 공개 상
 버전 지문에는 native local/GMT 날짜를 모두 포함한다. 실제 native 공개 목록·본문·미디어와
 검색의 공개 자격은 저장 상태 및 날짜를 기준으로 판단한다.
 
+### CP66 `revisions` / `revision` / `restore`
+
+최근20건의 기존 `revisions` 메타데이터 계약은 유지한다. 본인 fixture와 서버 복원 권한이
+일치하면 목록에 현재 글 `version`, `canRestore`를 추가하고, 지원하는 managed 이력에는
+`revisionVersion`, 당시 `status`, `restorable`을 추가한다. 기존 응답에서 빠진 권한은 false다.
+자동저장·다른 작성자·지원하지 않는 원문·리비전 전용 메타가 없는 이력은 복원하지 않는다.
+
+- `GET /api/cms/revision?resource=stories.rescue&id=wp:10&revisionId=100`
+  → native GET `next-cms/revision` (id는 숫자 문자열).
+- 본문 응답은 정확한 `contentId/resource/version/revisionId/revisionVersion/title/modifiedAt/
+  status/html/featuredMediaId/photoCount/restorable`다. 현재 view/edit와 별도 서버 grant를
+  확인하고 두 번째 원문 검사 뒤 세션/권한/글 버전을 다시 검증한다.
+- native는 지원하는 정본 바이트만 반환한다. Next 미리보기는 정제 후 이미지/URL/미디어
+  identity를 제거하고 사진 안내 문구로 대체한다. 과거 사진 bytes나 원문 메타를 공개하지 않는다.
+- `POST /api/cms/restore` → native POST `next-cms/restore`:
+  정확한 `{id,resource,version,revisionId,revisionVersion,mutationId}`만 받는다.
+  title/html/status/날짜/대표사진/actor 등은 요청으로 지정할 수 없다.
+- 성공 응답은 현재 `EditorDocument`다. 선택한 이력의 제목·본문·대표사진을 복원하며
+  현재 공개 상태/local·GMT 날짜/요약·원본 identity/snapshot은 유지한다.
+  draft 이력을 공개 글에 복원해도 글을 비공개로 바꾸지 않는다.
+
+서버 usermeta `_weact_next_cms_fixture_restore_grant`는 정확히
+`{version:1,run:UUID4,resources:[known story resources],expiresAt:int}`이며 최대1시간이다.
+현재 작성자의 동일 run fixture에서만 동작한다. 공개 글은 기존 `editPublished` lifecycle
+grant도 필요하다. 일반 편집/발행 권한만으로 복원 권한을 추정하지 않는다.
+
+현재 글 행과 선택한 리비전 행을 잠그고 두 version을 비교한다. 같은 UUID+동일 입력은
+현재 결과 버전에서만 replay하며 save/restore 사이의 UUID 재사용이나 입력 변경은409다.
+없는/다른 부모의 리비전404, 자동저장/미지원 이력 또는 fenced/변경된 사진422,
+권한 회수403·세션 회수401·저장 오류503을 기존 오류 계약으로 반환한다.
+
+화면의 확인에는 미저장 변경을 덮어쓴다는 안내와 현재 공개 상태/날짜 보존을 포함한다.
+저장·업로드 네트워크 종료 전·composition 중에는 복원을 잠그며 실패하면 편집 입력을
+보존한다. 성공하면 서버 문서로 편집기를 다시 열고 이전 미삽입 사진 대기열을 비운다.
+이 동작은 S3 삭제가 아니며 비공개 orphan 처리 정책은 후속이다.
+
 ### 8.1 `workspace`
 
 Next: `GET /api/cms/workspace` (query 없음)
@@ -269,7 +305,7 @@ PHP: `.../detail?resource=stories.rescue&id=10`
 ## 11. 잔여 결함 (문서 밖 Root 후속)
 
 1. `home` / `adopt` 어댑터 미구현.
-2. 실제 고객 자료의 쓰기는 readonly. CP56 소유 fixture edit와 CP64 서버 grant create만 연결했으며 고객 권한·전체 상태 전환은 후속.
+2. 실제 고객 자료의 쓰기는 readonly. 소유 fixture의 edit/create·게시/초안 전환·managed 이력 복원만 연결했으며 고객 권한·전체 상태 전환은 후속.
 3. items 상한 5000건 초과 시 bridge 예외 → 503 경로; 대량 데이터 페이지 전략 후속.
 4. `cms.ts` 주석/타입이 “UUID를 id로”처럼 읽히면 구현과 어긋남 — 코드 주석 정리는 Root.
 5. auth-boundary 문서의 구 path(`manage/bridge/*`)는 본 계약 path로 대체된 상태 — 해당 docs는 별도 소유자 갱신.
