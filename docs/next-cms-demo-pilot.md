@@ -13,3 +13,5 @@ Root 실제 원격 FPM+HTTPS run `d715709f-c3f5-4467-862d-6d5479be11fa`은 31.21
 HTTPS 19개 요청에서 두 계정 workspace/items/detail 200, 각 2개 글만 조회, 다른 계정 detail404, 개체/팝업/일정403, save503, 익명 workspace401을 확인했다. 모든 BFF 결과는 private/no-store/Vary Cookie다. 실제 remote WordPress가 발급한 세션으로 검증했으며 로컬 WP salt의 세션을 재사용하지 않았다.
 
 고객 도메인 9개 테이블 및 고객 contents 전체 행 해시는 유지됐다. cleanup users/posts/revisions/projections/sessions/journals 여섯 영역은 모두 0이다. 고객·DDL·S3 쓰기=0이다. proof는 `artifacts/next-cms-cp105-remote-d715709f-c3f5-4467-862d-6d5479be11fa-proof.json`이다. `httpValidated=true`, `browserValidated=false`: 실제 브라우저·OS IME·사진 bytes·새 미리보기 endpoint 수용은 이 실행에 포함되지 않았다.
+
+CP105 runtime `12e057fe4504b74414947224189893f02a83839e` / `next-cms-cp105-stage-readonly` 배포도 완료됐다. stack38 active, Next/WordPress/nginx healthy, mount0/전체 write gate disabled, 원래 파비콘 digest를 확인했다. 첫 `/admin` 확인은 Next assets/no-store 조건을 만족하지 않아 배포 수용에 사용하지 않았고, 재확인에서는 CMS title/Next assets/noindex/private-no-store와 미리보기 익명 POST401/GET405가 모두 맞았다. proof `artifacts/next-cms-cp105-stage-health.json`이다. 후속 미리보기 HTTPS run과 첫 시험 입력 실패는 `next-cms-content-preview.md`에 기록했다.

@@ -11,3 +11,5 @@ MVP #60의 읽기 전용 미리보기 첫 단계다. 실제 WordPress 문서의 
 TDD: 서버 신규 89 PASS/관련 306 PASS, 화면 신규 44 PASS/관련 178 PASS, 타입 검사 PASS. 실제 missing module/화면 연결 RED와 비정규 숫자·같은 opaque version에서 변경된 권한/summary RED 후 구현했다. 기존 prototype URL 미리보기와 기존 테스트 파일은 유지했다. 실제 고객 계정 브라우저 수용은 별도 검증 대상이다.
 
 Root의 정확한 Git index archive에서 전체 Next 4,327 PASS/1 skip, 타입 검사와 standalone Docker 빌드 PASS다. 첫 빌드 호출은 저장소 루트를 context로 잘못 지정해 package.json COPY가 실패했고, 같은 archive의 apps/cms context로 다시 빌드해 통과했다. 원격 배포·인증 미리보기 수용은 아직 이 기록에 포함하지 않는다.
+
+후속 실제 HTTPS run `e9442991-cf4f-43d4-a364-5e53e82a1f8b`은 CP105 stage tag에서 45.280초 PASS였다. 합성 계정으로 인증한 기존 조회와 미리보기·stale409·외부 계정404·익명401을 합쳐 30개 요청을 확인했다. 미리보기의 저장 전 한글 제목/본문과 표를 표시하고 href를 제거했으며 전후 native fingerprint와 고객 해시는 유지됐다. 첫 run은 에디터 표식이 없는 일반 table 입력이 422로 거절돼 FAIL proof를 남겼고, 실제 Tiptap의 data-weact-table/셀 문단 형식으로 시험 입력을 교정해 재실행했다. 두 실행 모두 소유 자료 cleanup 6영역은 0이었다. 이는 사진 bytes 및 실제 브라우저 수용을 포함하지 않는다.
