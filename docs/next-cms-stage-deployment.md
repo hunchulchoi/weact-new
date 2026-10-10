@@ -30,12 +30,16 @@ Next 라우터는 기존 `TRAEFIK_HOST`와 아래 경로를 **함께** 만족해
 
 ```text
 Host(weact-new.devfor.link) AND
-  (/admin* OR /api/cms* OR /_next* OR /brand*)
+  (/admin* OR /api/cms* OR /_next* OR /brand* OR exact /favicon.ico)
 ```
 
 priority `200`으로 기존 WordPress Host 라우터보다 우선한다. `/`, 공개 콘텐츠, `/wp-login.php`, `/wp-admin/`, `/wp-json/`은 기존 WordPress nginx 라우터가 처리한다. TLS resolver·entrypoint·network 설정과 `crowdsec-bouncer@file,global-ratelimit@file,sablier-weact-new@file` 미들웨어를 기존 배포와 맞춘다. Sablier 그룹은 동일한 `weact-new`이며 restart 정책은 `no`다.
 
 `/brand`는 Next에 포함된 관리자 로고 자산 경로다. 이 경로에 기존 공개 사이트의 별도 자산이 있다면 실제 경로 확인 후 전환해야 한다. 이번 패키지는 공개 사이트 콘텐츠를 Next로 이전하지 않는다.
+
+CP102: `/favicon.ico`는 정확한 경로 하나만 Next의 원래 위액트 아이콘으로 연결한다. Next의 파일은 기존 테마 `assets/logo_favicon_32x32.ico`와 바이트 단위로 동일하다(SHA256 `76b56e0fe2df905894c3f3c735b7fc3f2f96179c7995623d4c6f705f76afdb48`). CP100 배포 전 HTTPS 점검에서 이 경로가 워드프레스 기본 PNG로 redirect되는 것을 확인해 교정했다. 기존 Next layout의 icon URL도 이 파일을 가리킨다. 경로는 `Path`로 제한하고 `/favicon...` 전체를 옮기지 않는다.
+
+CP102 TDD는 두 라우팅 assertion RED 후 원래 바이너리 동일성·정확 경로를 포함한 신규8+기존4+계획11=23건 PASS다. CP100 tag에는 이 후속 수정이 포함되지 않으며 다음 검증 tag에 배포한다.
 
 ## 오프라인 검증과 적용 순서
 

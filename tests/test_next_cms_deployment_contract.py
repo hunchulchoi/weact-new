@@ -80,7 +80,7 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
     def test_next_router_is_tls_scoped_and_preserves_existing_wordpress_router(self):
         labels = self.config()['services']['next-cms']['labels']
         rule = labels['traefik.http.routers.weact-new-next-cms.rule']
-        self.assertEqual(rule, 'Host(`weact-new.devfor.link`) && (PathPrefix(`/admin`) || PathPrefix(`/api/cms`) || PathPrefix(`/_next`) || PathPrefix(`/brand`))')
+        self.assertEqual(rule, 'Host(`weact-new.devfor.link`) && (PathPrefix(`/admin`) || PathPrefix(`/api/cms`) || PathPrefix(`/_next`) || PathPrefix(`/brand`) || Path(`/favicon.ico`))')
         self.assertNotIn('/wp-login', rule)
         self.assertNotIn('/wp-admin', rule)
         self.assertNotIn('/wp-json', rule)
@@ -96,6 +96,13 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
         wp_labels = self.config()['services']['nginx']['labels']
         self.assertEqual(wp_labels['traefik.http.routers.weact-new.rule'], 'Host(`weact-new.devfor.link`)')
         self.assertEqual(wp_labels['traefik.http.services.weact-new.loadbalancer.server.port'], '80')
+
+    def test_root_favicon_uses_the_original_weact_binary(self):
+        self.assertEqual((ROOT / 'apps/cms/public/favicon.ico').read_bytes(),
+                         (ROOT / 'wp-content/themes/weact/assets/logo_favicon_32x32.ico').read_bytes())
+        rule = self.config()['services']['next-cms']['labels']['traefik.http.routers.weact-new-next-cms.rule']
+        self.assertIn('Path(`/favicon.ico`)', rule)
+        self.assertNotIn('PathPrefix(`/favicon', rule)
 
     def test_router_uses_existing_host_entrypoint_resolver_and_network_overrides(self):
         config = self.config({'TRAEFIK_HOST': 'weact-new.devfor.link', 'TRAEFIK_ENTRYPOINTS': 'websecure',
