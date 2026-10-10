@@ -33,3 +33,7 @@
 .dm .dm-preview-image--loading { visibility: hidden; max-height: 160px; }
 .dm-preview-size { color: #42534d; font-size: 14px; overflow-wrap: anywhere; }
 @media (max-width: 500px) { .dm-preview { padding: 16px; } .dm-preview-heading .button { width: 100%; } }
+.dm-thumbnail-retry { min-height: 44px; max-width: 100%; white-space: normal; margin: .5rem 0; }
+.dm-thumbnail-status { font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; color: #42534d; }
+.dm .dm-thumbnail-loading { visibility: hidden; }
+@media (max-width: 500px) { .dm-thumbnail-retry { width: 100%; } }

@@ -8,6 +8,7 @@ import {publicRichLinkHref} from '@/lib/public-rich-link';
 import type { Node as ProseMirrorNode, Mark } from '@tiptap/pm/model';
 import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhotoAttrs } from '@/lib/editor/cms-photo';
 import { cmsGalleryFromAssets, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
+import {TableSelectionControls} from './TableSelectionControls';
 import {SelectedGalleryOrder} from './SelectedGalleryOrder';
 import {replaceSelectedCmsPhoto} from '@/lib/editor/cms-photo-replacement';
 import {SelectedPhotoReplacement} from './SelectedPhotoReplacement';
@@ -840,6 +841,8 @@ export function BlogEditor(props: BlogEditorProps) {
         {TABLE_CONTROLS.map(([command,label])=><button key={command} type="button" disabled={!editor || composing || busy!==null || !cmsTableCan(editor,command)} onClick={()=>{if(editor && !runCmsTableCommand(editor,command))setError('표 형식이나 크기를 확인해 주세요.');}}>{label}</button>)}
       </div>}
       </div>
+
+      {editor && tableContext && <TableSelectionControls editor={editor} target={tableContext} owner={{id:document.id,resource:document.resource,source:document.source,version:document.version}} scopeToken={props.previewScopeToken} authorityEpoch={operationEpoch.current} enabled={editable && !composing && busy===null && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable} canAct={()=>canEditInlineLink() && lastSource.current.id===initialDocument.id && lastSource.current.resource===initialDocument.resource && lastSource.current.source===initialDocument.source && document.id===initialDocument.id && document.resource===initialDocument.resource && document.source===initialDocument.source && Object.is(lastHistoryScope.current,props.previewScopeToken)}/>}
 
       {tableInsert && <form ref={tableInsertForm} className="be-table-insert-form" role="dialog" aria-label="표 만들기" noValidate onSubmit={event=>{event.preventDefault();insertChosenTable();}} onKeyDown={event=>{if(event.key==='Escape' && !composingRef.current && !editor?.view.composing){event.preventDefault();closeTableInsert();}}}>
         <div className="be-table-insert-sizes">

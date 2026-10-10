@@ -1,4 +1,5 @@
 import 'server-only';
+import {cmsSourceJson} from './cms-source-json';
 import {featuredPhotoValue} from './featured-media-value';
 import { loadConfig } from './config';
 import { selectSourceCookie } from './source-session';
@@ -75,7 +76,7 @@ export class WordPressSource {
       }
       const body = new Uint8Array(bytes); let offset = 0;
       for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
-      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+      return cmsSourceJson(body);
     })();
     try {
       return await Promise.race([operation, deadline]);

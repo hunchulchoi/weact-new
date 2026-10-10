@@ -73,6 +73,11 @@ function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
+/** Cleanup is best effort; producers may throw, reject or never settle. */
+function cancelBody(target: {cancel():Promise<unknown>} | null | undefined): void {
+  try { if (target) void target.cancel().catch(() => {}); } catch { /* Never replace the bounded result. */ }
+}
+
 export class WordPressMediaSource {
   private readonly origin: string;
   constructor(origin: string, private readonly fetcher: Fetcher = fetch) {
@@ -88,9 +93,14 @@ export class WordPressMediaSource {
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
       const signal = AbortSignal.timeout(5000);
-      response = await abortable(this.fetcher(this.origin + '/wp-json/weact/v1/next-cms/media?' + query, {
+      response = await abortable<Response>(this.fetcher(this.origin + '/wp-json/weact/v1/next-cms/media?' + query, {
         method:'GET', headers:{Accept:'image/webp',Cookie:session.cookie,'X-WP-Nonce':session.restNonce},
         redirect:'error', cache:'no-store', signal,
+      }).then(late => {
+        // abortable may have already settled without assigning response. Dispose
+        // that late body without acquiring a reader or reviving the request.
+        if (signal.aborted) { cancelBody(late.body); throw new Error('Transport timed out'); }
+        return late;
       }), signal);
       const errors: Record<number, ConstructorParameters<typeof CmsSourceError>[0]> = {
         400:'INVALID_REQUEST',401:'AUTH_REQUIRED',403:'FORBIDDEN',404:'NOT_FOUND',
@@ -130,8 +140,10 @@ export class WordPressMediaSource {
       throw new CmsSourceError('SOURCE_UNAVAILABLE',503);
     } finally {
       // Do not let a stalled cancellation extend the request deadline.
-      if (reader) { void reader.cancel().catch(() => {}); reader.releaseLock(); }
-      else if (response?.body) { void response.body.cancel().catch(() => {}); }
+      if (reader) {
+        cancelBody(reader);
+        try { reader.releaseLock(); } catch { /* Pending reads/producer faults cannot replace the result. */ }
+      } else cancelBody(response?.body);
     }
   }
 }

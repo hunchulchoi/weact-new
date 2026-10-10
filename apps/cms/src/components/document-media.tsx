@@ -60,12 +60,52 @@ function SavedPhotoPreview({item,src,trigger,current,interactable,onClose}:{item
 function selectable(item:CmsMediaLibraryItem,resource:string,id:string):boolean {
   try{cmsPhotoAttrsFromAsset(item,{resource,id});return true;}catch{return false;}
 }
-function SavedPhoto({item,resource,id,enabled,insertLabel='본문에 넣기',onInsert,onFeatured,onInsertGallery,checked,selectionOrder,onCheck,onPreview}:Props&{item:CmsMediaLibraryItem;checked:boolean;selectionOrder:number;onCheck:(checked:boolean)=>void;onPreview:(trigger:HTMLElement)=>void}) {
-  const [failed,setFailed]=useState(false);const selectionDescription=useId();
+function SavedThumbnail({src,alt,attachment,current,interactable,onRecoveredFocus}:{src:string;alt:string;attachment:number;current:()=>boolean;interactable:()=>boolean;onRecoveredFocus:()=>void}) {
+  const image=useRef<HTMLImageElement>(null),retryButton=useRef<HTMLButtonElement>(null),mounted=useRef(false),generation=useRef(0),phase=useRef<'initial'|'loading'|'ready'|'error'>('initial');
+  const controller=useRef<AbortController|null>(null),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const [status,setStatus]=useState<'initial'|'loading'|'ready'|'error'>('initial'),[attempt,setAttempt]=useState(0);
+  const stop=()=>{if(timer.current!==null){clearTimeout(timer.current);timer.current=null;}controller.current?.abort();};
+  const matches=(node:HTMLImageElement)=>mounted.current&&current()&&image.current===node&&node.isConnected&&node.getAttribute('src')===src;
+  const fail=()=>{
+    if(!mounted.current||!current()||(phase.current!=='initial'&&phase.current!=='loading'))return;
+    generation.current++;phase.current='error';stop();image.current?.removeAttribute('src');setStatus('error');
+  };
+  useEffect(()=>{
+    mounted.current=true;phase.current=attempt?'loading':'initial';controller.current=new AbortController();
+    const node=image.current;if(node&&node.getAttribute('src')!==src)node.setAttribute('src',src);
+    // Initial offscreen lazy images have no retry deadline. Explicit recovery does.
+    if(attempt)timer.current=setTimeout(fail,5000);
+    return()=>{mounted.current=false;generation.current++;stop();node?.removeAttribute('src');};
+  },[attempt]);
+  const retry=()=>{
+    if(!mounted.current||!current()||!interactable()||phase.current!=='error')return;
+    generation.current++;phase.current='loading';setStatus('loading');setAttempt(value=>value+1);
+  };
+  const load=async(node:HTMLImageElement)=>{
+    if(!matches(node)||phase.current!=='loading')return;
+    const own=++generation.current,signal=controller.current!.signal;let onAbort:(()=>void)|undefined;
+    try{
+      if(typeof node.decode!=='function')throw new Error();
+      const aborted=new Promise<never>((_,reject)=>{onAbort=()=>reject(new Error());signal.addEventListener('abort',onAbort,{once:true});if(signal.aborted)onAbort();});
+      await Promise.race([node.decode(),aborted]);
+      if(!matches(node)||signal.aborted||generation.current!==own||phase.current!=='loading')return;
+      if(!Number.isSafeInteger(node.naturalWidth)||node.naturalWidth<1||node.naturalWidth>320||node.naturalHeight!==node.naturalWidth)throw new Error();
+      const restoreFocus=document.activeElement===retryButton.current&&interactable();
+      phase.current='ready';stop();setStatus('ready');if(restoreFocus)onRecoveredFocus();
+    }catch{if(matches(node)&&generation.current===own&&!signal.aborted)fail();}
+    finally{if(onAbort)signal.removeEventListener('abort',onAbort);}
+  };
+  return <>{status==='error'?<p>사진을 확인할 수 없습니다.</p>:<img key={attempt} ref={image} src={src} alt={alt} loading={attempt?'eager':'lazy'} decoding="async" className={status==='loading'?'dm-thumbnail-loading':undefined} onLoad={event=>void load(event.currentTarget)} onError={event=>{if(matches(event.currentTarget))fail();}}/>}
+    {status==='loading'&&<p role="status" className="dm-thumbnail-status">썸네일을 다시 불러오는 중…</p>}
+    {(status==='error'||status==='loading')&&<button ref={retryButton} type="button" className="button dm-thumbnail-retry" disabled={status==='loading'} onClick={retry}>사진 {attachment} 썸네일 다시 불러오기</button>}
+  </>;
+}
+function SavedPhoto({item,resource,id,enabled,insertLabel='본문에 넣기',onInsert,onFeatured,onInsertGallery,checked,selectionOrder,onCheck,onPreview,current,interactable}:Props&{item:CmsMediaLibraryItem;checked:boolean;selectionOrder:number;onCheck:(checked:boolean)=>void;onPreview:(trigger:HTMLElement)=>void;current:()=>boolean;interactable:()=>boolean}) {
+  const selectionDescription=useId(),previewButton=useRef<HTMLButtonElement>(null),figure=useRef<HTMLElement>(null);
   const src=item.thumbnail.variant==='card_320'?thumbnailUrl(item.thumbnail,resource,id):null;
-  return <li data-media-attachment={item.id} aria-label={'사진 '+item.id}><figure>{src && !failed?<img src={src} alt={item.alt || '저장된 사진'} loading="lazy" onError={()=>setFailed(true)}/>:<p>사진을 확인할 수 없습니다.</p>}
+  return <li data-media-attachment={item.id} aria-label={'사진 '+item.id}><figure ref={figure} tabIndex={-1}>{src?<SavedThumbnail src={src} alt={item.alt || '저장된 사진'} attachment={item.id} current={current} interactable={interactable} onRecoveredFocus={()=>{if(current()&&interactable())(previewButton.current??figure.current)?.focus();}}/>:<p>사진을 확인할 수 없습니다.</p>}
     <figcaption>{item.caption || item.alt || '설명 없는 사진'}</figcaption></figure>
-    {previewSource(item,resource,id)&&<button type="button" className="button dm-preview-open" onClick={event=>onPreview(event.currentTarget)}>사진 {item.id} 크게 보기</button>}
+    {previewSource(item,resource,id)&&<button ref={previewButton} type="button" className="button dm-preview-open" onClick={event=>onPreview(event.currentTarget)}>사진 {item.id} 크게 보기</button>}
     {enabled && selectable(item,resource,id) && <div className="dm-choices">
       {onInsert && <button type="button" className="button" onClick={()=>onInsert(item,crypto.randomUUID())}>{insertLabel}</button>}
       {onFeatured && <button type="button" className="button" onClick={()=>onFeatured(item,crypto.randomUUID())}>대표 사진으로 선택</button>}
@@ -104,6 +144,8 @@ function OwnerDocumentMedia({resource,id,enabled=false,insertLabel,onInsert,onFe
   const interactable=()=>mounted.current&&!composing.current&&sectionRef.current?.isConnected===true&&!sectionRef.current.closest('[inert], [aria-disabled="true"]');
   const currentPreview=preview&&open&&preview.epoch===live.current.epoch&&currentResult===preview.result&&enabled===preview.enabled&&currentResult?.items.includes(preview.item)&&previewSource(preview.item,resource,id)?preview:null;
   const previewCurrent=()=>mounted.current&&preview!==null&&live.current.open&&live.current.epoch===preview.epoch&&live.current.currentResult===preview.result&&live.current.enabled===preview.enabled&&live.current.currentResult?.items.includes(preview.item)===true;
+  const resultEpoch=live.current.epoch;
+  const itemCurrent=(item:CmsMediaLibraryItem)=>mounted.current&&live.current.open&&live.current.epoch===resultEpoch&&live.current.currentResult===currentResult&&live.current.currentResult?.items.includes(item)===true;
   const showPreview=(item:CmsMediaLibraryItem,trigger:HTMLElement)=>{if(!interactable()||!currentResult||live.current.currentResult!==currentResult||!currentResult.items.includes(item)||!previewSource(item,resource,id))return;setPreview({item,result:currentResult,enabled,epoch:live.current.epoch,trigger});};
   // Keep the exact saved assets in click order; never reconstruct identities or text.
   const gallery=enabled&&onInsertGallery&&currentResult?selected.map(attachment=>currentResult.items.find(item=>item.id===attachment)).filter((item):item is CmsMediaLibraryItem=>item!==undefined&&selectable(item,resource,id)):[];
@@ -138,7 +180,7 @@ function OwnerDocumentMedia({resource,id,enabled=false,insertLabel,onInsert,onFe
       <h2>현재 글에 저장된 사진</h2>
       {busy && <p role="status"><span className="dm-spinner" aria-hidden="true"/>사진을 불러오고 있습니다.</p>}
       {error && <><p role="alert">{error}</p><button type="button" className="button" onClick={()=>setRetry(n=>n+1)}>다시 시도</button></>}
-      {currentResult && <>{currentResult.items.length?<ul className="dm-grid">{currentResult.items.map(item=><SavedPhoto key={item.id} item={item} resource={resource} id={id} enabled={enabled} insertLabel={insertLabel} onInsert={onInsert} onFeatured={onFeatured} onInsertGallery={onInsertGallery} checked={selected.includes(item.id)} selectionOrder={selected.indexOf(item.id)+1} onCheck={checked=>select(item,checked)} onPreview={trigger=>showPreview(item,trigger)}/>)}</ul>:<div className="dm-empty"><p>{page===1?'저장된 사진이 없습니다.':'이 페이지에 저장된 사진이 없습니다.'}</p>{page>1&&<button type="button" className="button" onClick={recoverFirstPage}>첫 사진 페이지로</button>}</div>}
+      {currentResult && <>{currentResult.items.length?<ul className="dm-grid">{currentResult.items.map(item=><SavedPhoto key={item.id+':'+resultEpoch} item={item} resource={resource} id={id} enabled={enabled} insertLabel={insertLabel} onInsert={onInsert} onFeatured={onFeatured} onInsertGallery={onInsertGallery} checked={selected.includes(item.id)} selectionOrder={selected.indexOf(item.id)+1} onCheck={checked=>select(item,checked)} onPreview={trigger=>showPreview(item,trigger)} current={()=>itemCurrent(item)} interactable={interactable}/>)}</ul>:<div className="dm-empty"><p>{page===1?'저장된 사진이 없습니다.':'이 페이지에 저장된 사진이 없습니다.'}</p>{page>1&&<button type="button" className="button" onClick={recoverFirstPage}>첫 사진 페이지로</button>}</div>}
       {enabled && onInsertGallery && <div className="dm-gallery-selection"><p className="dm-gallery-guide">현재 페이지에서 선택한 순서대로 갤러리에 넣습니다. (2~20장)</p><p className="dm-gallery-guide">모두 선택은 먼저 고른 순서를 유지하고 나머지 사진을 화면 순서대로 추가합니다.</p><p role="status">현재 페이지에서 선택한 사진 {gallery.length}장</p><div className="dm-gallery-actions"><button type="button" className="button" disabled={!canSelectAll} onClick={selectAllGallery}>현재 페이지 사진 모두 선택</button><button type="button" className="button" disabled={!canInsertGallery} onClick={insertGallery}>선택한 사진을 갤러리로 넣기</button><button type="button" className="button" disabled={!selected.length} onClick={clearGallerySelection}>갤러리 선택 전체 해제</button></div></div>}
       {currentResult.total>20 && <nav aria-label="사진 목록 페이지"><button type="button" className="button" disabled={page===1} onClick={()=>setPage(n=>n-1)}>이전 사진</button><span>{page} / {Math.ceil(currentResult.total/20)}</span><button type="button" className="button" disabled={!currentResult.hasMore} onClick={()=>setPage(n=>n+1)}>다음 사진</button></nav>}</>}
     </section>}
