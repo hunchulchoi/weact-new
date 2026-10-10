@@ -61,3 +61,27 @@ export function moveSelectedGalleryPhoto(editor:Editor,target:GalleryOrderTarget
   return true;
  }catch{return false;}
 }
+/** Move the selected original node to a gallery boundary in one isolated undo step. */
+export function moveSelectedGalleryPhotoToBoundary(editor:Editor,target:GalleryOrderTarget,destination:'first'|'last',authority:GalleryOrderAuthority,current:()=>GalleryOrderAuthority):boolean{
+ try{
+  if(destination!=='first' && destination!=='last')return false;
+  const selected={pos:target.pos,node:target.node};
+  const position=galleryPhotoPosition(editor,selected,authority,current);
+  if(!position || position.index===(destination==='first'?0:position.count-1))return false;
+  const selection=editor.state.selection as NodeSelection,gallery=selection.$from.parent;
+  const remaining:ProseMirrorNode[]=[];
+  gallery.forEach((node,_offset,index)=>{if(index!==position.index)remaining.push(node);});
+  const reordered=destination==='first'?[selected.node,...remaining]:[...remaining,selected.node];
+  const start=selection.$from.start(1);
+  const movedPos=destination==='first'?start:start+remaining.reduce((size,node)=>size+node.nodeSize,0);
+  const tr=closeHistory(editor.state.tr).replaceWith(start,start+gallery.content.size,reordered);
+  tr.setSelection(NodeSelection.create(tr.doc,movedPos));
+  tr.setStoredMarks(editor.state.storedMarks);
+  // Keep keyboard focus on the ordering controls, as with adjacent moves.
+  editor.view.dispatch(tr);
+  const moved=editor.state.selection;
+  if(!(moved instanceof NodeSelection) || moved.node!==selected.node || moved.from!==movedPos)return false;
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  return true;
+ }catch{return false;}
+}

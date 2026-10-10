@@ -98,6 +98,7 @@ export function ContentGrid({
   const columnVisibility:CmsGridColumnVisibility={author:requestedVisibility.author!==false,modifiedAt:requestedVisibility.modifiedAt!==false,publicUrl:requestedVisibility.publicUrl!==false};
   const [columnsExpanded, setColumnsExpanded] = useState(false);
   const columnsId = useId();
+  const selectionScopeId = useId();
   const columnsToggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     setLocalVisibility(DEFAULT_COLUMNS);
@@ -345,7 +346,9 @@ export function ContentGrid({
       </div>
       {showBulk ? <section className="weact-grid__bulk" aria-label="현재 페이지 일괄 공개 설정">
         <p aria-live="polite">선택한 {selectedTargets.length}개 · 현재 페이지에서만 선택합니다.</p>
+        {!loading && !error && result ? <p id={selectionScopeId}><span>현재 페이지 선택 가능 {eligible.size}개 / 표시된 글 {result.items.length}개</span><br/><span>수정할 수 있는 초안·공개 글만 선택할 수 있습니다.</span></p> : null}
         <div className="weact-grid__bulk-actions">
+          <button type="button" className="weact-workspace__btn" disabled={locked || selectedIds.length === 0} onClick={() => {if(!locked)setSelection({key:selectionKey,ids:[]});}}>선택 해제</button>
           <button type="button" className="weact-workspace__btn" disabled={locked || !canBulk || !canPublish} onClick={event => ask('publish',event.currentTarget)}>선택한 글 공개</button>
           <button type="button" className="weact-workspace__btn" disabled={locked || !canBulk || !canHide} onClick={event => ask('private',event.currentTarget)}>선택한 글 숨김</button>
         </div>
@@ -378,7 +381,7 @@ export function ContentGrid({
               <thead>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>
-                    {showBulk ? <th scope="col" className="weact-grid__selection"><label><input type="checkbox" aria-label="현재 페이지 모두 선택" disabled={locked || eligible.size === 0} checked={eligible.size > 0 && selectedIds.length === eligible.size} ref={input => {if(input) input.indeterminate = selectedIds.length > 0 && selectedIds.length < eligible.size;}} onChange={event => {if(!locked) setSelection({key:selectionKey,ids:event.target.checked ? [...eligible.keys()] : []});}}/></label></th> : null}
+                    {showBulk ? <th scope="col" className="weact-grid__selection"><label><input type="checkbox" aria-label="현재 페이지 모두 선택" aria-describedby={selectionScopeId} disabled={locked || eligible.size === 0} checked={eligible.size > 0 && selectedIds.length === eligible.size} ref={input => {if(input) input.indeterminate = selectedIds.length > 0 && selectedIds.length < eligible.size;}} onChange={event => {if(!locked) setSelection({key:selectionKey,ids:event.target.checked ? [...eligible.keys()] : []});}}/></label></th> : null}
                     {headerGroup.headers.map((header) => (
                       <th key={header.id} scope="col">
                         {flexRender(header.column.columnDef.header, header.getContext())}

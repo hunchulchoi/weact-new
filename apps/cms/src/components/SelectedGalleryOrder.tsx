@@ -1,7 +1,7 @@
 'use client';
 import {useRef} from 'react';
 import type {Editor} from '@tiptap/core';
-import {galleryPhotoPosition,moveSelectedGalleryPhoto,type GalleryOrderAuthority,type GalleryOrderTarget} from '@/lib/editor/cms-gallery-order';
+import {galleryPhotoPosition,moveSelectedGalleryPhoto,moveSelectedGalleryPhotoToBoundary,type GalleryOrderAuthority,type GalleryOrderTarget} from '@/lib/editor/cms-gallery-order';
 import './selected-gallery-order.css';
 
 type Props={editor:Editor;target:GalleryOrderTarget;owner:GalleryOrderAuthority['owner'];scopeToken:unknown;enabled:boolean;canAct:()=>boolean};
@@ -19,6 +19,8 @@ export function SelectedGalleryOrder(props:Props){
   <div className="be-gallery-order__actions">
    <button type="button" disabled={!position || position.index===0} onClick={()=>moveSelectedGalleryPhoto(props.editor,props.target,-1,authority,current)}>이전 위치로 이동</button>
    <button type="button" disabled={!position || position.index===position.count-1} onClick={()=>moveSelectedGalleryPhoto(props.editor,props.target,1,authority,current)}>다음 위치로 이동</button>
+   <button type="button" disabled={!position || position.index===0} onClick={()=>moveSelectedGalleryPhotoToBoundary(props.editor,props.target,'first',authority,current)}>맨 앞으로 이동</button>
+   <button type="button" disabled={!position || position.index===position.count-1} onClick={()=>moveSelectedGalleryPhotoToBoundary(props.editor,props.target,'last',authority,current)}>맨 뒤로 이동</button>
   </div>
  </section>;
 }
