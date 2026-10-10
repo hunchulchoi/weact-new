@@ -1,0 +1,13 @@
+.client-account-draft { margin: 20px 0; padding: 18px; min-width: 0; border: 1px solid #dbe2dc; border-radius: 12px; background: #f5f8f5; color: #243b36; }
+.client-account-draft h3, .client-account-draft h4 { color: #146d63; overflow-wrap: anywhere; }
+.client-account-draft form { display: grid; gap: 16px; min-width: 0; }
+.client-account-draft label { display: grid; gap: 8px; line-height: 1.7; min-width: 0; }
+.client-account-draft input, .client-account-draft select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 10px; font: inherit; border: 1px solid #879b92; border-radius: 6px; background: #fff; color: #243b36; }
+.client-account-draft__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.client-account-draft button { min-height: 44px; max-width: 100%; padding: 10px 14px; white-space: normal; overflow-wrap: anywhere; border: 1px solid #146d63; border-radius: 6px; font: inherit; color: #146d63; background: #fff; }
+.client-account-draft button:disabled { opacity: .6; cursor: not-allowed; }
+.client-account-draft :is(button,input,select):focus-visible { outline: 3px solid #146d63; outline-offset: 3px; }
+.client-account-draft p, .client-account-draft dt, .client-account-draft dd { overflow-wrap: anywhere; line-height: 1.7; }
+.client-account-draft dl { display: grid; gap: 8px; }
+.client-account-draft dd { margin: 0 0 8px; white-space: pre-wrap; }
+@media (max-width: 500px) { .client-account-draft { padding: 14px; } .client-account-draft__actions { display: grid; } .client-account-draft button { width: 100%; } }

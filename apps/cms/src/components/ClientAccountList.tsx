@@ -3,6 +3,7 @@ import {useLayoutEffect,useRef,useState} from 'react';
 import {MAX_CLIENT_ACCOUNTS,type ClientAccountPage,type ClientAccountDelegation} from '@/contracts/client-accounts';
 import {EditorRequestError} from '@/lib/editor/request-error';
 import './client-account-list.css';
+import {ClientAccountDraft} from './ClientAccountDraft';
 const ERROR='계정 목록을 불러오지 못했습니다. 다시 시도해 주세요.';
 const protectionLabels={self:'자기 계정 보호',last_account_manager:'마지막 계정 관리 담당자 보호'};
 function exact(value:unknown,keys:string[]):value is Record<string,unknown>{return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));}
@@ -67,6 +68,7 @@ export function ClientAccountList({initialPage,scopeToken,onRead,onAuthorityDeni
   <p>개발자 계정은 이 목록에 포함되지 않습니다. 이 화면에서 계정이나 권한을 변경할 수 없습니다.</p>
   {visible.loading&&<p role="status">계정 목록을 불러오는 중…</p>}{visible.error&&<p role="alert">{visible.error}</p>}
   {page&&<><p className="client-account-list__actor">현재 계정: {shownLabel(page.actor)}</p><section aria-label="현재 계정의 계정 관리 위임" className="client-account-list__delegation"><h3>현재 계정의 계정 관리 위임</h3><p>계정 추가 {page.delegation.create?'허용':'허용 안 됨'}</p><p>계정 삭제 {page.delegation.delete?'허용':'허용 안 됨'}</p></section>
+   <ClientAccountDraft page={page} scopeToken={scopeToken}/>
    {page.clients.length===0?<p role="status">표시할 클라이언트 계정이 없습니다.</p>:<><p>클라이언트 계정 {page.clients.length}개</p><table><caption>클라이언트 계정별 현재 위임과 보호 사유</caption><thead><tr><th scope="col">이름</th><th scope="col">계정 상태</th><th scope="col">계정 추가 위임</th><th scope="col">계정 삭제 위임</th><th scope="col">보호 사유</th></tr></thead><tbody>{page.clients.map(row=><tr key={row.id}><th scope="row">{shownLabel(row)}</th><td data-label="계정 상태">{row.disabled?'비활성':'활성'}</td><td data-label="계정 추가 위임">{row.delegation.create?'허용':'허용 안 됨'}</td><td data-label="계정 삭제 위임">{row.delegation.delete?'허용':'허용 안 됨'}</td><td data-label="보호 사유">{row.protectedReasons.length?<ul>{row.protectedReasons.map(reason=><li key={reason}>{protectionLabels[reason]}</li>)}</ul>:'등록된 보호 사유 없음'}</td></tr>)}</tbody></table></>}
   </>}
  </section>;

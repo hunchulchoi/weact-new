@@ -77,12 +77,23 @@ final class ClientManagementBridge
         if(!in_array($value,[null,'','0','1'],true))throw new \RuntimeException('Invalid status');
         return $value==='1';
     }
+    private static function plainTree(mixed $value,int $depth,int &$nodes): void
+    {
+        if($depth>16 || ++$nodes>10000)throw new \RuntimeException('Invalid policy tree');
+        if(is_array($value)){
+            if(count($value)>1000)throw new \RuntimeException('Policy bound exceeded');
+            foreach($value as$key=>$child){if(\ReflectionReference::fromArrayElement($value,$key)!==null || (!is_int($key) && (!is_string($key) || !preg_match('//u',$key))))throw new \RuntimeException('Invalid policy key');self::plainTree($child,$depth+1,$nodes);}return;
+        }
+        if(!($value===null || is_bool($value) || is_int($value) || (is_float($value) && is_finite($value)) || (is_string($value) && preg_match('//u',$value))))throw new \RuntimeException('Invalid policy leaf');
+    }
     private static function policy(int $id): ?array
     {
         $raw=self::metadata($id,'_weact_client_permissions');
         if($raw===null || $raw==='')return null;
         if(!is_array($raw) || ($raw['version']??null)!==1 || !is_array($raw['resources']??[]) || !is_array($raw['accounts']??[])
-            || count($raw)>16 || count($raw['resources']??[])>100 || strlen(serialize($raw))>65536)throw new \RuntimeException('Invalid policy');
+            || count($raw)>16 || count($raw['resources']??[])>100)throw new \RuntimeException('Invalid policy');
+        $nodes=0;self::plainTree($raw,0,$nodes);if(strlen(serialize($raw))>65536)throw new \RuntimeException('Policy byte bound exceeded');
+        $resources=$raw['resources']??[];foreach(self::catalog()as$resource){$id=$resource['id'];if(!array_key_exists($id,$resources))continue;$row=$resources[$id];if(!is_array($row))throw new \RuntimeException('Invalid policy row');foreach([...self::OPS,'publish']as$op)if(array_key_exists($op,$row) && !is_bool($row[$op]))throw new \RuntimeException('Invalid policy flag');}
         foreach(['create','delete']as$op)if(array_key_exists($op,$raw['accounts']??[]) && !is_bool($raw['accounts'][$op]))throw new \RuntimeException('Invalid delegation');
         return $raw;
     }
@@ -104,6 +115,7 @@ final class ClientManagementBridge
         $user=self::fresh($session['actor']['id']);
         if(!$user || self::disabled($user->ID))return self::error('AUTH_REQUIRED',401);
         if(!user_can($user,'read'))return self::error('FORBIDDEN',403);
+        $nodes=0;self::plainTree($user->roles,0,$nodes);self::plainTree($user->allcaps,0,$nodes);if(strlen(serialize([$user->roles,$user->allcaps]))>65536)throw new \RuntimeException('Invalid authority tree');
         $developer=self::developer($user);$delegation=self::delegation(self::policy($user->ID));
         if($mode==='permissions'?!$developer:!($developer || ($user->roles===['weact_client'] && ($delegation['create'] || $delegation['delete']))))return self::error('FORBIDDEN',403);
         self::label($user->display_name);return $session;

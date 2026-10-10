@@ -1,0 +1,11 @@
+// @vitest-environment node
+import {expect,it} from 'vitest';
+import {clientAccountMutationValue} from '../src/server/client-account-mutation-http';
+const version='sha256:'+'a'.repeat(64),mutationId='b1421946-9047-4c01-b648-994433365967';
+const create={operation:'create' as const,version,mutationId,reauthPassword:'synthetic-reauth',login:'synthetic.user',password:'synthetic-new',displayName:'계정'};
+const remove={operation:'delete' as const,version,mutationId,reauthPassword:'synthetic-reauth',targetId:11};
+const value=(operation:'create'|'delete'='create')=>({actorId:7,operation,targetId:operation==='create'?41:11,version:'sha256:'+'b'.repeat(64),mutationId,replayed:false});
+it.each(['create','delete'] as const)('decodes only the exact six-field %s receipt',operation=>{expect(clientAccountMutationValue(value(operation),7,operation==='create'?create:remove)).toEqual(value(operation));expect(Object.keys(clientAccountMutationValue(value(operation),7,operation==='create'?create:remove))).toHaveLength(6);});
+it.each(['actor','target','operation','version','mutation','replay','extra','zero','unsafe','wrongUuid'])('rejects malformed %s receipt',kind=>{const row:any=value();if(kind==='actor')row.actorId=8;if(kind==='target')row.targetId=7;if(kind==='operation')row.operation='delete';if(kind==='version')row.version=version;if(kind==='mutation')row.mutationId='c1421946-9047-4c01-b648-994433365967';if(kind==='replay')row.replayed=1;if(kind==='extra')row.password='PRIVATE';if(kind==='zero')row.targetId=0;if(kind==='unsafe')row.targetId=Number.MAX_SAFE_INTEGER+1;if(kind==='wrongUuid')row.mutationId=mutationId.toUpperCase();expect(()=>clientAccountMutationValue(row,7,create)).toThrow();});
+it('requires delete to match its submitted target and accepts positive maximum safe new create id',()=>{expect(()=>clientAccountMutationValue({...value('delete'),targetId:12},7,remove)).toThrow();expect(clientAccountMutationValue({...value(),targetId:Number.MAX_SAFE_INTEGER,replayed:true},7,create).targetId).toBe(Number.MAX_SAFE_INTEGER);});
+it.each(['hidden','symbol'])('rejects even a %s extra receipt field',kind=>{const row=value();Object.defineProperty(row,kind==='hidden'?'password':Symbol('password'),{value:'synthetic-private'});expect(()=>clientAccountMutationValue(row,7,create)).toThrow();});

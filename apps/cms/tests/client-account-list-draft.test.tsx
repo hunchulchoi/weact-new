@@ -1,0 +1,10 @@
+import {act,fireEvent,render,screen} from '@testing-library/react';
+import {afterEach,expect,it,vi} from 'vitest';
+import {ClientAccountList} from '@/components/ClientAccountList';
+import type {ClientAccountPage} from '@/contracts/client-accounts';
+const page:ClientAccountPage={actor:{id:1,label:'개발자'},version:'sha256:'+'a'.repeat(64),canEdit:false,delegation:{create:true,delete:true},clients:[{id:2,label:'담당자',disabled:false,delegation:{create:false,delete:false},protectedReasons:[]}]};
+function start(){fireEvent.click(screen.getByRole('button',{name:'생성 변경안 작성'}));fireEvent.change(screen.getByLabelText('새 계정 비밀번호'),{target:{value:'SYNTHETIC_SECRET'}});}
+afterEach(()=>vi.unstubAllGlobals());
+it('connects current account list to actual local review with no POST',()=>{const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);render(<ClientAccountList initialPage={page} scopeToken="same"/>);start();expect(screen.getByLabelText('사용자명')).toBeTruthy();expect(fetcher).not.toHaveBeenCalled();});
+it('wipes DOM credentials immediately on refresh and starts idle after read',async()=>{let resolve!:(value:ClientAccountPage)=>void;const read=vi.fn(()=>new Promise<ClientAccountPage>(done=>{resolve=done;}));render(<ClientAccountList initialPage={page} scopeToken="same" onRead={read}/>);start();const old=screen.getByLabelText('새 계정 비밀번호') as HTMLInputElement;fireEvent.click(screen.getByRole('button',{name:'계정 목록 새로고침'}));expect(old.value).toBe('');expect(screen.queryByLabelText('새 계정 비밀번호')).toBeNull();await act(async()=>resolve(page));expect(screen.getByRole('button',{name:'생성 변경안 작성'})).toBeTruthy();expect(screen.queryByLabelText('새 계정 비밀번호')).toBeNull();});
+it('drops local draft on scope replacement with reused old receipt',()=>{const view=render(<ClientAccountList initialPage={page} scopeToken="old"/>);start();const old=screen.getByLabelText('새 계정 비밀번호') as HTMLInputElement;view.rerender(<ClientAccountList initialPage={page} scopeToken="new"/>);expect(old.value).toBe('');expect(screen.queryByRole('button',{name:'생성 변경안 작성'})).toBeNull();});
