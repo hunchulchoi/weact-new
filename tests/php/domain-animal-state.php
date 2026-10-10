@@ -6,6 +6,12 @@ namespace Weact {
             if($GLOBALS['deny'])return new \WP_Error('AUTH_REQUIRED','',['status'=>401]);
             return ['actor'=>['id'=>$GLOBALS['actor'],'label'=>'fixture'],'expiresAt'=>time()*1000+60000,'restNonce'=>'private'];
         }
+        public static function menuPermission(string $operation): true|\WP_Error {
+            $GLOBALS['menuCalls'][]=$operation;
+            if($GLOBALS['menuUnavailable'])return new \WP_Error('SOURCE_UNAVAILABLE','',['status'=>503]);
+            if($GLOBALS['menuDenied'] || ($GLOBALS['menuRevokeAt']>0&&count($GLOBALS['menuCalls'])>=$GLOBALS['menuRevokeAt']))return new \WP_Error('FORBIDDEN','',['status'=>403]);
+            return true;
+        }
         public static function permission($request): true|\WP_Error {return true;}
         public static function detail(string $id): array|\WP_Error {
             $row=(new Repository($GLOBALS['wpdb']))->get($id);
@@ -55,6 +61,7 @@ final class StateDb {
             $this->active=false;$this->snapshot=null;
             if($this->failure==='commitLost')throw new RuntimeException('lost commit reply');
             if($this->failure==='postAuth')$GLOBALS['deny']=true;
+            if($this->failure==='postMenu')$GLOBALS['menuDenied']=true;
             if($this->failure==='postGrant')$GLOBALS['meta']['_weact_next_animal_state_grant']=[];
             return 0;
         }
@@ -69,7 +76,7 @@ final class StateDb {
     }
     public function get_row($sql,$format=ARRAY_A){
         $this->last_error='';
-        if(str_contains($sql,'SELECT a.*'))return $this->row;
+        if(str_contains($sql,'SELECT a.*')){if($this->failure==='lockedMenu'&&str_contains($sql,'FOR UPDATE'))$GLOBALS['menuDenied']=true;return $this->row;}
         if(str_contains($sql,'option_name=')){
             preg_match("/option_name='([^']+)'/",$sql,$m);return isset($this->optionsRows[$m[1]])?['option_id'=>1,'option_value'=>$this->optionsRows[$m[1]]]:null;
         }
@@ -82,12 +89,13 @@ final class StateDb {
     }
     public function update($table,$data,$where){
         $this->last_error='';$this->log[]='UPDATE '.$table;
-        if($table===$this->options){if($this->failure==='receipt')return false;$this->optionsRows[$where['option_name']]=$data['option_value'];return 1;}
+        if($table===$this->options){if($this->failure==='receipt')return false;$this->optionsRows[$where['option_name']]=$data['option_value'];if($this->failure==='receiptMenu')$GLOBALS['menuDenied']=true;return 1;}
         if($this->failure==='dml')return false;
         $this->row=array_replace($this->row,$data);$this->row['species_code']='dog';
         foreach(['id','species_id','version','age_observed_months']as$key)if($this->row[$key]!==null)$this->row[$key]=(int)$this->row[$key];
         $this->row['is_hall_of_fame']=(bool)$this->row['is_hall_of_fame'];
         if($this->failure==='preservation')$this->row['sex']='female';
+        if($this->failure==='lateMenu')$GLOBALS['menuDenied']=true;
         if($this->failure==='lateGrant')$GLOBALS['meta']['_weact_next_animal_state_grant']=[];
         if($this->failure==='lateCookie')$_COOKIE[LOGGED_IN_COOKIE]='different';
         return 1;
@@ -99,7 +107,7 @@ $assertions=0;
 function check($condition,$name){global $assertions;$assertions++;if(!$condition){echo "FAIL $name\n";exit(1);}}
 function fixture(){
     global $wpdb,$run,$actor,$deny,$meta,$environment,$id;
-    unset($GLOBALS['fixtureLogin']);$_COOKIE[LOGGED_IN_COOKIE]='synthetic-cookie';$environment='staging';$run='22222222-2222-4222-8222-222222222222';$id='33333333-3333-4333-8333-333333333333';$actor=77;$deny=false;
+    unset($GLOBALS['fixtureLogin']);$_COOKIE[LOGGED_IN_COOKIE]='synthetic-cookie';$GLOBALS['menuDenied']=false;$GLOBALS['menuUnavailable']=false;$GLOBALS['menuRevokeAt']=0;$GLOBALS['menuCalls']=[];$environment='staging';$run='22222222-2222-4222-8222-222222222222';$id='33333333-3333-4333-8333-333333333333';$actor=77;$deny=false;
     putenv('WEACT_NEXT_CMS_BRIDGE_ENABLED=1');putenv('WEACT_NEXT_CMS_WRITE_SCOPE=fixture');putenv('WEACT_DATA_SCOPE=weact-new');
     $wpdb=new StateDb();$now=new DateTimeImmutable('2026-10-01',new DateTimeZone('UTC'));
     $wpdb->row=Weact\Animal::normalize(['public_id'=>$id,'slug'=>'nextcms-state-'.str_replace('-','',$run),'name'=>'합성 이름','species_code'=>'dog','sex'=>'unknown'],$now);
@@ -149,5 +157,12 @@ foreach(['method','query','type','duplicate','claimedActor']as$case){$input=fixt
 $input=fixture();$wpdb->failure='rollback';code(Weact\DomainAnimalStateMutation::apply($id,array_replace($input,['value'=>'closed'])),'SOURCE_UNAVAILABLE');
 // Both controlled classes load in native core: name-only fixture stays usable.
 $input=fixture();unset($wpdb->optionsRows[Weact\DomainAnimalStateMutation::optionName($id)]);$wpdb->row['slug']='nextcms-name-'.str_replace('-','',$run);$GLOBALS['fixtureLogin']='nextcms_animal_'.str_replace('-','',$run);$immutable=$wpdb->row;unset($immutable['name'],$immutable['version'],$immutable['updated_at']);ksort($immutable);$expiry=time()+600;$wpdb->optionsRows[Weact\DomainAnimalMutation::optionName($id)]=json_encode(['id'=>$id,'run'=>$run,'actor'=>77,'expiresAt'=>$expiry,'invariantHash'=>hash('sha256',serialize($immutable)),'receipts'=>[]]);$meta=['_weact_next_animal_fixture_run'=>[$run],'_weact_next_animal_name_grant'=>[['id'=>$id,'run'=>$run,'expiresAt'=>$expiry,'canEdit'=>true]]];$out=Weact\DomainAnimalMutation::apply($id,['version'=>1,'name'=>'이름만 수정','mutationId'=>$input['mutationId']]);check(is_array($out)&&$out['name']==='이름만 수정'&&$out['version']===2&&$out['canEdit']===true,'original name writer with state class loaded');$wpdb->optionsRows[Weact\DomainAnimalStateMutation::optionName($id)]='broken';$snapshot=[$wpdb->row,$wpdb->optionsRows,$wpdb->relations];code(Weact\DomainAnimalMutation::apply($id,['version'=>2,'name'=>'동시 소유 쓰기','mutationId'=>'55555555-5555-4555-8555-555555555555']),'SOURCE_UNAVAILABLE');check([$wpdb->row,$wpdb->optionsRows,$wpdb->relations]===$snapshot,'dual owner name write conserved');
+// Menu edit permission is independent of fixture grants and checked at every authority fence.
+$input=fixture();$GLOBALS['menuDenied']=true;check(Weact\DomainAnimalStateMutation::editable($wpdb->row)===['adoption'=>false,'application'=>false],'menu denied editable false');$snapshot=[$wpdb->row,$wpdb->optionsRows,$wpdb->relations];code(Weact\DomainAnimalStateMutation::apply($id,$input),'FORBIDDEN');check([$wpdb->row,$wpdb->optionsRows,$wpdb->relations]===$snapshot,'menu denied canonical preserved');check(!array_filter($wpdb->log,fn($q)=>preg_match('/^(UPDATE|INSERT|DELETE|COMMIT|START)/',$q)),'initial menu denied no transaction or DML');
+$input=fixture();$GLOBALS['menuUnavailable']=true;$snapshot=[$wpdb->row,$wpdb->optionsRows,$wpdb->relations];code(Weact\DomainAnimalStateMutation::apply($id,$input),'SOURCE_UNAVAILABLE');check([$wpdb->row,$wpdb->optionsRows,$wpdb->relations]===$snapshot,'menu SQL unavailable conserved');
+$input=fixture();$GLOBALS['menuRevokeAt']=2;check(Weact\DomainAnimalStateMutation::editable($wpdb->row)===['adoption'=>false,'application'=>false],'editable late menu denial');
+foreach(['lockedMenu','lateMenu','receiptMenu']as$failure){$input=fixture();$snapshot=[$wpdb->row,$wpdb->optionsRows,$wpdb->relations];$wpdb->failure=$failure;code(Weact\DomainAnimalStateMutation::apply($id,$input),'FORBIDDEN');check([$wpdb->row,$wpdb->optionsRows,$wpdb->relations]===$snapshot,'menu revoke rollback '.$failure);check(!$wpdb->active,'menu revoke transaction closed '.$failure);if($failure==='lockedMenu')check(!array_filter($wpdb->log,fn($q)=>preg_match('/^(UPDATE|INSERT|DELETE|COMMIT)/',$q)),'locked menu denied preDML');}
+$input=fixture();check(is_array(Weact\DomainAnimalStateMutation::apply($id,$input)),'menu approved original success');$snapshot=[$wpdb->row,$wpdb->optionsRows,$wpdb->relations];$wpdb->log=[];$GLOBALS['menuDenied']=true;code(Weact\DomainAnimalStateMutation::apply($id,$input),'FORBIDDEN');check([$wpdb->row,$wpdb->optionsRows,$wpdb->relations]===$snapshot,'revoked replay snapshot retained');check(!array_filter($wpdb->log,fn($q)=>preg_match('/^(UPDATE|INSERT|DELETE|COMMIT|START)/',$q)),'revoked replay no transaction DML');
+$input=fixture();$wpdb->failure='postMenu';code(Weact\DomainAnimalStateMutation::apply($id,$input),'FORBIDDEN');check($wpdb->row['version']===2,'postcommit menu denial no compensation');check($GLOBALS['menuCalls']!==[]&&!array_filter($GLOBALS['menuCalls'],fn($op)=>$op!=='edit'),'writer requests exact edit policy');
 echo "native animal state contract assertions passed: $assertions assertions\n";
 }

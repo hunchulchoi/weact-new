@@ -13,6 +13,9 @@ describe('native developer permission matrix read contract',()=>{
   expect(clientPermissionsValue(p,7)).toEqual(p);
  });
  it('uses the actual nine content resources and accepts empty clients',()=>{expect(CLIENT_PERMISSION_RESOURCES).toHaveLength(9);expect(clientPermissionsValue({...page(),clients:[]},7).clients).toEqual([]);});
+ it.each([false,true])('rejects developer actor in client-only cohort, disabled=%s',disabled=>{
+  const p={...page(),clients:[{...client(7),disabled}]};expect(()=>clientPermissionsValue(p,7)).toThrow('Invalid client permissions');
+ });
  it('returns independent arrays without retaining unknown or secret fields',()=>{const p=page();const result=clientPermissionsValue(p,7);p.clients[0]!.label='changed';expect(result.clients[0]!.label).toBe('관리자');expect(result).not.toBe(p);});
  it.each(['actor','version','canEdit','resources','clients'])('rejects missing %s',key=>{const p:Record<string,unknown>=page();delete p[key];expect(()=>clientPermissionsValue(p,7)).toThrow();});
  it.each([{role:'developer'},{restNonce:'private'},{canEdit:true},{version:'1'},{version:'sha256:'+'A'.repeat(64)},{actor:{id:8,label:'다른 사람'}}])('rejects unknown fields/authority mismatch %#',patch=>expect(()=>clientPermissionsValue({...page(),...patch},7)).toThrow());
@@ -32,8 +35,8 @@ describe('native developer permission matrix read contract',()=>{
   for(const label of ['x'.repeat(251),'bad\nlabel','\ud800'])expect(()=>clientPermissionsValue({...page(),actor:{id:7,label}},7)).toThrow();
  });
  it('supports max1000 exact rows and fails rather than truncating1001',()=>{
-  const clients=Array.from({length:1000},(_,i)=>client(i+1));expect(clientPermissionsValue({...page(),clients},7).clients).toHaveLength(1000);
-  expect(()=>clientPermissionsValue({...page(),clients:[...clients,client(1001)]},7)).toThrow();
+  const clients=Array.from({length:1000},(_,i)=>client(i+8));expect(clientPermissionsValue({...page(),clients},7).clients).toHaveLength(1000);
+  expect(()=>clientPermissionsValue({...page(),clients:[...clients,client(1008)]},7)).toThrow();
  });
  it.each(['{"id":1,"id":2}','{"id":1,"\\u0069d":2}','{"id":1.0}','{"id":1e0}','{"id":9007199254740992}','\ufeff{}','{}{}'])('strict JSON rejects malformed/ambiguous numeric wire %s',raw=>expect(()=>clientPermissionsJson(bytes(raw))).toThrow());
  it('does not mistake numeric JSON-looking label strings for tokens',()=>expect(clientPermissionsJson(bytes('{"label":"1e0 \\"id\\":1.0","id":7}'))).toEqual({label:'1e0 "id":1.0',id:7}));

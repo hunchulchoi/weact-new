@@ -51,7 +51,7 @@ final class RestApi
             return rest_ensure_response(self::repo()->publicAnimal($row));
         }]);
         register_rest_route('weact/v1','/manage/animals(?:/(?P<uuid>[0-9a-fA-F-]{36}))?',[
-            'methods'=>'POST','permission_callback'=>function(){ return current_user_can('weact_manage')?true:new \WP_Error('weact_forbidden','접근 권한이 없습니다.',['status'=>is_user_logged_in()?403:401]); },
+            'methods'=>'POST','permission_callback'=>[self::class,'managePermission'],
             'callback'=>function($request){ return self::run(function()use($request){
                 $body=$request->get_json_params()??$request->get_body_params();
                 $input=$body['animal']??$body;
@@ -69,9 +69,14 @@ final class RestApi
             }); }
         ]);
     }
-    public static function managePermission()
+    public static function managePermission($request=null)
     {
-        return current_user_can('weact_manage')?true:new \WP_Error('weact_forbidden','접근 권한이 없습니다.',['status'=>is_user_logged_in()?403:401]);
+        if(!is_object($request) || !method_exists($request,'get_method') || !method_exists($request,'get_url_params') || !method_exists($request,'get_route'))return new \WP_Error('weact_forbidden','접근 권한이 없습니다.',['status'=>403]);
+        $method=$request->get_method();$route=$request->get_route();$url=$request->get_url_params();
+        if(!is_string($route) || !is_array($url))return new \WP_Error('weact_forbidden','접근 권한이 없습니다.',['status'=>403]);
+        $collection=$route==='/weact/v1/manage/animals';
+        $operation=match($method){'GET','HEAD'=>'view','PUT'=>'edit','POST'=>$collection && !isset($url['uuid'])?'create':'edit',default=>null};
+        return $operation===null?new \WP_Error('weact_forbidden','접근 권한이 없습니다.',['status'=>403]):DomainAnimalBridge::menuPermission($operation);
     }
     private static function media(): Media { global $wpdb;return new Media($wpdb,new Storage()); }
     private static function manageMediaRoutes(): void

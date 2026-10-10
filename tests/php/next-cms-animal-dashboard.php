@@ -6,7 +6,7 @@ namespace {
     class WP_User {public array $roles=['weact_operator'];public array $allcaps=['weact_manage'=>true];}
     class WP_REST_Response {public function __construct(public mixed $data,public int $status=200,public array $headers=[]){}public function header($key,$value){$this->headers[$key]=$value;}}
     function get_current_user_id(){return$GLOBALS['state']['actor'];}function clean_user_cache($id){}function wp_cache_delete($id,$group){}function wp_set_current_user($id){$GLOBALS['state']['actor']=$id;}
-    function get_user_meta($id,$key,$single){return$GLOBALS['state']['disabled']?'1':'';}function current_user_can($cap){return$GLOBALS['state']['manage'];}function weact_role(){return$GLOBALS['state']['role'];}
+    function get_user_meta($id,$key,$single){$value=$key==='_weact_client_disabled'?($GLOBALS['state']['disabled']?'1':null):($GLOBALS['state']['menuPolicy']??null);return $single?($value??''):($value===null?[]:[$value]);}function current_user_can($cap){return$GLOBALS['state']['manage'];}function weact_role(){return$GLOBALS['state']['role'];}
     function get_userdata($id){if($GLOBALS['state']['userMissing'])return false;$user=new WP_User();$user->roles=$GLOBALS['state']['roles'];$user->allcaps=['weact_manage'=>$GLOBALS['state']['manage'],'extra'=>$GLOBALS['state']['extra']];return$user;}
     function wp_verify_nonce($nonce,$action){return$nonce==='validnonce';}function add_action($hook,$callback){$GLOBALS['actions'][$hook][]=$callback;}function add_filter($hook,$callback,$priority=10,$args=1){$GLOBALS['filters'][$hook][]=$callback;}function register_rest_route($namespace,$route,$options){$GLOBALS['routes'][$route]=$options;}
     final class DashboardDb {

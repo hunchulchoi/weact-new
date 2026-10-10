@@ -36,9 +36,34 @@ final class DomainAnimalBridge
         $actor=get_current_user_id();if($actor>0){clean_user_cache($actor);wp_cache_delete($actor,'user_meta');}
         $value=CmsLogout::session();if($value instanceof \WP_Error)return$value;
         $id=$value['actor']['id'];clean_user_cache($id);wp_cache_delete($id,'user_meta');wp_set_current_user(0);wp_set_current_user($id);
-        if(get_user_meta($id,'_weact_client_disabled',true)==='1')return self::error('AUTH_REQUIRED',401);
-        if(!current_user_can('weact_manage') || !in_array(weact_role(),['operator','admin'],true))return self::error('FORBIDDEN',403);
+        $allowed=self::menuPermission('view');if($allowed instanceof \WP_Error)return$allowed;
         return$value;
+    }
+    /** Personal adoption-menu policy applies to Next and every native manage route. */
+    public static function menuPermission(string $operation): true|\WP_Error
+    {
+        if(!in_array($operation,['view','create','edit','delete'],true))return self::error('FORBIDDEN',403);
+        try{
+            $id=get_current_user_id();if($id<1)return self::error('AUTH_REQUIRED',401);
+            clean_user_cache($id);wp_cache_delete($id,'user_meta');wp_set_current_user(0);wp_set_current_user($id);
+            $user=get_userdata($id);if(!$user instanceof \WP_User)return self::error('SOURCE_UNAVAILABLE',503);
+            global $wpdb;
+            $metadata=static function(string $key)use($id,$wpdb){
+                $rows=get_user_meta($id,$key,false);
+                if(($wpdb->last_error??'')!=='' || !is_array($rows) || !array_is_list($rows) || count($rows)>1)throw new \RuntimeException('Animal policy unavailable');
+                return$rows[0]??null;
+            };
+            $disabled=$metadata('_weact_client_disabled');
+            if(!in_array($disabled,[null,'','0','1'],true))throw new \RuntimeException('Animal account unavailable');
+            if($disabled==='1')return self::error('AUTH_REQUIRED',401);
+            if(!current_user_can('weact_manage') || !in_array(weact_role(),['operator','admin'],true))return self::error('FORBIDDEN',403);
+            $raw=$metadata('_weact_client_permissions');
+            if($raw===null || $raw==='')return in_array('weact_client',(array)$user->roles,true)?self::error('FORBIDDEN',403):true;
+            if(!is_array($raw) || ($raw['version']??null)!==1 || !is_array($raw['resources']??[]) || count($raw)>16 || count($raw['resources']??[])>100 || strlen(serialize($raw))>65536)throw new \RuntimeException('Animal policy unavailable');
+            $flags=$raw['resources']['adopt']??[];if(!is_array($flags))throw new \RuntimeException('Animal policy unavailable');
+            foreach(['view','create','edit','delete']as$op)if(array_key_exists($op,$flags) && !is_bool($flags[$op]))throw new \RuntimeException('Animal policy unavailable');
+            return ($flags['view']??null)===true && ($operation==='view' || ($flags[$operation]??null)===true)?true:self::error('FORBIDDEN',403);
+        }catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
     }
     public static function permission($request): true|\WP_Error {$value=self::session();if($value instanceof \WP_Error)return$value;$nonce=$request->get_header('x_wp_nonce');return is_string($nonce) && wp_verify_nonce($nonce,'wp_rest')?true:self::error('AUTH_REQUIRED',401);}
     private static function authority(array $session): array {$user=get_userdata($session['actor']['id']);if(!$user instanceof \WP_User)throw new \RuntimeException();return ['id'=>$session['actor']['id'],'role'=>weact_role(),'roles'=>$user->roles,'caps'=>$user->allcaps];}

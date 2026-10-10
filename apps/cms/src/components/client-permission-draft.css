@@ -1,0 +1,14 @@
+.client-permission-draft{color:#233b36;min-width:0;max-width:960px;overflow-wrap:anywhere}
+.client-permission-draft h2{font-size:1.4rem;line-height:1.5}
+.client-permission-draft__menus{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.client-permission-draft fieldset{border:1px solid #cddbd6;border-radius:12px;padding:12px;min-width:0;margin:0 0 16px}
+.client-permission-draft legend{font-weight:700;color:#146d63;padding:0 6px}
+.client-permission-draft label{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-right:16px;cursor:pointer}
+.client-permission-draft input{accent-color:#146d63;width:20px;height:20px;flex-shrink:0}
+.client-permission-draft fieldset span{display:inline-block;margin-right:16px;line-height:44px;color:#586a65}
+.client-permission-draft__actions{display:flex;flex-wrap:wrap;gap:12px}
+.client-permission-draft button{min-height:44px;padding:10px 20px;border:1px solid #146d63;border-radius:8px;color:#146d63;background:white;font:inherit;cursor:pointer}
+.client-permission-draft button:last-child{background:#146d63;color:white}
+.client-permission-draft button:disabled{opacity:.55;cursor:default}
+.client-permission-draft :focus-visible{outline:3px solid #146d63;outline-offset:3px}
+@media(max-width:500px){.client-permission-draft__menus{grid-template-columns:minmax(0,1fr)}.client-permission-draft__actions button{width:100%}}

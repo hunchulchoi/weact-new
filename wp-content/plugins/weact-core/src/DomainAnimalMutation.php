@@ -72,6 +72,8 @@ final class DomainAnimalMutation
     private static function authority(): array
     {
         $session=DomainAnimalBridge::session();if($session instanceof \WP_Error)throw new DomainAnimalMutationDenied($session);
+        // Fixture ownership never substitutes for current adoption-menu edit authority.
+        $permission=DomainAnimalBridge::menuPermission('edit');if($permission instanceof \WP_Error)throw new DomainAnimalMutationDenied($permission);
         $actor=$session['actor']['id'];$user=get_userdata($actor);if(!$user instanceof \WP_User)self::deny('AUTH_REQUIRED',401);
         return ['id'=>$actor,'role'=>weact_role(),'roles'=>$user->roles,'caps'=>$user->allcaps,
             'cookie'=>defined('LOGGED_IN_COOKIE')?hash('sha256',(string)($_COOKIE[LOGGED_IN_COOKIE]??'')):null];

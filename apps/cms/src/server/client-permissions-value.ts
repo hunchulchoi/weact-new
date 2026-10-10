@@ -34,7 +34,7 @@ export function clientPermissionsValue(value:unknown,actorId:number):ClientPermi
  if(!Array.isArray(row.clients)||row.clients.length>1000)invalid();let previousId=0;
  const clients=row.clients.map(value=>{
   const c=record(value,['id','label','disabled','resources','accounts']),accounts=record(c.accounts,['create','delete']);
-  if(!clientPermissionId(c.id)||c.id<=previousId||typeof c.disabled!=='boolean'||typeof accounts.create!=='boolean'||typeof accounts.delete!=='boolean')invalid();previousId=c.id;
+  if(!clientPermissionId(c.id)||c.id===actor.id||c.id<=previousId||typeof c.disabled!=='boolean'||typeof accounts.create!=='boolean'||typeof accounts.delete!=='boolean')invalid();previousId=c.id;
   const cr=resourceArray(c.resources).map((value,index)=>{const r=record(value,['id','operations']),id=CLIENT_PERMISSION_RESOURCES[index]!;if(r.id!==id)invalid();return{id,operations:operations(r.operations,id,false)};});
   return{id:c.id,label:clientPermissionLabel(c.label),disabled:c.disabled,resources:cr,accounts:{create:accounts.create,delete:accounts.delete}};
  });

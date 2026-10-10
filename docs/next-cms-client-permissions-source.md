@@ -15,6 +15,8 @@ native permissions mode는 명시적인 `weact_manage_client_policies === true`�
 
 `ClientPermissionsPage` exact 5 fields는 actor `{id,label}`, SHA256 형식 version, `canEdit:false`, resources, clients이다. resources는 실제 native 순서의 9개이며 `{id,label,type,operations}`. clients는 native client-only cohort의 ID 오름차순 최대 1000개이며 `{id,label,disabled,resources,accounts}`. 클라이언트 resources는 `{id,operations}`만, accounts는 독립 create/delete boolean만 포함한다. 이메일/login/roles/capabilities/raw policy/token/임의 URL을 추가하면 거절한다.
 
+CP303: permissions mode의 native actor는 non-client developer이고 대상 cohort는 exact weact_client이므로 actor ID가 clients 안에 포함된 응답은 모순된 receipt로 거절한다. 대상이 disabled인지와 무관하게 전체 응답을 닫으며, 이 검증으로 actor의 역할이나 권한을 새로 추정·부여하지 않는다. accounts mode의 별도 계약은 바꾸지 않는다.
+
 operations는 저장 설정의 `allow`/`deny`/`unset`/`na`를 구별한다. catalog 기본은 unset, 고정 안내 페이지의 create/delete는 N/A이다. client view deny와 edit allow가 함께 있으면 저장 원문 그대로 보여준다. 이것은 실행 가능한 edit 권한이 아니며 기존 native 정책은 view 거부를 우선한다. 계정 위임 boolean도 메뉴·개발자 권한으로 승격시키지 않는다.
 
 version은 native 전체 snapshot의 read digest이며 새로운 저장 CAS/영구 permission epoch를 만들지 않는다. 빈 cohort는 합법적인 실제 결과이고, 최대치를 넘으면 조용히 자르지 않고 실패한다. label은 실제 WP display_name 범위를 유지하는 최대 250 Unicode scalar/1000 UTF8 bytes, ASCII control/DEL 및 malformed Unicode 거절이다. 빈 원문 label은 보존하며 UI 접근성 이름은 계정 ID로 보완할 수 있다.
@@ -36,3 +38,5 @@ version은 native 전체 snapshot의 read digest이며 새로운 저장 CAS/영�
 증거: `artifacts/next-cms-cp291-client-permissions-{red,green,related-green,typescript}.log`.
 
 최종 검증: 신규 value/source 64개 PASS, UI 포함 관련 7개 파일 158개 PASS, 전체 TypeScript 검사 exit 0.
+
+CP303 후속 TDD 증거: `artifacts/next-cms-cp303-client-permissions-actor-{red,green,related-green,typescript}.log`. actor-in-clients의 enabled/disabled 두 case가 실제 RED 이후 GREEN이다. value 35 tests 및 source/shared HTTP/entry 관련 4 suites 91 tests 통과, 전체 TypeScript 검사 exit 0. 최대1000 정상 cohort fixture는 developer actor를 제외하는 실제 native 계약을 유지하며 overflow 거절을 그대로 검증한다.
