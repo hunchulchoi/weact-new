@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Weact;
 
-/** Current, overlapping administrative counts; no public-tab or event-history aggregation. */
+/** Current, overlapping administrative counts, including existing public available-tab membership. */
 final class DomainAnimalDashboard
 {
     private static function error(string $code,int $status): \WP_Error {return new \WP_Error($code,'개체 현황을 불러올 수 없습니다.',['status'=>$status]);}
@@ -28,12 +28,13 @@ final class DomainAnimalDashboard
             $prefix=$wpdb->prefix.'weact_';$where='a.deleted_at IS NULL';
             if($before['role']==='operator')$where.=" AND a.protection_status<>'deceased'";
             elseif($before['role']!=='admin')return self::error('FORBIDDEN',403);
-            $row=$wpdb->get_row("SELECT COUNT(*) AS total, COALESCE(SUM(a.protection_status='in_care'),0) AS inCare, COALESCE(SUM(a.adoption_status='adopted'),0) AS adopted, COALESCE(SUM(a.application_status='under_review'),0) AS underReview FROM {$prefix}animals a JOIN {$prefix}species s ON s.id=a.species_id WHERE $where",ARRAY_A);
+            $recruiting=Policy::publicTabWhere('available','a');
+            $row=$wpdb->get_row("SELECT COUNT(*) AS total, COALESCE(SUM(a.protection_status='in_care'),0) AS inCare, COALESCE(SUM(a.adoption_status='adopted'),0) AS adopted, COALESCE(SUM(a.application_status='under_review'),0) AS underReview, COALESCE(SUM($recruiting),0) AS recruiting FROM {$prefix}animals a JOIN {$prefix}species s ON s.id=a.species_id WHERE $where",ARRAY_A);
             // Inspect the aggregate's own error before session refresh can run another query.
             if(($wpdb->last_error??'')!=='' || !is_array($row))throw new \RuntimeException();
-            $keys=array_keys($row);sort($keys);if($keys!==['adopted','inCare','total','underReview'])throw new \RuntimeException();
-            $counts=[];foreach(['total','inCare','adopted','underReview']as$key)$counts[$key]=self::count($row[$key]);
-            foreach(['inCare','adopted','underReview']as$key)if($counts[$key]>$counts['total'])throw new \RuntimeException();
+            $keys=array_keys($row);sort($keys);if($keys!==['adopted','inCare','recruiting','total','underReview'])throw new \RuntimeException();
+            $counts=[];foreach(['total','inCare','adopted','underReview','recruiting']as$key)$counts[$key]=self::count($row[$key]);
+            foreach(['inCare','adopted','underReview','recruiting']as$key)if($counts[$key]>$counts['total'])throw new \RuntimeException();
             $current=DomainAnimalBridge::session();if($current instanceof \WP_Error)return$current;
             if(self::authority($current)!==$before)return self::error('FORBIDDEN',403);
             return ['counts'=>$counts,'asOf'=>gmdate('Y-m-d\TH:i:s\Z')];

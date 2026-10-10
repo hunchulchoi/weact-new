@@ -1,0 +1,16 @@
+// @vitest-environment node
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {CmsDashboardSource} from '@/server/dashboard-source';
+import {dashboardCookie,dashboardCounts,dashboardEnvironment,dashboardFetch,dashboardOrigin,dashboardTime} from './dashboard-fixtures';
+beforeEach(()=>{for(const[k,v]of Object.entries(dashboardEnvironment))vi.stubEnv(k,v);});
+afterEach(()=>{vi.unstubAllEnvs();vi.useRealTimers();});
+const body=(recruiting:unknown)=>JSON.stringify({counts:{...dashboardCounts,recruiting},asOf:dashboardTime});
+describe('optional canonical recruiting dashboard count',()=>{
+ it.each([0,1,10])('preserves valid recruiting %s from the native shared public-tab count',async recruiting=>{const f=dashboardFetch({summaryBody:body(recruiting)}),dto=await new CmsDashboardSource(dashboardOrigin,f).load(dashboardCookie);expect(dto.animals).toEqual({status:'ready',counts:{...dashboardCounts,recruiting},asOf:dashboardTime});expect(f.mock.calls.filter(([u])=>u.includes('weact_animal_session'))).toHaveLength(2);});
+ it('keeps the four-field legacy shape without inventing a zero',async()=>{const dto=await new CmsDashboardSource(dashboardOrigin,dashboardFetch()).load(dashboardCookie);expect(dto.animals?.status).toBe('ready');if(dto.animals?.status==='ready')expect(Object.hasOwn(dto.animals.counts,'recruiting')).toBe(false);});
+ it.each([null,false,'1',[],{},-1,11,9007199254740992])('marks invalid recruiting %j unavailable without exposing its source value',async recruiting=>{const dto=await new CmsDashboardSource(dashboardOrigin,dashboardFetch({summaryBody:body(recruiting)})).load(dashboardCookie);expect(dto.animals).toEqual({status:'unavailable'});});
+ it.each(['1.0','1e0','1E0','1e+0','-0'])('rejects noncanonical recruiting integer token %s',async recruiting=>{const raw='{"counts":{"total":10,"inCare":7,"adopted":3,"underReview":2,"recruiting":'+recruiting+'},"asOf":"'+dashboardTime+'"}';expect((await new CmsDashboardSource(dashboardOrigin,dashboardFetch({summaryBody:raw})).load(dashboardCookie)).animals).toEqual({status:'unavailable'});});
+ it('supports exact safe integer upper bound',async()=>{const counts={total:9007199254740991,inCare:0,adopted:0,underReview:0,recruiting:9007199254740991};const dto=await new CmsDashboardSource(dashboardOrigin,dashboardFetch({summaryBody:JSON.stringify({counts,asOf:dashboardTime})})).load(dashboardCookie);expect(dto.animals).toEqual({status:'ready',counts,asOf:dashboardTime});});
+ it.each(['{"counts":{"total":10,"inCare":7,"adopted":3,"underReview":2,"recruiting":1,"\\u0072ecruiting":2},"asOf":"'+dashboardTime+'"}',JSON.stringify({counts:{...dashboardCounts,recruiting:1,private_count:7},asOf:dashboardTime}),JSON.stringify({counts:{total:10,inCare:7,adopted:3,recruiting:1},asOf:dashboardTime})])('rejects duplicate or unexpected/missing fields %#',async raw=>{expect((await new CmsDashboardSource(dashboardOrigin,dashboardFetch({summaryBody:raw})).load(dashboardCookie)).animals).toEqual({status:'unavailable'});});
+ it.each([401,403])('discards recruiting count when final animal authority is lost %s',async status=>{await expect(new CmsDashboardSource(dashboardOrigin,dashboardFetch({summaryBody:body(1),lateAnimal:status})).load(dashboardCookie)).rejects.toMatchObject({status});});
+});

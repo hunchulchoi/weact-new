@@ -20,8 +20,8 @@ final class NextCmsAnimalDashboardFixture
         self::check(is_string($cookie) && $cookie!=='' && strlen($cookie)<=4096);return$cookie;
     }
     private static function counts($row): array {
-        self::check(is_array($row) && array_keys($row)===['total','inCare','adopted','underReview']);$out=[];
-        foreach($row as$key=>$value)$out[$key]=self::integer($value);foreach(['inCare','adopted','underReview']as$key)self::check($out[$key]<=$out['total']);return$out;
+        self::check(is_array($row) && array_keys($row)===['total','inCare','adopted','underReview','recruiting']);$out=[];
+        foreach($row as$key=>$value)$out[$key]=self::integer($value);foreach(['inCare','adopted','underReview','recruiting']as$key)self::check($out[$key]<=$out['total']);return$out;
     }
     private static function verify(): array {
         global $wpdb;self::$phase='ownership';self::closed();$compact=str_replace('-','',self::$run);$login='nextcms_animal_'.$compact;
@@ -48,7 +48,7 @@ final class NextCmsAnimalDashboardFixture
         $_COOKIE[LOGGED_IN_COOKIE]=$cookie;self::fresh($user->ID);self::check(Weact\DomainAnimalBridge::session()['actor']['id']===$user->ID && weact_role()==='operator');
         self::$phase='parity';
         // Independent COUNT(CASE...) aggregate, not the production SUM expression.
-        $prefix=$wpdb->prefix.'weact_';$expected=self::counts(self::checked($wpdb->get_row("SELECT COUNT(*) AS total, COUNT(CASE WHEN a.protection_status='in_care' THEN 1 END) AS inCare, COUNT(CASE WHEN a.adoption_status='adopted' THEN 1 END) AS adopted, COUNT(CASE WHEN a.application_status='under_review' THEN 1 END) AS underReview FROM {$prefix}animals a JOIN {$prefix}species s ON s.id=a.species_id WHERE a.deleted_at IS NULL AND a.protection_status<>'deceased'",ARRAY_A)));
+        $prefix=$wpdb->prefix.'weact_';$recruiting=Weact\Policy::publicTabWhere('available','a');$expected=self::counts(self::checked($wpdb->get_row("SELECT COUNT(*) AS total, COUNT(CASE WHEN a.protection_status='in_care' THEN 1 END) AS inCare, COUNT(CASE WHEN a.adoption_status='adopted' THEN 1 END) AS adopted, COUNT(CASE WHEN a.application_status='under_review' THEN 1 END) AS underReview, COUNT(CASE WHEN $recruiting THEN 1 END) AS recruiting FROM {$prefix}animals a JOIN {$prefix}species s ON s.id=a.species_id WHERE a.deleted_at IS NULL AND a.protection_status<>'deceased'",ARRAY_A)));
         $aggregate=0;$writes=0;$filter=static function($sql)use(&$aggregate,&$writes,$prefix){
             if(str_starts_with($sql,'SELECT COUNT(*) AS total, COALESCE(SUM(') && str_contains($sql,"FROM {$prefix}animals a JOIN {$prefix}species s"))++$aggregate;
             if(preg_match('/^\s*(?:INSERT|UPDATE|DELETE|REPLACE|CREATE|ALTER|DROP)\b/i',$sql))++$writes;return$sql;

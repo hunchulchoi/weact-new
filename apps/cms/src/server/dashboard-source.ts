@@ -10,7 +10,7 @@ import {animalRecord} from './animal-value';
 import {utcSeconds} from './visibility-input';
 import {dashboardSelection} from './dashboard-selection';
 type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
-const COUNT_KEYS=['total','inCare','adopted','underReview'] as const;
+const COUNT_KEYS=['total','inCare','adopted','underReview','recruiting'] as const;
 const MAX_BYTES=16384;
 const unavailable=()=>new CmsSourceError('SOURCE_UNAVAILABLE',503);
 const safe=(error:unknown)=>error instanceof CmsSourceError?error:unavailable();
@@ -24,11 +24,13 @@ function summaryValue(bytes:Uint8Array):AnimalDashboardSummary{
   if(text[next]!==':')continue;const key=JSON.parse(text.slice(start,i+1)) as string;
   if(COUNT_KEYS.includes(key as typeof COUNT_KEYS[number])&&!/^[ \t\r\n]*(?:0|[1-9][0-9]*)[ \t\r\n]*(?=[,}])/.test(text.slice(next+1)))throw unavailable();
  }
- const row=animalRecord(raw,['counts','asOf']),counts=animalRecord(row.counts,[...COUNT_KEYS]);
- for(const key of COUNT_KEYS)if(!Number.isSafeInteger(counts[key])||(counts[key] as number)<0)throw unavailable();
- if(COUNT_KEYS.slice(1).some(key=>(counts[key] as number)>(counts.total as number)))throw unavailable();
+ const row=animalRecord(raw,['counts','asOf']);
+ const hasRecruiting=row.counts!==null&&typeof row.counts==='object'&&Object.hasOwn(row.counts,'recruiting');
+ const keys=hasRecruiting?[...COUNT_KEYS]:COUNT_KEYS.slice(0,4),counts=animalRecord(row.counts,keys);
+ for(const key of keys)if(!Number.isSafeInteger(counts[key])||(counts[key] as number)<0)throw unavailable();
+ if(keys.slice(1).some(key=>(counts[key] as number)>(counts.total as number)))throw unavailable();
  const asOf=utcSeconds(row.asOf);if(asOf.startsWith('0000-'))throw unavailable();
- return {counts:{total:counts.total as number,inCare:counts.inCare as number,adopted:counts.adopted as number,underReview:counts.underReview as number},asOf};
+ return {counts:{total:counts.total as number,inCare:counts.inCare as number,adopted:counts.adopted as number,underReview:counts.underReview as number,...(hasRecruiting?{recruiting:counts.recruiting as number}:{})},asOf};
 }
 /** Read-only aggregation of independently authorized CMS and animal sources. */
 export class CmsDashboardSource{
