@@ -2,6 +2,7 @@ import 'server-only';
 import { loadConfig } from './config';
 import { CmsSourceError, WordPressSource } from './wordpress-source';
 import type { CmsFilters } from '@/contracts/cms';
+import {readCmsRequestBody} from './cms-request-body';
 const HEADERS = { 'Cache-Control': 'private, no-store', Vary: 'Cookie', 'X-Content-Type-Options': 'nosniff' };
 function integer(value: string | null, fallback: number) {
   if (value === null) return fallback;
@@ -30,12 +31,7 @@ export async function cmsRequest(request: Request, mutation = false): Promise<Re
       queryParams(url, []);
       if (!['/api/cms/save','/api/cms/create','/api/cms/restore','/api/cms/trash','/api/cms/untrash','/api/cms/visibility'].includes(url.pathname) || request.method !== 'POST') throw new CmsSourceError('NOT_FOUND',404);
       if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') ?? '')) throw new CmsSourceError('INVALID_REQUEST',400);
-      const reader = request.body?.getReader(); if (!reader) throw new CmsSourceError('INVALID_REQUEST',400);
-      const chunks:Uint8Array[]=[]; let size=0;
-      try { while(true){const r=await reader.read();if(r.done)break;size+=r.value.byteLength;if(size>3*1024*1024)throw new CmsSourceError('INVALID_REQUEST',400);chunks.push(r.value);} }
-      finally { await reader.cancel();reader.releaseLock(); }
-      const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
-      let input;try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));}catch{throw new CmsSourceError('INVALID_REQUEST',400);}
+      const input=await readCmsRequestBody(request);
       const mutations={create:()=>source.create(input,session),restore:()=>source.restore(input,session),trash:()=>source.trash(input,session),untrash:()=>source.untrash(input,session),visibility:()=>source.visibility(input,session),save:()=>source.save(input,session)};
       const name=url.pathname.slice('/api/cms/'.length) as keyof typeof mutations;
       return Response.json(await mutations[name](),{headers:HEADERS});

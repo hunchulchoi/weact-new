@@ -1,0 +1,17 @@
+// @vitest-environment node
+import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
+import {cmsRequest} from '../src/server/cms-http';
+import {nameEnvironment,nameCookie} from './animal-name-fixtures';
+const version='sha256:'+'a'.repeat(64);
+const input={id:'wp:17',resource:'stories.rescue',version,title:'제목',html:'<p>내용</p>',category:'rescue',intent:'save',mutationId:'b1421946-9047-4c01-b648-994433365967'};
+function request(body:BodyInit,path='save'){return new Request('http://127.0.0.1:18082/api/cms/'+path,{method:'POST',headers:{Cookie:nameCookie,Origin:'http://127.0.0.1:18082','Content-Type':'application/json'},body});}
+function authenticate(){return vi.fn(async()=>Response.json({actor:{id:7,label:'운영자'},restNonce:'abc1234567',expiresAt:Date.now()+300000}));}
+function privateResponse(response:Response){expect(response.headers.get('Cache-Control')).toBe('private, no-store');expect(response.headers.get('Vary')).toBe('Cookie');expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');expect(response.headers.get('Set-Cookie')).toBeNull();}
+beforeEach(()=>{for(const [k,v] of Object.entries(nameEnvironment))vi.stubEnv(k,v);});
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();vi.unstubAllEnvs();});
+describe('common CMS mutation body qualification',()=>{
+ it.each(['save','create','restore','trash','untrash','visibility'])('refuses duplicate root JSON before dispatching %s',async path=>{const fetcher=authenticate();vi.stubGlobal('fetch',fetcher);const response=await cmsRequest(request(JSON.stringify(input).replace('"title":"제목"','"title":"처음","\\u0074itle":"제목"'),path),true);expect(response.status).toBe(400);privateResponse(response);expect(fetcher).toHaveBeenCalledTimes(1);});
+ it('refuses nested duplicate mutation identity before any native save',async()=>{const fetcher=authenticate();vi.stubGlobal('fetch',fetcher);const req=request(JSON.stringify(input).slice(0,-1)+',"featuredMedia":{"id":"first","id":"second"}}');const response=await cmsRequest(req,true);expect(response.status).toBe(400);privateResponse(response);expect(fetcher).toHaveBeenCalledTimes(1);});
+ it('ends a stalled body after successful auth and does not await cancel',async()=>{vi.useFakeTimers();const fetcher=authenticate();vi.stubGlobal('fetch',fetcher);const cancel=vi.fn(()=>new Promise<void>(()=>{})),stream=new ReadableStream<Uint8Array>({pull:()=>new Promise<void>(()=>{}),cancel});const req=new Request('http://127.0.0.1:18082/api/cms/save',{method:'POST',headers:{Cookie:nameCookie,Origin:'http://127.0.0.1:18082','Content-Type':'application/json'},body:stream,duplex:'half'} as RequestInit);const pending=cmsRequest(req,true);await vi.advanceTimersByTimeAsync(5000);const response=await pending;expect(response.status).toBe(400);privateResponse(response);expect(fetcher).toHaveBeenCalledTimes(1);expect(cancel).toHaveBeenCalled();});
+ it('preserves existing disabled writegate before touching the request body',async()=>{vi.stubEnv('WEACT_CMS_WRITE_ENABLED','0');const fetcher=authenticate();vi.stubGlobal('fetch',fetcher);const req=request(JSON.stringify(input)),read=vi.fn(()=>{throw new Error('must not read');});Object.defineProperty(req,'body',{value:{getReader:read}});const response=await cmsRequest(req,true);expect(response.status).toBe(503);expect((await response.json()).error.code).toBe('WRITE_DISABLED');expect(read).not.toHaveBeenCalled();expect(fetcher).toHaveBeenCalledTimes(1);});
+});
