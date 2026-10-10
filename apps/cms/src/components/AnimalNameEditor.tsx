@@ -2,6 +2,7 @@
 import {useLayoutEffect,useId,useRef,useState} from 'react';
 import {ANIMAL_NOTE_KEYS,ANIMAL_PUBLIC_TABS,ANIMAL_STATES} from '@/contracts/domain-animals';
 import type {DomainAnimalDetail} from '@/contracts/domain-animals';
+import {animalStateAuthority} from '@/lib/animal-state-result';
 import {normalizeAnimalName} from '@/contracts/domain-animal-mutation';
 
 type Props={detail:DomainAnimalDetail;onSaved:(detail:DomainAnimalDetail)=>void;onAuthorityDenied:(status:401|403)=>void;onBusyChange?:(busy:boolean)=>void;onDirtyChange?:(dirty:boolean)=>void;onCompositionChange?:(composing:boolean)=>void;blocked?:boolean};
@@ -25,7 +26,8 @@ function savedDetail(value:unknown,owner:DomainAnimalDetail,attempt:Attempt):Dom
  const sourceNotes=v.notes as Record<string,unknown>;
  const notes:DomainAnimalDetail['notes']={} as DomainAnimalDetail['notes'];
  for(const key of ANIMAL_NOTE_KEYS){const text=sourceNotes[key];if(text!==owner.notes[key]||text!==null&&(typeof text!=='string'||!text.isWellFormed()||new TextEncoder().encode(text).length>65535||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(text)))throw new NameFailure(503);notes[key]=text as string|null;}
- return {id:v.id,version:v.version as number,name:attempt.name,species:v.species,updatedAt:v.updatedAt,canEdit:true,protection:v.protection as DomainAnimalDetail['protection'],adoption:v.adoption as DomainAnimalDetail['adoption'],application:v.application as DomainAnimalDetail['application'],publication:v.publication as DomainAnimalDetail['publication'],isPublic,publicTab:v.publicTab as DomainAnimalDetail['publicTab'],sex:v.sex as DomainAnimalDetail['sex'],notes};
+ const stateAuthority=Object.hasOwn(v,'canChangeState')?animalStateAuthority(v.canChangeState):undefined;
+ return {...(stateAuthority?{canChangeState:stateAuthority}:{}),id:v.id,version:v.version as number,name:attempt.name,species:v.species,updatedAt:v.updatedAt,canEdit:true,protection:v.protection as DomainAnimalDetail['protection'],adoption:v.adoption as DomainAnimalDetail['adoption'],application:v.application as DomainAnimalDetail['application'],publication:v.publication as DomainAnimalDetail['publication'],isPublic,publicTab:v.publicTab as DomainAnimalDetail['publicTab'],sex:v.sex as DomainAnimalDetail['sex'],notes};
 }
 async function saveName(owner:DomainAnimalDetail,attempt:Attempt,controller:AbortController):Promise<DomainAnimalDetail>{
  const signal=controller.signal;

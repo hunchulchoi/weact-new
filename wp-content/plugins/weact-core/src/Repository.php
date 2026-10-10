@@ -20,6 +20,7 @@ final class Repository
             throw new \RuntimeException('Locked animal query failed');
         }
         if ($lock && class_exists(DomainAnimalMutation::class)) { DomainAnimalMutation::guard(strtolower($uuid)); }
+        if ($lock && class_exists(DomainAnimalStateMutation::class)) { DomainAnimalStateMutation::guard(strtolower($uuid)); }
         if (!$row) { return null; }
         foreach (['id','species_id','version','age_observed_months'] as $key) {
             if ($row[$key]!==null) { $row[$key]=(int)$row[$key]; }

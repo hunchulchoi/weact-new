@@ -1,4 +1,5 @@
 import 'server-only';
+import {animalStateUnchanged} from '@/lib/animal-state-result';
 import {animalNameMutationInput,type AnimalNameMutationInput} from '@/contracts/domain-animal-mutation';
 import {ANIMAL_NOTE_KEYS,type DomainAnimalDetail} from '@/contracts/domain-animals';
 import {loadConfig} from './config';
@@ -32,11 +33,12 @@ export class AnimalNameSource{
    const errors={400:'INVALID_REQUEST',401:'AUTH_REQUIRED',403:'FORBIDDEN',404:'NOT_FOUND',409:'CONFLICT'} as const;
    if(response.status in errors)throw new CmsSourceError(errors[response.status as keyof typeof errors],response.status);
    if(response.status!==200||response.redirected||!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')??''))throw unavailable();
+   const encoding=response.headers.get('Content-Encoding')?.trim().toLowerCase();if(encoding&&!['identity','gzip','br','deflate'].includes(encoding))throw unavailable();
    const length=response.headers.get('Content-Length');if(length!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(length)||Number(length)>MAX_BYTES))throw unavailable();
    reader=response.body?.getReader();if(!reader)throw unavailable();const chunks:Uint8Array[]=[];let size=0;
-   for(;;){const part=await reader.read();if(controller.signal.aborted)throw unavailable();if(part.done)break;size+=part.value.byteLength;if(size>MAX_BYTES)throw unavailable();chunks.push(part.value);}
+   for(;;){const part=await reader.read();if(controller.signal.aborted)throw unavailable();if(part.done)break;size+=part.value.byteLength;if(size>MAX_BYTES)throw unavailable();chunks.push(part.value.slice());}
    const bytes=new Uint8Array(size);let at=0;for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.byteLength;}
-   if(length!==null&&size!==Number(length))throw unavailable();
+   if((!encoding||encoding==='identity')&&length!==null&&size!==Number(length))throw unavailable();
    return animalNameJson(bytes);
   })();
   try{return await Promise.race([operation,deadline]);}catch(error){if(error instanceof CmsSourceError)throw error;throw unavailable();}
@@ -50,8 +52,7 @@ export class AnimalNameSource{
   // A successful receipt does not authorize returning stale data after a role/token/owner change.
   this.requireWrite();const current=await this.reader.detail(session,id);this.requireWrite();
   if(!current.canEdit)throw new CmsSourceError('FORBIDDEN',403);
-  const keys=Object.keys(committed) as (keyof DomainAnimalDetail)[];
-  if(keys.some(key=>key==='notes'?ANIMAL_NOTE_KEYS.some(note=>committed.notes[note]!==current.notes[note]):committed[key]!==current[key]))throw new CmsSourceError('CONFLICT',409);
+  if(!animalStateUnchanged(committed,current))throw new CmsSourceError('CONFLICT',409);
   return current;
  }
 }

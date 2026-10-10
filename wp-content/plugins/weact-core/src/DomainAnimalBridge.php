@@ -80,10 +80,14 @@ final class DomainAnimalBridge
             if(!$row || !Policy::canRead($before['role'],$row))return self::error('NOT_FOUND',404);$out=self::summary($row);if($out['id']!==$id || !in_array($row['sex']??null,['male','female','unknown'],true))throw new \RuntimeException();
             $notes=[];foreach(self::NOTES as$key=>$column){$value=$row[$column]??null;$notes[$key]=$value===null?null:self::text($value);}
             $out['canEdit']=class_exists(DomainAnimalMutation::class) && DomainAnimalMutation::editable($row);
+            $stateRights=class_exists(DomainAnimalStateMutation::class)?DomainAnimalStateMutation::editable($row):['adoption'=>false,'application'=>false];
+            if($stateRights!==['adoption'=>false,'application'=>false])$out['canChangeState']=$stateRights;
             $current=$repo->get($id);if(($wpdb->last_error??'')!=='')throw new \RuntimeException();
             $fence=self::fence($before);if($fence instanceof \WP_Error)return$fence;
             if(!$current || !Policy::canRead($before['role'],$current))return self::error('NOT_FOUND',404);
             if($current!==$row)return self::error('CONFLICT',409);
+            if(class_exists(DomainAnimalStateMutation::class)&&DomainAnimalStateMutation::editable($current)!==$stateRights)return self::error('FORBIDDEN',403);
+            $fence=self::fence($before);if($fence instanceof \WP_Error)return$fence;
             return$out+['sex'=>$row['sex'],'notes'=>$notes];
         }catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
     }

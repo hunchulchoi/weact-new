@@ -1,4 +1,5 @@
 import 'server-only';
+import {animalStateAuthority} from '@/lib/animal-state-result';
 import {ANIMAL_STATES,ANIMAL_PUBLIC_TABS,ANIMAL_NOTE_KEYS,type DomainAnimalFilters,type DomainAnimalSummary,type DomainAnimalPage,type DomainAnimalDetail} from '@/contracts/domain-animals';
 import type {DomainAnimalHistory,DomainAnimalStateChange,AnimalStateAxis} from '@/contracts/domain-animal-history';
 const SUMMARY=['id','version','name','species','protection','adoption','application','publication','isPublic','publicTab','updatedAt','canEdit'];
@@ -45,13 +46,15 @@ export function animalPageValue(value:unknown,offset:number):DomainAnimalPage{
  return {items,total:v.total as number,offset,limit:24,hasMore:v.hasMore as boolean};
 }
 export function animalDetailValue(value:unknown,id:string):DomainAnimalDetail{
- const v=animalRecord(value,[...SUMMARY,'sex','notes']);
+ const extra=value&&typeof value==='object'&&Object.hasOwn(value,'canChangeState');
+ const v=animalRecord(value,[...SUMMARY,'sex','notes',...(extra?['canChangeState']:[])]);
+ const stateAuthority=extra?animalStateAuthority(v.canChangeState):undefined;
  if(typeof v.canEdit!=='boolean')throw new Error('Invalid animal detail');
  const summary=animalSummaryValue(Object.fromEntries(SUMMARY.map(k=>[k,k==='canEdit'?false:v[k]])));
  if(summary.id!==id||!member(v.sex,['male','female','unknown']))throw new Error('Invalid animal detail');
  const notes=animalRecord(v.notes,ANIMAL_NOTE_KEYS);
  for(const k of ANIMAL_NOTE_KEYS)if(notes[k]!==null&&!animalText(notes[k],65535,65535,true))throw new Error('Invalid animal notes');
- return {...summary,canEdit:v.canEdit,sex:v.sex as DomainAnimalDetail['sex'],notes:{...notes} as DomainAnimalDetail['notes']};
+ return {...summary,canEdit:v.canEdit,sex:v.sex as DomainAnimalDetail['sex'],notes:{...notes} as DomainAnimalDetail['notes'],...(stateAuthority?{canChangeState:stateAuthority}:{})};
 }
 
 /** A caller supplied version is an integer, never a WordPress post identity/hash. */
