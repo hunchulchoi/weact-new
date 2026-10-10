@@ -1,0 +1,11 @@
+# Native search source dry-run — CP187
+
+MVP #61. Standalone PHP CLI reads the persisted current native/public intersection through `NativePdoContentsSearchSource`. It does not bootstrap WordPress or call the live Relevanssi API. It is a source reader, not an index writer or cutover.
+
+The same explicit dry-run/remote-or-internal/staging/weact-new environment guards as the independent source tool apply. The WordPress prefix is exactly `weactnew_`; domain-only `weactnew_weact_` is refused. Localhost, production scope, dual remote/internal enablement and malformed limits fail before a connection. Connection credentials are supplied privately through environment, never arguments or summary output. The existing pinned nonroot `scripts/search/Dockerfile` supports an explicit command override without any image or production service change.
+
+A nonpersistent utf8mb4 PDO connection uses native prepared statements, exception mode and a five-second connection timeout. A verified READ COMMITTED / READ ONLY transaction and MariaDB session max_statement_time=5 bound each statement. A fixed UTC clock and increasing domain cursor bound the scan to configured maximum batches/documents; every selected owner retains the source's complete second-read fence. Transaction cleanup must roll back and verify closure before success. Failure outputs only result and fixed phase.
+
+Only counts, unknown-publication/source-identity counts, batch count and an aggregate SHA-256 of projected document digests are emitted. No title, HTML, UUID, raw SQL, metadata, source URL, credential or individual document is printed. Incomplete/capped/error scans do not return a partial PASS. Synthetic offline PDO tests cover configuration, empty and current-native receipts, statement/session/authority/cleanup failures and batch exhaustion.
+
+Neither this summary nor a fixed snapshot clock makes future indexing authoritative: current visibility must be revalidated when writing/serving index results. WP source ownership remains persisted, numeric projectionVersion is not a native CAS, and unknown original dates stay unknown. Index writes, aliases, customer rows, storage objects and schema are unchanged. Actual MariaDB execution and corpus reconciliation are separate reported qualifications.

@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CmsMediaLibraryItem } from '@/contracts/media-library';
-import type { CmsFilters, CmsResource, ContentPage, EditorDocument, EditorSaveInput } from '@/contracts/cms';
+import type { CmsGridColumnVisibility, CmsFilters, CmsResource, ContentPage, EditorDocument, EditorSaveInput } from '@/contracts/cms';
 import { WorkspaceShell } from './workspace-shell';
 import { WorkspacePanel } from './workspace-panel';
 import { ContentGrid } from './content-grid';
@@ -28,6 +28,7 @@ import {LOGOUT_ERROR,navigateAfterLogout,requestLogout} from '@/lib/logout-clien
 import {createBulkPublication} from '@/lib/bulk-publication';
 import type {BulkPublicationController,BulkPublicationIntent,BulkPublicationResult,BulkPublicationTarget} from '@/contracts/cms-bulk-publication';
 import {BulkPublicationStatus} from './BulkPublicationStatus';
+const DEFAULT_GRID_COLUMNS:CmsGridColumnVisibility={author:true,modifiedAt:true,publicUrl:true};
 const CREATE_CATEGORIES=['rescue','animal_updates','press','notice','report'] as const;
 function createCategory(resource:CmsResource|undefined):EditorCreateInput['category']|null{
   return resource?.type==='stories' && resource.operations.view && resource.operations.create ? CREATE_CATEGORIES.find(category=>resource.id==='stories.'+category)??null : null;
@@ -46,6 +47,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const allowedIds=resources.filter(item=>item.operations.view).map(item=>item.id);
   const seed:CmsGridNavigation={resource:allowedIds.includes(initialResourceId??'')?initialResourceId:null,id:initialDocument?.resource===initialResourceId&&allowedIds.includes(initialResourceId??'')?initialDocument.id:null,filters:{...initialFilters},page:initialPageNumber};
   const [resourceId,setResourceId]=useState(seed.resource);
+  const [gridColumns,setGridColumns]=useState<{resource:string|null;visibility:CmsGridColumnVisibility}>({resource:seed.resource,visibility:{...DEFAULT_GRID_COLUMNS}});
   const navigation=useRef<CmsGridNavigation>(seed),position=useRef(0),knownPositions=useRef(new Map<number,string>()),historyRestoring=useRef<{position:number;uri:string}|null>(null),popHandler=useRef<(event:PopStateEvent)=>void>(()=>{});
   const pendingQuery=useRef<CmsFilters|null>(null),filtersRef=useRef<CmsFilters>({...initialFilters});
   const scope=useRef({actorLabel,resources,initialResourceId,initialPage,initialDocument,initialFilters,initialPageNumber});
@@ -87,6 +89,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const replaceCurrent=()=>{const uri=cmsGridUrl(navigation.current);window.history.replaceState(historyState(position.current),'',uri);knownPositions.current.set(position.current,uri);};
   const writeNavigation=(next:CmsGridNavigation,mode:'push'|'replace')=>{
     const uri=cmsGridUrl(next);parseCmsGridSearch(uri.slice('/admin'.length),allowedIds);
+    if(next.resource!==navigation.current.resource)setGridColumns({resource:next.resource,visibility:{...DEFAULT_GRID_COLUMNS}});
     if(mode==='push'){
       for(const at of knownPositions.current.keys())if(at>position.current)knownPositions.current.delete(at);
       position.current++;window.history.pushState(historyState(position.current),'',uri);
@@ -97,6 +100,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     const old=scope.current;
     const changed=old.actorLabel!==actorLabel||old.resources!==resources||old.initialResourceId!==initialResourceId||old.initialPage!==initialPage||old.initialDocument!==initialDocument||old.initialFilters!==initialFilters||old.initialPageNumber!==initialPageNumber;
     if(changed){
+      setGridColumns({resource:seed.resource,visibility:{...DEFAULT_GRID_COLUMNS}});
       clearBulk();
       const authorityChanged=old.actorLabel!==actorLabel||old.resources!==resources;
       const freshDocument=authorityChanged&&old.initialDocument===initialDocument?null:initialDocument;
@@ -169,6 +173,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
       const delta=position.current-meta.position;
       if(delta!==0){historyRestoring.current={position:position.current,uri:cmsGridUrl(navigation.current)};window.history.go(delta);}else replaceCurrent();return;
     }
+    if(next.resource!==navigation.current.resource)setGridColumns({resource:next.resource,visibility:{...DEFAULT_GRID_COLUMNS}});
     position.current=meta.position;navigation.current=next;pendingQuery.current=null;
     setResourceId(next.resource);setFilters({...next.filters});filtersRef.current={...next.filters};setPage(next.page);setResult(null);setDocument(null);setError(null);setRetry(value=>value+1);
   };
@@ -374,6 +379,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
         <div data-revision-editor-lock inert={restoreBusy || trashBusy || visibilityBusy} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}><BlogEditor key={'editor:'+document.resource+':'+document.id+':'+editorEpoch} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} onContentPreview={previewEnabled?contentPreview:undefined} onPreviewAuthorityDenied={previewDenied} previewScopeToken={previewScopeToken} onLinkMetadata={metadataEnabled?linkMetadata:undefined} onLinkThumbnail={metadataEnabled?linkThumbnail:undefined} allowPublish={document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy?save:undefined}/></div>
         </>}
       </div>:<WorkspacePanel resource={resource}>{bulkState&&<BulkPublicationStatus intent={bulkState.intent} snapshot={bulkState.snapshot} busy={bulkBusy} onRetry={id=>void retryBulk(id)} onDismiss={dismissBulk}/>}<ContentGrid resource={resource} result={result} loading={loading} error={error}
+        columnVisibility={gridColumns.resource===resource.id?gridColumns.visibility:DEFAULT_GRID_COLUMNS} onColumnVisibilityChange={visibility=>setGridColumns({resource:resource.id,visibility})}
         filters={filters} onFiltersChange={changeFilters} onPageChange={n=>{if(Number.isSafeInteger(n)&&n>=1&&n<=100000)navigateList({...navigation.current,id:null,page:n});}} onRetry={()=>{if(leave())setRetry(n=>n+1);}} onEdit={open} onCreate={category?startCreate:undefined} onBulkPublication={resource.type==='stories'?(intent,targets)=>void startBulk(intent,targets):undefined} bulkBusy={bulkBusy||bulkState!==null}/></WorkspacePanel>}
     </WorkspaceShell></>;
 }

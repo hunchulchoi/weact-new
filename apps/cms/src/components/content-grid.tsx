@@ -8,13 +8,13 @@ import {
   getCoreRowModel,
   useReactTable,
   type ColumnDef,
-  type VisibilityState,
 } from '@tanstack/react-table';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type {
   CmsFilters,
   CmsStatus,
   ContentGridProps,
+  CmsGridColumnVisibility,
   ContentSummary,
   StoryCategory,
 } from '@/contracts/cms';
@@ -59,7 +59,7 @@ const OPTIONAL_COLUMNS = [
   { id: 'modifiedAt', label: '수정일' },
   { id: 'publicUrl', label: '공개 위치' },
 ] as const;
-const DEFAULT_COLUMNS: VisibilityState = { author: true, modifiedAt: true, publicUrl: true };
+const DEFAULT_COLUMNS: CmsGridColumnVisibility = { author: true, modifiedAt: true, publicUrl: true };
 const BULK_RESOURCES = new Set(['stories.rescue', 'stories.animal_updates', 'stories.press', 'stories.notice', 'stories.report']);
 type BulkIntent = Parameters<NonNullable<ContentGridProps['onBulkPublication']>>[0];
 type BulkTargets = Parameters<NonNullable<ContentGridProps['onBulkPublication']>>[1];
@@ -90,13 +90,17 @@ export function ContentGrid({
   onCreate,
   onBulkPublication,
   bulkBusy = false,
+  columnVisibility: controlledVisibility,
+  onColumnVisibilityChange,
 }: ContentGridProps) {
-  const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(DEFAULT_COLUMNS);
+  const [localVisibility, setLocalVisibility] = useState<CmsGridColumnVisibility>(DEFAULT_COLUMNS);
+  const requestedVisibility=controlledVisibility??localVisibility;
+  const columnVisibility:CmsGridColumnVisibility={author:requestedVisibility.author!==false,modifiedAt:requestedVisibility.modifiedAt!==false,publicUrl:requestedVisibility.publicUrl!==false};
   const [columnsExpanded, setColumnsExpanded] = useState(false);
   const columnsId = useId();
   const columnsToggle = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    setColumnVisibility(DEFAULT_COLUMNS);
+    setLocalVisibility(DEFAULT_COLUMNS);
     setColumnsExpanded(false);
   }, [resource.id]);
   const showBulk = Boolean(onBulkPublication) && BULK_RESOURCES.has(resource.id);
@@ -231,7 +235,12 @@ export function ContentGrid({
     data: result?.items ?? [],
     columns,
     state: { columnVisibility },
-    onColumnVisibilityChange: setColumnVisibility,
+    onColumnVisibilityChange: (update) => {
+      const next=typeof update==='function'?update(columnVisibility):update;
+      const visibility:CmsGridColumnVisibility={author:next.author!==false,modifiedAt:next.modifiedAt!==false,publicUrl:next.publicUrl!==false};
+      if(controlledVisibility===undefined)setLocalVisibility(visibility);
+      onColumnVisibilityChange?.(visibility);
+    },
     getCoreRowModel: getCoreRowModel(),
     getRowId: (row) => row.id,
   });

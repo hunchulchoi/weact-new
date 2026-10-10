@@ -1,0 +1,39 @@
+<?php
+declare(strict_types=1);
+define('WEACT_NATIVE_CONTENTS_SEARCH_DRY_RUN_LIBRARY_ONLY',true);
+require __DIR__.'/../../scripts/search/native-contents-source-dry-run.php';
+$checks=0;function ok(bool $v): void {$GLOBALS['checks']++;if(!$v)throw new RuntimeException('Native source dry-run assertion failed');}
+function bad(callable $f): void {$GLOBALS['checks']++;try{$f();}catch(RuntimeException|DomainException $e){ok(!str_contains($e->getMessage(),'PRIVATE'));return;}throw new RuntimeException('Missing safe refusal');}
+class FakeStatement extends PDOStatement {
+ public array $bound=[];public bool $closed=false;public int $fetches=0;
+ public function __construct(public array $rows,public string $fault=''){}
+ public function bindValue(string|int $param,mixed $value,int $type=PDO::PARAM_STR):bool {$this->bound[$param]=[$value,$type];if($this->fault==='bind')return false;return true;}
+ public function execute(?array $params=null):bool {if($this->fault==='execute')throw new RuntimeException('PRIVATE SQL ERROR');return true;}
+ public function fetch(int $mode=PDO::FETCH_DEFAULT,int $orientation=PDO::FETCH_ORI_NEXT,int $offset=0):mixed {++$this->fetches;if($this->fault==='fetch')throw new RuntimeException('PRIVATE FETCH ERROR');if($this->fault==='fetchSilent')return false;return array_shift($this->rows)??false;}
+ public function errorCode():?string {return $this->fault==='fetchSilent'?'HY000':'00000';}
+ public function closeCursor():bool {$this->closed=true;if($this->fault==='close')throw new RuntimeException('PRIVATE CLOSE ERROR');return true;}
+}
+class FakePDO extends PDO {
+ public array $attrs=[],$prepared=[],$commands=[];public array $rows=[];public string $fault='';public bool $active=false;public int $rollbacks=0;public ?FakeStatement $statement=null;public string $driver='mysql';public mixed $emulateReport=false;
+ public function __construct(){}
+ public function getAttribute(int $attribute):mixed {if($attribute===PDO::ATTR_DRIVER_NAME)return $this->driver;if($attribute===PDO::ATTR_EMULATE_PREPARES)return$this->emulateReport;return $this->attrs[$attribute]??null;}
+ public function setAttribute(int $attribute,mixed $value):bool {if($this->fault==='attribute')return false;$this->attrs[$attribute]=$value;return true;}
+ public function prepare(string $sql,array $options=[]):PDOStatement|false {$this->prepared[]=$sql;if($this->fault==='prepare')return false;return $this->statement=new FakeStatement($this->rows,$this->fault);}
+ public function exec(string $sql):int|false {$this->commands[]=$sql;return $this->fault==='session'?false:0;}
+ public function query(string $sql,?int $fetchMode=null,mixed ...$args):PDOStatement|false {$this->commands[]=$sql;return new FakeStatement([['active'=>$this->active?'1':'0','read_only'=>$this->fault==='readonly'?'0':'1','isolation'=>'READ-COMMITTED']]);}
+ public function inTransaction():bool {return $this->active;}
+ public function beginTransaction():bool {$this->active=true;return true;}
+ public function rollBack():bool {++$this->rollbacks;if($this->fault==='rollback')return false;$this->active=false;return true;}
+}
+function metadata(array$changes=[]){$m=['_weact_public_id'=>'12345678-1234-4234-8234-123456789abc','_weact_board_tab'=>'rescue','_weact_content_kind'=>'story','_weact_cms_imported'=>'1','_weact_source_published_at'=>'','_weact_source_url'=>'https://weactkorea.org/base/board/act_read.php?com_board_basic=read_form&com_board_idx=70&com_board_id=16'];$m=array_replace($m,$changes);$out=[];foreach($m as$key=>$value)$out[]=['id'=>(string)(count($out)+1),'key'=>$key,'value'=>$value];return$out;}
+function row(int$id=1,array$meta=[]){$m=$meta?:metadata();$bytes=0;$largest=0;foreach($m as$x){$bytes+=strlen($x['key'])+strlen($x['value']);$largest=max($largest,strlen($x['value']));}return['id'=>(string)$id,'public_id'=>'12345678-1234-4234-8234-123456789abc','projection_version'=>'3','kind'=>'story','publication_status'=>'published','deleted_at'=>null,'author_ref'=>'wp:7','source_published_at'=>null,'created_at'=>'2026-10-09 00:00:00.000001','updated_at'=>'2026-10-09 01:00:00.000001','category_code'=>'rescue','domain_title_sha'=>str_repeat('a',64),'domain_summary_sha'=>str_repeat('b',64),'domain_body_sha'=>str_repeat('c',64),'native_id'=>'12','native_type'=>'weact_story','native_status'=>'publish','native_password'=>'','native_author'=>'7','native_date'=>'2026-10-09 00:00:00','native_modified'=>'2026-10-09 01:00:00','native_slug'=>'original','native_title'=>'한국어 구조 글','native_excerpt'=>'<p>안내 &amp; 소식</p>','native_body'=>'<p>구조 소식</p><table><tr><td>동물</td><td>입양</td></tr></table><script>PRIVATE</script><style>PRIVATE</style>[gallery ids="SECRET"]','identity_count'=>'1','owner_count'=>'1','metadata_count'=>(string)count($m),'metadata_bytes'=>(string)$bytes,'metadata_largest'=>(string)$largest,'metadata_json'=>json_encode($m,JSON_THROW_ON_ERROR),'row_oversized'=>'0','batch_oversized'=>'0'];}
+
+$env=['WEACT_SEARCH_SOURCE_DRY_RUN_ALLOW'=>'1','WEACT_SEARCH_SOURCE_REMOTE_ALLOW'=>'1','WEACT_SEARCH_SOURCE_INTERNAL_ALLOW'=>'0','WEACT_SEARCH_SOURCE_ENVIRONMENT'=>'staging','WEACT_DATA_SCOPE'=>'weact-new','WEACT_SEARCH_SOURCE_TABLE_PREFIX'=>'weactnew_', 'WEACT_SEARCH_SOURCE_DB_HOST'=>'stage.devfor.link','WEACT_SEARCH_SOURCE_DB_PORT'=>'3306','WEACT_SEARCH_SOURCE_DB_NAME'=>'synthetic_db','WEACT_SEARCH_SOURCE_DB_USER'=>'SYNTHETIC_USER','WEACT_SEARCH_SOURCE_DB_PASSWORD'=>'PRIVATE_PASSWORD'];
+foreach(['WEACT_SEARCH_SOURCE_DRY_RUN_ALLOW'=>'0','WEACT_SEARCH_SOURCE_ENVIRONMENT'=>'production','WEACT_DATA_SCOPE'=>'customer','WEACT_SEARCH_SOURCE_DB_HOST'=>'localhost','WEACT_SEARCH_SOURCE_DB_PORT'=>'03306','WEACT_SEARCH_SOURCE_TABLE_PREFIX'=>'weactnew_weact_','WEACT_SEARCH_SOURCE_DB_USER'=>'','WEACT_SEARCH_SOURCE_DB_PASSWORD'=>'','WEACT_SEARCH_SOURCE_LIMIT'=>'101','WEACT_SEARCH_SOURCE_INTERNAL_ALLOW'=>'1'] as $key=>$v)bad(fn()=>NativeContentsSourceDryRun::config(array_replace($env,[$key=>$v])));
+$internal=array_replace($env,['WEACT_SEARCH_SOURCE_REMOTE_ALLOW'=>'0','WEACT_SEARCH_SOURCE_INTERNAL_ALLOW'=>'1','WEACT_SEARCH_SOURCE_DB_HOST'=>'mariadb']);ok(NativeContentsSourceDryRun::config($internal)['prefix']==='weactnew_');bad(fn()=>NativeContentsSourceDryRun::config(array_replace($internal,['WEACT_SEARCH_SOURCE_DB_PORT'=>'3307'])));
+$db=new FakePDO;ob_start();$summary=NativeContentsSourceDryRun::execute($env,fn()=>$db);ok(ob_get_clean()==='');ok($summary['documentCount']===0&&$summary['aggregateDigest']===hash('sha256','')&&$summary['transactionClosed']===true);ok($summary['source']==='native-public-intersection'&&$summary['indexWrites']===0&&$summary['wordPressBootstrap']===false);ok($db->rollbacks===1&&!$db->active);
+$db=new FakePDO;$db->rows=[row()];ob_start();$summary=NativeContentsSourceDryRun::execute($env,fn()=>$db);ok(ob_get_clean()==='');ok($summary['documentCount']===1&&$summary['unknownPublishedAtCount']===1&&$summary['sourceIdentityCount']===1&&$summary['transactionClosed']);ok(!str_contains(json_encode($summary),'PRIVATE')&&!str_contains(json_encode($summary),'한국어')&&!str_contains(json_encode($summary),'12345678'));ok(count($db->prepared)===2);foreach($db->prepared as $q)ok(str_starts_with($q,'SELECT '));
+foreach(['readonly','session','prepare','rollback','fetchSilent','close']as$fault){$db=new FakePDO;$db->fault=$fault;bad(fn()=>NativeContentsSourceDryRun::execute($env,fn()=>$db));}
+$db=new FakePDO;$db->active=true;bad(fn()=>NativeContentsSourceDryRun::execute($env,fn()=>$db));ok($db->commands===[]&&$db->rollbacks===0);
+$db=new FakePDO;$db->rows=[row()];bad(fn()=>NativeContentsSourceDryRun::execute(array_replace($env,['WEACT_SEARCH_SOURCE_LIMIT'=>'1','WEACT_SEARCH_SOURCE_MAX_BATCHES'=>'1']),fn()=>$db));ok($db->rollbacks===1&&!$db->active);
+ok(!defined('ABSPATH')&&!class_exists('WP_Post'));echo "native source dry-run assertions passed: $checks\n";

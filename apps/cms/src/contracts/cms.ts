@@ -60,6 +60,7 @@ export type BlogEditorProps = {
   onFeaturedSelected?: (token:string)=>void;
   onGalleryInserted?: (token:string)=>void;
 };
+export type CmsGridColumnVisibility = {author:boolean;modifiedAt:boolean;publicUrl:boolean};
 export type ContentGridProps = {
   resource: CmsResource; result: ContentPage | null; loading: boolean; error: string | null;
   filters: CmsFilters; onFiltersChange: (filters: CmsFilters) => void;
@@ -67,6 +68,8 @@ export type ContentGridProps = {
   onEdit?: (id: string) => void; onCreate?: () => void;
   onBulkPublication?: (intent:BulkPublicationIntent,targets:BulkPublicationTarget[])=>void;
   bulkBusy?:boolean;
+  columnVisibility?:CmsGridColumnVisibility;
+  onColumnVisibilityChange?:(visibility:CmsGridColumnVisibility)=>void;
 };
 export type WorkspaceShellProps = {
   resources: CmsResource[]; selectedResourceId: string | null;
