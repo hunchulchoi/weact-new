@@ -317,12 +317,15 @@ final class CmsBridge
     public static function detail(array $query)
     {
         $session=self::session();if($session instanceof \WP_Error)return$session;
-        if(array_diff(array_keys($query),['resource','id']))return self::error('INVALID_REQUEST',400);
+        if(array_diff(array_keys($query),['resource','id','format']))return self::error('INVALID_REQUEST',400);
+        $canonical=array_key_exists('format',$query);
+        if($canonical && $query['format']!=='canonical')return self::error('INVALID_REQUEST',400);
         $resource=$query['resource']??null;$id=filter_var($query['id']??null,FILTER_VALIDATE_INT);
         if(!is_string($resource) || !self::allowed($resource))return self::error('FORBIDDEN',403);
         if($id===false || $id<1)return self::error('INVALID_REQUEST',400);
-        $scoped=class_exists(CmsDemoScope::class);$authority=$scoped?self::readAuthority():null;
+        $scoped=class_exists(CmsDemoScope::class);$authority=($scoped || $canonical)?self::readAuthority():null;
         $p=get_post($id);if(!$p instanceof \WP_Post || !self::readable($p,$resource))return self::error('NOT_FOUND',404);
+        if($canonical && $p->ID!==$id)return self::error('NOT_FOUND',404);
         $featured=null;
         if($p->post_status!=='trash' && class_exists(CmsMedia::class)){
             $media=new CmsMedia();$version=self::version($p);
@@ -338,20 +341,36 @@ final class CmsBridge
             if(self::version($p)!==$version)return self::error('NOT_FOUND',404);
         }
         // Rebind public saved image references to their actual CPT owner without rewriting canonical bytes.
+        $canonicalVersion=$canonical?self::version($p):null;
+        $canonicalBody=$canonical?$p->post_content:null;
         $html=$p->post_content;
         if($p->post_status==='trash')$html='';
         // Editable bridge documents retain native block bytes; public responsive markup is display-only.
-        if(class_exists(CmsMedia::class) && Cms::isPublicPost($p) && !(class_exists(CmsMutation::class) && CmsMutation::editable($p)))$html=CmsMedia::renderBody($html,$p->ID,false);
+        if(!$canonical && class_exists(CmsMedia::class) && Cms::isPublicPost($p) && !(class_exists(CmsMutation::class) && CmsMutation::editable($p)))$html=CmsMedia::renderBody($html,$p->ID,false);
         $lifecycle=class_exists(CmsLifecycle::class)?CmsLifecycle::flags($p):['publish'=>false,'unpublish'=>false];
         $result=self::summary($p)+['html'=>$html,'featuredPhoto'=>$featured,'lifecycle'=>$lifecycle,
             'trash'=>class_exists(CmsTrash::class)?CmsTrash::flags($p):['trash'=>false,'untrash'=>false],
             'visibility'=>class_exists(CmsVisibility::class)?CmsVisibility::flags($p):['private'=>false,'draft'=>false,'schedule'=>false,'cancelSchedule'=>false],
             'scheduledAt'=>class_exists(CmsVisibility::class)?CmsVisibility::scheduledAt($p):null];
-        if($scoped){
+        if($scoped || $canonical){
             $session=self::refreshSession();if($session instanceof \WP_Error)return $session;
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
             $fresh=self::postFor($resource,$id);if($fresh instanceof \WP_Error)return $fresh;
             if(self::readAuthority()!==$authority)return self::error('FORBIDDEN',403);
+            if($canonical){
+                if($fresh->ID!==$id || self::version($fresh)!==$canonicalVersion || $result['version']!==$canonicalVersion || $fresh->post_content!==$canonicalBody)return self::error('NOT_FOUND',404);
+                // Version/meta scans may cross an online revocation. Canonical
+                // bytes never create an edit grant and cannot outlive view/session.
+                $session=self::refreshSession();if($session instanceof \WP_Error)return $session;
+                if(self::readAuthority()!==$authority)return self::error('FORBIDDEN',403);
+                // Re-read the owner after the version's metadata I/O as well;
+                // an earlier post object may no longer represent current bytes.
+                clean_post_cache($id);wp_cache_delete($id,'post_meta');
+                $current=self::postFor($resource,$id);if($current instanceof \WP_Error)return $current;
+                if($current->ID!==$id || $current->post_content!==$canonicalBody || self::version($current)!==$canonicalVersion)return self::error('NOT_FOUND',404);
+                $session=self::refreshSession();if($session instanceof \WP_Error)return $session;
+                if(self::readAuthority()!==$authority)return self::error('FORBIDDEN',403);
+            }
         }
         return $result;
     }
