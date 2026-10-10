@@ -8,6 +8,7 @@ import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhot
 import { cmsGalleryFromAssets, moveGalleryPhoto, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
 import {replaceSelectedCmsPhoto} from '@/lib/editor/cms-photo-replacement';
 import {SelectedPhotoReplacement} from './SelectedPhotoReplacement';
+import {SelectedLinkCardUrl} from './SelectedLinkCardUrl';
 import { activeCmsTable, cmsTableCan, runCmsTableCommand, type CmsTableCommand } from '@/lib/editor/cms-table';
 import { normalizeLinkCard } from '@/lib/link-card';
 import {validateLinkCardThumbnail} from '@/lib/link-card-thumbnail';
@@ -106,7 +107,7 @@ export function BlogEditor(props: BlogEditorProps) {
   const [featured,setFeatured] = useState<CmsMediaLibraryItem|null>(initialDocument.featuredPhoto??null);
   const [selectedPhoto,setSelectedPhoto] = useState<{pos:number;node:ProseMirrorNode;attrs:CmsPhotoAttrs;index:number;count:number;gallery:boolean}|null>(null);
   const [tableContext,setTableContext] = useState<ReturnType<typeof activeCmsTable>>(null);
-  const [selectedLinkCard,setSelectedLinkCard] = useState<{pos:number;attrs:CmsLinkCardAttrs}|null>(null);
+  const [selectedLinkCard,setSelectedLinkCard] = useState<{pos:number;node:ProseMirrorNode;attrs:CmsLinkCardAttrs}|null>(null);
   const [linkCardForm,setLinkCardForm] = useState(false);
   const [linkCardUrl,setLinkCardUrl] = useState('');
   const [linkCardTitle,setLinkCardTitle] = useState('');
@@ -192,7 +193,7 @@ export function BlogEditor(props: BlogEditorProps) {
       if (selection instanceof NodeSelection && selection.node.type.name==='cmsPhoto' && (selection.$from.depth===0 || selection.$from.parent.type.name==='cmsGallery')) {
         setSelectedPhoto({pos:selection.from,node:selection.node,attrs:selection.node.attrs as CmsPhotoAttrs,index:selection.$from.index(),count:selection.$from.parent.childCount,gallery:selection.$from.parent.type.name==='cmsGallery'});
       } else setSelectedPhoto(null);
-      setSelectedLinkCard(selection instanceof NodeSelection && selection.node.type.name==='cmsLinkCard' && selection.$from.depth===0?{pos:selection.from,attrs:selection.node.attrs as CmsLinkCardAttrs}:null);
+      setSelectedLinkCard(selection instanceof NodeSelection && selection.node.type.name==='cmsLinkCard' && selection.$from.depth===0?{pos:selection.from,node:selection.node,attrs:selection.node.attrs as CmsLinkCardAttrs}:null);
     };
     editor.on('transaction',sync);sync();
     return ()=>{editor.off('transaction',sync);};
@@ -739,6 +740,13 @@ export function BlogEditor(props: BlogEditorProps) {
         <strong>선택한 링크 카드</strong><p>{selectedLinkCard.attrs.title}</p>
         {selectedLinkCard.attrs.fetchedAt && <aside className="be-link-metadata-preview" aria-label="저장된 링크 정보"><p>{selectedLinkCard.attrs.description??'제공된 설명이 없습니다.'}</p><small>정보 조회: {metadataTimeLabel(selectedLinkCard.attrs.fetchedAt)}</small></aside>}
         <SelectedLinkCardTitle key={selectedLinkCard.pos+':'+selectedLinkCard.attrs.url} title={selectedLinkCard.attrs.title} url={selectedLinkCard.attrs.url} disabled={busy!==null} onEdit={updateLinkCardTitle} onTouch={()=>{cancelMetadata();const node=editor?.state.doc.nodeAt(selectedLinkCard.pos);if(node)humanCardTitles.current.add(node);}} onComposition={setComposing}/>
+        {editor && props.onLinkMetadata && <SelectedLinkCardUrl key={document.resource+':'+document.id+':'+document.version+':'+selectedLinkCard.pos+':'+selectedLinkCard.attrs.url}
+          editor={editor} target={selectedLinkCard} owner={{resource:document.resource,id:document.id,version:document.version}} scopeToken={props.previewScopeToken??initialDocument}
+          enabled={editable && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable && !composing && busy===null}
+          canAct={()=>canGetMetadata() && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable
+            && metadataAuthority.current.source===initialDocument && metadataAuthority.current.document.id===document.id
+            && metadataAuthority.current.document.resource===document.resource && metadataAuthority.current.document.version===document.version}
+          onRequest={props.onLinkMetadata} onComposition={setComposing} onUpdated={node=>{cancelMetadata();humanCardTitles.current.add(node);}}/>}
         {linkCardError && <p role="alert">{linkCardError}</p>}
         <div>{props.onLinkMetadata && <button type="button" disabled={composing || busy!==null || metadataDisplay?.state==='loading'} onClick={getSelectedMetadata}>{metadataDisplay?.state==='failure'?'링크 정보 다시 가져오기':'링크 정보 가져오기'}</button>}
           {metadataDisplay?.state==='success' && metadataDisplay.proposedTitle && metadataDisplay.target.kind==='card' && editor?.state.doc.nodeAt(selectedLinkCard.pos)===metadataDisplay.target.node && <button type="button" disabled={composing || busy!==null} onClick={()=>applyLinkCardProposal('title')}>가져온 제목 적용</button>}
