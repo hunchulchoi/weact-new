@@ -1,7 +1,11 @@
+import type {ReactNode} from 'react';
 import {afterEach,describe,it,expect,vi} from 'vitest';
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {AnimalWorkspace} from '../src/components/AnimalWorkspace';
 import type {DomainAnimalDetail,DomainAnimalPage,DomainAnimalSummary} from '../src/contracts/domain-animals';
+// CP101 photo requests are covered by dedicated product integration tests; keep this suite focused on its existing navigation/editor contract.
+vi.mock('@/components/AnimalGridPhotos',()=>({AnimalGridPhotos:({children}:{children:ReactNode})=><>{children}</>,AnimalGridPhotoCell:()=> <span>사진 없음</span>}));
+
 const id='12345678-1234-4234-8234-123456789012',other='22345678-1234-4234-8234-123456789012';
 const a:DomainAnimalSummary={id,version:7,name:'하늘',species:'dog',protection:'in_care',adoption:'available',application:'under_review',publication:'draft',isPublic:false,publicTab:null,updatedAt:'2026-10-10T06:00:00Z',canEdit:false};
 const b:DomainAnimalSummary={...a,id:other,name:'바다',adoption:'adopted',application:'closed',publication:'published',isPublic:true,publicTab:'adopted'};

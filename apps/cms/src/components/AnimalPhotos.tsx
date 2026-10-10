@@ -112,3 +112,6 @@ export function AnimalPhotos({id,version,onAuthorityDenied}:{id:string;version:n
   {modal && modalPhoto && <PhotoModal key={modal.assetId} id={id} version={version} photo={modalPhoto} index={modal.index} total={visible.photos!.items.length} trigger={modal.trigger} onClose={()=>setModal(null)} onTerminalError={status=>terminal(status,visible.generation)}/>}
  </section>;
 }
+
+// Share the existing private-byte contract with the current-page grid previews.
+export {imageBytes as readAnimalPhotoBytes,PhotoReadError as AnimalPhotoReadError};
