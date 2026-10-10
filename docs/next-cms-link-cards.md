@@ -1,4 +1,4 @@
-# Next CMS 링크 카드 — CP70/CP71/CP72/CP73
+# Next CMS 링크 카드 — CP70/CP71/CP72/CP73/CP74
 
 Plane #47/M10의 정적 카드와 단독 URL 붙여넣기 체크포인트다. 고정 편집 도구의 **링크 카드**에서 URL과 제목을
 직접 입력한다. 출처 도메인을 함께 표시하고, 선택한 카드를 삭제하거나 일반 링크로 바꾼다.
@@ -17,7 +17,7 @@ Plane #47/M10의 정적 카드와 단독 URL 붙여넣기 체크포인트다. �
   기존 읽기 전용 보호를 유지한다. 문단/목록 내부 카드와 파서가 자동 복구한 구조를 거부한다.
 - CP73의 편집 가능한 WordPress 문서에는 제목 조회·재시도 UI가 있다. prototype은 callback이
   없어 조회 메뉴를 숨긴다. 실패한 메타를 만들어 넣지 않는다. 썸네일/플레이어는 후속이다.
-  provider/video ID·조회시각은 기존 카드 저장 계약에 추가하지 않았다.
+  CP74에서 설명·조회시각 저장을 추가했다. provider/video ID는 URL에서 유도한다.
 
 ## 저장 계약
 
@@ -88,8 +88,47 @@ CP73에서 callback이 연결된 경우 붙여 넣은 정적 카드를 즉시 �
 CP72에 인증·CSRF·객체 권한/version 재검사, DNS/IP/실접속 pinning/redirect 검증,
 요청 한도·TTL cache가 있는 [서버 메타 조회 기반](next-cms-link-metadata.md)을 추가했다.
 CP73에 조회/재시도·spinner·사용자 제목/늦은 응답 보호를 연결했다.
-기존 wire/native 계약은 그대로며 현재 런타임 조회 gate는 닫혀 있다.
+기존 v1 wire/native 계약은 유지하며, CP74 메타 카드만 v2를 사용한다. 현재 런타임 조회 gate는 닫혀 있다.
 
-#47은 In Progress로 유지한다. 설명/조회시각 등의 구조화 저장,
-이미지 SSRF 방어·썸네일·oEmbed 및 명시적 선택 재생은 후속이다.
+#47은 In Progress로 유지한다. 이미지 SSRF 방어·썸네일·oEmbed 및 명시적 선택 재생은 후속이다.
 고객 쓰기·공개 Next 전환·G4/G5/main 전환은 이 체크포인트에 없다.
+
+## 설명·조회시각 저장 — CP74
+
+조회가 성공한 카드는 다음 v2를 사용한다. 설명이 null이면 `<p>`를 생략한다. 조회하지 않은
+기존 v1은 바이트 계약과 허용 정책을 유지한다. URL과 출처는 조회 결과의 최종 URL로 바꾸지 않는다.
+
+```html
+<aside data-weact-link-card="2" data-fetched-at="2026-10-10T06:00:00.123Z"><a href="https://weact.org/news"><strong>구조 소식</strong><span>weact.org</span><p>현장의 소식과 동행</p></a></aside>
+```
+
+```html
+<!-- wp:html {"weactNextCms":1,"weactLinkCard":2} -->
+<aside class="weact-link-card" data-fetched-at="2026-10-10T06:00:00.123Z"><a href="https://weact.org/news" rel="noopener noreferrer"><strong>구조 소식</strong><span>weact.org</span><p>현장의 소식과 동행</p></a></aside>
+<!-- /wp:html -->
+```
+
+- 설명은 null 또는 500 UTF-16자 이하의 비어 있지 않은 일반 텍스트다. 공백 정리,
+  제어/bidi/Unicode 비문자/대체문자·태그 괄호·shortcode 거부를 TS/PHP에 동일하게 적용한다.
+  wire는 Unicode 조합을 보존하며 NFC를 강제하지 않는다. 서버 조회 결과는 기존 NFC 정책을 따른다.
+- 조회시각은 실제 달력과 왕복 검증되는 4자리 연도 UTC `YYYY-MM-DDTHH:mm:ss.SSSZ`다.
+  설명이 있으면 조회시각도 있어야 한다. 이 검사는 외부 조회 사실의 인증을 의미하지 않는다.
+- 기존 v2 재조회는 현재 설명·조회시각을 보존하고 **가져온 설명 적용**으로 둘을 함께 바꾼다.
+  제목/설명 제안은 각각 적용할 수 있다. 직접 제목 수정과 Undo/redo는 나머지 저장 정보를 보존한다.
+- 재편집·선택 리비전 복원·projection은 동일 native 문서를 사용한다. 추가 속성·비정상 날짜·
+  parser 복구/미지원 구조는 기존 보호를 유지한다. DB DDL이나 S3 구조 변경은 없다.
+
+검증: Node 전체 83파일/2,014 tests, TypeScript, production Docker build 통과.
+실제 pinned PHP8.2/WordPress KSES를 포함한 오프라인 30묶음 통과. 독립 파서 검사에서 raw
+Unicode 비문자로 저장 후 재열기가 보호되던 문제를 RED로 재현하고 보완했다. 제목칸의 변경 없는
+blur가 제안 적용을 취소하던 문제도 RED→GREEN으로 수정했다.
+
+stage 소유 fixture 3시나리오/5 tests 통과: 혼합 v1/v2 저장·설명 변경·선택 리비전 복원·
+일반 링크 전환 4회, 기존 v1 4회, zero-GMT 1회로 총 9회 canonical 쓰기를 수행했다.
+잘못된 메타는 422로 거부하고 fingerprint를 보존했다. 모든 fixture 잔여 계정/글/매체/
+projection/option/S3 객체 0, 외부 조회·S3 쓰기 0이다. 실행 전후 census는 generated_at만 제외하고
+일치한다. census는 부분 보존 검사이며 원문 전체 백업을 대신하지 않는다.
+
+375/1440 loopback production browser 8 tests 통과. v2는 synthetic HTML clipboard와 메모리
+prototype 저장·재열기로 확인했으며 인증된 실제 HTTP 메타 조회나 OS clipboard/IME 검수는 아니다.
+고객 쓰기·공개 사이트·main/G4/G5 전환은 하지 않았다. Next/WP 쓰기 gate는 disabled다.

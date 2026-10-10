@@ -17,7 +17,7 @@ describe('single public URL paste',()=>{
   expect(handleCmsLinkCardPaste(e.view,paste('https://weact.org/'))).toBe(true);expect(e.state.storedMarks).toEqual(marks);e.commands.insertContent('이어 쓰기');expect(e.getHTML()).toContain('<p><strong><em>이어 쓰기</em></strong></p>');
  });
  it('normalizes approved YouTube URLs without requesting titles or thumbnails',()=>{
-  const e=create();expect(handleCmsLinkCardPaste(e.view,paste('https://youtu.be/Abcdef12_-3?t=2'))).toBe(true);expect(e.state.doc.firstChild?.attrs).toEqual({url:'https://www.youtube.com/watch?v=Abcdef12_-3',title:'https://www.youtube.com/watch?v=Abcdef12_-3'});
+  const e=create();expect(handleCmsLinkCardPaste(e.view,paste('https://youtu.be/Abcdef12_-3?t=2'))).toBe(true);expect(e.state.doc.firstChild?.attrs).toEqual({url:'https://www.youtube.com/watch?v=Abcdef12_-3',title:'https://www.youtube.com/watch?v=Abcdef12_-3',description:null,fetchedAt:null});
  });
  it.each(['https://weact.org/\n','https://weact.org/ https://weact.org/',' http://weact.org/','http://weact.org/','https://localhost/','https://weact.org:443/','https://youtube.com/channel/Abcdef12_-3','https://weact.org/'+ 'x'.repeat(301)])('leaves unsupported text untouched: %s',text=>{const e=create();const before=e.getHTML(),event=paste(text);expect(handleCmsLinkCardPaste(e.view,event)).toBe(false);expect(e.getHTML()).toBe(before);expect(event.defaultPrevented).toBe(false);});
  it('does not intercept HTML, files, range selections, populated or nested paragraphs',()=>{

@@ -116,6 +116,18 @@ query string, 잘못된 리소스/ID/SHA/URL, 8KiB 초과 및 비정상 UTF-8 �
 - Next write 0/scope disabled, WP scope disabled를 유지했다. loopback preview만 교체했다.
   새 DB/S3 쓰기·stage 인증 fixture 쓰기·census는 수행하지 않았다.
 - CP72 당시 후속이던 조회/재시도 UI와 stale 응답/제목 보존은 CP73에서 구현했다.
-- #47은 In Progress다. 설명/조회시각 등의 구조화 저장·썸네일 transport/cache,
+- #47은 In Progress다. CP74에 설명/조회시각 저장을 추가했다. 썸네일 transport/cache,
   oEmbed/선택 재생은 후속이다. 공개 Next·고객 쓰기·독립 source
   adapter 및 G4/G5/main 전환은 완료되지 않았다.
+
+## CP74 저장과 재조회 제안
+
+조회 성공 시 설명·조회시각을 검증하고 카드 v2로 저장한다. 설명·제목이 제공되지 않아도 성공
+조회시각은 보존한다. 수동 제목은 유지하고, 기존 v2 재조회는 설명/시각을 자동 덮어쓰지 않는다.
+**가져온 설명 적용**으로 둘을 함께 적용하며 제목 제안은 별도로 적용한다. 한 제안의 적용은
+다른 제안을 보존한다. URL 변경·문서/권한/버전 변경·삭제·재생성·Undo 이후의 응답은 기존
+stale 보호를 따른다. 입력칸을 수정하지 않고 나올 때는 제안을 취소하지 않는다.
+
+저장 wire/native 형식과 stage 리비전 증거는 [카드 계약](next-cms-link-cards.md#설명조회시각-저장--cp74)에 있다.
+조회시각의 유효한 형식은 실제 조회·출처를 인증하는 증거가 아니다. 이미지·oEmbed·플레이어는
+후속 범위이며 운영 조회 gate는 계속 닫혀 있다.

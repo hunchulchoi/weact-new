@@ -101,3 +101,5 @@
 .be-link-metadata-spinner{width:.9rem;height:.9rem;flex-shrink:0;border:2px solid #cbd9ce;border-top-color:#367c50;border-radius:50%;animation:be-link-metadata-spin .8s linear infinite}
 @keyframes be-link-metadata-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.be-link-metadata-spinner{animation:none}}
+.be-body aside[data-weact-link-card] p{margin:0;font-size:.95rem;color:#596b66;line-height:1.65;overflow-wrap:anywhere}
+.be-link-metadata-preview{display:grid;gap:.4rem;min-width:0;color:#596b66}.be-link-metadata-preview p{margin:0;overflow-wrap:anywhere}.be-link-metadata-preview small{font-size:.8rem}

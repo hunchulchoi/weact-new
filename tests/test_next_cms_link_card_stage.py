@@ -44,6 +44,7 @@ class LinkCardStage(unittest.TestCase):
         args = ['docker', 'compose', '--env-file', '.env', '--env-file', '.env.runtime', 'run', '--rm', '-T', '--no-deps', '--user', '33:33',
                 '-e', 'WEACT_STAGE_TEST_ALLOW=1', '-e', 'WEACT_NEXT_CMS_LINK_CARD_TEST_ALLOW=1', '-e', 'WEACT_NEXT_CMS_TABLE_SAVE_TEST_ALLOW=1',
                 '-e', 'WEACT_NEXT_CMS_BRIDGE_ENABLED=1', '-e', 'WEACT_NEXT_CMS_WRITE_SCOPE=fixture', '-e', 'WEACT_NEXT_CMS_TABLE_SAVE_RUN=' + self.run,
+                '-e', 'WEACT_NEXT_CMS_LINK_CARD_METADATA=' + ('1' if getattr(self, 'metadata', False) else '0'),
                 '-e', 'WEACT_NEXT_CMS_LINK_CARD_ZERO_GMT=' + ('1' if getattr(self, 'zero_gmt', False) else '0'),
                 '-e', 'WEACT_NEXT_CMS_TABLE_SAVE_MODE=' + mode, 'wpcli', 'wp', 'eval', 'require "/workspace/scripts/fixtures/' + name + '";']
         try:
@@ -61,6 +62,22 @@ class LinkCardStage(unittest.TestCase):
             proof = self.operation('qualify')
             self.assertEqual((proof['canonicalWrites'], proof['counterDelta'], proof['cardCount']), (4, 4, 2))
             for key in ('revisionRoundtrip', 'ordinaryLinkRoundtrip', 'projectionMatch', 'invalidRolledBack', 'nativeKsesFixedPoint'):
+                self.assertTrue(proof[key])
+            self.assertEqual((proof['externalRequests'], proof['s3Writes']), (0, 0))
+        finally:
+            clean = self.operation('cleanup')
+            self.assertEqual(clean['residual'], {'users': 0, 'posts': 0, 'media': 0, 'projections': 0, 'options': 0, 's3Objects': 0})
+
+    def test_metadata_mixed_cards_projection_and_selected_revision_restore(self):
+        self.run = str(uuid.uuid4())
+        self.metadata = True
+        try:
+            self.operation('create')
+            proof = self.operation('qualify')
+            self.assertEqual((proof['canonicalWrites'], proof['counterDelta'], proof['cardCount']), (4, 4, 2))
+            self.assertEqual((proof['v1CardCount'], proof['v2CardCount']), (1, 1))
+            for key in ('metadataMode', 'descriptionRoundtrip', 'fetchedAtRoundtrip', 'metadataRevisionRoundtrip',
+                        'malformedMetadataRolledBack', 'ordinaryLinkRoundtrip', 'projectionMatch', 'nativeKsesFixedPoint'):
                 self.assertTrue(proof[key])
             self.assertEqual((proof['externalRequests'], proof['s3Writes']), (0, 0))
         finally:

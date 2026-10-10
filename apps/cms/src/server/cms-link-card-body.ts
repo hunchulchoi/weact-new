@@ -1,12 +1,13 @@
 import 'server-only';
 import {parseFragment,type DefaultTreeAdapterMap} from 'parse5';
 import {normalizeLinkCard} from '@/lib/link-card';
+import {validateLinkCardMetadata} from '@/lib/link-card-metadata';
 
 type Node=DefaultTreeAdapterMap['node'];
 type Element=DefaultTreeAdapterMap['element'];
-type Card={url:string;title:string;source:string};
+type Card={url:string;title:string;source:string;description:string|null;fetchedAt:string|null};
 const HTML='http://www.w3.org/1999/xhtml';
-const OPEN='<!-- wp:html {"weactNextCms":1,"weactLinkCard":1} -->';
+const open=(version:1|2)=>`<!-- wp:html {"weactNextCms":1,"weactLinkCard":${version}} -->`;
 const CLOSE='<!-- /wp:html -->';
 function escape(text:string):string {
   return text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;');
@@ -41,35 +42,47 @@ function entities(raw:string):boolean {
     cursor=index+match[0].length;
   }
 }
-function value(node:Node,native:boolean,raw:string):Card|null {
+function value(node:Node,native:boolean,raw:string,nativeVersion?:1|2):Card|null {
   if(!element(node,'aside') || node.parentNode?.nodeName!=='#document-fragment' || node.childNodes.length!==1)return null;
-  const outer=attrs(node,[native?'class':'data-weact-link-card']);
-  if(!outer || (native ? outer.class!=='weact-link-card' : outer['data-weact-link-card']!=='1'))return null;
+  const version=native?nativeVersion:Number(node.attrs.find(a=>a.name==='data-weact-link-card')?.value);
+  if(version!==1 && version!==2)return null;
+  const outer=attrs(node,version===1?[native?'class':'data-weact-link-card']:[native?'class':'data-weact-link-card','data-fetched-at']);
+  if(!outer || (native ? outer.class!=='weact-link-card' : outer['data-weact-link-card']!==String(version)))return null;
   const anchor=node.childNodes[0];
-  if(!element(anchor,'a') || anchor.childNodes.length!==2)return null;
+  if(!element(anchor,'a') || (anchor.childNodes.length!==2 && (version!==2 || anchor.childNodes.length!==3)))return null;
   const a=attrs(anchor,native?['href','rel']:['href']);
   if(!a || (native && a.rel!=='noopener noreferrer'))return null;
-  const [strong,span]=anchor.childNodes;
+  const [strong,span,paragraph]=anchor.childNodes;
   if(!element(strong,'strong') || !element(span,'span'))return null;
   const title=text(strong),source=text(span);
   if(title===null || source===null)return null;
+  if(paragraph && !element(paragraph,'p'))return null;
+  const description=paragraph?text(paragraph as Element):null;
+  if(paragraph && description===null)return null;
+  const metadata=validateLinkCardMetadata(description,version===2?outer['data-fetched-at']:null);
+  if(!metadata)return null;
   const card=normalizeLinkCard(a.href!,title);
   const location=node.sourceCodeLocation!;
   if(!card || card.url!==a.href || card.title!==title || card.source!==source
     || !entities(raw.slice(location.startOffset,location.endOffset)))return null;
   // Parse repairs and unexpected wrappers cannot become editable supported cards.
-  const expectedTags=['aside','a','strong','span'];
+  const expectedTags=['aside','a','strong','strong','span','span',...(paragraph?['p','p']:[]),'a','aside'];
   const fragment=raw.slice(location.startOffset,location.endOffset);
   const tags=[...fragment.matchAll(/<\/?([a-zA-Z][\w:-]*)\b[^>]*>/g)].map(match=>match[1]!.toLowerCase());
-  if(tags.join(',')!==[...expectedTags.slice(0,3),'strong','span','span','a','aside'].join(','))return null;
-  return card;
+  if(tags.join(',')!==expectedTags.join(','))return null;
+  return {...card,...metadata};
+}
+function description(card:Card):string {
+  return card.description===null?'':`<p>${escape(card.description)}</p>`;
 }
 function wire(card:Card):string {
-  return `<aside data-weact-link-card="1"><a href="${escape(card.url)}"><strong>${escape(card.title)}</strong><span>${escape(card.source)}</span></a></aside>`;
+  const outer=card.fetchedAt===null?'data-weact-link-card="1"':`data-weact-link-card="2" data-fetched-at="${card.fetchedAt}"`;
+  return `<aside ${outer}><a href="${escape(card.url)}"><strong>${escape(card.title)}</strong><span>${escape(card.source)}</span>${description(card)}</a></aside>`;
 }
 function native(card:Card):string {
   const href=escape(card.url).replaceAll('&#039;','&apos;');
-  return `${OPEN}\n<aside class="weact-link-card"><a href="${href}" rel="noopener noreferrer"><strong>${escape(card.title)}</strong><span>${escape(card.source)}</span></a></aside>\n${CLOSE}`;
+  const outer=card.fetchedAt===null?'class="weact-link-card"':`class="weact-link-card" data-fetched-at="${card.fetchedAt}"`;
+  return `${open(card.fetchedAt===null?1:2)}\n<aside ${outer}><a href="${href}" rel="noopener noreferrer"><strong>${escape(card.title)}</strong><span>${escape(card.source)}</span>${description(card)}</a></aside>\n${CLOSE}`;
 }
 export function isEditorLinkCard(node:Node,source:string):boolean {
   return value(node,false,source)!==null;
@@ -87,10 +100,11 @@ export function convertNativeLinkCards(raw:string):string {
   const nodes=document.childNodes;
   for(let i=0;i<nodes.length;i++){
     const open=nodes[i],card=nodes[i+2],close=nodes[i+4];
-    if(!open || open.nodeName!=='#comment' || !('data' in open) || open.data!==' wp:html {"weactNextCms":1,"weactLinkCard":1} '
-      || !newline(nodes[i+1]) || !card || !newline(nodes[i+3])
+    if(!open || open.nodeName!=='#comment' || !('data' in open))continue;
+    const version=open.data===' wp:html {"weactNextCms":1,"weactLinkCard":1} '?1:open.data===' wp:html {"weactNextCms":1,"weactLinkCard":2} '?2:null;
+    if(version===null || !newline(nodes[i+1]) || !card || !newline(nodes[i+3])
       || !close || close.nodeName!=='#comment' || !('data' in close) || close.data!==' /wp:html ')continue;
-    const parsed=value(card,true,raw),start=open.sourceCodeLocation?.startOffset,end=close.sourceCodeLocation?.endOffset;
+    const parsed=value(card,true,raw,version),start=open.sourceCodeLocation?.startOffset,end=close.sourceCodeLocation?.endOffset;
     if(!parsed || start===undefined || end===undefined || raw.slice(start,end)!==native(parsed))continue;
     edits.push({start,end,wire:wire(parsed)});i+=4;
   }

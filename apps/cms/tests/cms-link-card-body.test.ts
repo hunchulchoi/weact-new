@@ -46,3 +46,17 @@ describe('static link card canonical body',()=>{
     expect(prepareForEditor(wire.repeat(101)).compatibility.editable).toBe(false);
   });
 });
+
+describe('persisted v2 metadata canonical body',()=>{
+ const time='2026-10-10T06:00:00.000Z';
+ const wireV2=(description:string|null='구조 &amp; 가')=>`<aside data-weact-link-card="2" data-fetched-at="${time}"><a href="https://weact.org/"><strong>위액트</strong><span>weact.org</span>${description===null?'':`<p>${description}</p>`}</a></aside>`;
+ const nativeV2=(description:string|null='구조 &amp; 가')=>`<!-- wp:html {"weactNextCms":1,"weactLinkCard":2} -->\n<aside class="weact-link-card" data-fetched-at="${time}"><a href="https://weact.org/" rel="noopener noreferrer"><strong>위액트</strong><span>weact.org</span>${description===null?'':`<p>${description}</p>`}</a></aside>\n<!-- /wp:html -->`;
+ it.each(['구조 &amp; 가',null])('opens native v2 preserving metadata, source hash and exact reopen %j',description=>{
+  const raw='<p>전</p>'+nativeV2(description)+'<p>후</p>',prepared=prepareForEditor(raw);
+  expect(prepared.compatibility.editable).toBe(true);expect(prepared.html).toBe('<p>전</p>'+wireV2(description)+'<p>후</p>');expect(prepared.sourceSha256).toBe(createHash('sha256').update(raw).digest('hex'));
+  expect(prepareForEditor(prepared.html)).toMatchObject({html:prepared.html,compatibility:{editable:true}});
+ });
+ it.each([wireV2().replace(` data-fetched-at="${time}"`,''),wireV2('').toString(),wireV2('x\u202ey'),wireV2('x\ufffdy'),wireV2(' x'),wireV2('x  y'),wireV2('x\u00a0y'),wireV2('[gallery]'),wireV2().replace('<p>','<p style="color:red">'),wireV2().replace('<p>','<p><b>').replace('</p>','</b></p>'),wireV2().replace('</span>','</span><!--x-->'),wireV2().replace(time,'2026-02-30T06:00:00.000Z'),nativeV2().replace('"weactLinkCard":2','"weactLinkCard":1'),nativeV2().replace('"weactLinkCard":2','"weactLinkCard": 2'),nativeV2().replace(' data-fetched-at=', ' data-other='),wireV2().replace('</a>','<img src="https://weact.org/x"></a>')])('protects malformed metadata and unknown native byte shapes',raw=>{
+  const prepared=prepareForEditor(raw);expect(prepared.compatibility.editable).toBe(false);expect(prepared.sourceSha256).toBe(createHash('sha256').update(raw).digest('hex'));
+ });
+});

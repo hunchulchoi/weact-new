@@ -16,7 +16,7 @@ describe('link metadata editor workflow',()=>{
  it('automatically looks up an approved plain URL paste and saves title only without changing URL or adding markup',async()=>{
   const pending=deferred(),lookup=vi.fn((_input:LinkMetadataInput,_signal:AbortSignal)=>pending.promise),save=vi.fn(async(input:EditorSaveInput)=>({...doc,html:input.html}));render(<BlogEditor initialDocument={doc} onSave={save} {...{onLinkMetadata:lookup}}/>);const dom=await body();paste(dom);
   expect(lookup).toHaveBeenCalledTimes(1);expect(lookup.mock.calls[0]?.[0]).toEqual({resource:doc.resource,id:doc.id,version:doc.version,url:metadata.url});expect(screen.getByText('링크 정보를 가져오는 중…')).toBeTruthy();
-  await act(async()=>pending.resolve({...metadata,url:'https://www.weact.org/article',source:'www.weact.org'}));expect(dom.querySelector('strong')?.textContent).toBe(metadata.title);expect(dom.querySelector('a')?.getAttribute('href')).toBe(metadata.url);expect(dom.querySelector('img,iframe')).toBeNull();expect(dom.textContent).not.toContain(metadata.description);
+  await act(async()=>pending.resolve({...metadata,url:'https://www.weact.org/article',source:'www.weact.org'}));expect(dom.querySelector('strong')?.textContent).toBe(metadata.title);expect(dom.querySelector('a')?.getAttribute('href')).toBe(metadata.url);expect(dom.querySelector('img,iframe')).toBeNull();expect(dom.textContent).toContain(metadata.description);
   await userEvent.click(screen.getByRole('button',{name:'임시 저장'}));await waitFor(()=>expect(save).toHaveBeenCalledTimes(1));expect(save.mock.calls[0]![0].html).toContain('<strong>구조 현장의 소식</strong><span>weact.org</span>');
  });
  it('fills an empty insertion title on explicit lookup and shows loading without duplicate requests',async()=>{

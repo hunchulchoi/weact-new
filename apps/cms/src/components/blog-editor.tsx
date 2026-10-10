@@ -8,6 +8,7 @@ import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhot
 import { cmsGalleryFromAssets, moveGalleryPhoto, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
 import { activeCmsTable, cmsTableCan, runCmsTableCommand, type CmsTableCommand } from '@/lib/editor/cms-table';
 import { normalizeLinkCard } from '@/lib/link-card';
+import { validateLinkCardMetadata } from '@/lib/link-card-metadata';
 import type { CmsLinkCardAttrs } from '@/lib/editor/cms-link-card';
 import type { CmsMediaLibraryItem } from '@/contracts/media-library';
 import sanitizeHtml from 'sanitize-html';
@@ -21,7 +22,9 @@ import './blog-editor.css';
 
 type BusyKind = 'draft' | 'save' | 'publish' | 'unpublish' | 'preview' | 'upload' | null;
 type MetadataTarget={kind:'form';url:string;title:string;titleSerial:number}|{kind:'card';pos:number;node:ProseMirrorNode;url:string;title:string};
-type MetadataDisplay={target:MetadataTarget;state:'loading'|'success'|'failure';message:string;proposedTitle?:string};
+type StoredLinkMetadata=NonNullable<ReturnType<typeof validateLinkCardMetadata>>;
+type MetadataDisplay={target:MetadataTarget;state:'loading'|'success'|'failure';message:string;proposedTitle?:string;proposedMetadata?:StoredLinkMetadata};
+const metadataTimeLabel=(value:string)=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
 const TABLE_CONTROLS:Array<[CmsTableCommand,string]>=[
   ['addRowBefore','행 위에 추가'],['addRowAfter','행 아래에 추가'],['deleteRow','행 삭제'],
   ['addColumnBefore','열 왼쪽에 추가'],['addColumnAfter','열 오른쪽에 추가'],['deleteColumn','열 삭제'],
@@ -67,7 +70,7 @@ function SelectedLinkCardTitle({title,url,disabled,onEdit,onTouch,onComposition}
     onChange={event=>{const value=event.target.value;onTouch();setDraft(value);if(!composing.current)commit(value);}}
     onCompositionStart={()=>{composing.current=true;onComposition(true);}}
     onCompositionEnd={event=>{composing.current=false;onComposition(false);commit(event.currentTarget.value);}}
-    onBlur={()=>{if(!composing.current)commit(draft);}}/></label>;
+    onBlur={()=>{if(!composing.current && draft!==title)commit(draft);}}/></label>;
 }
 
 export function BlogEditor(props: BlogEditorProps) {
@@ -102,6 +105,7 @@ export function BlogEditor(props: BlogEditorProps) {
   const [linkCardUrl,setLinkCardUrl] = useState('');
   const [linkCardTitle,setLinkCardTitle] = useState('');
   const [linkCardError,setLinkCardError] = useState('');
+  const [linkCardMetadata,setLinkCardMetadata]=useState<StoredLinkMetadata|null>(null);
   const linkCardUrlRef=useRef<HTMLInputElement>(null);
   const linkCardSubmitted=useRef(false);
   const [metadataDisplay,setMetadataDisplay]=useState<MetadataDisplay|null>(null);
@@ -206,23 +210,39 @@ export function BlogEditor(props: BlogEditorProps) {
     try{
       const result=await authority.callback!({resource:authority.document.resource,id:authority.document.id,version:authority.document.version,url:normalized.url},controller.signal);
       if(!current())return;
+      const fetched=validateLinkCardMetadata(result.description,result.fetchedAt);
+      if(!fetched || fetched.fetchedAt===null)throw new Error('Invalid metadata');
       const title=result.title,card=title===null?null:normalizeLinkCard(target.url,title);
       if(title!==null && (!card || card.title!==title || /\p{Bidi_Control}/u.test(title)))throw new Error('Invalid metadata');
-      let message='제목 정보가 없습니다. 직접 제목을 입력해 주세요.',proposedTitle:string|undefined;
+      let message='제목 정보가 없습니다. 직접 제목을 입력해 주세요.',proposedTitle:string|undefined,proposedMetadata:StoredLinkMetadata|undefined;
+      let displayTarget=target,nextTitle=target.title;
       if(card){
         const placeholder=target.kind==='form'?(target.title==='' || target.title===normalized.url && target.titleSerial===0):target.title===normalized.url && automaticCardTitles.current.has(target.node) && !humanCardTitles.current.has(target.node);
         if(target.kind==='form'){
           if(placeholder && formCurrent.current.titleSerial===target.titleSerial){formCurrent.current.title=card.title;setLinkCardTitle(card.title);message='링크 제목을 가져왔습니다.';}
           else message='입력한 제목을 유지했습니다.';
         }else if(placeholder){
-          // Mark complete before dispatch: the intentional title replacement changes the node identity.
-          metadataActive.current=null;
-          const transaction=editor.state.tr.setNodeMarkup(target.pos,undefined,{...target.node.attrs,title:card.title});
-          transaction.setStoredMarks(editor.state.storedMarks);transaction.setMeta('addToHistory',false);
-          editor.view.dispatch(transaction);message='링크 제목을 가져왔습니다.';
+          nextTitle=card.title;message='링크 제목을 가져왔습니다.';
         }else{message='입력한 제목을 유지했습니다.';if(card.title!==target.title)proposedTitle=card.title;}
       }
-      setMetadataDisplay({target,state:'success',message,proposedTitle});
+      if(target.kind==='form')setLinkCardMetadata(fetched);
+      else{
+        const existing=validateLinkCardMetadata(target.node.attrs.description??null,target.node.attrs.fetchedAt??null);
+        if(!existing)throw new Error('Invalid card metadata');
+        // Refresh is a proposal for an existing snapshot, never an automatic description replacement.
+        const next=existing.fetchedAt===null?fetched:existing;
+        if(existing.fetchedAt!==null && (existing.description!==fetched.description || existing.fetchedAt!==fetched.fetchedAt))proposedMetadata=fetched;
+        if(nextTitle!==target.title || next.description!==existing.description || next.fetchedAt!==existing.fetchedAt){
+          // Complete before dispatch because the intended update replaces the immutable node.
+          metadataActive.current=null;
+          const transaction=editor.state.tr.setNodeMarkup(target.pos,undefined,{...target.node.attrs,title:nextTitle,...next});
+          transaction.setStoredMarks(editor.state.storedMarks);transaction.setMeta('addToHistory',false);
+          const updated=transaction.doc.nodeAt(target.pos)!;
+          if(humanCardTitles.current.has(target.node))humanCardTitles.current.add(updated);
+          editor.view.dispatch(transaction);displayTarget={...target,node:updated,title:nextTitle};
+        }
+      }
+      setMetadataDisplay({target:displayTarget,state:'success',message,proposedTitle,proposedMetadata});
     }catch{
       if(current())setMetadataDisplay({target,state:'failure',message:'링크 정보를 가져오지 못했습니다. 주소와 제목은 그대로 유지됩니다.'});
     }finally{
@@ -252,6 +272,31 @@ export function BlogEditor(props: BlogEditorProps) {
       const updated=transaction.doc.nodeAt(selectedLinkCard.pos);if(updated)humanCardTitles.current.add(updated);
       editor.view.dispatch(transaction);
     }
+  };
+  const applyLinkCardProposal=(kind:'title'|'metadata')=>{
+    if(!editor || !selectedLinkCard || !editable || busyRef.current || composingRef.current || editor.view.composing || editor.view.dom.closest('[inert]'))return;
+    const display=metadataDisplay;
+    if(display?.state!=='success' || display.target.kind!=='card' || editor.state.doc.nodeAt(selectedLinkCard.pos)!==display.target.node)return;
+    const target=display.target;
+    let attrs={...target.node.attrs};
+    if(kind==='title'){
+      const card=display.proposedTitle && normalizeLinkCard(attrs.url,display.proposedTitle);
+      if(!card || card.title!==display.proposedTitle)return;
+      attrs={...attrs,title:card.title};
+    }else{
+      const metadata=display.proposedMetadata && validateLinkCardMetadata(display.proposedMetadata.description,display.proposedMetadata.fetchedAt);
+      if(!metadata || metadata.fetchedAt===null)return;
+      attrs={...attrs,...metadata};
+    }
+    const transaction=editor.state.tr.setNodeMarkup(selectedLinkCard.pos,undefined,attrs);
+    transaction.setStoredMarks(editor.state.storedMarks);
+    const updated=transaction.doc.nodeAt(selectedLinkCard.pos);if(!updated)return;
+    if(kind==='title' || humanCardTitles.current.has(target.node))humanCardTitles.current.add(updated);
+    cancelMetadata();editor.view.dispatch(transaction);
+    setMetadataDisplay({...display,target:{...target,pos:selectedLinkCard.pos,node:updated,title:attrs.title},
+      proposedTitle:kind==='title'?undefined:display.proposedTitle,
+      proposedMetadata:kind==='metadata'?undefined:display.proposedMetadata,
+      message:kind==='title'?'가져온 제목을 적용했습니다.':'가져온 설명을 적용했습니다.'});
   };
 
   useEffect(()=>{
@@ -311,12 +356,12 @@ export function BlogEditor(props: BlogEditorProps) {
     if(!card){setLinkCardError('주소와 제목을 확인해 주세요. 공개 HTTPS 주소와 300자 이하의 일반 제목을 입력할 수 있습니다.');return;}
     cancelMetadata();const {selection}=editor.state;
     const pos=selection.$from.depth>0?selection.$from.after(1):selection.to;
-    if(!editor.commands.insertContentAt(pos,{type:'cmsLinkCard',attrs:{url:card.url,title:card.title}})){setLinkCardError('카드를 본문에 넣을 수 없습니다.');return;}
+    if(!editor.commands.insertContentAt(pos,{type:'cmsLinkCard',attrs:{url:card.url,title:card.title,...(linkCardMetadata??{})}})){setLinkCardError('카드를 본문에 넣을 수 없습니다.');return;}
     if(editor.state.doc.nodeAt(pos)?.type.name!=='cmsLinkCard'){setLinkCardError('카드를 본문에 넣을 수 없습니다.');return;}
     editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc,pos)));
     if(formCurrent.current.titleSerial>0){const insertedCard=editor.state.doc.nodeAt(pos);if(insertedCard)humanCardTitles.current.add(insertedCard);}
     linkCardSubmitted.current=true;formCurrent.current.titleSerial=0;
-    setLinkCardForm(false);setLinkCardUrl('');setLinkCardTitle('');setLinkCardError('');
+    setLinkCardForm(false);setLinkCardUrl('');setLinkCardTitle('');setLinkCardMetadata(null);setLinkCardError('');
   };
   const changeLinkCard=(convert:boolean)=>{
     if(!editor || !editable || !selectedLinkCard || composing || busyRef.current || editor.view.composing)return;
@@ -571,10 +616,11 @@ export function BlogEditor(props: BlogEditorProps) {
       </div>
 
       {linkCardForm && <form className="be-link-card-form" role="dialog" aria-label="링크 카드 삽입" onKeyDown={event=>{if(event.key==='Escape' && !composing && busy===null && !editor?.view.composing){event.preventDefault();cancelMetadata();setLinkCardForm(false);setLinkCardError('');}}} onSubmit={event=>{event.preventDefault();insertLinkCard();}}>
-        <p>주소와 제목만 표시하는 카드입니다. 외부 사진이나 영상을 불러오지 않습니다.</p>
-        <label>링크 카드 URL<input ref={linkCardUrlRef} type="url" value={linkCardUrl} maxLength={2048} placeholder="https://" required aria-describedby={linkCardError?'be-link-card-error':undefined} onChange={event=>{cancelMetadata();formCurrent.current.url=event.target.value;setLinkCardUrl(event.target.value);}} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
+        <p>제목과 출처를 표시하고, 조회한 설명이 있으면 함께 저장합니다.</p>
+        <label>링크 카드 URL<input ref={linkCardUrlRef} type="url" value={linkCardUrl} maxLength={2048} placeholder="https://" required aria-describedby={linkCardError?'be-link-card-error':undefined} onChange={event=>{cancelMetadata();setLinkCardMetadata(null);formCurrent.current.url=event.target.value;setLinkCardUrl(event.target.value);}} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
         <label>링크 카드 제목<input value={linkCardTitle} maxLength={300} required aria-describedby={linkCardError?'be-link-card-error':undefined} onChange={event=>{formCurrent.current.titleSerial++;formCurrent.current.title=event.target.value;setLinkCardTitle(event.target.value);}} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
         {linkCardError && <p id="be-link-card-error" role="alert">{linkCardError}</p>}
+        {linkCardMetadata?.fetchedAt && <aside className="be-link-metadata-preview" aria-label="조회한 링크 정보"><p>{linkCardMetadata.description??'제공된 설명이 없습니다.'}</p><small>정보 조회: {metadataTimeLabel(linkCardMetadata.fetchedAt)}</small></aside>}
         <div>{props.onLinkMetadata && <button type="button" disabled={composing || busy!==null || !editor || metadataDisplay?.state==='loading' || !normalizeLinkCard(linkCardUrl,'링크')} onClick={getFormMetadata}>{metadataDisplay?.state==='failure'?'링크 정보 다시 가져오기':'링크 정보 가져오기'}</button>}<button type="submit" disabled={composing || busy!==null || !editor}>카드 넣기</button><button type="button" disabled={composing || busy!==null} onClick={()=>{cancelMetadata();setLinkCardForm(false);setLinkCardError('');}} aria-label="카드 삽입 취소">취소</button></div>
       </form>}
 
@@ -592,10 +638,12 @@ export function BlogEditor(props: BlogEditorProps) {
 
       {selectedLinkCard && <aside className="be-link-card-controls" aria-label="링크 카드 편집">
         <strong>선택한 링크 카드</strong><p>{selectedLinkCard.attrs.title}</p>
+        {selectedLinkCard.attrs.fetchedAt && <aside className="be-link-metadata-preview" aria-label="저장된 링크 정보"><p>{selectedLinkCard.attrs.description??'제공된 설명이 없습니다.'}</p><small>정보 조회: {metadataTimeLabel(selectedLinkCard.attrs.fetchedAt)}</small></aside>}
         <SelectedLinkCardTitle key={selectedLinkCard.pos+':'+selectedLinkCard.attrs.url} title={selectedLinkCard.attrs.title} url={selectedLinkCard.attrs.url} disabled={busy!==null} onEdit={updateLinkCardTitle} onTouch={()=>{cancelMetadata();const node=editor?.state.doc.nodeAt(selectedLinkCard.pos);if(node)humanCardTitles.current.add(node);}} onComposition={setComposing}/>
         {linkCardError && <p role="alert">{linkCardError}</p>}
         <div>{props.onLinkMetadata && <button type="button" disabled={composing || busy!==null || metadataDisplay?.state==='loading'} onClick={getSelectedMetadata}>{metadataDisplay?.state==='failure'?'링크 정보 다시 가져오기':'링크 정보 가져오기'}</button>}
-          {metadataDisplay?.state==='success' && metadataDisplay.proposedTitle && metadataDisplay.target.kind==='card' && editor?.state.doc.nodeAt(selectedLinkCard.pos)===metadataDisplay.target.node && <button type="button" disabled={composing || busy!==null} onClick={()=>updateLinkCardTitle(metadataDisplay.proposedTitle!)}>가져온 제목 적용</button>}
+          {metadataDisplay?.state==='success' && metadataDisplay.proposedTitle && metadataDisplay.target.kind==='card' && editor?.state.doc.nodeAt(selectedLinkCard.pos)===metadataDisplay.target.node && <button type="button" disabled={composing || busy!==null} onClick={()=>applyLinkCardProposal('title')}>가져온 제목 적용</button>}
+          {metadataDisplay?.state==='success' && metadataDisplay.proposedMetadata && metadataDisplay.target.kind==='card' && editor?.state.doc.nodeAt(selectedLinkCard.pos)===metadataDisplay.target.node && <button type="button" disabled={composing || busy!==null} onClick={()=>applyLinkCardProposal('metadata')}>가져온 설명 적용</button>}
           <button type="button" disabled={composing || busy!==null} onClick={()=>changeLinkCard(true)}>일반 링크로 바꾸기</button><button type="button" disabled={composing || busy!==null} onClick={()=>changeLinkCard(false)}>카드 삭제</button></div>
       </aside>}
 

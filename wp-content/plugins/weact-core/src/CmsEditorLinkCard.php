@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Weact;
 
-/** Static links only; no fetched metadata, uploaded media, iframe or remote preview. */
+/** Canonical link cards; metadata is plain stored text, never a remote lookup or media embed. */
 final class CmsEditorLinkCard
 {
     private const SUFFIXES=['localhost','local','internal','test','invalid','example'];
@@ -69,20 +69,51 @@ final class CmsEditorLinkCard
         if(str_contains(preg_replace('/&(?:#[xX][0-9a-fA-F]+|#[0-9]+|[A-Za-z][A-Za-z0-9]*);/','',$raw),'&'))return null;
         return html_entity_decode($raw,ENT_QUOTES|ENT_HTML5,'UTF-8');
     }
+    private static function timestamp(string $value): bool
+    {
+        if(!preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z$/D',$value))return false;
+        $date=\DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s.v\Z',$value,new \DateTimeZone('UTC'));
+        $errors=\DateTimeImmutable::getLastErrors();
+        return $date!==false && ($errors===false || ($errors['warning_count']===0 && $errors['error_count']===0))
+            && $date->format('Y-m-d\TH:i:s.v\Z')===$value;
+    }
+    private static function description(string $value): bool
+    {
+        if(!mb_check_encoding($value,'UTF-8') || $value==='' || strlen(mb_convert_encoding($value,'UTF-16LE','UTF-8'))>1000
+            || preg_match('/[<>\x{FFFD}]|\p{Cc}|\p{Bidi_Control}|\p{Noncharacter_Code_Point}|\[(?:\/?[a-z][\w-]*)(?:\s|\])/iu',$value))return false;
+        // Match the editor's ECMAScript whitespace vocabulary; preserve Unicode composition.
+        $space='\x{0020}\x{00a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}';
+        $trimmed=preg_replace('/^['.$space.']+|['.$space.']+$/u','',$value);
+        return preg_replace('/['.$space.']+/u',' ',$trimmed)===$value;
+    }
     private static function card(string $raw,bool $wire): ?array
     {
         if(strlen($raw)>2097152 || !mb_check_encoding($raw,'UTF-8') || preg_match('/\p{Cc}/u',$raw))return null;
         $open=$wire?'<aside data-weact-link-card="1">':'<aside class="weact-link-card">';
+        $prefix=$wire?'<aside data-weact-link-card="2" data-fetched-at="':'<aside class="weact-link-card" data-fetched-at="';
+        $version=1;$fetchedAt=null;
+        if(preg_match('~^'.preg_quote($prefix,'~').'([^"<]*)">~D',$raw,$metadata)){
+            $open=$metadata[0];$fetchedAt=self::decode($metadata[1]);
+            if($fetchedAt===null || !self::timestamp($fetchedAt))return null;$version=2;
+        }
         $rel=$wire?'':' rel="noopener noreferrer"';
-        if(!preg_match('~^'.preg_quote($open,'~').'<a href="([^"<]*)"'.preg_quote($rel,'~').'><strong>([^<]*)</strong><span>([^<]*)</span></a></aside>$~Ds',$raw,$matches))return null;
+        $tail=$version===2?'(?:<p>([^<]*)</p>)?':'';
+        if(!preg_match('~^'.preg_quote($open,'~').'<a href="([^"<]*)"'.preg_quote($rel,'~').'><strong>([^<]*)</strong><span>([^<]*)</span>'.$tail.'</a></aside>$~Ds',$raw,$matches,PREG_UNMATCHED_AS_NULL))return null;
         $url=self::decode($matches[1]);$title=self::decode($matches[2]);$host=self::decode($matches[3]);
         if($url===null || $title===null || $host===null)return null;$card=self::normalize($url,$title);
-        return $card!==null && $card['url']===$url && $card['title']===$title && $card['host']===$host?$card:null;
+        if($card===null || $card['url']!==$url || $card['title']!==$title || $card['host']!==$host)return null;
+        if($version===1)return $card;
+        $description=($matches[4]??null)===null?null:self::decode($matches[4]);
+        if(($matches[4]??null)!==null && ($description===null || !self::description($description)))return null;
+        return $card+['version'=>2,'description'=>$description,'fetchedAt'=>$fetchedAt];
     }
     private static function native(array $card): array
     {
-        $html="\n".'<aside class="weact-link-card"><a href="'.CmsEditorBody::attribute($card['url']).'" rel="noopener noreferrer"><strong>'.CmsEditorBody::escape($card['title']).'</strong><span>'.CmsEditorBody::escape($card['host']).'</span></a></aside>'."\n";
-        return ['blockName'=>'core/html','attrs'=>['weactNextCms'=>1,'weactLinkCard'=>1],'innerBlocks'=>[],'innerHTML'=>$html,'innerContent'=>[$html]];
+        $version=$card['version']??1;
+        $metadata=$version===2?' data-fetched-at="'.CmsEditorBody::attribute($card['fetchedAt']).'"':'';
+        $description=$version===2 && $card['description']!==null?'<p>'.CmsEditorBody::escape($card['description']).'</p>':'';
+        $html="\n".'<aside class="weact-link-card"'.$metadata.'><a href="'.CmsEditorBody::attribute($card['url']).'" rel="noopener noreferrer"><strong>'.CmsEditorBody::escape($card['title']).'</strong><span>'.CmsEditorBody::escape($card['host']).'</span>'.$description.'</a></aside>'."\n";
+        return ['blockName'=>'core/html','attrs'=>['weactNextCms'=>1,'weactLinkCard'=>$version],'innerBlocks'=>[],'innerHTML'=>$html,'innerContent'=>[$html]];
     }
     public static function fromWire(string $wire): ?array
     {
@@ -90,7 +121,7 @@ final class CmsEditorLinkCard
     }
     public static function supportedBlock(array $block): bool
     {
-        if(($block['blockName']??null)!=='core/html' || ($block['attrs']??null)!==['weactNextCms'=>1,'weactLinkCard'=>1] || !empty($block['innerBlocks']))return false;
+        if(($block['blockName']??null)!=='core/html' || !in_array($block['attrs']??null,[['weactNextCms'=>1,'weactLinkCard'=>1],['weactNextCms'=>1,'weactLinkCard'=>2]],true) || !empty($block['innerBlocks']))return false;
         $html=$block['innerHTML']??'';
         if(!is_string($html) || !str_starts_with($html,"\n") || !str_ends_with($html,"\n"))return false;
         $card=self::card(substr($html,1,-1),false);

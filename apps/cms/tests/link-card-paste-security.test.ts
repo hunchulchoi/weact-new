@@ -42,7 +42,7 @@ describe('URL-only static card paste security and default-paste preservation',()
     const value=editor(),event=clipboard(input);
     expect(handleCmsLinkCardPaste(value.view,event)).toBe(true);
     expect(value.getJSON().content?.map(node=>node.type)).toEqual(['cmsLinkCard','paragraph']);
-    expect(value.state.doc.firstChild?.attrs).toEqual({url:canonical,title:canonical});
+    expect(value.state.doc.firstChild?.attrs).toEqual({url:canonical,title:canonical,description:null,fetchedAt:null});
     expect(value.state.doc.lastChild?.content.size).toBe(0);
     expect(value.state.selection).toBeInstanceOf(TextSelection);
     expect(value.state.selection.$from.depth).toBe(1);
@@ -163,7 +163,7 @@ describe('URL-only static card paste security and default-paste preservation',()
   it('converts through the installed handlePaste plugin, not just the pure helper',()=>{
     const value=editor();expect(value.view.pasteText(URL,clipboard())).toBe(true);
     expect(value.state.doc.firstChild?.type.name).toBe('cmsLinkCard');
-    expect(value.state.doc.firstChild?.attrs).toEqual({url:URL,title:URL});
+    expect(value.state.doc.firstChild?.attrs).toEqual({url:URL,title:URL,description:null,fetchedAt:null});
     expect(value.state.doc.childCount).toBe(2);
   });
 

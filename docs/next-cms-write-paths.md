@@ -313,3 +313,20 @@ client는 same-origin fixed POST, exact input/result, 중복 JSON 키/UTF-8/body
 경우에만 가능하다. PM mapping/node identity·동기적인 권한/버전/busy/IME/inert·unmount 보호와
 Undo/redo 입력 동기화를 적용했다. title만 기존 wire/native에 저장하며 원래 URL은 유지한다.
 description/fetchedAt/썸네일을 저장하는 계약과 공개 런타임 gate는 변경하지 않았다.
+
+
+## CP74 링크 카드 설명·조회시각 보존
+
+- 기존 v1을 유지하고 메타가 있는 카드만 v2 wire/native로 저장한다. 설명은 nullable plain text
+  500 UTF-16자, 조회시각은 실제 달력 검증된 canonical UTC millisecond 문자열이다.
+- 에디터·TS native 변환·PHP writer·KSES·selected revision restore·managed projection이 동일
+  정보를 보존한다. v2 재조회는 명시적 적용으로 설명/시각을 함께 변경한다. 제목 제안은 별도다.
+- 독립 파서의 Unicode 비문자 저장/재열기 RED와 입력칸 blur 제안 취소 RED를 보완했다.
+  전체 Node 83파일/2,014 tests·타입·production build·오프라인 PHP 30묶음 통과.
+- 실제 stage 소유 fixture 3시나리오/5 tests, 총 9 canonical 쓰기 통과. v2 혼합 저장·수정·
+  선택 이력 복원·일반 링크 변환 4회 포함. malformed 422/fingerprint 불변, cleanup 잔여 0,
+  census 전후 generated_at 제외 일치. S3/외부 조회 0. 고객 자료 쓰기는 수행하지 않았다.
+- loopback production browser 8 tests의 v2 메타 보존은 synthetic HTML clipboard/메모리
+  prototype 증거다. 실제 고객 인증 조회나 OS IME 검수는 아니며 Next/WP 쓰기 gate는 disabled다.
+- 상세 계약은 [링크 카드](next-cms-link-cards.md), SSRF/조회 계약은 [메타 조회](next-cms-link-metadata.md).
+  #47/M10은 In Progress. 썸네일·oEmbed·선택 재생·공개 Next/G4/G5/main은 남아 있다.

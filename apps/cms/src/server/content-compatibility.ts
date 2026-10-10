@@ -61,7 +61,7 @@ export function prepareForEditor(raw: string, context?: { resource: string; id: 
   if (/\[(?:\/?[a-z][\w-]*)(?:\s|\])/i.test(raw)) protectedSource = true;
   const html = sanitizeHtml(candidate, {
     allowedTags: safeTags,
-    allowedAttributes: { a: ['href'], img: ['src', 'alt', 'width', 'height', 'class'], figure: ['class', 'data-weact-photo', 'data-attachment', 'data-uuid', 'data-version', 'data-sha'], div: ['data-weact-gallery'], table: ['data-weact-table'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'], aside:['data-weact-link-card'] },
+    allowedAttributes: { a: ['href'], img: ['src', 'alt', 'width', 'height', 'class'], figure: ['class', 'data-weact-photo', 'data-attachment', 'data-uuid', 'data-version', 'data-sha'], div: ['data-weact-gallery'], table: ['data-weact-table'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'], aside:['data-weact-link-card','data-fetched-at'] },
     allowedClasses: { img: [/^wp-image-\d+$/], figure: ['wp-block-gallery', 'wp-block-image'] },
     allowedSchemes: ['http', 'https'], allowProtocolRelative: false,
     transformTags: {
