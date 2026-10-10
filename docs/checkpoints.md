@@ -622,3 +622,43 @@
 - CP59 후→CP60 전, CP60 전후 census는 generated_at 외 동일. 식별자/상태/매체 checksum/DDL의
   부분 보존 검증이며 전체 원문 백업이 아니다. 테스트 후 WP WRITE_SCOPE=disabled,
   Next WRITE_ENABLED=0으로 복구했다. #59 전체 완료나 main/G4/G5 전환을 주장하지 않는다.
+
+## CP61 — 사진 본문 삽입·캡션·순서·정본 저장 왕복 (2026-10-10)
+
+- #59/#53/#54/#57/#58, `feat/next-cms`. CP60 비공개 업로드를 전용 Tiptap atom으로
+  연결했다. 사진 설명·대체 텍스트·앞/뒤 이동·본문에서 삭제하며 File/업로드 대기열과
+  삽입 ack를 글의 버전 갱신 후에도 보존한다. 조합/저장 중 삽입은 미루며 성공 저장 후
+  stale 미삽입 사진과 삽입 요청은 차단·안내한다. 새 파일은 갱신된 버전을 사용한다.
+- wire figure의 정확한 ID/UUID/버전/SHA·현재 owner BFF URL·plain caption을 검증한다.
+  정본에는 정확한5개 comment attrs의 native core/image를 생성하고 원천 URL만 저장한다.
+  캡션/alt는 HTML에만 기록하여 block JSON string KSES가 원문을 지우지 않는다.
+- 실제 pinned WordPress KSES로 `<img … />`와 속성 apostrophe `&apos;`/본문 `&#039;`
+  정규화를 재현해 고정 형식으로 맞췄다. literal `&amp;`, `<text>`, Unicode·따옴표 보존.
+  정형사진만 편집 가능으로 변환하며 기존 임의 media·갤러리 구조는 읽기 전용을 유지한다.
+- owner+정렬한 attachment 행을 잠그고 saved reference/유효 pending·manifest·fence·원본
+  identity를 검사한다. 검증한 pending 전체가 일치할 때 state만 saved로 승격한다.
+  본문·리비전·프로젝션·승격·버전·receipt는 같은 트랜잭션이며 사진 저장은 S3 PUT/DELETE하지 않는다.
+- READ COMMITTED와 커밋 직전 온라인 세션/정책·본문/버전/미디어 재검증으로 저장 도중
+  다른 DB 연결에서 커밋된 권한/토큰 철회를 확인한다. 실패 경로의 리비전·pending 캐시도 비운다.
+  pending이 저장 중 만료되면 커밋하지 않는다. 동일 저장 UUID 재시도는 리비전을 복제하지 않는다.
+- TDD: 변환/사진 atom·workspace 부재 및 late 권한 철회 저장 성공을 RED로 재현했다.
+  중복 속성 오인·DOM 태그 복구·WordPress KSES apostrophe/XHTML 정규화 회귀를 추가했다.
+- 최종 pinned Node24.21.0 전체28파일460 tests GREEN, production build/TypeScript GREEN.
+  pinned PHP8.2 사진31/저장32 assertions와 입력166/업로드82/공통매체22/native125/
+  조회30/라이브러리31/bridge30/저장입력34 기존 회귀 GREEN. fixture protocol2 tests GREEN.
+- 최종 실제 stage172.011초 PASS. API2+375/1440 browser각1로 own attachment4/new S3객체20,
+  canonical save7(본문 삽입·순서 변경·삭제·browser저장·own 충돌 writer)을 검증했다.
+  native 정본/프로젝션/원래 본문 snapshot·alt/캡션 literal entity/따옴표/emoji 왕복,
+  동일 저장 UUID replay 및 이전 업로드 버전409, 삭제된 참조404·보기 전용 saved 사진 조회 통과.
+- 잘못된/다른 문서의 identity·SHA·markup·차단·만료422, stale409 선검사,
+  실제 고객 자료 저장403. 독립 DB 연결로 native update 이후 편집 권한403/토큰401을
+  철회해 본문·리비전·프로젝션·pending 상태 롤백과 warmed revision 캐시 제거를 확인했다.
+  browser409 두 회에서 입력·사진 identity/순서·취소한 navigation을 보존했다.
+  DOM composition 중 저장/구조 편집 잠금이며 실제 OS IME 합격은 별도 #58 검수다.
+- 초기 stage2회는 KSES apostrophe 변형으로503이 발생했고 매번 cleanup6종0.
+  수정 뒤 stage121.955초 PASS, 마지막 UI guard 보완 후 위172.011초 PASS로 다시 검증했다.
+  각 실행이 만든 user/post/media/projection/option/S3객체는 모두0으로 정리했다.
+- CP60 후→CP61 전, CP61 전후 census는 generated_at 외 동일. ID/상태/매체 checksum/DDL의
+  부분 검증이며 전체 원문 백업은 아니다. WP WRITE_SCOPE=disabled와 Next WRITE_ENABLED=0/
+  WRITE_SCOPE=disabled로 복구했다. 대표 사진·갤러리·기존 사진 선택 삽입/고객 본문 및
+  발행·삭제·승인·orphan 정리는 후속이며 #59 전체 완료나 main/G4/G5 전환을 주장하지 않는다.

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
+import { NodeSelection } from '@tiptap/pm/state';
+import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhotoAttrs } from '@/lib/editor/cms-photo';
 import sanitizeHtml from 'sanitize-html';
 import type { BlogEditorProps, EditorSaveInput, StoryCategory } from '@/contracts/cms';
 import { buildExtensions } from '@/lib/editor/extensions';
@@ -57,6 +59,8 @@ export function BlogEditor(props: BlogEditorProps) {
   const galleryRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
   const changeRef = useRef(0);
+  const inserted = useRef(new Set<string>());
+  const [selectedPhoto,setSelectedPhoto] = useState<{pos:number;attrs:CmsPhotoAttrs;index:number;count:number}|null>(null);
 
   useEffect(() => { props.onDirtyChange?.(dirty); }, [dirty, props.onDirtyChange]);
   const ops = initialDocument.operations;
@@ -72,6 +76,43 @@ export function BlogEditor(props: BlogEditorProps) {
     immediatelyRender: false,
     onUpdate: bump,
   });
+
+  useEffect(()=>{
+    if (!editor) return;
+    const sync=()=>{
+      const {selection,doc}=editor.state;
+      if (selection instanceof NodeSelection && selection.node.type.name==='cmsPhoto' && selection.$from.depth===0) {
+        setSelectedPhoto({pos:selection.from,attrs:selection.node.attrs as CmsPhotoAttrs,index:selection.$from.index(),count:doc.childCount});
+      } else setSelectedPhoto(null);
+    };
+    editor.on('transaction',sync);sync();
+    return ()=>{editor.off('transaction',sync);};
+  },[editor]);
+
+  useEffect(()=>{
+    const request=props.photoToInsert;
+    if (!editor || !editable || composing || busy!==null || !request || inserted.current.has(request.token)) return;
+    if (request.version && request.version!==document.version) {setError('글이 저장되어 이 임시 사진은 본문에 넣을 수 없습니다. 사진을 다시 선택해 주세요.');return;}
+    try {
+      const attrs=cmsPhotoAttrsFromAsset(request.asset,{resource:document.resource,id:document.id});
+      const {selection}=editor.state;
+      const pos=selection instanceof NodeSelection && selection.node.type.name==='cmsPhoto'?selection.to:selection.$from.depth>0?selection.$from.after(1):selection.from;
+      if (!editor.commands.insertContentAt(pos,{type:'cmsPhoto',attrs})) throw new Error();
+      // Keep photos at the document root even when the cursor is inside a list or table.
+      let selected:number|null=null;
+      editor.state.doc.descendants((node,at)=>{
+        if (node.type.name==='cmsPhoto' && node.attrs.attachment===attrs.attachment && node.attrs.uuid===attrs.uuid && (selected===null || Math.abs(at-pos)<Math.abs(selected-pos))) selected=at;
+      });
+      if (selected===null) throw new Error();
+      editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc,selected)));
+      inserted.current.add(request.token);setError('');props.onPhotoInserted?.(request.token);
+    } catch {setError('사진을 본문에 넣을 수 없습니다. 사진과 글을 다시 확인해 주세요.');}
+  },[editor,editable,composing,busy,props.photoToInsert,props.onPhotoInserted,document.resource,document.id,document.version]);
+
+  const updatePhoto=(key:'alt'|'caption',value:string)=>{
+    if (!editor || !selectedPhoto || !isCmsPhotoPlainText(value,key==='alt'?2000:4000)) return;
+    editor.view.dispatch(editor.state.tr.setNodeMarkup(selectedPhoto.pos,undefined,{...selectedPhoto.attrs,[key]:value}));
+  };
 
   // Track IME composition without touching the editor's own input handling.
   useEffect(() => {
@@ -291,6 +332,17 @@ export function BlogEditor(props: BlogEditorProps) {
       </div>
 
       <EditorContent editor={editor} className="be-body" aria-label="본문" />
+
+      {selectedPhoto && <aside className="be-photo-controls" aria-label="사진 편집">
+        <strong>선택한 사진</strong>
+        <label>사진 대체 텍스트<input maxLength={2000} value={selectedPhoto.attrs.alt} onChange={e=>updatePhoto('alt',e.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
+        <label>사진 설명<textarea maxLength={4000} value={selectedPhoto.attrs.caption} onChange={e=>updatePhoto('caption',e.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
+        <div className="be-photo-actions">
+          <button type="button" disabled={selectedPhoto.index===0 || composing} onClick={()=>editor && moveCmsPhoto(editor,-1)}>사진 위로</button>
+          <button type="button" disabled={selectedPhoto.index===selectedPhoto.count-1 || composing} onClick={()=>editor && moveCmsPhoto(editor,1)}>사진 아래로</button>
+          <button type="button" disabled={composing} onClick={()=>editor?.commands.deleteSelection()}>사진 삭제</button>
+        </div>
+      </aside>}
 
       {media && media.length > 0 && canEdit && (
         <div className="be-media" aria-label="미디어 보관함">

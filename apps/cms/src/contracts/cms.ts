@@ -1,3 +1,4 @@
+import type { CmsMediaLibraryItem } from './media-library';
 /** Serializable CMS contracts; authentication and source credentials stay on the server. */
 export type StoryCategory = 'rescue' | 'animal_updates' | 'press' | 'notice' | 'report';
 export type CmsStatus = 'publish' | 'draft' | 'private' | 'pending' | 'future' | 'trash';
@@ -37,6 +38,8 @@ export type BlogEditorProps = {
   onPreview?: (input: EditorSaveInput) => Promise<string>;
   onUpload?: (files: File[]) => Promise<MediaAsset[]>;
   media?: MediaAsset[];
+  photoToInsert?: {token:string;asset:CmsMediaLibraryItem;version?:string}|null;
+  onPhotoInserted?: (token:string)=>void;
 };
 export type ContentGridProps = {
   resource: CmsResource; result: ContentPage | null; loading: boolean; error: string | null;

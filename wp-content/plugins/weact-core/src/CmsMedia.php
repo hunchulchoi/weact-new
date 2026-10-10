@@ -167,6 +167,16 @@ final class CmsMedia
         return ['id'=>$id,'alt'=>'','caption'=>'','width'=>$image['width'],'height'=>$image['height'],
             'thumbnail'=>$identity('card_320'),'image'=>$identity('detail_960')];
     }
+    /** Trusted writer identity resolution; callers hold owner and attachment row locks. */
+    public function photoForSave(\WP_Post $owner,string $resource,array $identity): ?array
+    {
+        $id=$identity['attachment'];$this->fresh($id,0);$m=$this->manifest($id);
+        if(!$m || $m['uuid']!==$identity['uuid'] || $m['version']!==$identity['version']
+            || $m['variants']['detail_960']['sha256']!==$identity['sha'] || !$this->bridgeUses($owner,$id,$resource))return null;
+        $pending=get_post_meta($id,CmsUpload::PENDING,true);
+        if(is_array($pending) && ($pending['state']??null)==='pending' && !CmsUpload::mayReadPending($owner,$id,$resource))return null;
+        return ['manifest'=>$m,'pending'=>$pending];
+    }
     private function bridgeUses(\WP_Post $post,int $id,string $resource): bool
     {
         return $this->uses($post,$id) || (class_exists(CmsUpload::class) && CmsUpload::mayReadPending($post,$id,$resource));

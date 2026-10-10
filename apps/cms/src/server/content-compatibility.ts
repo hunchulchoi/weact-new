@@ -5,6 +5,8 @@ import sanitizeHtml from 'sanitize-html';
 import type { ContentCompatibility } from '@/contracts/cms';
 import { normalizeCmsMediaUrl } from '@/lib/media-url';
 import { editorMediaUrl } from '@/lib/cms-editor-media-url';
+import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
+import { convertNativePhotos, isEditorPhoto } from './cms-photo-body';
 
 type Node = DefaultTreeAdapterMap['node'];
 const editableTags = new Set(['p', 'h2', 'h3', 'strong', 'b', 'em', 'i', 'u', 's', 'a', 'br', 'ul', 'ol', 'li', 'blockquote', 'hr', 'table', 'tbody', 'tr', 'td', 'th']);
@@ -32,8 +34,10 @@ function safeLinkUrl(raw: string): boolean {
 /** Never return an editable document when Tiptap could silently discard source structure. */
 export function prepareForEditor(raw: string, context?: { resource: string; id: string }): { html: string; compatibility: ContentCompatibility; sourceSha256: string } {
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > 2 * 1024 * 1024) throw new Error('본문 형식을 확인해 주세요.');
+  const candidate = convertNativePhotos(raw, context);
   let protectedSource = false;
   const walk = (node: Node): void => {
+    if (isEditorPhoto(node, context)) return;
     if (node.nodeName === '#comment' && 'data' in node && !supportedComment(node.data)) protectedSource = true;
     if ('tagName' in node) {
       if (!editableTags.has(node.tagName)) protectedSource = true;
@@ -46,11 +50,11 @@ export function prepareForEditor(raw: string, context?: { resource: string; id: 
     }
     if ('childNodes' in node) node.childNodes.forEach(walk);
   };
-  walk(parseFragment(raw));
+  walk(parseFragment(candidate, { sourceCodeLocationInfo: true, onParseError: () => { protectedSource = true; } }));
   if (/\[(?:\/?[a-z][\w-]*)(?:\s|\])/i.test(raw)) protectedSource = true;
-  const html = sanitizeHtml(raw, {
+  const html = sanitizeHtml(candidate, {
     allowedTags: safeTags,
-    allowedAttributes: { a: ['href'], img: ['src', 'alt', 'width', 'height', 'class'], figure: ['class'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'] },
+    allowedAttributes: { a: ['href'], img: ['src', 'alt', 'width', 'height', 'class'], figure: ['class', 'data-weact-photo', 'data-attachment', 'data-uuid', 'data-version', 'data-sha'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'] },
     allowedClasses: { img: [/^wp-image-\d+$/], figure: ['wp-block-gallery', 'wp-block-image'] },
     allowedSchemes: ['http', 'https'], allowProtocolRelative: false,
     transformTags: {
@@ -61,7 +65,10 @@ export function prepareForEditor(raw: string, context?: { resource: string; id: 
         return {tagName,attribs:safe ? {href:safe} : {}};
       },
       img: (tagName, attrs) => {
-        const src = attrs.src ? (context ? editorMediaUrl(attrs.src, context) : normalizeCmsMediaUrl(attrs.src)) : null;
+        const prepared = attrs.src ? normalizeEditorMediaUrl(attrs.src) : null;
+        const preparedParams = prepared ? new URLSearchParams(prepared.slice('/api/cms/media?'.length)) : null;
+        const boundPrepared = context && preparedParams?.get('resource') === context.resource && preparedParams.get('id') === context.id ? prepared : null;
+        const src = attrs.src ? (context ? (boundPrepared ?? editorMediaUrl(attrs.src, context)) : normalizeCmsMediaUrl(attrs.src)) : null;
         const { src: _source, ...identity } = attrs;
         return { tagName, attribs: src ? { ...identity, src } : identity };
       },

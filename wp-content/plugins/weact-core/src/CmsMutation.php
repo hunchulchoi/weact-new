@@ -35,11 +35,15 @@ final class CmsMutation
             'WRITE_DISABLED'=>'저장 연결을 준비 중입니다.',default=>'저장하지 못했습니다. 다시 시도해 주세요.'},['status'=>$status]);
     }
     /** Strict basic prose only; comments, legacy blocks, media and metadata are never flattened. */
-    public static function supported(string $html): bool
+    public static function basicSupported(string $html): bool
     {
         if(str_contains($html,'<!--') || preg_match('/\[(?:\/?[a-zA-Z][\w-]*)(?:\s|\])/',$html))return false;
         $tags=array_fill_keys(['p','h2','h3','strong','b','em','i','u','s','br','ul','ol','li','blockquote','hr'],[]);
         return wp_kses($html,$tags)===$html;
+    }
+    public static function supported(string $html,?\WP_Post $owner=null): bool
+    {
+        return self::basicSupported($html) || ($owner && class_exists(CmsEditorBody::class) && CmsEditorBody::supportedNative($html,$owner));
     }
     private static function meta(int $id,string $key,$value): void
     {
@@ -67,7 +71,7 @@ final class CmsMutation
         $id=(int)substr($input['id'],3);$actor=get_current_user_id();
         $post=CmsBridge::postFor($input['resource'],$id,'edit');if($post instanceof \WP_Error)return$post;
         if(!self::editable($post))return self::error('FORBIDDEN',403);
-        global $wpdb;$transaction=false;$hookRemoved=false;$driver=null;$reportMode=null;$connectionGuard=null;$revisionIds=[];$revisionTracker=null;
+        global $wpdb;$transaction=false;$hookRemoved=false;$driver=null;$reportMode=null;$connectionGuard=null;$revisionIds=[];$revisionTracker=null;$committed=false;$prepared=null;
         try {
             // wpdb normally reconnects/replays SQL after errno 2006, which would lose this lock.
             // mysqli strict exceptions stop that path before replay; guard every query against a replaced/closed handle.
@@ -84,6 +88,7 @@ final class CmsMutation
             foreach([$wpdb->posts,$wpdb->postmeta,$wpdb->options,$wpdb->prefix.'weact_contents']as$table){
                 if($wpdb->get_var($wpdb->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=%s',$table))!=='InnoDB')throw new \RuntimeException('Transactional storage required');
             }
+            if($wpdb->query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED')===false)throw new \RuntimeException('Isolation failed');
             if($wpdb->query('START TRANSACTION')===false)throw new \RuntimeException('Transaction failed');$transaction=true;
             if((int)$wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE ID=%d FOR UPDATE",$id))!==$id)throw new \RuntimeException('Missing lock');
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
@@ -103,9 +108,14 @@ final class CmsMutation
             }
             if(!hash_equals($current,$input['version']))return self::rollback(self::error('CONFLICT',409),$id);
             // Draft editing is the first proven lifecycle. Publish/private/trash await their own gates.
-            if($post->post_status!=='draft' || $input['intent']==='publish' || !self::supported($post->post_content) || !self::supported($input['html'])
+            if($post->post_status!=='draft' || $input['intent']==='publish' || !self::supported($post->post_content,$post)
                 || strip_tags($input['title'])!==$input['title'])return self::rollback(self::error('UNSUPPORTED_CONTENT',422),$id);
+            $prepared=class_exists(CmsEditorBody::class)?CmsEditorBody::prepare($input['html'],$post,$input['resource']):
+                (self::basicSupported($input['html'])?['html'=>$input['html'],'photos'=>[],'pendingIds'=>[]]:self::error('UNSUPPORTED_CONTENT',422));
+            if($prepared instanceof \WP_Error)return self::rollback($prepared,$id);
+            $canonical=$prepared['html'];
             self::$writing=$id;
+            if(class_exists(CmsEditorBody::class))CmsEditorBody::promote($prepared);
             if(get_post_meta($id,'_weact_next_cms_original_snapshot',true)==='')self::meta($id,'_weact_next_cms_original_snapshot',['version'=>1,'title'=>$post->post_title,'html'=>$post->post_content,'excerpt'=>$post->post_excerpt]);
             if(function_exists('add_action')){
                 $revisionTracker=static function($revisionId,$revision)use($id,&$revisionIds){if($revision instanceof \WP_Post && $revision->post_type==='revision' && (int)$revision->post_parent===$id)$revisionIds[]=(int)$revisionId;};
@@ -114,10 +124,10 @@ final class CmsMutation
             self::snapshot($before);
             if(function_exists('remove_action')){remove_action('save_post',[Cms::class,'syncPost'],30);$hookRemoved=true;}
             $wpdb->last_error='';
-            $updated=wp_update_post(wp_slash(['ID'=>$id,'post_title'=>$input['title'],'post_content'=>$input['html'],'post_status'=>'draft']),true,false);
+            $updated=wp_update_post(wp_slash(['ID'=>$id,'post_title'=>$input['title'],'post_content'=>$canonical,'post_status'=>'draft']),true,false);
             if(is_wp_error($updated) || $updated!==$id || $wpdb->last_error!=='')throw new \RuntimeException('Canonical update failed');
             clean_post_cache($id);$after=get_post($id);
-            if(!$after instanceof \WP_Post || $after->post_title!==$input['title'] || $after->post_content!==$input['html'] || $after->post_status!=='draft')throw new \RuntimeException('Canonical bytes changed');
+            if(!$after instanceof \WP_Post || $after->post_title!==$input['title'] || $after->post_content!==$canonical || $after->post_status!=='draft')throw new \RuntimeException('Canonical bytes changed');
             $wpdb->last_error='';Cms::syncPost($id,$after,true,true);
             if($wpdb->last_error!=='')throw new \RuntimeException('Projection failed');
             $revision=self::snapshot($after);
@@ -127,7 +137,17 @@ final class CmsMutation
             self::meta($id,'_weact_next_cms_mutation_receipts',array_slice($receipts,-20,null,true));
             // Durable work marker written in the same transaction. Search scheduling happens only after COMMIT.
             self::meta($id,'_weact_next_cms_effect_pending',$version);
-            if($wpdb->query('COMMIT')===false)throw new \RuntimeException('Commit failed');$transaction=false;
+            // Revalidate online identity/policy after hooks, revisions and projection writes.
+            // READ COMMITTED observes revocations performed by a separate connection during this write.
+            $session=CmsBridge::refreshSession();
+            if($session instanceof \WP_Error)return self::rollback($session,$id);
+            clean_post_cache($id);wp_cache_delete($id,'post_meta');
+            $fresh=CmsBridge::postFor($input['resource'],$id,'edit');
+            if($fresh instanceof \WP_Error)return self::rollback($fresh,$id);
+            if(get_current_user_id()!==$actor || !self::editable($fresh))return self::rollback(self::error('FORBIDDEN',403),$id);
+            if($fresh->post_content!==$canonical || $fresh->post_title!==$input['title'] || CmsBridge::version($fresh)!==$version
+                || (class_exists(CmsEditorBody::class) && !CmsEditorBody::verify($prepared,$fresh,$input['resource'])))throw new \RuntimeException('Final canonical proof changed');
+            if($wpdb->query('COMMIT')===false)throw new \RuntimeException('Commit failed');$transaction=false;$committed=true;
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
             try { CmsSearch::service()->enqueue($id,get_post($id),true,$before);delete_post_meta($id,'_weact_next_cms_effect_pending',$version); }
             catch(\Throwable $e){ /* canonical receipt still proves success; marker remains for reconciliation */ }
@@ -140,6 +160,13 @@ final class CmsMutation
             wp_cache_delete('weact_cms_sync_error','options');wp_cache_delete('alloptions','options');wp_cache_delete('notoptions','options');
             return self::error('SOURCE_UNAVAILABLE',503);
         } finally {
+            try{if(!$committed){
+                foreach($revisionIds as$revisionId){wp_cache_delete($revisionId,'posts');wp_cache_delete($revisionId,'post_meta');}
+                foreach(is_array($prepared)?($prepared['pendingIds']??[]):[] as$attachment){clean_post_cache($attachment);wp_cache_delete($attachment,'post_meta');}
+                clean_post_cache($id);wp_cache_delete($id,'posts');wp_cache_delete($id,'post_meta');
+                if(function_exists('wp_cache_set_posts_last_changed'))wp_cache_set_posts_last_changed();
+                wp_cache_delete('weact_cms_sync_error','options');wp_cache_delete('alloptions','options');wp_cache_delete('notoptions','options');
+            }}catch(\Throwable $ignored){}
             self::$writing=0;
             if($revisionTracker!==null)remove_action('wp_insert_post',$revisionTracker,PHP_INT_MAX);
             if($connectionGuard!==null)remove_filter('query',$connectionGuard,PHP_INT_MAX);

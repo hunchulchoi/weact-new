@@ -47,3 +47,16 @@
   .be-actions button{padding:8px 6px;font-size:13px;white-space:nowrap}
   .be-body .ProseMirror{padding:20px 16px}
 }
+
+/* These photo controls never become document HTML. */
+.be-body figure[data-weact-photo] { margin: 1.25rem 0; cursor: pointer; }
+.be-body figure[data-weact-photo] img { display: block; max-width: 100%; height: auto; }
+.be-body figure[data-weact-photo] figcaption { padding-top: .5rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.be-body figure.ProseMirror-selectednode { outline: 2px solid #367c50; outline-offset: 4px; }
+.be-photo-controls { display: grid; gap: .75rem; margin: 1rem 0; padding: 1rem; border: 1px solid #cbd9ce; border-radius: .75rem; background: #f6faf6; }
+.be-photo-controls label { display: grid; gap: .35rem; min-width: 0; }
+.be-photo-controls input, .be-photo-controls textarea { box-sizing: border-box; width: 100%; max-width: 100%; padding: .65rem; border: 1px solid #bbc8be; border-radius: .4rem; font: inherit; background: white; }
+.be-photo-controls textarea { min-height: 5rem; resize: vertical; }
+.be-photo-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.be-photo-actions button { padding: .6rem .8rem; border: 1px solid #bbc8be; border-radius: .4rem; background: white; font: inherit; cursor: pointer; }
+.be-photo-actions button:disabled { opacity: .5; cursor: default; }

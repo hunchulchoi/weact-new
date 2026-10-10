@@ -114,7 +114,7 @@ final class CmsBridge
                 && ($operation==='view' || ($raw['resources'][$resource][$operation]??null)===true);
         return user_can($user,'edit_weact_contents');
     }
-    private static function ops(?\WP_Post $post=null): array {return ['view'=>true,'create'=>false,'edit'=>$post && class_exists(CmsMutation::class) && CmsMutation::editable($post) && CmsMutation::supported($post->post_content) && self::allowed((string)self::resource($post),'edit'),'delete'=>false];}
+    private static function ops(?\WP_Post $post=null): array {return ['view'=>true,'create'=>false,'edit'=>$post && class_exists(CmsMutation::class) && CmsMutation::editable($post) && CmsMutation::supported($post->post_content,$post) && self::allowed((string)self::resource($post),'edit'),'delete'=>false];}
     public static function workspace()
     {
         $session=self::session();if($session instanceof \WP_Error)return$session;

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import type { CmsMediaLibraryItem } from '@/contracts/media-library';
 import type { CmsFilters, CmsResource, ContentPage, EditorDocument, EditorSaveInput } from '@/contracts/cms';
 import { WorkspaceShell } from './workspace-shell';
 import { WorkspacePanel } from './workspace-panel';
@@ -20,6 +21,8 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const [page,setPage]=useState(1);const [retry,setRetry]=useState(0);
   const [result,setResult]=useState(initialPage);const [document,setDocument]=useState<EditorDocument|null>(null);
   const [loading,setLoading]=useState(false);const [error,setError]=useState<string|null>(null);
+  const [photoToInsert,setPhotoToInsert]=useState<{token:string;asset:CmsMediaLibraryItem;version:string}|null>(null);
+  const [insertedTokens,setInsertedTokens]=useState<string[]>([]);
   const [dirty,setDirty]=useState(false);const generation=useRef(0);
   const [history,setHistory]=useState<Array<{id:number;title:string;modifiedAt:string|null}>|null>(null);
   const [historyBusy,setHistoryBusy]=useState(false);const [historyError,setHistoryError]=useState<string|null>(null);
@@ -39,7 +42,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   useEffect(()=>()=>active.current?.abort(),[]);
   const leave=()=>{
     if(dirty && !window.confirm('저장하지 않은 변경이 있습니다. 다른 화면으로 이동할까요?'))return false;
-    generation.current++;active.current?.abort();pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);return true;
+    setPhotoToInsert(null);setInsertedTokens([]);generation.current++;active.current?.abort();pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);return true;
   };
   const open=async(id:string)=>{
     if(!resourceId || !leave())return;active.current?.abort();const controller=new AbortController();active.current=controller;
@@ -77,8 +80,8 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
         {historyError && <p role="alert">{historyError}</p>}
         {history && <section aria-label="수정 이력 목록"><h2>수정 이력</h2>{history.length?<ol>{history.map(row=><li key={row.id}><strong>{row.title}</strong> · {row.modifiedAt?new Date(row.modifiedAt).toLocaleString('ko-KR'):'시간 정보 없음'}</li>)}</ol>:<p>저장된 수정 이력이 없습니다.</p>}</section>}
         <DocumentMedia key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id}/>
-        {document.operations.edit && document.compatibility.editable && <PendingMediaUploads key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} version={document.version} enabled={true}/>}
-        <BlogEditor key={document.id} initialDocument={document} allowPublish={false} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable?save:undefined}/>
+        {document.operations.edit && document.compatibility.editable && <PendingMediaUploads key={'upload:'+document.resource+':'+document.id} resource={document.resource} id={document.id} version={document.version} enabled={true} insertedTokens={insertedTokens} onInsert={(asset,token)=>setPhotoToInsert({asset,token,version:document.version})}/>}
+        <BlogEditor key={'editor:'+document.resource+':'+document.id} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} allowPublish={false} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable?save:undefined}/>
       </div>:<WorkspacePanel resource={resource}><ContentGrid resource={resource} result={result} loading={loading} error={error}
         filters={filters} onFiltersChange={f=>{if(!leave())return;setFilters(f);setPage(1);}} onPageChange={n=>{if(leave())setPage(n);}} onRetry={()=>{if(leave())setRetry(n=>n+1);}} onEdit={open}/></WorkspacePanel>}
     </WorkspaceShell></>;

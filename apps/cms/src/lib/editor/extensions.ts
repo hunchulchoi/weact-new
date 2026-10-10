@@ -1,3 +1,4 @@
+import { CmsPhoto } from './cms-photo';
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
 import Image from '@tiptap/extension-image';
@@ -14,7 +15,8 @@ export function buildExtensions(): AnyExtension[] {
     }),
     TextStyle,
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
-    Image.configure({ inline: false }),
+    CmsPhoto,
+    Image.extend({parseHTML(){return [{tag:'img[src]',getAttrs:element=>(element as HTMLElement).closest('figure[data-weact-photo]')?false:null}];}}).configure({ inline: false }),
     Table.configure({ resizable: false }),
     TableRow,
     TableHeader,

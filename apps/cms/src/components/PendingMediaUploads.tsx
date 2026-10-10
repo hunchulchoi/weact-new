@@ -6,7 +6,7 @@ import type { CmsMediaUploadQuery, CmsMediaUploadResult } from '@/contracts/medi
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import './document-media.css';
 
-type Props = {resource:string;id:string;version:string;enabled:boolean};
+type Props = {resource:string;id:string;version:string;enabled:boolean;onInsert?:(asset:CmsMediaLibraryItem,token:string)=>void;insertedTokens?:readonly string[]};
 type State = 'pending' | 'uploading' | 'success' | 'failure' | 'canceled';
 type Job = {file:File;query:CmsMediaUploadQuery;state:State;valid:boolean;error:string|null;result:CmsMediaUploadResult|null};
 const RESOURCES = new Set(['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report']);
@@ -65,7 +65,7 @@ function UploadedPhoto({result}:{result:CmsMediaUploadResult}) {
     : <p>사진을 확인할 수 없습니다.</p>}<figcaption>{result.asset.caption || result.asset.alt || '설명 없는 사진'}</figcaption></figure>;
 }
 
-function OwnerUploads({resource,id,version,enabled}:Props) {
+function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[]}:Props) {
   const [jobs,setJobs] = useState<Job[]>([]);
   const [notice,setNotice] = useState<string|null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -142,7 +142,7 @@ function OwnerUploads({resource,id,version,enabled}:Props) {
       <p style={{overflowWrap:'anywhere'}}><strong>{job.file.name}</strong></p>
       {job.state==='pending' && <p role="status">업로드 대기</p>}
       {job.state==='uploading' && <p role="status"><span className="dm-spinner" aria-hidden="true"/>업로드 중…</p>}
-      {job.state==='success' && <><p role="status">업로드 완료</p>{job.result && <UploadedPhoto result={job.result}/>}</>}
+      {job.state==='success' && <><p role="status">업로드 완료</p>{job.result && <><UploadedPhoto result={job.result}/>{onInsert && <button type="button" className="button" disabled={!canUpload || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onClick={()=>onInsert(job.result!.asset,job.query.mutationId)}>{insertedTokens.includes(job.query.mutationId)?'본문에 넣음':'본문에 넣기'}</button>}{onInsert && !insertedTokens.includes(job.query.mutationId) && job.query.version!==version && <p>글이 저장되어 이 임시 사진은 본문에 넣을 수 없습니다. 사진을 다시 선택해 주세요.</p>}</>}</>}
       {job.state==='failure' && job.error && <p role="alert">{job.error}</p>}
       {job.state==='canceled' && <><p role="status">취소됨</p><p>서버에서 완료됐을 수 있습니다. 다시 시도하면 같은 요청을 확인합니다.</p></>}
       {(job.state==='pending' || job.state==='uploading') && <button type="button" className="button" disabled={!canUpload} onClick={()=>cancel(job.query.mutationId)}>취소</button>}
