@@ -19,6 +19,7 @@ final class DomainAnimalBridge
         },10,3);
         add_action('rest_api_init',static function(){
             register_rest_route('weact/v1','/next-cms/animals',['methods'=>'GET','permission_callback'=>[self::class,'permission'],'callback'=>static function($request){return self::response(self::listing($request->get_query_params()));}]);
+            register_rest_route('weact/v1','/next-cms/animals/(?P<uuid>[a-f0-9-]{36})/history',['methods'=>'GET','permission_callback'=>[self::class,'permission'],'callback'=>static function($request){$query=$request->get_query_params();if(array_keys($query)!==['version'])return self::response(self::error('INVALID_REQUEST',400));return self::response(self::history($request->get_url_params()['uuid']??'',$query['version']));}]);
             register_rest_route('weact/v1','/next-cms/animals/(?P<uuid>[a-f0-9-]{36})',['methods'=>'GET','permission_callback'=>[self::class,'permission'],'callback'=>static function($request){if($request->get_query_params()!==[])return self::response(self::error('INVALID_REQUEST',400));return self::response(self::detail($request->get_url_params()['uuid']??''));}]);
         });
     }
@@ -79,4 +80,33 @@ final class DomainAnimalBridge
             $notes=[];foreach(self::NOTES as$key=>$column){$value=$row[$column]??null;$notes[$key]=$value===null?null:self::text($value);}return$out+['sex'=>$row['sex'],'notes'=>$notes];
         }catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
     }
+    /** Version-bound state history; internal event IDs and actor references remain native. */
+    public static function history(string $id,mixed $version): array|\WP_Error
+    {
+        try{
+            $session=self::session();if($session instanceof \WP_Error)return$session;$before=self::authority($session);
+            if(!self::uuid($id) || (!is_int($version) && (!is_string($version) || !preg_match('/^[1-9][0-9]{0,15}$/D',$version))) || (int)$version<1 || (int)$version>9007199254740991)return self::error('INVALID_REQUEST',400);
+            global $wpdb;$repo=new Repository($wpdb);$row=$repo->get($id);if(!empty($wpdb->last_error))throw new \RuntimeException();
+            $fence=self::fence($before);if($fence instanceof \WP_Error)return$fence;
+            if(!$row || !Policy::canRead($before['role'],$row))return self::error('NOT_FOUND',404);
+            $owner=self::summary($row);if($owner['id']!==$id)throw new \RuntimeException();if($owner['version']!==(int)$version)return self::error('CONFLICT',409);
+            $events=$repo->stateHistory($row,$before['role']);$fence=self::fence($before);if($fence instanceof \WP_Error)return$fence;
+            // The owner can change while history is read. Bind the result to the open detail.
+            $current=$repo->get($id);if(!empty($wpdb->last_error))throw new \RuntimeException();
+            $fence=self::fence($before);if($fence instanceof \WP_Error)return$fence;
+            if(!$current || !Policy::canRead($before['role'],$current))return self::error('NOT_FOUND',404);
+            $now=self::summary($current);if($now['id']!==$id)throw new \RuntimeException();if($now['version']!==$owner['version'])return self::error('CONFLICT',409);
+            if(count($events)>50)throw new \RuntimeException();$items=[];$previous=null;
+            foreach($events as$event){
+                if(!is_array($event))throw new \RuntimeException();$axis=$event['axis']??null;$values=is_string($axis)?(Animal::AXES[$axis.'_status']??null):null;
+                if(!$values || !in_array($event['old_value']??null,$values,true) || !in_array($event['new_value']??null,$values,true) || $event['old_value']===$event['new_value'])throw new \RuntimeException();
+                $reason=self::text($event['reason']??null,2000);if(mb_strlen($reason)>500 || trim($reason)==='')throw new \RuntimeException();
+                $raw=$event['occurred_at']??null;if(!is_string($raw) || !preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}$/D',$raw))throw new \RuntimeException();
+                $date=\DateTimeImmutable::createFromFormat('!Y-m-d H:i:s.u',$raw,new \DateTimeZone('UTC'));if(!$date || $date->format('Y-m-d H:i:s.u')!==$raw || ($previous!==null && strcmp($raw,$previous)>0))throw new \RuntimeException();$previous=$raw;
+                $items[]=['axis'=>$axis,'from'=>$event['old_value'],'to'=>$event['new_value'],'reason'=>$reason,'occurredAt'=>$date->format('Y-m-d\TH:i:s.u\Z')];
+            }
+            return ['id'=>$id,'version'=>$owner['version'],'items'=>$items];
+        }catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
+    }
+
 }

@@ -105,11 +105,11 @@ final class RestApi
             });}
         ]);
         register_rest_route('weact/v1','/manage/animals/(?P<owner>[0-9a-f-]{36})/history',[
-            'methods'=>'GET','permission_callback'=>[self::class,'managePermission'],'callback'=>function($request){
-                $animal=self::repo()->get($request->get_url_params()['owner']);
+            'methods'=>'GET','permission_callback'=>[self::class,'managePermission'],'callback'=>function($request){return self::run(function()use($request){
+                $repo=self::repo();$animal=$repo->get($request->get_url_params()['owner']);
                 if(!$animal || !Policy::canRead(weact_role(),$animal))return new \WP_Error('weact_missing','찾을 수 없습니다.',['status'=>404]);
-                global $wpdb;return rest_ensure_response($wpdb->get_results($wpdb->prepare("SELECT axis,old_value,new_value,reason,actor_ref,occurred_at FROM {$wpdb->prefix}weact_animal_state_events WHERE animal_id=%d ORDER BY occurred_at DESC,id DESC LIMIT 50",$animal['id']),ARRAY_A));
-            }
+                return $repo->stateHistory($animal,weact_role());
+            });}
         ]);
         register_rest_route('weact/v1','/manage/preview-media/(?P<owner>[0-9a-f-]{36})/(?P<revision>[0-9]+)/(?P<asset>[0-9a-f-]{36})/v(?P<version>[0-9]+)/(?P<variant>card_320|card_640|detail_960|detail_1600)\.webp',[
             'methods'=>'GET','permission_callback'=>[self::class,'managePermission'],'callback'=>function($request){

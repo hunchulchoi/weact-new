@@ -1,6 +1,6 @@
 # Next CMS 인증과 읽기 권한
 
-Plane M10 #53/#57 · `feat/next-cms` · CP58/CP77/CP80/CP81
+Plane M10 #53/#57 · `feat/next-cms` · CP58/CP77/CP80/CP81/CP82
 
 ## 계정과 세션
 
@@ -90,3 +90,7 @@ CP77에서 [두 개의 실제 WP 세션을 통한 BFF HTTP 검증](next-cms-auth
 CP78에서 목록·관리자 메뉴의 조회 후 권한 재검사도 추가했다. 진행 중 개인 정책이나 작업 권한이
 바뀌면 이전 제목·건수·버튼을 반환하지 않는다. [조회 철회 계약](next-cms-read-revocation.md)에
 TDD와 두 계정 HTTP 회귀, 정리 및 남은 범위를 기록했다.
+
+CP82의 [개체 상태 이력](next-cms-animal-history.md)은 같은 native 개체 권한을 사용한다.
+열린 상세의 정수 version과 현재 개체를 재확인하고, 이력/개체 읽기 후 온라인 권한을
+검사한다. actor_ref를 새 DTO에 전달하지 않으며401/403 시 화면의 이전 자료를 비운다.

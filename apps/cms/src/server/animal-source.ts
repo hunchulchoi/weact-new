@@ -2,8 +2,9 @@ import 'server-only';
 import {loadConfig} from './config';
 import {selectSourceCookie} from './source-session';
 import {CmsSourceError,type ValidatedSourceSession} from './wordpress-source';
-import {animalRecord,animalText,animalId,animalFilters,animalPageValue,animalDetailValue} from './animal-value';
+import {animalRecord,animalText,animalId,animalFilters,animalPageValue,animalDetailValue,animalVersion,animalHistoryValue} from './animal-value';
 import type {DomainAnimalFilters,DomainAnimalPage,DomainAnimalDetail} from '@/contracts/domain-animals';
+import type {DomainAnimalHistory} from '@/contracts/domain-animal-history';
 type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
 // Ten TEXT notes may be escaped by JSON into six bytes for each original byte.
 const MAX_BYTES=4*1024*1024;
@@ -22,7 +23,7 @@ export class AnimalSource{
    const headers:Record<string,string>={Accept:'application/json',Cookie:cookie};if(nonce)headers['X-WP-Nonce']=nonce;
    const response=await this.fetcher(this.origin+path,{method:'GET',headers,cache:'no-store',redirect:'error',signal:controller.signal});
    if(controller.signal.aborted)throw unavailable();
-   const errors={401:'AUTH_REQUIRED',403:'FORBIDDEN',404:'NOT_FOUND'} as const;
+   const errors={401:'AUTH_REQUIRED',403:'FORBIDDEN',404:'NOT_FOUND',409:'CONFLICT'} as const;
    if(response.status in errors)throw new CmsSourceError(errors[response.status as keyof typeof errors],response.status);
    if(!response.ok||response.redirected||!/^application\/json(?:;|$)/i.test(response.headers.get('content-type')??''))throw unavailable();
    const length=response.headers.get('content-length');if(length!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(length)||Number(length)>MAX_BYTES))throw unavailable();
@@ -60,6 +61,11 @@ export class AnimalSource{
   for(const k of Object.keys(keys) as (keyof typeof keys)[])if(filters[k])q.set(keys[k],filters[k]);
   const dto=await this.request('/wp-json/weact/v1/next-cms/animals?'+q,session.cookie,session.restNonce);
   try{return animalPageValue(dto,filters.offset);}catch{throw unavailable();}
+ }
+ async history(session:ValidatedSourceSession|null,id:string,version:number):Promise<DomainAnimalHistory>{
+  this.requireSession(session);if(!animalId(id)||!animalVersion(version))throw new CmsSourceError('INVALID_REQUEST',400);
+  const dto=await this.request('/wp-json/weact/v1/next-cms/animals/'+id+'/history?version='+version,session.cookie,session.restNonce);
+  try{return animalHistoryValue(dto,id,version);}catch{throw unavailable();}
  }
  async detail(session:ValidatedSourceSession|null,id:string):Promise<DomainAnimalDetail>{
   this.requireSession(session);if(!animalId(id))throw new CmsSourceError('INVALID_REQUEST',400);

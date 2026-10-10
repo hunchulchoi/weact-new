@@ -376,3 +376,13 @@ PHP: `.../detail?resource=stories.rescue&id=10`
   `next-cms-write-paths.md`의 CP69를 따른다.
 - 기존 Nori/Relevanssi WP adapter를 사용한다. 독립된 검색 source 전환과 운영 반영시간
   검수, 고아파일 삭제, 실제 고객 쓰기/G4/G5는 별도 후속이다.
+
+## CP82 도메인 개체 상태 이력
+
+`GET /api/cms/animals/UUID/history?version=N`은
+`GET /wp-json/weact/v1/next-cms/animals/UUID/history?version=N`에 연결한다.
+CP81 native 개체 세션과 양의 safe integer version 하나를 사용한다. 응답은
+`{id, version, items:[{axis, from, to, reason, occurredAt}]}`이며 최대50건, UTC6 시각,
+최신순을 보존한다. actor_ref와 내부 event ID는 포함하지 않는다. 같은 버전이 아니면409,
+현재 열람할 수 없는 개체는404, 철회된 세션/권한은401/403이다. GET 외에는405다.
+[상태 이력 계약과 실제 검증](next-cms-animal-history.md)을 따른다.

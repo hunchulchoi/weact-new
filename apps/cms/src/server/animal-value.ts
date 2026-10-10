@@ -1,5 +1,6 @@
 import 'server-only';
 import {ANIMAL_STATES,ANIMAL_PUBLIC_TABS,ANIMAL_NOTE_KEYS,type DomainAnimalFilters,type DomainAnimalSummary,type DomainAnimalPage,type DomainAnimalDetail} from '@/contracts/domain-animals';
+import type {DomainAnimalHistory,DomainAnimalStateChange,AnimalStateAxis} from '@/contracts/domain-animal-history';
 const SUMMARY=['id','version','name','species','protection','adoption','application','publication','isPublic','publicTab','updatedAt','canEdit'];
 export function animalRecord(value:unknown,keys:readonly string[]):Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid animal data');
@@ -50,4 +51,21 @@ export function animalDetailValue(value:unknown,id:string):DomainAnimalDetail{
  const notes=animalRecord(v.notes,ANIMAL_NOTE_KEYS);
  for(const k of ANIMAL_NOTE_KEYS)if(notes[k]!==null&&!animalText(notes[k],65535,65535,true))throw new Error('Invalid animal notes');
  return {...summary,sex:v.sex as DomainAnimalDetail['sex'],notes:{...notes} as DomainAnimalDetail['notes']};
+}
+
+/** A caller supplied version is an integer, never a WordPress post identity/hash. */
+export function animalVersion(value:unknown):value is number{return Number.isSafeInteger(value)&&(value as number)>0;}
+export function animalHistoryValue(value:unknown,id:string,version:number):DomainAnimalHistory{
+ const v=animalRecord(value,['id','version','items']);
+ if(!animalId(v.id)||v.id!==id||!animalVersion(v.version)||v.version!==version||!Array.isArray(v.items)||v.items.length>50)throw new Error('Invalid animal history');
+ let previous:string|undefined;
+ const items:DomainAnimalStateChange[]=v.items.map(raw=>{
+  const event=animalRecord(raw,['axis','from','to','reason','occurredAt']);
+  if(typeof event.axis!=='string'||!Object.hasOwn(ANIMAL_STATES,event.axis))throw new Error('Invalid animal history');
+  const axis=event.axis as AnimalStateAxis;
+  if(!member(event.from,ANIMAL_STATES[axis])||!member(event.to,ANIMAL_STATES[axis])||event.from===event.to||!animalText(event.reason,500,2000,true)||!/[^ \t\r\n]/.test(event.reason)||!timestamp(event.occurredAt)||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(event.occurredAt)||previous!==undefined&&event.occurredAt>previous)throw new Error('Invalid animal history');
+  previous=event.occurredAt;
+  return {axis,from:event.from,to:event.to,reason:event.reason,occurredAt:event.occurredAt};
+ });
+ return {id,version,items};
 }

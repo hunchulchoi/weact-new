@@ -147,7 +147,7 @@ def label_options(run):
 
 
 def start(client, run, root=ROOT, *, next_image=IMAGES['next'], write_gate='fixture'):
-    if next_image not in ('weact-next-cms-cp76', 'weact-next-cms-cp80', 'weact-next-cms-cp81') or write_gate not in ('fixture', 'disabled'):
+    if next_image not in ('weact-next-cms-cp76', 'weact-next-cms-cp80', 'weact-next-cms-cp81', 'weact-next-cms-cp82') or write_gate not in ('fixture', 'disabled'):
         raise StackError('Temporary HTTP stack image or gate rejected')
     names = run_names(run)
     for kind, name in names.items():
@@ -211,7 +211,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('start', 'stop'))
     parser.add_argument('--run', required=True)
-    parser.add_argument('--next-image', choices=('weact-next-cms-cp76', 'weact-next-cms-cp80', 'weact-next-cms-cp81'), default=IMAGES['next'])
+    parser.add_argument('--next-image', choices=('weact-next-cms-cp76', 'weact-next-cms-cp80', 'weact-next-cms-cp81', 'weact-next-cms-cp82'), default=IMAGES['next'])
     parser.add_argument('--write-gate', choices=('fixture', 'disabled'), default='fixture')
     args = parser.parse_args()
     try:

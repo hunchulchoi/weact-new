@@ -24,6 +24,15 @@ final class Repository
         if ($row['weight_kg']!==null) { $row['weight_kg']=(float)$row['weight_kg']; }
         return $row;
     }
+    public function stateHistory(array $animal,string $role): array
+    {
+        if(!in_array($role,['operator','admin'],true) || !Policy::canRead($role,$animal))throw new \DomainException('History access forbidden');
+        if(!is_int($animal['id']??null) || $animal['id']<1)throw new \DomainException('Invalid native animal ID');
+        $rows=$this->db->get_results($this->db->prepare("SELECT axis,old_value,new_value,reason,actor_ref,occurred_at FROM {$this->prefix}animal_state_events WHERE animal_id=%d ORDER BY occurred_at DESC,id DESC LIMIT 50",$animal['id']),ARRAY_A);
+        if(!is_array($rows) || !empty($this->db->last_error))throw new \RuntimeException('Animal history query failed');
+        foreach($rows as$row){if(!is_array($row))throw new \RuntimeException('Animal history query failed');}
+        return $rows;
+    }
     /** The optional trusted PHP receipt writer must use this connection's DML only;
      * it must not own a transaction, perform DDL, or write external side effects. */
     public function save(array $input,string $role,string $actor,?int $expectedVersion,string $reason='',?callable $beforeCommit=null): array
