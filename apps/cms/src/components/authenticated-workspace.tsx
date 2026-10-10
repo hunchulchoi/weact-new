@@ -8,7 +8,7 @@ import { ContentGrid } from './content-grid';
 import { BlogEditor } from './blog-editor';
 import {requestContentPreview,type PreviewRequest} from './ContentPreview';
 import { DocumentMedia } from './document-media';
-import { PendingMediaUploads } from './PendingMediaUploads';
+import { PendingMediaUploads, type PendingMediaUploadPicker } from './PendingMediaUploads';
 import { RevisionHistory } from './RevisionHistory';
 import type { EditorRestoreInput, RevisionPage } from '@/contracts/cms-revisions';
 import { DraftCreateForm } from './DraftCreateForm';
@@ -56,6 +56,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const [filters,setFilters]=useState<CmsFilters>({...initialFilters});
   const [page,setPage]=useState(initialPageNumber);const [retry,setRetry]=useState(0);
   const documentRef=useRef<EditorDocument|null>(initialDocument),metadataMounted=useRef(false);
+  const uploadPicker=useRef<PendingMediaUploadPicker|null>(null);
   const metadataRequests=useRef(new Set<AbortController>());
   const abortMetadata=()=>{for(const controller of metadataRequests.current)controller.abort();metadataRequests.current.clear();};
   const [result,setResult]=useState(initialPage);const [document,setDocumentState]=useState<EditorDocument|null>(initialDocument);
@@ -262,11 +263,16 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     catch(e){if(!controller.signal.aborted && initiated===generation.current)setHistoryError(e instanceof Error?e.message:'수정 이력을 불러올 수 없습니다.');}
     finally{if(!controller.signal.aborted && initiated===generation.current)setHistoryBusy(false);}
   };
-  const metadataAllowed=(input:LinkMetadataInput)=>{
+  const metadataAllowed=(input:Pick<LinkMetadataInput,'resource'|'id'|'version'>)=>{
     const current=documentRef.current;
     return !loggingOut.current && metadataMounted.current && !!current && current.source==='wordpress' && current.status!=='trash' && current.id===input.id && current.resource===input.resource && current.resource===resourceId && current.version===input.version && current.operations.view===true && current.operations.edit===true && current.compatibility.editable===true && !saving.current && !restoring.current && !trashing.current && !changingVisibility.current && !uploading.current && !composition.current;
   };
   const metadataGeneration=generation.current;
+  const requestMediaUpload=(input:{resource:string;id:string;version:string;mode:'photo'|'gallery'})=>{
+    const allowed=()=>metadataGeneration===generation.current && metadataAllowed(input) && !bulkProcessing.current && !creatingDraft.current;
+    if(!allowed())return false;
+    return uploadPicker.current?.open(input,allowed)??false;
+  };
   const linkMetadata=async(input:LinkMetadataInput,signal:AbortSignal)=>{
     if(metadataGeneration!==generation.current || !metadataAllowed(input))throw new EditorRequestError('FORBIDDEN');
     if(signal.aborted)throw new EditorRequestError('SOURCE_UNAVAILABLE');
@@ -375,8 +381,8 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
         {restoreNotice && <p role="status">{restoreNotice}</p>}
         {history && <RevisionHistory key={'history:'+document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} version={document.version} page={history} enabled={['draft','publish'].includes(document.status) && document.operations.edit && document.compatibility.editable} blocked={saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onRestore={restore} currentDocument={{id:document.id,resource:document.resource,version:document.version,title:document.title,html:document.html}}/>}
         <DocumentMedia key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} enabled={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>
-        {document.operations.edit && document.compatibility.editable && <PendingMediaUploads key={'upload:'+document.resource+':'+document.id+':'+editorEpoch} resource={document.resource} id={document.id} version={document.version} enabled={!restoreBusy && !trashBusy && !visibilityBusy} onBusyChange={busy=>{uploading.current=busy;setUploadBusy(busy);}} insertedTokens={insertedTokens} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>}
-        <div data-revision-editor-lock inert={restoreBusy || trashBusy || visibilityBusy} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}><BlogEditor key={'editor:'+document.resource+':'+document.id+':'+editorEpoch} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} onContentPreview={previewEnabled?contentPreview:undefined} onPreviewAuthorityDenied={previewDenied} previewScopeToken={previewScopeToken} onLinkMetadata={metadataEnabled?linkMetadata:undefined} onLinkThumbnail={metadataEnabled?linkThumbnail:undefined} allowPublish={document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy?save:undefined}/></div>
+        {document.operations.edit && document.compatibility.editable && <PendingMediaUploads pickerRef={uploadPicker} key={'upload:'+document.resource+':'+document.id+':'+editorEpoch} resource={document.resource} id={document.id} version={document.version} enabled={!restoreBusy && !trashBusy && !visibilityBusy} onBusyChange={busy=>{uploading.current=busy;setUploadBusy(busy);}} insertedTokens={insertedTokens} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>}
+        <div data-revision-editor-lock inert={restoreBusy || trashBusy || visibilityBusy} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}><BlogEditor onRequestMediaUpload={metadataEnabled?requestMediaUpload:undefined} key={'editor:'+document.resource+':'+document.id+':'+editorEpoch} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} onContentPreview={previewEnabled?contentPreview:undefined} onPreviewAuthorityDenied={previewDenied} previewScopeToken={previewScopeToken} onLinkMetadata={metadataEnabled?linkMetadata:undefined} onLinkThumbnail={metadataEnabled?linkThumbnail:undefined} allowPublish={document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy?save:undefined}/></div>
         </>}
       </div>:<WorkspacePanel resource={resource}>{bulkState&&<BulkPublicationStatus intent={bulkState.intent} snapshot={bulkState.snapshot} busy={bulkBusy} onRetry={id=>void retryBulk(id)} onDismiss={dismissBulk}/>}<ContentGrid resource={resource} result={result} loading={loading} error={error}
         columnVisibility={gridColumns.resource===resource.id?gridColumns.visibility:DEFAULT_GRID_COLUMNS} onColumnVisibilityChange={visibility=>setGridColumns({resource:resource.id,visibility})}

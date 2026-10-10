@@ -101,6 +101,8 @@ export function BlogEditor(props: BlogEditorProps) {
   const setComposing=useCallback((value:boolean)=>{composingRef.current=value;if(value)metadataAbortRef.current();setComposingState(value);},[]);
   const fileRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+  const uploadPickerAuthority=useRef({document,source:initialDocument,callback:props.onRequestMediaUpload,onUpload});
+  uploadPickerAuthority.current={document,source:initialDocument,callback:props.onRequestMediaUpload,onUpload};
   const busyRef = useRef(false);
   const operationEpoch=useRef(0),operationSequence=useRef(0),operationMounted=useRef(true);
   const operationKey=JSON.stringify([initialDocument.id,initialDocument.resource,initialDocument.source,initialDocument.operations.view,initialDocument.operations.edit,initialDocument.compatibility.editable]);
@@ -652,6 +654,12 @@ export function BlogEditor(props: BlogEditorProps) {
     [guard, onPreview, input],
   );
 
+  function requestUploadPicker(mode:'photo'|'gallery') {
+    const current=uploadPickerAuthority.current,owner=current.document,source=current.source;
+    if(!editor || editor.isDestroyed || !editor.isEditable || busyRef.current || composingRef.current || editor.view.composing || editor.view.dom.closest('[inert]') || editor.isActive('table') || !owner.operations.view || !owner.operations.edit || !owner.compatibility.editable || !source.operations.view || !source.operations.edit || !source.compatibility.editable || owner.id!==source.id || owner.resource!==source.resource || owner.source!==source.source)return;
+    if(current.callback){if(owner.version!==source.version)return;current.callback({resource:owner.resource,id:owner.id,version:owner.version,mode});return;}
+    if(current.onUpload)(mode==='photo'?fileRef:galleryRef).current?.click();
+  }
   const upload = useCallback(
     (files: FileList | null) => {
       if (!files?.length || !onUpload || !editor) return;
@@ -772,8 +780,8 @@ export function BlogEditor(props: BlogEditorProps) {
         <button type="button" disabled={!editor || !!tableContext} aria-pressed={editor?.isActive('bulletList')} onClick={() => editor?.chain().focus().toggleBulletList().run()}>· 목록</button>
         <button type="button" disabled={!editor || !!tableContext} aria-pressed={editor?.isActive('orderedList')} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1. 목록</button>
         <span className="be-sep" aria-hidden="true" />
-        <button type="button" disabled={!editor || !onUpload || !!tableContext} title={onUpload ? undefined : '사진 연결은 아직 준비되지 않았습니다'} onClick={() => fileRef.current?.click()}>사진</button>
-        <button type="button" disabled={!editor || !onUpload || !!tableContext} title={onUpload ? undefined : '갤러리 연결은 아직 준비되지 않았습니다'} onClick={() => galleryRef.current?.click()}>갤러리</button>
+        <button type="button" disabled={!editor || !editable || busy!==null || composing || (!onUpload && !props.onRequestMediaUpload) || !!tableContext} title={onUpload || props.onRequestMediaUpload ? undefined : '사진 연결은 아직 준비되지 않았습니다'} onClick={()=>requestUploadPicker('photo')}>사진</button>
+        <button type="button" disabled={!editor || !editable || busy!==null || composing || (!onUpload && !props.onRequestMediaUpload) || !!tableContext} title={onUpload || props.onRequestMediaUpload ? undefined : '갤러리 연결은 아직 준비되지 않았습니다'} onClick={()=>requestUploadPicker('gallery')}>갤러리</button>
         <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>표</button>
         <button type="button" disabled={!editor || !editor.schema.marks.link || !!tableContext || composing || busy!==null || editor.isActive('code') || editor.isActive('codeBlock')} onClick={openInlineLink}>링크</button>
         <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} onClick={()=>{if(!editor || composing || busyRef.current || editor.view.composing)return;cancelMetadata();linkCardSubmitted.current=false;setLinkCardForm(true);setLinkCardError('');}}>링크 카드</button>

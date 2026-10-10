@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type { CmsMediaIdentity } from '@/contracts/media';
 import type { CmsMediaLibraryItem } from '@/contracts/media-library';
 import type { CmsMediaUploadQuery, CmsMediaUploadResult } from '@/contracts/media-upload';
@@ -8,6 +8,8 @@ import {PendingUploadTimeout,requestPendingMediaUpload} from '@/lib/pending-medi
 import './document-media.css';
 
 type Props = {onBusyChange?:(busy:boolean)=>void;resource:string;id:string;version:string;enabled:boolean;onInsert?:(asset:CmsMediaLibraryItem,token:string)=>void;insertedTokens?:readonly string[];onFeatured?:(asset:CmsMediaLibraryItem,token:string)=>void;onInsertGallery?:(assets:CmsMediaLibraryItem[],token:string,sourceTokens?:string[])=>void};
+export type PendingMediaUploadPicker={open:(owner:{resource:string;id:string;version:string;mode:'photo'|'gallery'},allowed:()=>boolean)=>boolean};
+type PickerProps=Props & {pickerRef?:Ref<PendingMediaUploadPicker>};
 type State = 'pending' | 'uploading' | 'success' | 'failure' | 'canceled';
 type Job = {file:File;query:CmsMediaUploadQuery;state:State;valid:boolean;error:string|null;result:CmsMediaUploadResult|null};
 const RESOURCES = new Set(['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report']);
@@ -66,7 +68,7 @@ function UploadedPhoto({result}:{result:CmsMediaUploadResult}) {
     : <p>사진을 확인할 수 없습니다.</p>}<figcaption>{result.asset.caption || result.asset.alt || '설명 없는 사진'}</figcaption></figure>;
 }
 
-function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],onFeatured,onInsertGallery,onBusyChange}:Props) {
+function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],onFeatured,onInsertGallery,onBusyChange,pickerRef}:PickerProps) {
   const [jobs,setJobs] = useState<Job[]>([]);
   const [selected,setSelected] = useState<string[]>([]);
   const [notice,setNotice] = useState<string|null>(null);
@@ -77,6 +79,13 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
   const active = useRef<{id:string;controller:AbortController}|null>(null);
   const canUpload = enabled === true && validOwner(resource,id,version);
   const discardState=useRef({canUpload,jobs});discardState.current={canUpload,jobs};
+  const pickerOwner=useRef({resource,id,version,canUpload});pickerOwner.current={resource,id,version,canUpload};
+  const pickerRequest=useRef<{version:string;allowed:()=>boolean}|null>(null);
+  useImperativeHandle(pickerRef,()=>({open:(owner,allowed)=>{
+    const current=pickerOwner.current,element=input.current;
+    if(!mounted.current || !current.canUpload || inFlight.current>0 || !element?.isConnected || element.disabled || element.closest('[inert]') || owner.resource!==current.resource || owner.id!==current.id || owner.version!==current.version || !['photo','gallery'].includes(owner.mode) || !allowed())return false;
+    pickerRequest.current={version:current.version,allowed};element.multiple=owner.mode==='gallery';element.click();return true;
+  }}),[]);
   useEffect(()=>{
     mounted.current=true;busyListener.current?.(inFlight.current>0);
     return ()=>{mounted.current=false;active.current?.controller.abort();active.current=null;busyListener.current?.(false);};
@@ -131,6 +140,8 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
   function select(element:HTMLInputElement) {
     const files=Array.from(element.files ?? []);
     element.value='';
+    const requested=pickerRequest.current;pickerRequest.current=null;element.multiple=true;
+    if(requested && (requested.version!==pickerOwner.current.version || !requested.allowed()))return;
     if (!canUpload || !files.length) return;
     const available=Math.max(0,20-jobs.length);
     setNotice(files.length>available?'사진은 최대 20장까지 임시 보관할 수 있습니다.':null);
@@ -152,7 +163,7 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
   return <div className="dm"><section aria-label="임시 사진 업로드">
     <h2>사진 업로드</h2><p>사진은 저장 전 임시 보관됩니다.</p>
     <p>JPEG, PNG, WebP · 사진당 최대 20MiB · 최대 20장</p>
-    <button ref={picker} type="button" className="button" disabled={!canUpload} onClick={()=>input.current?.click()}>사진 선택</button>
+    <button ref={picker} type="button" className="button" disabled={!canUpload} onClick={()=>{pickerRequest.current=null;if(input.current){input.current.multiple=true;input.current.click();}}}>사진 선택</button>
     <input ref={input} type="file" aria-label="사진 파일 선택" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={!canUpload} onChange={event=>select(event.currentTarget)}/>
     {!canUpload && <p>이 글에서 사진을 업로드할 수 없습니다.</p>}
     {notice && <p role="alert">{notice}</p>}
@@ -186,6 +197,6 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
   </section></div>;
 }
 /** Owner changes unmount the old queue, abort its request and discard its private local state. */
-export function PendingMediaUploads(props:Props) {
+export function PendingMediaUploads(props:PickerProps) {
   return <OwnerUploads key={`${props.resource}:${props.id}`} {...props}/>;
 }

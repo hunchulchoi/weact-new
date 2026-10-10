@@ -52,6 +52,7 @@ export type BlogEditorProps = {
   onPreviewAuthorityDenied?: (status:401|403)=>void;
   previewScopeToken?: unknown;
   onUpload?: (files: File[]) => Promise<MediaAsset[]>;
+  onRequestMediaUpload?: (input:{resource:string;id:string;version:string;mode:'photo'|'gallery'})=>boolean;
   media?: MediaAsset[];
   photoToInsert?: {token:string;asset:CmsMediaLibraryItem;version?:string}|null;
   onPhotoInserted?: (token:string)=>void;
