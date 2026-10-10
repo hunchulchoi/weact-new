@@ -19,4 +19,5 @@
 .dm-gallery-selection { margin-top: 16px; }
 .dm-gallery-selection p { margin: .4rem 0; line-height: 1.6; overflow-wrap: anywhere; }
 .dm-gallery-guide { color: #42534d; font-size: 14px; }
+.dm-empty .button { min-height: 44px; max-width: 100%; white-space: normal; }
 @media (max-width: 500px) { .dm-gallery-selection .button { width: 100%; min-height: 44px; white-space: normal; } }

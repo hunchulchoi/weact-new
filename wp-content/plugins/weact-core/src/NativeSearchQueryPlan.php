@@ -19,7 +19,10 @@ final class NativeSearchQueryPlan
         try{
             $terms=array_values(array_unique($this->analyzer->tokens($query)));
             $words=preg_split('/\s+/u',$query);$last=(string)end($words);
-            if(mb_strlen($last,'UTF-8')>=2 && preg_match('/^[\p{L}\p{N}]+$/uD',$last) && !$this->analyzer->tokens($last))$terms[]=mb_strtolower($last,'UTF-8');
+            if(mb_strlen($last,'UTF-8')>=2 && preg_match('/^[\p{L}\p{N}]+$/uD',$last) && !$this->analyzer->tokens($last)){
+                $fallback=mb_strtolower($last,'UTF-8');
+                if(strlen($fallback)<=320)$terms[]=$fallback;
+            }
             $terms=array_values(array_unique($terms));
         }catch(\Throwable $error){throw new \RuntimeException('Search query plan unavailable');}
         if(count($terms)>32)throw new \DomainException('Search query limit');

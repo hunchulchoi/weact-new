@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { CmsMediaIdentity } from '@/contracts/media';
 import type { CmsMediaLibraryPage, CmsMediaLibraryItem } from '@/contracts/media-library';
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
@@ -28,6 +28,7 @@ function SavedPhoto({item,resource,id,enabled,insertLabel='본문에 넣기',onI
 }
 function OwnerDocumentMedia({resource,id,enabled=false,insertLabel,onInsert,onFeatured,onInsertGallery}:Props) {
   const region=useId();const [open,setOpen]=useState(false);const [page,setPage]=useState(1);const [retry,setRetry]=useState(0);
+  const toggleRef=useRef<HTMLButtonElement>(null);
   const [result,setResult]=useState<CmsMediaLibraryPage|null>(null);const [busy,setBusy]=useState(false);const [error,setError]=useState<string|null>(null);
   const [selected,setSelected]=useState<number[]>([]);
   useEffect(()=>{if(!enabled||!onInsertGallery)setSelected([]);},[enabled,onInsertGallery]);
@@ -55,13 +56,17 @@ function OwnerDocumentMedia({resource,id,enabled=false,insertLabel,onInsert,onFe
     setSelected(rows=>checked?(rows.includes(item.id)||rows.length>=20?rows:[...rows,item.id]):rows.filter(attachment=>attachment!==item.id));
   };
   const insertGallery=()=>{if(canInsertGallery&&onInsertGallery)onInsertGallery(gallery,crypto.randomUUID());};
+  const recoverFirstPage=()=>{
+    if(!currentResult||currentResult.items.length||page===1)return;
+    setPage(1);setResult(null);setSelected([]);toggleRef.current?.focus();
+  };
   return <div className="dm">
-    <button type="button" className="button" aria-expanded={open} aria-controls={region} onClick={()=>{setOpen(!open);setPage(1);setResult(null);setSelected([]);}}>사진 목록</button>
+    <button ref={toggleRef} type="button" className="button" aria-expanded={open} aria-controls={region} onClick={()=>{setOpen(!open);setPage(1);setResult(null);setSelected([]);}}>사진 목록</button>
     {open && <section id={region} aria-label="저장된 사진">
       <h2>현재 글에 저장된 사진</h2>
       {busy && <p role="status"><span className="dm-spinner" aria-hidden="true"/>사진을 불러오고 있습니다.</p>}
       {error && <><p role="alert">{error}</p><button type="button" className="button" onClick={()=>setRetry(n=>n+1)}>다시 시도</button></>}
-      {currentResult && <>{currentResult.items.length?<ul className="dm-grid">{currentResult.items.map(item=><SavedPhoto key={item.id} item={item} resource={resource} id={id} enabled={enabled} insertLabel={insertLabel} onInsert={onInsert} onFeatured={onFeatured} onInsertGallery={onInsertGallery} checked={selected.includes(item.id)} selectionOrder={selected.indexOf(item.id)+1} onCheck={checked=>select(item,checked)}/>)}</ul>:<p>저장된 사진이 없습니다.</p>}
+      {currentResult && <>{currentResult.items.length?<ul className="dm-grid">{currentResult.items.map(item=><SavedPhoto key={item.id} item={item} resource={resource} id={id} enabled={enabled} insertLabel={insertLabel} onInsert={onInsert} onFeatured={onFeatured} onInsertGallery={onInsertGallery} checked={selected.includes(item.id)} selectionOrder={selected.indexOf(item.id)+1} onCheck={checked=>select(item,checked)}/>)}</ul>:<div className="dm-empty"><p>{page===1?'저장된 사진이 없습니다.':'이 페이지에 저장된 사진이 없습니다.'}</p>{page>1&&<button type="button" className="button" onClick={recoverFirstPage}>첫 사진 페이지로</button>}</div>}
       {enabled && onInsertGallery && <div className="dm-gallery-selection"><p className="dm-gallery-guide">현재 페이지에서 선택한 순서대로 갤러리에 넣습니다. (2~20장)</p><p role="status">현재 페이지에서 선택한 사진 {gallery.length}장</p><button type="button" className="button" disabled={!canInsertGallery} onClick={insertGallery}>선택한 사진을 갤러리로 넣기</button></div>}
       {currentResult.total>20 && <nav aria-label="사진 목록 페이지"><button type="button" className="button" disabled={page===1} onClick={()=>setPage(n=>n-1)}>이전 사진</button><span>{page} / {Math.ceil(currentResult.total/20)}</span><button type="button" className="button" disabled={!currentResult.hasMore} onClick={()=>setPage(n=>n+1)}>다음 사진</button></nav>}</>}
     </section>}

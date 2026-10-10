@@ -181,7 +181,9 @@ export function PublicSiteSearch({resultsPath='/',pilotLinks=false}:{resultsPath
     }, 250);
   };
   const message = status === 'loading' ? '검색 중…' : status === 'empty' ? '검색 결과가 없습니다.' : status === 'error' ? UNAVAILABLE : status === 'invalid' ? '검색어를 확인해 주세요. 120자 이내로 입력해 주세요.' : '';
-  return <form className="weact-public-search" role="search" action={action} method="get" onSubmit={event => { if (composing.current || canonical(raw) === null) event.preventDefault(); }}>
+  return <form className="weact-public-search" role="search" action={action} method="get" onBlurCapture={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) clear();
+  }} onSubmit={event => { if (composing.current || canonical(raw) === null) event.preventDefault(); }}>
     {action==='/'&&<input type="hidden" name="view" value="search"/>}
     <label htmlFor={id + '-input'}>소식과 활동 검색</label>
     <div className="weact-public-search__field">
