@@ -21,8 +21,7 @@ final class CmsMutation
     }
     public static function register(): void
     {
-        if(!self::enabled())return;
-        // Native admin/autosave writers cannot bypass compare-and-swap for these fixtures.
+        // Keep the native guard when writes are disabled: controlled trash must not be republished outside CAS.
         add_filter('wp_insert_post_empty_content',static function($empty,$input){
             $id=(int)($input['ID']??0);$post=$id?get_post($id):null;
             return $post instanceof \WP_Post && in_array($post->post_type,Cms::TYPES,true)
@@ -79,7 +78,7 @@ final class CmsMutation
         global $wpdb;$uuid=get_post_meta($post->ID,'_weact_public_id',true);$wpdb->last_error='';
         $row=$wpdb->get_row($wpdb->prepare("SELECT public_id,title,body_html,publication_status,source_published_at,author_ref FROM {$wpdb->prefix}weact_contents WHERE public_id=%s",$uuid),ARRAY_A);
         if($wpdb->last_error!=='' || !$row || $row['public_id']!==$uuid || $row['title']!==$post->post_title || $row['body_html']!==$canonical
-            || $row['publication_status']!==($target['status']==='publish'?'published':'draft') || !CmsLifecycle::projectionDateMatches($row['source_published_at'],$target['dateGmt'])
+            || $row['publication_status']!==($target['status']==='publish'?'published':($target['status']==='trash'?'archived':'draft')) || !CmsLifecycle::projectionDateMatches($row['source_published_at'],$target['dateGmt'])
             || $row['author_ref']!=='wp:'.$post->post_author)throw new \RuntimeException('Lifecycle projection changed');
     }
     private static function identity(\WP_Post $post): array
@@ -96,22 +95,28 @@ final class CmsMutation
     {
         return self::write($raw,true);
     }
-    private static function write(array $raw,bool $restoring): array|\WP_Error
+    public static function trash(array $raw,string $action): array|\WP_Error
+    {
+        return self::write($raw,false,$action);
+    }
+    private static function write(array $raw,bool $restoring,?string $trashAction=null): array|\WP_Error
     {
         if(!self::enabled())return self::error('WRITE_DISABLED',503);
-        $input=$restoring?CmsRevision::input($raw):CmsMutationInput::validate($raw);if($input instanceof \WP_Error)return$input;
+        $trashing=$trashAction!==null;
+        $input=$trashing?CmsTrash::input($raw):($restoring?CmsRevision::input($raw):CmsMutationInput::validate($raw));if($input instanceof \WP_Error)return$input;
         if(!isset($input['mutationId']))return self::error('INVALID_REQUEST',400);
         $id=(int)substr($input['id'],3);$actor=get_current_user_id();
-        $post=CmsBridge::postFor($input['resource'],$id,'edit');if($post instanceof \WP_Error)return$post;
-        if(!self::editable($post))return self::error('FORBIDDEN',403);
+        $post=CmsBridge::postFor($input['resource'],$id,$trashing?'delete':'edit');if($post instanceof \WP_Error)return$post;
+        if(!$trashing && !self::editable($post))return self::error('FORBIDDEN',403);
+        $trashAuthority=$trashing?CmsTrash::authorize($post,$trashAction):null;if($trashAuthority instanceof \WP_Error)return $trashAuthority;
         $restoreAuthority=$restoring?CmsRevision::authorize($post):null;if($restoreAuthority instanceof \WP_Error)return $restoreAuthority;
-        $action=!$restoring && in_array($input['intent'],['publish','unpublish'],true)?$input['intent']:($post->post_status==='publish'?'editPublished':null);
+        $action=$trashing?null:(!$restoring && in_array($input['intent'],['publish','unpublish'],true)?$input['intent']:($post->post_status==='publish'?'editPublished':null));
         $authority=null;
         if($action!==null){
             if(!class_exists(CmsLifecycle::class))return self::error('UNSUPPORTED_CONTENT',422);
             $authority=CmsLifecycle::authorize($post,$action);if($authority instanceof \WP_Error)return$authority;
         }
-        global $wpdb;$transaction=false;$hookRemoved=false;$driver=null;$reportMode=null;$connectionGuard=null;$revisionIds=[];$revisionTracker=null;$titleFilter=null;$committed=false;$prepared=null;
+        global $wpdb;$transaction=false;$hookRemoved=false;$driver=null;$reportMode=null;$connectionGuard=null;$revisionIds=[];$revisionTracker=null;$titleFilter=null;$trashFilter=null;$suffixFilter=null;$committed=false;$prepared=null;
         try {
             // wpdb normally reconnects/replays SQL after errno 2006, which would lose this lock.
             // mysqli strict exceptions stop that path before replay; guard every query against a replaced/closed handle.
@@ -133,9 +138,9 @@ final class CmsMutation
             if((int)$wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE ID=%d FOR UPDATE",$id))!==$id)throw new \RuntimeException('Missing lock');
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
             if(function_exists('clean_user_cache')){clean_user_cache($actor);wp_cache_delete($actor,'user_meta');wp_set_current_user(0);}
-            $post=CmsBridge::postFor($input['resource'],$id,'edit');
+            $post=CmsBridge::postFor($input['resource'],$id,$trashing?'delete':'edit');
             if($post instanceof \WP_Error)return self::rollback($post,$id);
-            if(!self::editable($post) || get_current_user_id()!==$actor)return self::rollback(self::error('FORBIDDEN',403),$id);
+            if((!$trashing && !self::editable($post)) || get_current_user_id()!==$actor)return self::rollback(self::error('FORBIDDEN',403),$id);
             if($action!==null){$currentAuthority=CmsLifecycle::authorize($post,$action);
                 if($currentAuthority instanceof \WP_Error)return self::rollback($currentAuthority,$id);
                 if($currentAuthority!==$authority)return self::rollback(self::error('FORBIDDEN',403),$id);
@@ -144,8 +149,12 @@ final class CmsMutation
                 if($currentRestoreAuthority instanceof \WP_Error)return self::rollback($currentRestoreAuthority,$id);
                 if($currentRestoreAuthority!==$restoreAuthority)return self::rollback(self::error('FORBIDDEN',403),$id);
             }
-            $before=clone$post;$current=CmsBridge::version($post);$identity=$authority!==null || $restoring?self::identity($post):null;
-            $hash=hash('sha256',serialize($input));$receipts=get_post_meta($id,'_weact_next_cms_mutation_receipts',true);if(!is_array($receipts))$receipts=[];
+            if($trashing){$currentTrashAuthority=CmsTrash::authorize($post,$trashAction);
+                if($currentTrashAuthority instanceof \WP_Error)return self::rollback($currentTrashAuthority,$id);
+                if($currentTrashAuthority!==$trashAuthority)return self::rollback(self::error('FORBIDDEN',403),$id);
+            }
+            $before=clone$post;$current=CmsBridge::version($post);$identity=$authority!==null || $restoring || $trashing?self::identity($post):null;
+            $hash=hash('sha256',serialize($trashing?['action'=>$trashAction,'input'=>$input]:$input));$receipts=get_post_meta($id,'_weact_next_cms_mutation_receipts',true);if(!is_array($receipts))$receipts=[];
             if(isset($receipts[$input['mutationId']])){
                 $receipt=$receipts[$input['mutationId']];
                 if(($receipt['actor']??null)!==$actor || ($receipt['requestHash']??null)!==$hash || ($receipt['afterVersion']??null)!==$current)
@@ -164,13 +173,14 @@ final class CmsMutation
                 if(!hash_equals($restoreRecord['version'],$input['revisionVersion']))return self::rollback(self::error('CONFLICT',409),$id);
                 $input['title']=$restoreRecord['post']->post_title;$input['html']=$restoreRecord['post']->post_content;$input['intent']='save';
             }
-            $target=class_exists(CmsLifecycle::class)?CmsLifecycle::target($post,$input['intent']):['status'=>'draft','date'=>$post->post_date,'dateGmt'=>$post->post_date_gmt];
+            $target=$trashing?CmsTrash::target($post,$trashAction):(class_exists(CmsLifecycle::class)?CmsLifecycle::target($post,$input['intent']):['status'=>'draft','date'=>$post->post_date,'dateGmt'=>$post->post_date_gmt]);
+            if($trashing){$input['title']=$post->post_title;$input['html']=$post->post_content;}
             if($target instanceof \WP_Error)return self::rollback($target,$id);
             if(!self::supported($post->post_content,$post)
                 || strip_tags($input['title'])!==$input['title'])return self::rollback(self::error('UNSUPPORTED_CONTENT',422),$id);
-            $prepared=$restoring && class_exists(CmsEditorBody::class)?CmsEditorBody::prepareRestore($input['html'],$post,$input['resource'],$restoreRecord['featuredId']):
+            $prepared=$trashing?['html'=>$post->post_content,'photos'=>[],'pendingIds'=>[],'featuredId'=>null]:($restoring && class_exists(CmsEditorBody::class)?CmsEditorBody::prepareRestore($input['html'],$post,$input['resource'],$restoreRecord['featuredId']):
                 (class_exists(CmsEditorBody::class)?CmsEditorBody::prepare($input['html'],$post,$input['resource'],is_array($input['featuredMedia']??null)?$input['featuredMedia']:null):
-                (self::basicSupported($input['html']) && (!$restoring || $restoreRecord['featuredId']===0)?['html'=>$input['html'],'photos'=>[],'pendingIds'=>[],'featuredId'=>$restoring?0:null]:self::error('UNSUPPORTED_CONTENT',422)));
+                (self::basicSupported($input['html']) && (!$restoring || $restoreRecord['featuredId']===0)?['html'=>$input['html'],'photos'=>[],'pendingIds'=>[],'featuredId'=>$restoring?0:null]:self::error('UNSUPPORTED_CONTENT',422))));
             if($prepared instanceof \WP_Error)return self::rollback($prepared,$id);
             $canonical=$prepared['html'];$featuredBefore=(int)get_post_meta($id,'_thumbnail_id',true);
             $writesFeatured=$restoring || array_key_exists('featuredMedia',$input);
@@ -185,9 +195,9 @@ final class CmsMutation
                 add_filter('wp_insert_post_data',$titleFilter,PHP_INT_MAX,4);
             }
             self::$writing=$id;
-            if(class_exists(CmsEditorBody::class))CmsEditorBody::promote($prepared);
+            if(!$trashing && class_exists(CmsEditorBody::class))CmsEditorBody::promote($prepared);
             if(get_post_meta($id,'_weact_next_cms_original_snapshot',true)==='')self::meta($id,'_weact_next_cms_original_snapshot',['version'=>2,'title'=>$post->post_title,'html'=>$post->post_content,'excerpt'=>$post->post_excerpt,'featuredId'=>$featuredBefore]);
-            if(($authority!==null || $restoring) && get_post_meta($id,'_weact_next_cms_original_lifecycle',true)==='')self::meta($id,'_weact_next_cms_original_lifecycle',CmsLifecycle::state($before));
+            if(($authority!==null || $restoring || $trashing) && get_post_meta($id,'_weact_next_cms_original_lifecycle',true)==='')self::meta($id,'_weact_next_cms_original_lifecycle',CmsLifecycle::state($before));
             $originalLifecycle=get_post_meta($id,'_weact_next_cms_original_lifecycle',true);
             $originalBody=get_post_meta($id,'_weact_next_cms_original_snapshot',true);
             if(function_exists('add_action')){
@@ -195,6 +205,11 @@ final class CmsMutation
                 add_action('wp_insert_post',$revisionTracker,PHP_INT_MAX,2);
             }
             self::snapshot($before);
+            $trashState=$trashing?get_post_meta($id,CmsTrash::STATE,true):null;
+            if($trashing){
+                if($trashAction==='trash'){self::meta($id,CmsTrash::STATE,CmsLifecycle::state($before));$trashState=CmsLifecycle::state($before);}
+                else{$wpdb->last_error='';delete_post_meta($id,CmsTrash::STATE);if($wpdb->last_error!=='' || get_post_meta($id,CmsTrash::STATE,true)!=='')throw new \RuntimeException('Trash metadata removal failed');$trashState='';}
+            }
             if($writesFeatured){
                 if($expectedFeatured===0){
                     $wpdb->last_error='';delete_post_meta($id,'_thumbnail_id');
@@ -203,10 +218,23 @@ final class CmsMutation
                 else throw new \RuntimeException('Thumbnail proof unavailable');
             }
             if(function_exists('remove_action')){remove_action('save_post',[Cms::class,'syncPost'],30);$hookRemoved=true;}
+            if($trashing && function_exists('add_filter')){
+                $trashFilter=CmsTrash::slugFilter($before,$target);add_filter('wp_insert_post_data',$trashFilter,PHP_INT_MAX,4);
+                $suffixFilter=static fn($allow,$slug,$postId)=>$postId===$id?false:$allow;
+                add_filter('add_trashed_suffix_to_trashed_posts',$suffixFilter,PHP_INT_MAX,3);
+            }
             $wpdb->last_error='';
             $updated=wp_update_post(wp_slash(['ID'=>$id,'post_title'=>$input['title'],'post_content'=>$canonical,'post_status'=>$target['status'],
                 'post_date'=>$target['date'],'post_date_gmt'=>$target['dateGmt']]),true,false);
             if(is_wp_error($updated) || $updated!==$id || $wpdb->last_error!=='')throw new \RuntimeException('Canonical update failed');
+            if($trashing){
+                $desired=get_post_meta($id,'_wp_desired_post_slug',true);
+                if($desired!==''){
+                    if($trashAction!=='trash' || $desired!==$before->post_name || get_post_meta($id,'_wp_desired_post_slug',false)!==[$desired])throw new \RuntimeException('Native slug proof changed');
+                    $wpdb->last_error='';delete_post_meta($id,'_wp_desired_post_slug',$desired);
+                    if($wpdb->last_error!=='' || get_post_meta($id,'_wp_desired_post_slug',true)!=='')throw new \RuntimeException('Native slug cleanup failed');
+                }
+            }
             clean_post_cache($id);$after=get_post($id);
             if(!$after instanceof \WP_Post || $after->post_title!==$input['title'] || $after->post_content!==$canonical || $after->post_status!==$target['status']
                 || $after->post_date!==$target['date'] || $after->post_date_gmt!==$target['dateGmt']
@@ -217,6 +245,7 @@ final class CmsMutation
             self::meta($id,'_weact_next_cms_version',(int)get_post_meta($id,'_weact_next_cms_version',true)+1);
             $version=CmsBridge::version($after);
             $receipts[$input['mutationId']]=['actor'=>$actor,'requestHash'=>$hash,'afterVersion'=>$version,'revisionId'=>$revision];
+            if($trashing)$receipts[$input['mutationId']]['trashAction']=$trashAction;
             if($restoring)$receipts[$input['mutationId']]['restoreSource']=['id'=>$input['revisionId'],'version'=>$input['revisionVersion']];
             self::meta($id,'_weact_next_cms_mutation_receipts',array_slice($receipts,-20,null,true));
             // Durable work marker written in the same transaction. Search scheduling happens only after COMMIT.
@@ -226,16 +255,23 @@ final class CmsMutation
             $session=CmsBridge::refreshSession();
             if($session instanceof \WP_Error)return self::rollback($session,$id);
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
-            $fresh=CmsBridge::postFor($input['resource'],$id,'edit');
+            $fresh=CmsBridge::postFor($input['resource'],$id,$trashing?'delete':'edit');
             if($fresh instanceof \WP_Error)return self::rollback($fresh,$id);
-            if(get_current_user_id()!==$actor || !self::editable($fresh))return self::rollback(self::error('FORBIDDEN',403),$id);
+            if(get_current_user_id()!==$actor || (!$trashing && !self::editable($fresh)))return self::rollback(self::error('FORBIDDEN',403),$id);
             if($action!==null){$currentAuthority=CmsLifecycle::authorize($fresh,$action);
                 if($currentAuthority instanceof \WP_Error)return self::rollback($currentAuthority,$id);
                 if($currentAuthority!==$authority)return self::rollback(self::error('FORBIDDEN',403),$id);
             }
+            if($trashing){$currentTrashAuthority=CmsTrash::authorize($fresh,$trashAction);
+                if($currentTrashAuthority instanceof \WP_Error)return self::rollback($currentTrashAuthority,$id);
+                if($currentTrashAuthority!==$trashAuthority)return self::rollback(self::error('FORBIDDEN',403),$id);
+                if(get_post_meta($id,CmsTrash::STATE,true)!==$trashState || get_post_meta($id,CmsTrash::STATE,false)!==($trashAction==='trash'?[$trashState]:[]))throw new \RuntimeException('Trash identity changed');
+                foreach(['_wp_desired_post_slug','_wp_trash_meta_status','_wp_trash_meta_time','_wp_trash_meta_comments_status']as$key)
+                    if(get_post_meta($id,$key,false)!==[])throw new \RuntimeException('Native trash metadata changed');
+            }
             if((int)get_post_meta($id,'_thumbnail_id',true)!==$expectedFeatured || $fresh->post_content!==$canonical || $fresh->post_title!==$input['title'] || CmsBridge::version($fresh)!==$version
                 || $fresh->post_status!==$target['status'] || $fresh->post_date!==$target['date'] || $fresh->post_date_gmt!==$target['dateGmt']
-                || (class_exists(CmsEditorBody::class) && !CmsEditorBody::verify($prepared,$fresh,$input['resource'])))throw new \RuntimeException('Final canonical proof changed');
+                || (!$trashing && class_exists(CmsEditorBody::class) && !CmsEditorBody::verify($prepared,$fresh,$input['resource'])))throw new \RuntimeException('Final canonical proof changed');
             if($restoring){
                 $freshRestoreAuthority=CmsRevision::authorize($fresh);if($freshRestoreAuthority instanceof \WP_Error)return self::rollback($freshRestoreAuthority,$id);
                 if($freshRestoreAuthority!==$restoreAuthority)return self::rollback(self::error('FORBIDDEN',403),$id);
@@ -273,6 +309,8 @@ final class CmsMutation
             self::$writing=0;
             if($revisionTracker!==null)remove_action('wp_insert_post',$revisionTracker,PHP_INT_MAX);
             if($titleFilter!==null)remove_filter('wp_insert_post_data',$titleFilter,PHP_INT_MAX);
+            if($trashFilter!==null)remove_filter('wp_insert_post_data',$trashFilter,PHP_INT_MAX);
+            if($suffixFilter!==null)remove_filter('add_trashed_suffix_to_trashed_posts',$suffixFilter,PHP_INT_MAX);
             if($connectionGuard!==null)remove_filter('query',$connectionGuard,PHP_INT_MAX);
             if($driver!==null)mysqli_report($reportMode);
             if($hookRemoved)add_action('save_post',[Cms::class,'syncPost'],30,3);

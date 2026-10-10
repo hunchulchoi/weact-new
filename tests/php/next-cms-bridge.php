@@ -83,4 +83,14 @@ $userMeta=[];$actor->roles=['weact_operator'];$nativeEdit=true;$nativePublish=fa
 check(B::publicationPermission($p,'publish')->data['status']===403,'native operator requires publish capability');
 $nativePublish=true;check(B::publicationPermission($p,'publish')===true,'native explicit publication capability');
 $valid=false;check(B::publicationPermission($p,'publish')->data['status']===401,'publication validates online cookie');$valid=true;
+$actor->roles=['weact_client'];$userMeta['_weact_client_permissions']=['version'=>1,'resources'=>['stories.rescue'=>['view'=>true,'edit'=>true]]];
+check(B::deletionPermission($p)->data['status']===403,'edit never implies delete');
+$userMeta['_weact_client_permissions']['resources']['stories.rescue']['delete']=true;
+check(B::deletionPermission($p)===true,'personal delete requires separate policy');
+$userMeta['_weact_client_permissions']['resources']['stories.rescue']['edit']=false;check(B::deletionPermission($p)->data['status']===403,'delete also requires edit');
+$userMeta['_weact_client_permissions']['resources']['stories.rescue']['edit']=true;
+$p->post_status='trash';$p->post_content='<p>private trashed bytes</p>';$d=B::detail(['resource'=>'stories.rescue','id'=>10]);
+check($d['html']==='' && $d['featuredPhoto']===null && $d['publicUrl']===null && !$d['operations']['edit'],'trash only returns metadata');
+check($d['trash']===['trash'=>false,'untrash'=>false],'missing provider has closed flags');
+$valid=false;check(B::deletionPermission($p)->data['status']===401,'delete validates online session');$valid=true;
 echo "Next CMS bridge ".$checks." assertions passed\n";

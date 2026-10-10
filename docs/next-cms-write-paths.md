@@ -1,4 +1,4 @@
-# Next CMS 저장 경로 — CP56/57
+# Next CMS 저장 경로 — CP56–67
 
 기준: `feat/next-cms`, 2026-10-10. 관련 Plane: WK158999-53 / 54 / 57 / 58.
 
@@ -13,7 +13,7 @@
 - 개인 리소스 권한의 `view`와 `edit`가 모두 true
 - 관리자·운영자는 개인 권한 외에도 기존 `edit_post` 권한을 확인
 
-실제 자료의 원문, UUID, 카테고리, 작성자, 원본 URL을 바꾸는 쓰기는 열지 않았다. 신규 활동글 초안은 CP64 서버 grant를 가진 fixture에서 검증한다. fixture 게시·초안 전환은 CP65, managed 이력의 내용 복원은 CP66 범위다. 실제 자료 쓰기·비공개·예약·휴지통 전환·삭제와 전체 서비스의 단일 쓰기 경로 전환은 후속 범위다. 현재 제한은 별도 승인을 요청하는 절차가 아니라 아직 검증되지 않은 기능을 여는 것을 막는 구현 게이트다.
+실제 자료의 원문, UUID, 카테고리, 작성자, 원본 URL을 바꾸는 쓰기는 열지 않았다. 신규 활동글 초안은 CP64 서버 grant를 가진 fixture에서 검증한다. fixture 게시·초안 전환은 CP65, managed 이력의 내용 복원은 CP66, 휴지통·초안 되돌리기는 CP67 범위다. 실제 자료 쓰기·비공개·예약·영구 삭제와 전체 서비스의 단일 쓰기 경로 전환은 후속 범위다. 현재 제한은 별도 승인을 요청하는 절차가 아니라 아직 검증되지 않은 기능을 여는 것을 막는 구현 게이트다.
 
 ## CP64 신규 초안 할당
 
@@ -53,7 +53,7 @@ locked owner와 비교해 native hook이 허용한 입력 외 필드를 바꾸�
 리비전 `_weact_next_cms_revision_lifecycle`의 `{version:1,status,date,dateGmt}`는 부모의
 당시 상태·local/GMT 날짜다. native revision row의 inherit 상태와 구분한다. 첫 controlled
 save 전 `_weact_next_cms_original_lifecycle`에 같은 형식으로 한 번 기록하고 덮어쓰지 않는다.
-초안 생성의 최초 리비전도 상태/날짜를 기록한다. 복원 API는 후속이다.
+초안 생성의 최초 리비전도 상태/날짜를 기록한다. 내용 복원은 아래 CP66 계약을 따른다.
 
 same UUID replay는 결과가 publish여도 동작하지만 이후 버전이 달라진 과거 publish receipt로
 재발행할 수 없다. native APIs/hook 흐름을 유지하고 외부 Nori/Relevanssi 후처리는 COMMIT 뒤에
@@ -131,7 +131,7 @@ SQL·리비전·프로젝션·메타·COMMIT 실패는 롤백한다. 부모 글,
 
 ## 이력 및 실패 화면
 
-`GET /api/cms/revisions?resource=…&id=wp:…`은 해당 글을 볼 수 있는 온라인 사용자에게 최근 20개 네이티브 리비전의 ID·부모·제목·시간만 제공한다. 이력의 원문이나 계정 정보를 노출하지 않는다. 복원 쓰기는 아직 없다.
+`GET /api/cms/revisions?resource=…&id=wp:…`은 해당 글을 볼 수 있는 온라인 사용자에게 최근 20개 네이티브 리비전의 ID·부모·제목·시간만 제공한다. 원문 snapshot과 계정 정보는 노출하지 않는다. CP66 별도 권한으로 선택한 managed 리비전의 정제된 미리보기·내용 복원을 제공한다.
 
 충돌·권한 회수·세션 만료 시 제목, 본문, 버전과 변경 상태를 유지한다. 서버의 SQL이나 원시 오류를 화면에 표시하지 않는다. 동일 입력 재시도에는 동일 저장 UUID를 사용한다. 실제 자료는 편집 버튼을 제공하지 않는다. CP57에서 수정 이력 목록을 연결했다. 미저장 화면 이동은
 취소할 수 있고, 늦게 완료된 이전 글의 저장이 새 편집 화면을 교체하지 않는다. 현재 화면의 저장이
@@ -139,4 +139,46 @@ SQL·리비전·프로젝션·메타·COMMIT 실패는 롤백한다. 부모 글,
 
 ## 검증 한계
 
-순수 테스트와 stage의 소유 테스트 문서로 동시 저장·재시도·네이티브 오류 주입을 검증한다. 검증 후 테스트 계정·글·리비전·프로젝션을 삭제하고 보존 census를 비교한다. census는 식별자·상태·매체와 DDL의 부분 검증이며 모든 원문을 포함한 백업은 아니다. 정형 사진·갤러리·대표사진·표 및 draft/publish 전환과 managed 내용 복원은 fixture에서 검증한다. 비공개·예약·휴지통과 검색 후처리 재처리, 고객 쓰기와 G4/G5 컷오버는 후속 범위다.
+순수 테스트와 stage의 소유 테스트 문서로 동시 저장·재시도·네이티브 오류 주입을 검증한다. 검증 후 테스트 계정·글·리비전·프로젝션을 삭제하고 보존 census를 비교한다. census는 식별자·상태·매체와 DDL의 부분 검증이며 모든 원문을 포함한 백업은 아니다. 정형 사진·갤러리·대표사진·표 및 draft/publish 전환과 managed 내용 복원은 fixture에서 검증한다. 비공개·예약·영구 삭제와 검색 후처리 재처리, 고객 쓰기와 G4/G5 컷오버는 후속 범위다.
+
+
+## CP67 휴지통·초안 되돌리기
+
+`POST /api/cms/trash`와 `/api/cms/untrash`는 정확한 `id/resource/version/mutationId`만 받는다.
+활동 다섯 resource의 본인 fixture에 별도 최대1시간 서버 grant
+`_weact_next_cms_fixture_trash_grant`가 필요하다. 정확한
+`{version:1,run,resources,actions:['trash','untrash'],expiresAt}` 형식이며 action별로 검증한다.
+개인 view/edit/delete 및 native 운영자의 edit_post/delete_post도 확인한다. 게시 권한은
+삭제 권한을 대신하지 않으며, 되돌리기는 게시 상태였던 글도 항상 draft로 복구한다.
+
+| 이전 상태 | 요청 | 이후 상태 | 날짜·내용 |
+|---|---|---|---|
+| draft 또는 publish | trash | trash | local/GMT 날짜, 제목·본문·요약·대표사진 그대로 |
+| trash | untrash | draft | 같은 날짜·내용 유지, 공개되지 않음 |
+| 그 외 또는 같은 전환 반복 | 새 UUID 요청 | 422 | 쓰기 없음 |
+
+기존 owner 행 잠금·동일 mysqli 연결·READ COMMITTED 트랜잭션을 재사용한다. native
+`wp_update_post`로 상태만 전환하고 도메인 archived/draft, 전·후 리비전, 버전, receipt를
+함께 기록한다. `_weact_next_cms_trash_state`에 이전 상태와 날짜를 보관하며 version 해시에
+포함한다. 되돌릴 때 정확한 단일 메타/날짜를 검증하고 같은 트랜잭션에서 제거한다.
+새 영수증의 요청 해시에는 route action을 포함해 같은 UUID를 다른 전환에 사용할 수 없다.
+현재 결과 버전의 동일 요청 replay만 쓰기 없이 성공하며 반대 전환 뒤 과거 receipt는409다.
+
+현재 pinned WP는 trash 업데이트 전에 slug를 `__trashed`로 바꾸므로, 잠긴 owner에 한정한
+`wp_insert_post_data` 필터로 기존 UUID slug를 유지한다. core가 추가한 desired slug는
+정확한 값·단일 메타를 확인한 뒤 제거하며 다른 글의 slug 재배정도 이 owner 요청에서
+차단한다. 기존 native trash/desired slug 메타가 있는 글은 처리하지 않는다.
+`_wp_trash_meta_time`과 댓글 휴지통 메타를 만들지 않고 자동 영구 삭제 대상에 넣지 않는다.
+native trash/untrash와 controlled trash의 영구 삭제를 차단한다. 마커 있는 글의 native
+insert/update 차단은 쓰기 설정이 disabled여도 유지된다. 영구 삭제 API는 제공하지 않는다.
+
+잠금 전/뒤/COMMIT 직전 같은 grant와 온라인 정책·토큰을 확인한다. 제목·본문·사진 관계·
+날짜·UUID·source·원문 snapshot 및 프로젝션을 재검증하고 실패 시 리비전/상태/메타/receipt
+전체를 롤백하며 캐시를 제거한다. S3 업로드·승격·삭제는 없다. 검색 작업은 COMMIT 뒤 예약하며
+기존 공개 자격 검사가 즉시 trash/draft 검색 결과·공개 목록·본문·사진을 차단한다.
+
+휴지통 detail은 본문 빈 문자열·대표사진 null·편집 및 발행 false다. native/BFF 미디어
+조회·library는404, 선택한 이력 본문 미리보기/복원은403이며 기존 제목/시간 목록은 읽기만
+가능하다. 되돌린 후 본인 saved 사진은 비공개 경로에서 다시 조회할 수 있다.
+UI는 한국어 확인/취소/처리중 표시, save/restore/upload/IME 중 전환 잠금, 실패 시 dirty
+입력과 동일 요청 UUID 보존, 성공 시 편집기 재생성과 로컬 사진 대기열 초기화를 제공한다.

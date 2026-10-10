@@ -1,6 +1,7 @@
 import type { CmsMediaIdentity } from './media';
 import type { CmsMediaLibraryItem } from './media-library';
 export type { EditorCreateInput } from './cms-create';
+export type { EditorTrashInput } from './cms-trash';
 /** Serializable CMS contracts; authentication and source credentials stay on the server. */
 export type StoryCategory = 'rescue' | 'animal_updates' | 'press' | 'notice' | 'report';
 export type CmsStatus = 'publish' | 'draft' | 'private' | 'pending' | 'future' | 'trash';
@@ -24,7 +25,7 @@ export type ContentPage = {
   items: ContentSummary[]; total: number; page: number; perPage: number; hasMore: boolean;
 };
 export type ContentCompatibility = { editable: boolean; warnings: string[] };
-export type EditorDocument = ContentSummary & { html: string; compatibility: ContentCompatibility; featuredPhoto?:CmsMediaLibraryItem|null; lifecycle?:{publish:boolean;unpublish:boolean} };
+export type EditorDocument = ContentSummary & { html: string; compatibility: ContentCompatibility; featuredPhoto?:CmsMediaLibraryItem|null; lifecycle?:{publish:boolean;unpublish:boolean};trash?:{trash:boolean;untrash:boolean} };
 export type EditorSaveInput = {
   id: string; resource: string; version: string; title: string; html: string;
   category: StoryCategory | null; intent: 'draft' | 'save' | 'publish' | 'unpublish'; mutationId?: string; featuredMedia?:CmsMediaIdentity|null;

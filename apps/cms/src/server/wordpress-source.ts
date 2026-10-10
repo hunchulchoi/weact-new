@@ -2,11 +2,12 @@ import 'server-only';
 import {featuredPhotoValue} from './featured-media-value';
 import { loadConfig } from './config';
 import { selectSourceCookie } from './source-session';
-import { actorValue, record, resourceId, workspaceValue, pageValue, summaryValue, lifecycleValue, STATUSES, SORTS } from './source-contract';
+import { actorValue, record, resourceId, workspaceValue, pageValue, summaryValue, lifecycleValue, trashValue, STATUSES, SORTS } from './source-contract';
 import { prepareForEditor } from './content-compatibility';
 import { mutationInput } from './mutation-input';
 import { createInput } from './create-input';
 import {restoreInput,ownerId,revisionId} from './restore-input';
+import {trashInput} from './trash-input';
 import {revisionPageValue,revisionDetailValue} from './revision-value';
 import type {RevisionPage,RevisionDetail} from '@/contracts/cms-revisions';
 import type { CmsFilters, EditorDocument } from '@/contracts/cms';
@@ -118,12 +119,29 @@ export class WordPressSource {
     try {
       const summary = summaryValue(data, resource, this.writesEnabled); if (summary.id !== id) throw new Error();
       const raw = record(data).html; if (typeof raw !== 'string') throw new Error();
+      const trash=trashValue(record(data).trash,summary.resource,summary.status,this.writesEnabled && summary.operations.delete);
+      if(summary.status==='trash'){
+        // No historical body or photo is prepared, returned or loaded from a trash detail.
+        lifecycleValue(record(data).lifecycle,summary.resource,summary.status,false);
+        return {...summary,trash,html:'',featuredPhoto:null,lifecycle:{publish:false,unpublish:false},compatibility:{editable:false,warnings:['휴지통에 있는 글입니다. 초안으로 복원한 뒤 내용을 확인할 수 있습니다.']}};
+      }
       const prepared = prepareForEditor(raw, { resource: summary.resource, id: summary.id });
       const editable = summary.operations.edit && prepared.compatibility.editable;
       const lifecycle=lifecycleValue(record(data).lifecycle,summary.resource,summary.status,this.writesEnabled && editable);
-      return { ...summary, lifecycle, ...(Object.hasOwn(record(data),'featuredPhoto')?{featuredPhoto:featuredPhotoValue(record(data).featuredPhoto,{resource:summary.resource,id:summary.id})}:{}), html: prepared.html, compatibility: { editable,
+      return { ...summary, lifecycle, trash, ...(Object.hasOwn(record(data),'featuredPhoto')?{featuredPhoto:featuredPhotoValue(record(data).featuredPhoto,{resource:summary.resource,id:summary.id})}:{}), html: prepared.html, compatibility: { editable,
         warnings: editable ? prepared.compatibility.warnings : [...prepared.compatibility.warnings, '기존 자료를 읽기 전용으로 확인하고 있습니다. 저장 연결을 준비 중입니다.'] } };
     } catch { throw new CmsSourceError('SOURCE_UNAVAILABLE', 503); }
+  }
+  async trash(input:unknown,session?:ValidatedSourceSession|null):Promise<EditorDocument> {return this.trashTransition(input,session,'trash');}
+  async untrash(input:unknown,session?:ValidatedSourceSession|null):Promise<EditorDocument> {return this.trashTransition(input,session,'untrash');}
+  private async trashTransition(input:unknown,session:ValidatedSourceSession|null|undefined,operation:'trash'|'untrash'):Promise<EditorDocument> {
+    if(!this.writesEnabled)throw new CmsSourceError('WRITE_DISABLED',503);
+    this.requireSession(session??null);
+    let validated;try{validated=trashInput(input);}catch{throw new CmsSourceError('INVALID_REQUEST',400);}
+    const result=await this.request('weact/v1/next-cms/'+operation,session!,undefined,validated);
+    const document=this.document(result,validated.resource,validated.id);
+    if(document.status!==(operation==='trash'?'trash':'draft') || document.publicId===null)throw new CmsSourceError('SOURCE_UNAVAILABLE',503);
+    return document;
   }
 
   async revisions(session:ValidatedSourceSession|null, resource:string, id:string):Promise<RevisionPage> {

@@ -869,3 +869,56 @@
   WRITE_ENABLED=0/WRITE_SCOPE=disabled로 복구하고 ready 응답을 확인했다.
 - 비공개·예약·휴지통·실제 고객 쓰기·OS IME 최종 검수·orphan 재처리 및 main/G4/G5 전환은
   후속이다. 관련 전체 이슈는 이번 내용 복원 checkpoint로 완료 표시하지 않는다.
+
+
+## CP67 — 휴지통·초안 되돌리기 (2026-10-10)
+
+- #50/#53/#54/#57/#58, `feat/next-cms`. 활동 글에 한국어 휴지통 이동/되돌리기 확인·취소·
+  처리중 표시를 연결했다. 되돌린 글은 항상 초안이다. 공개였던 글도 다시 게시해야 공개된다.
+  휴지통 화면은 편집기·사진·수정 이력을 숨기며 실패 시 미저장 입력과 요청 UUID를 보존한다.
+- 정확한 id/resource/version/mutationId만 받는 trash/untrash API와 별도 최대1시간 서버
+  trash grant를 구현했다. 본인/run·view/edit/delete 및 native 운영자의 객체 권한을 검증한다.
+  잠금 전/뒤/COMMIT 직전에 같은 grant와 온라인 정책/토큰을 다시 확인한다.
+- 기존 동일 연결·READ COMMITTED 저장 트랜잭션과 owner 행 잠금으로 native 상태, domain
+  archived/draft, 전·후 리비전·버전·receipt·검색 마커를 원자 기록한다. route action을
+  request hash에 포함한다. 현재 결과의 같은 요청 replay는 추가 쓰기가 없고 다른 action의
+  UUID 재사용/오래된 버전은409, 새 UUID로 같은 전환 반복은422다.
+- 제목·본문·요약·대표사진·UUID·slug·작성자·source URL/날짜와 기존 원문 snapshot을
+  보존한다. 이전 상태/local·GMT 날짜의 정확한 단일 trash 메타를 저장하고 버전 해시에
+  포함하며 undo에서 검증 후 제거한다. 사진 관계와 S3 원본/파생본은 삭제·승격하지 않는다.
+- pinned WP가 trash 업데이트 전에 slug를 __trashed로 바꾸는 동작을 확인했다. 잠긴 owner의
+  native data filter로 기존 UUID slug를 유지하고 정확한 단일 desired slug 메타를 같은
+  트랜잭션에서 정리한다. 다른 글의 slug 재배정도 scoped filter로 막는다. 기존 native
+  trash 메타가 있는 글은 거절하며 purge 시각/댓글 메타와 영구 삭제 API는 만들지 않는다.
+- native trash/untrash와 controlled trash의 영구 삭제를 막는다. read-only 검토에서
+  쓰기 disabled일 때 native update guard가 등록되지 않는 우회를 발견하고, 마커 글의
+  insert/update 차단을 항상 유지하도록 고쳤다. 일반 customer native writer는 영향 없다.
+- trash detail의 본문은 빈 문자열·대표사진 null, edit/발행 false다. private media/library404,
+  selected revision preview/restore403 및 공개 본문/목록/사진/검색 차단을 검증했다.
+  undo 뒤 saved 사진은 비공개 조회 가능하고 public은 별도 게시 전까지 차단된다.
+- TDD RED→GREEN: 새 native trash 모듈/공유 writer 경로 부재, BFF·HTTP 경로 및 UI 부재를
+  재현했다. save/restore/upload/IME 잠금·double submit·late generation·dirty 실패 보존·
+  same UUID 재시도·서버 응답 상태/identity 검사를 추가했다. UI 성공 시 서버 문서로 remount,
+  로컬 사진 대기열/선택만 초기화하며 기존 저장 사진을 삭제하지 않는다.
+- 최종 Node24.21.0 전체55파일1,021 tests, TypeScript와 production build GREEN.
+  pinned PHP8.2 trash48/추가mutation20(기존67 포함87)/disabled native guard5(기존42 포함47),
+  bridge52와 기존 revisions43/restore82/restore media15/restore body39/lifecycle33/제목22/
+  생성입력45/생성34/표53/갤러리20/업로드입력166/업로드82/공통매체22/native125/조회30/
+  library35/저장42/저장입력43 및 lint GREEN. offline fixture protocol2 GREEN.
+- 실제 stage266.720초 PASS. 새 소유 글1/counter13, canonical writes12/native revisions25,
+  trash4+untrash4를 확인했다. 같은 UUID 동시 trash2요청은 한 번만 커밋하며 replay 추가
+  쓰기 없음. 게시 글 undo의 초안 상태·날짜 보존과 이후 명시적 게시가 통과했다.
+- separate DB connection의 정책403/토큰401/grant403 회수 각각 trash/undo, 총6건에서
+  전체 상태·본문·이력·메타/receipt 롤백 및 warmed cache 제거를 검증했다. grant 부재/만료/
+  다른 resource/action·delete 거부403, 다른 actor403·미인증401, invalid400/stale409도 통과했다.
+- 실제375/1440 browser에서 취소·composition 잠금·403 후 dirty 입력 보존/재시도·
+  처리중 inert·휴지통 재열기/되돌리기·본문/사진 재열기·가로 overflow 없음이 통과했다.
+  실제 OS 키보드 IME 합격을 대신하지 않는다. native enabled 및 owned CLI process disabled
+  양쪽에서 직접 update/trash/untrash/delete 우회가 차단되고 native snapshot이 불변이었다.
+- 신규 업로드1/S3 객체5개는 전환 중 같은 inventory를 유지했다. users/posts/media/
+  projections/options/S3Objects cleanup6종 모두0, own 검색 색인/cron도 정리했다.
+  CP66 후→CP67 전 및 CP67 전후 census는 generated_at 외 동일. ID/상태/매체 checksum/DDL
+  부분 검증이며 전체 본문 백업은 아니다. WP scope=disabled와 Next write=0/scope=disabled로
+  복구하고 ready 및 flags를 확인했다. SQL/본문/쿠키/토큰은 artifact에 저장하지 않았다.
+- 비공개·예약·실제 고객 쓰기·OS IME 최종 검수·orphan/검색 후처리 재처리 및 main/G4/G5
+  전환은 후속이다. checkpoint 완료로 관련 전체 이슈를 완료 표시하지 않는다.

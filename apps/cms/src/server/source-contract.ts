@@ -24,7 +24,7 @@ export function actorValue(v: unknown): { id: number; label: string } {
 function operations(v: unknown, allowWrite = false, allowCreate = false) {
   const row = record(v);
   if (row.view !== true || ['create','edit','delete'].some(k => typeof row[k] !== 'boolean')) throw new Error('Invalid source permission');
-  return { view: true, create: allowWrite && allowCreate && row.create === true, edit: allowWrite && row.edit === true, delete: false };
+  return { view: true, create: allowWrite && allowCreate && row.create === true, edit: allowWrite && row.edit === true, delete: allowWrite && row.delete === true };
 }
 function publicLocation(id: string): string {
   if (id.startsWith('stories.') && id !== 'stories.intro') return PUBLIC_ORIGIN + '/?view=stories&tab=' + id.slice(8);
@@ -65,7 +65,15 @@ export function summaryValue(v: unknown, expectedResource: string, allowWrite = 
   return { id: row.id as string, source: 'wordpress', sourceId: row.sourceId as number, publicId: publicId as string | null, resource,
     title: textValue(row.title, 10000), status: row.status as CmsStatus, category, author: row.author === null ? null : textValue(row.author, 200),
     createdAt: dateValue(row.createdAt), modifiedAt: dateValue(row.modifiedAt), publishedAt: dateValue(row.publishedAt),
-    publicUrl, version: row.version, operations: operations(row.operations, allowWrite) };
+    publicUrl, version: row.version, operations: {...operations(row.operations, allowWrite),...(row.status==='trash'?{edit:false}:{})} };
+}
+/** Trash is separate native authority, narrowed to the current lifecycle and local write gate. */
+export function trashValue(value:unknown,resource:string,status:CmsStatus,allowed:boolean):{trash:boolean;untrash:boolean} {
+  if(value===undefined)return {trash:false,untrash:false};
+  const row=record(value),keys=Object.keys(row);
+  if(keys.length!==2 || keys.some(key=>!['trash','untrash'].includes(key)) || typeof row.trash!=='boolean' || typeof row.untrash!=='boolean')throw new Error('Invalid source trash permission');
+  const enabled=allowed && resource.startsWith('stories.') && resource!=='stories.intro';
+  return {trash:enabled && ['draft','publish'].includes(status) && row.trash,untrash:enabled && status==='trash' && row.untrash};
 }
 /** Lifecycle grants are online source authority, additionally narrowed to this editor's state. */
 export function lifecycleValue(value:unknown,resource:string,status:CmsStatus,editable:boolean):{publish:boolean;unpublish:boolean} {

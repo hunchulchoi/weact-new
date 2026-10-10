@@ -4,7 +4,7 @@
 구현 정본: `apps/cms/src/server/source-contract.ts`, `wordpress-source.ts`, `cms-http.ts`, `wp-content/plugins/weact-core/src/CmsBridge.php`
 관련 Plane: WK158999-53. 인증·읽기 bridge는 Root 소유. **계정 복제·실제 쓰기 금지.**
 
-이 문서는 현재 동작하는 읽기 경로를 고정한다. 이전 초안의 UUID-as-id / home·adopt 포함안은 **폐기**.
+읽기 계약과 아래 checkpoint 확장 계약을 함께 따른다. fixture 저장 경로의 최신 범위는 `next-cms-write-paths.md`에 있다. 이 문서의 초기 G1 절은 읽기 경로 기준이다. 이전 초안의 UUID-as-id / home·adopt 포함안은 **폐기**.
 
 ## 1. 경로 매핑
 
@@ -250,7 +250,7 @@ Next: `GET /api/cms/workspace` (query 없음)
 
 기본 bridge `operations`는 `{ view: true, create: false, edit: false, delete: false }`다.
 CP64 fixture grant·개인 권한·양쪽 쓰기 설정을 모두 충족한 활동 resource만 workspace의
-`create:true`를 제공한다. `edit`는 해당 소유 초안 detail에서만 열리고 `delete`는 항상 false다.
+`create:true`를 제공한다. `edit`는 소유 초안 또는 별도 CP65 grant의 공개 detail에서 열린다. CP67의 소유 fixture detail/items는 trash/untrash grant가 있을 때 `delete:true`를 제공하며 workspace resource의 delete는 false다.
 Next는 upstream `writesEnabled`와 자체 쓰기 설정으로 이 값을 다시 제한한다.
 
 ### 8.2 `items`
@@ -305,7 +305,7 @@ PHP: `.../detail?resource=stories.rescue&id=10`
 ## 11. 잔여 결함 (문서 밖 Root 후속)
 
 1. `home` / `adopt` 어댑터 미구현.
-2. 실제 고객 자료의 쓰기는 readonly. 소유 fixture의 edit/create·게시/초안 전환·managed 이력 복원만 연결했으며 고객 권한·전체 상태 전환은 후속.
+2. 실제 고객 자료의 쓰기는 readonly. 소유 fixture의 edit/create·게시/초안 전환·managed 이력 복원·휴지통/초안 되돌리기를 연결했으며 고객 권한·전체 상태 전환은 후속.
 3. items 상한 5000건 초과 시 bridge 예외 → 503 경로; 대량 데이터 페이지 전략 후속.
 4. `cms.ts` 주석/타입이 “UUID를 id로”처럼 읽히면 구현과 어긋남 — 코드 주석 정리는 Root.
 5. auth-boundary 문서의 구 path(`manage/bridge/*`)는 본 계약 path로 대체된 상태 — 해당 docs는 별도 소유자 갱신.
@@ -321,3 +321,18 @@ PHP: `.../detail?resource=stories.rescue&id=10`
 - Origin은 `WEACT_CMS_PUBLIC_ORIGIN`과 비교. 요청 Host 및 프록시 내부 URL은 이 기준을 바꾸지 못함.
 - HTML2MiB/JSON요청3MiB/직렬화응답13MiB 제한. 화면에는 허용된 한국어 오류와 코드만 전달.
 - 현재 실제 고객 자료의 create/edit/delete, 게시·예약·비공개·휴지통·복원·사진 업로드와 G4/G5 컷오버는 미완료.
+
+
+## CP67 휴지통 API
+
+- POST `/api/cms/trash` → 고정 native `/weact/v1/next-cms/trash`, untrash도 동일 매핑.
+- query 없음, 정확한 `{id:'wp:N',resource:활동5종,version:'sha256:…',mutationId:UUID4}`만 허용.
+- 별도 fixture trash grant와 view/edit/delete, Cookie/Origin, 양쪽 fixture 쓰기 설정 필수.
+- 성공: 기존 `EditorDocument`. trash는 status=trash, html='', featuredPhoto=null,
+  operations.edit=false, lifecycle 두 flag=false, publicUrl=null. untrash는 status=draft.
+- 선택적 `trash:{trash:boolean,untrash:boolean}`은 현재 상태·서버 권한과 Next 쓰기 설정으로
+  제한한다. 필드 부재는 모두 false. operations.delete는 현재 가능한 전환이 있을 때 true다.
+- 되돌리기는 내용/대표사진/UUID/날짜를 유지하며 공개하지 않는다. 새 발행은 별도 save publish다.
+- 동일 action/UUID/입력 및 현재 결과 버전 replay만 성공. route 변경/오래된 버전/UUID 재사용409,
+  잘못된 상태422, 권한403, 세션401, 기본 쓰기 비활성503. 캐시 헤더는 기존 공통 계약과 같다.
+- trash의 본문·사진·managed revision preview/restore는 제공하지 않는다. 영구 삭제 경로 없음.
