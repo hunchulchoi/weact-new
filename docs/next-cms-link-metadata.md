@@ -1,0 +1,82 @@
+# Next CMS 링크 메타 조회 — CP72
+
+Plane #47/M10, `feat/next-cms`의 서버 기반 체크포인트다. CP70/CP71 카드의 wire/native
+계약은 그대로다. 에디터에서 조회하거나 응답을 자동 적용하는 UI는 아직 연결하지 않았다.
+
+## 인증된 조회 계약
+
+`POST /api/cms/link-metadata`는 다음 네 문자열만 받는다. JSON 중복 키, 추가 키,
+query string, 잘못된 리소스/ID/SHA/URL, 8KiB 초과 및 비정상 UTF-8 입력을 거부한다.
+
+```json
+{"resource":"stories.rescue","id":"wp:10","version":"sha256:원문 SHA 64자리","url":"https://example.com/"}
+```
+
+- 선택한 WordPress 로그인 쿠키, 정확한 Origin, 같은 사이트 요청, 기존 쓰기 gate가 필요하다.
+  쿠키가 없으면 설정·source·외부 조회 전에 401이다. 쓰기 gate가 닫혀 있으면 503이다.
+- 조회 전에 현재 사용자와 정본을 읽어 view/edit, editable, 정확한 ID/resource/version을 확인한다.
+  응답 전에 다시 인증하고 같은 사용자·권한·버전을 확인한다. 캐시 응답도 이 검사를 통과해야 한다.
+- 응답은 정규화한 최종 URL, nullable title/description, URL에서 유도한 source/provider/videoId,
+  성공 시 fetchedAt이다. 권한 취소는 403, 버전 충돌은 409이며 메타를 반환하지 않는다.
+- 응답/오류는 `private, no-store`, `Vary: Cookie`, `nosniff`다. POST 외 메서드는 405이고
+  HEAD 본문은 비어 있다. source/network의 원시 오류·쿠키·본문은 응답하지 않는다.
+- 본문 읽기에는 5초 제한과 요청 취소가 있다. 이후 경로는 15초 취소 신호를 검사한다.
+  기존 source 호출은 각자의 timeout을 사용하므로 전체 HTTP 응답이 정확히 15초 안에 끝난다는
+  보장은 아니다. 정본/리비전/읽기 모델/DB schema/S3를 변경하는 경로는 없다.
+
+## 실제 목적지 검증
+
+기존 HTTPS URL 구문 정책에 더해 Node HTTPS transport가 실제 접속을 검증한다.
+
+- IPv4 A 레코드만 조회한다. 응답 1~32개 전부가 public이어야 하며, 선택한 한 주소에 lookup을
+  고정한다. IPv6·mapped IPv6와 IANA special-purpose IPv4 prefix는 보수적으로 모두 거부한다.
+  IPv6만 지원하는 사이트 및 일부 special-purpose public 주소는 지원하지 않는다.
+- 새 연결마다 TLS 인증서/hostname 검증, SNI, 실제 peer 주소와 443 포트를 검사한다.
+  연결·TLS·응답·각 body chunk/종료에서 확인하며 hostname 재조회나 다른 주소 fallback은 없다.
+- 쿠키·사용자 인증 헤더를 전달하지 않는다. proxy 환경 설정 및 연결 재사용을 사용하지 않는다.
+  허용된 고정 요청 헤더만 보내고 compressed body는 거부한다.
+- 301/302/303/307/308을 최대 2회 따라가며 매 hop URL/DNS/TLS를 다시 검증한다.
+  loop, 사설 주소, 원문의 명시적 포트/fragment/역슬래시/공백 등은 거부한다.
+- DNS부터 redirect와 body까지 transport 총 5초, 헤더 16KiB, body 512KiB 한도다.
+  DNS 소비자는 timeout/취소되지만 이미 시작한 `resolve4` 자체는 나중에 종료할 수 있다.
+  취소 뒤 HTTP를 시작하지 않는다.
+- 성공 HTTP 200의 HTML/XHTML MIME, identity encoding과 UTF-8 decode만 허용한다.
+  명시한 비 UTF-8 HTTP charset, 비정상 UTF-8 bytes, 불완전 body/길이 불일치는 실패다.
+  HTML meta charset에 따른 별도 charset 변환은 하지 않는다.
+
+주소 분류와 transport의 기준은 [IANA IPv4 registry](https://www.iana.org/assignments/iana-ipv4-special-registry),
+[Node HTTPS](https://nodejs.org/api/https.html), [Node TLS](https://nodejs.org/api/tls.html),
+[Node DNS](https://nodejs.org/api/dns.html)다. 실제 검증 runtime은 Node 24.21.0이다.
+
+## 메타 파서·캐시·한도
+
+- parse5로 HTML을 파싱한 뒤 head의 직접 자식만 읽는다. OG 제목/설명을 우선하고,
+  해당 OG 키가 없을 때만 title/meta description을 사용한다. 존재하지만 잘못된 OG는 null이다.
+- 중복 키/속성, 모호한 property/name, 제어·bidi 문자, 태그 괄호·shortcode,
+  제목 300/설명 500 UTF-16자 초과는 null이다. NFC와 공백 정리를 적용하며 임의 절단하지 않는다.
+- body/script/base/og:url/image/iframe을 메타로 사용하지 않는다. 파서는 외부 요청을 하지 않는다.
+- 프로세스별 분당 사용자 20/초기 도메인 20/전체 60 요청, redirect 목적지에도 도메인 한도를
+  적용한다. cache hit·동일 요청 합류도 요청 한도를 소비한다. active quota는 퇴출하지 않는다.
+- 동일 사용자/resource/id/version/정규화 URL의 SHA 키로만 합류·캐시한다. pending 4개,
+  cache 256개/10분, actor/domain counter 각각 256개 한도다. 실패는 캐시하지 않는다.
+  다중 프로세스 전체를 통합한 quota/cache는 아니며 재시작하면 초기화된다.
+- 한 요청자의 취소는 대기만 끝낸다. 공유 조회 및 다른 요청자는 유지하고, 작업이 끝날 때까지
+  pending 슬롯을 점유한다. 자동 재시도·실패 캐시·영구 저장은 없다.
+
+## 검증·운영 상태
+
+- missing-module RED 후 구현했다. 독립 transport 검사에서 public IP predicate 역전 RED를
+  발견해 수정했다. 취소된 waiter가 즉시 끝나지 않던 실제 RED도 수정했다.
+- 최종 Node 24.21.0 전체 75파일 **1,661 tests PASS**, TypeScript 및 production Docker build PASS.
+  실제 외부 DNS/TLS `https://example.com/` 조회 1개를 opt-in으로 포함했다. 다른 네트워크/
+  권한/redirect 공격 검사는 mock transport/source 기반이며 실제 고객 인증 검수가 아니다.
+- 새 loopback production build의 375/1440 기존 붙여넣기/카드/전환/삭제/재편집/표/sticky
+  browser 6 tests/8.440초 PASS. 메모리 prototype 검사이며 OS clipboard/IME 검수가 아니다.
+- ready 200/write false, 실제 GET/HEAD 405·anonymous POST 401·형식만 맞는 가짜 쿠키 POST의
+  WRITE_DISABLED 503을 확인했다. 마지막 검사는 인증 성공을 의미하지 않는다.
+  검증 harness의 헤더 대소문자와 WP gate 환경변수 이름을 바로잡고 다시 확인했다.
+- Next write 0/scope disabled, WP scope disabled를 유지했다. loopback preview만 교체했다.
+  새 DB/S3 쓰기·stage 인증 fixture 쓰기·census는 수행하지 않았다.
+- #47은 In Progress다. 메타 조회/수동 재시도 UI, stale 응답/사용자 제목 보존,
+  썸네일 transport/cache, oEmbed/선택 재생은 후속이다. 공개 Next·고객 쓰기·독립 source
+  adapter 및 G4/G5/main 전환은 완료되지 않았다.

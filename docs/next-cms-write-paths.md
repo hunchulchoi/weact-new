@@ -291,3 +291,13 @@ HTML/파일/혼합 텍스트/선택/중첩/미승인 URL/제목300자 초과/100
 저장 중 및 한글 조합 중에는 동기적 ref, 권한은 현재 문서의 ref, 다른 변경 작업 중에는
 바깥 inert로 카드 변환을 차단한다. 편집기의 일반 입력을 일괄 잠그지 않으므로 저장 중
 붙인 텍스트·dirty 입력은 실패 후에도 유지한다. 외부 메타 조회 및 새 서버/DB 계약은 없다.
+
+## CP72 인증된 링크 메타 조회 기반
+
+`POST /api/cms/link-metadata`는 쿠키·Origin·기존 쓰기 gate 및 조회 전/후 현재 사용자/
+객체 edit 권한/정본 version을 검사한다. 캐시도 권한을 대신하지 않는다.
+[메타 조회 계약](next-cms-link-metadata.md)의 IPv4 DNS pinning·실접속 TLS 검사·redirect 검증,
+body/시간 한도·head 텍스트 파서·프로세스별 quota/cache를 사용한다.
+
+조회만 수행하며 정본/리비전/읽기 모델/S3나 카드 wire/native 계약을 변경하지 않는다.
+에디터 자동 적용·썸네일은 후속이고, 기존 disabled gate에서 API도 503으로 닫혀 있다.

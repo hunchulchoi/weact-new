@@ -1,4 +1,4 @@
-# Next CMS 링크 카드 — CP70/CP71
+# Next CMS 링크 카드 — CP70/CP71/CP72
 
 Plane #47/M10의 정적 카드와 단독 URL 붙여넣기 체크포인트다. 고정 편집 도구의 **링크 카드**에서 URL과 제목을
 직접 입력한다. 출처 도메인을 함께 표시하고, 선택한 카드를 삭제하거나 일반 링크로 바꾼다.
@@ -15,7 +15,7 @@ Plane #47/M10의 정적 카드와 단독 URL 붙여넣기 체크포인트다. �
   잘 구성된 Unicode와 공백 정리를 적용한다. 제어 문자·태그 괄호·shortcode는 허용하지 않는다.
 - 카드 본문은 최대 100개다. 지원하지 않는 구조·레거시 HTML·임의 iframe/이미지·추가 속성은
   기존 읽기 전용 보호를 유지한다. 문단/목록 내부 카드와 파서가 자동 복구한 구조를 거부한다.
-- 카드 조회, 썸네일 요청, 플레이어, 외부 DNS/HTTP 요청은 구현하지 않았다. 실패한 메타를
+- 에디터의 카드 조회, 썸네일 요청, 플레이어는 연결하지 않았다. 실패한 메타를
   만들어 넣지 않는다. provider/video ID는 검증된 URL에서 유도하며 조회 시각은 생성하지 않는다.
 
 ## 저장 계약
@@ -36,7 +36,8 @@ Plane #47/M10의 정적 카드와 단독 URL 붙여넣기 체크포인트다. �
 
 native serializer·KSES·PHP/브라우저 entity 해석·URL 직렬화의 고정점을 검사한다. Next는
 원문 SHA를 유지한 채 정확히 표시된 블록만 wire로 변환한다. 저장·읽기 모델·managed revision
-복원은 기존 인증/객체 권한/버전 CAS/원자적 저장 경로를 사용한다. 새 외부 조회 API는 없다.
+복원은 기존 인증/객체 권한/버전 CAS/원자적 저장 경로를 사용한다. CP72 조회 API는 별도이며
+현재 에디터/저장 계약에 연결하지 않았다.
 
 일반 링크 전환은 안전한 절대 HTTP(S) 주소의 `href`만 저장한다. Tiptap 기본 `target`/`rel`
 속성이 재편집 때 다시 붙지 않도록 기본값을 없앴다. HTML attribute의 apostrophe는 native
@@ -78,6 +79,10 @@ plain text에 일반 링크를 자동으로 붙이던 Tiptap paste rule도 끄�
 
 ## 다음 체크포인트
 
-#47은 In Progress로 유지한다. 인증·CSRF·객체 권한이 있는 metadata 조회,
-DNS/IP/실접속 pinning/redirect/이미지 SSRF 방어, 요청 한도·TTL cache·수동 재시도·썸네일·oEmbed
-및 명시적 선택 재생은 후속이다. 고객 쓰기·공개 Next 전환·G4/G5/main 전환은 이 체크포인트에 없다.
+CP72에 인증·CSRF·객체 권한/version 재검사, DNS/IP/실접속 pinning/redirect 검증,
+요청 한도·TTL cache가 있는 [서버 메타 조회 기반](next-cms-link-metadata.md)을 추가했다.
+기존 wire/native 계약은 그대로며 현재 런타임 조회 gate는 닫혀 있다.
+
+#47은 In Progress로 유지한다. 조회/수동 재시도 UI, stale 응답/사용자 제목 보존,
+이미지 SSRF 방어·썸네일·oEmbed 및 명시적 선택 재생은 후속이다.
+고객 쓰기·공개 Next 전환·G4/G5/main 전환은 이 체크포인트에 없다.

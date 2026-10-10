@@ -1105,3 +1105,32 @@
 - #47 In Progress 유지. 인증/CSRF/객체 권한이 있는 metadata 조회·실접속 pinning을 포함한
   DNS/IP/redirect/이미지 SSRF 방어·TTL cache/한도·썸네일·선택 재생이 후속이다.
   공개 Next·독립 source adapter·고객 쓰기 및 G4/G5/main 전환은 후속이다.
+
+## CP72 — 인증된 링크 메타 조회·DNS/TLS pinning 기반 (2026-10-10)
+
+- #47/#44/#50/#53, M10 `feat/next-cms`. [링크 메타 조회 계약](next-cms-link-metadata.md)의
+  POST API, bounded head OG/title/description 파서, 실제 DNS/TLS transport 및 quota/cache를 추가했다.
+  카드 UI 자동 적용·썸네일·oEmbed/플레이어는 후속이고 기존 wire/native 저장 계약은 그대로다.
+- 쿠키/정확한 Origin/쓰기 gate, 조회 전/후 현재 사용자·객체 view/edit/compatibility/version을
+  검사한다. strict 4문자열 JSON/중복 키/body 한도와 private 오류·405/HEAD 응답을 적용했다.
+  캐시도 현재 권한을 재확인하며 취소/권한 변경/버전 충돌 뒤 메타를 내보내지 않는다.
+- IPv4 A만 사용하고 전부 public인지 검사해 한 주소에 lookup을 고정한다. IANA special-purpose
+  및 모든 IPv6를 거부한다. 실제 peer IP/443/TLS 인증을 검사하고 redirect 최대2회마다 재검증한다.
+  총 transport5초/헤더16KiB/HTML512KiB/UTF8/identity 한도며 쿠키·proxy·연결 재사용이 없다.
+- head 직접 자식의 OG 우선/키 부재 시 title-description fallback이다. 중복/모호/비정상/초과
+  메타는 null이며 body/script/image/iframe은 사용하지 않는다. 제목300/설명500 UTF16자다.
+- 프로세스별 분당 actor20/domain20/global60, redirect 도메인 한도, pending4/cache256/TTL10분을
+  적용했다. cache key는 actor/resource/id/version/canonical URL SHA다. 취소된 waiter만 끝내고
+  공유 작업은 유지하며 작업 완료 전 pending 슬롯을 해제하지 않는다. 실패는 캐시하지 않는다.
+- missing-module RED→GREEN, 독립 transport의 public IP predicate 역전 RED→GREEN,
+  waiter 취소 대기 RED→GREEN. 최종 Node24.21.0 전체75파일1,661 tests/18.00초 PASS,
+  TypeScript 및 production Docker build PASS. 실제 example.com DNS/TLS opt-in1개 포함이다.
+  mock source/transport 권한·공격 검사가 실제 고객 인증 fixture 성공을 의미하지 않는다.
+- 새 loopback 빌드의 기존375/1440 붙여넣기/정적 카드/전환/삭제/재편집/표/sticky browser
+  6 tests/8.440초 PASS. 메모리 prototype/synthetic clipboard 검사이며 OS IME 검수가 아니다.
+- ready200/write false, actual GET/HEAD405/anonymous POST401 및 형식만 맞는 가짜 쿠키 POST
+  WRITE_DISABLED503을 확인했다. harness의 헤더 case/WP gate 변수 이름을 수정해 재검증했다.
+  WP scope disabled/Next write0 scope disabled 유지, own loopback preview만 교체했다.
+  정본/DB schema/S3 쓰기·새 stage 인증 쓰기 fixture/census는 수행하지 않았다.
+- #47 In Progress 유지. 조회/수동 재시도 UI·stale 응답/사용자 제목 보존·썸네일 transport/cache·
+  선택 재생은 후속이다. 독립 source adapter·고객 쓰기·공개 Next 및 G4/G5/main 전환은 후속이다.
