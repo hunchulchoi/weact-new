@@ -151,6 +151,25 @@ def qualification(run, call, path):
 
 
 class PreviewPhotosProtocol(unittest.TestCase):
+    def test_borrow_uses_actual_native_derivative_names_and_valid_bytes(self):
+        source = r'''
+namespace Weact {class Storage {public static array $calls=[];public function get($kind,$key){self::$calls[]=$key;return $GLOBALS['image'];}}}
+namespace {
+define('WEACT_PREVIEW_PHOTOS_LIBRARY_ONLY',true);require 'scripts/fixtures/next-cms-preview-photos.php';
+require 'wp-content/plugins/weact-core/src/CmsMedia.php';
+$im=imagecreatetruecolor(10,10);ob_start();imagewebp($im);$image=ob_get_clean();imagedestroy($im);
+$names=(new ReflectionClass(Weact\CmsMedia::class))->getConstant('VARIANTS');$manifest=['variants'=>[]];
+foreach($names as$name)$manifest['variants'][$name]=['key'=>$name.'.webp','bytes'=>strlen($image),'sha256'=>hash('sha256',$image),'width'=>10,'height'=>10];
+putenv('WEACT_S3_ENDPOINT=http://minio:9000');putenv('WEACT_S3_BUCKET_DERIVATIVES=synthetic-derivatives');putenv('WEACT_S3_KEY_PREFIX=weact-new/');
+(new ReflectionClass('NextCmsPreviewPhotosFixture'))->getMethod('validateObjects')->invoke(null,$manifest);
+if(Weact\Storage::$calls!==array_map(static fn($name)=>$name.'.webp',$names))exit(2);
+echo 'Native derivative names and valid WebP passed';
+}
+'''
+        result=subprocess.run(['docker','run','--rm','--network','none','--entrypoint','php','-v',str(ROOT)+':/app:ro','-w','/app','wordpress@sha256:6fcaca608dd4c2acb910e32cf415d96dddbd52de7b53a4eae16287f52b933309','-r',source],capture_output=True,text=True,timeout=30)
+        self.assertEqual(result.returncode,0,'Actual native derivative validation failed')
+        self.assertIn('Native derivative names and valid WebP passed',result.stdout)
+
     def documents(self,i):
         return [{'id':'wp:'+str(i*100+n),'resource':'stories.rescue','version':'sha256:'+'a'*64,'title':'합성 사진 미리보기','photos':[{'attachment':i*1000+n*10+k,'uuid':'12345678-1234-4234-8234-123456789abc','assetVersion':1,'sha':'b'*64,'width':800,'height':1200,'byteSize':1000,'alt':'소유 사진 미리보기'} for k in (1,2)]} for n in (1,2)]
 

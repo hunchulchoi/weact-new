@@ -23,3 +23,5 @@ Root 정확한 Git index archive에서 전체 Next 4,464 PASS/1 skip, 타입 검
 서버 관련 486개 및 UI 관련 167개 테스트, 타입 검사를 통과했다. 실제 stage 사진 HTTP·브라우저 검증은 별도의 CP112 시험 자료로 수행한다. 이 기록은 공개 사이트 전환 완료를 뜻하지 않는다.
 
 Root CP110 정확한 Git index archive 전체 Next 4,539 PASS/1 skip, 타입 검사 및 standalone Docker 빌드 PASS. 공개 콘텐츠·독립 검색·사진 검수 fixture의 병렬 작업은 이 archive에 포함하지 않았다.
+
+CP110 stage 배포 최종 검수 PASS: refs/tags/next-cms-cp110-stage-readonly / d30e8cc4b5618168b117bdd03cf67e99c4dde028. 초기 준비 중 service-not-healthy 및 cold admin-mismatch 검사 결과는 실패로 보존했고, 이후 실제 Next HTML/assets/private-no-store/noindex와 3개 healthy 서비스를 확인했다. 원래 favicon hash도 일치했다. CP112 native+HTTPS+실제 Chromium 사진 decode/닫기 정리는 별도 검수 문서에 기록했다.
