@@ -94,3 +94,9 @@ TDD와 두 계정 HTTP 회귀, 정리 및 남은 범위를 기록했다.
 CP82의 [개체 상태 이력](next-cms-animal-history.md)은 같은 native 개체 권한을 사용한다.
 열린 상세의 정수 version과 현재 개체를 재확인하고, 이력/개체 읽기 후 온라인 권한을
 검사한다. actor_ref를 새 DTO에 전달하지 않으며401/403 시 화면의 이전 자료를 비운다.
+
+CP83의 [개체 사진](next-cms-animal-photos.md)은 같은 native 관리 권한으로 실제 연결된
+사진만 읽는다. S3 GET 전후에 세션/역할/caps, 개체 정책/version, 연결/자산/파생 manifest를
+확인한다. BFF는 완성된 바이트의 SHA/WebP/치수 검사 후 현재 metadata를 다시 읽는다.
+401/403은 이전 사진을 포함한 개체 자료를 지우며, version/SHA 충돌409는 상세를 다시 열도록 안내한다.
+원본 URL/저장소 key/권리 증빙/서버 nonce를 클라이언트로 보내지 않는다.

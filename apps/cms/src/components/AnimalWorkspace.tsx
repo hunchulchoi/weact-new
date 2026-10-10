@@ -4,6 +4,7 @@ import {ANIMAL_NOTE_KEYS,ANIMAL_STATES,ANIMAL_PUBLIC_TABS,EMPTY_ANIMAL_FILTERS} 
 import type {DomainAnimalDetail,DomainAnimalFilters,DomainAnimalPage,DomainAnimalSummary} from '@/contracts/domain-animals';
 import {EntryLogout} from './EntryLogout';
 import {AnimalStateHistory} from './AnimalStateHistory';
+import {AnimalPhotos} from './AnimalPhotos';
 import './animal-workspace.css';
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const labels={protection:{in_care:'보호 중',deceased:'사망'},adoption:{available:'입양 가능',adopted:'입양 완료'},application:{open:'접수 중',under_review:'심사 중',closed:'마감'},publication:{draft:'초안',published:'공개',hidden:'비공개',archived:'보관'},publicTab:{available:'가족을 기다려요',preparing:'입양 준비 중',adopted:'입양 완료',honorary:'명예의 전당'}};
@@ -54,7 +55,7 @@ export function AnimalWorkspace({actorLabel,initialPage}:{actorLabel:string;init
       <dt>개체 번호</dt><dd>{detail.id}</dd><dt>기록 버전</dt><dd>{detail.version}</dd><dt>종</dt><dd>{species(detail.species)}</dd><dt>성별</dt><dd>{{male:'수컷',female:'암컷',unknown:'미상'}[detail.sex]}</dd>
       {(['protection','adoption','application','publication'] as const).map(key=><div className="animal-workspace__pair" key={key}><dt>{filterLabels[key]}</dt><dd>{(labels[key] as Record<string,string>)[detail[key]]}</dd></div>)}
       {ANIMAL_NOTE_KEYS.map(key=><div className="animal-workspace__pair" key={key}><dt>{noteLabels[key]}</dt><dd className="animal-workspace__note">{detail.notes[key]??'등록된 내용이 없습니다.'}</dd></div>)}
-    </dl>{detail.isPublic && <a className="button" href={'/?animal='+detail.id}>공개 페이지 보기</a>}<AnimalStateHistory key={detail.id+':'+detail.version} id={detail.id} version={detail.version} onAuthorityDenied={denyHistory}/></>}
+    </dl>{detail.isPublic && <a className="button" href={'/?animal='+detail.id}>공개 페이지 보기</a>}<AnimalStateHistory key={detail.id+':'+detail.version} id={detail.id} version={detail.version} onAuthorityDenied={denyHistory}/><AnimalPhotos key={'photos:'+detail.id+':'+detail.version} id={detail.id} version={detail.version} onAuthorityDenied={denyHistory}/></>}
    </section>:<section aria-label="개체 목록">
     <form aria-label="개체 이름 검색" className="animal-workspace__search" onSubmit={event=>{event.preventDefault();setFilters(current=>({...current,q:query.trim(),offset:0}));}}><label htmlFor="animal-name-search">이름 검색</label><input id="animal-name-search" type="search" maxLength={120} value={query} onChange={event=>setQuery(event.target.value)}/><button type="submit" className="button">검색</button></form>
     <div className="animal-workspace__filters">{(['protection','adoption','application','publication','publicTab'] as const).map(key=><label key={key}>{filterLabels[key]}<select value={filters[key]} onChange={event=>setFilters(current=>({...current,[key]:event.target.value,offset:0}))}><option value="">전체</option>{Object.entries(labels[key]).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>)}</div>

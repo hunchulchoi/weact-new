@@ -79,6 +79,7 @@ scoped census는 baseline과 일치한다. 소유 임시 컨테이너3/네트워
 ## 다음 범위
 
 상태 이력은 [CP82 읽기 확장](next-cms-animal-history.md)에 연결했다.
-개체 사진의 인증 프록시, 개체 편집과 atomic write 검증, 홈/후원 관리 어댑터,
+개체 사진은 [CP83 인증된 연결 사진 읽기](next-cms-animal-photos.md)에 연결했다.
+개체 편집과 atomic write 검증, 홈/후원 관리 어댑터,
 native 비밀번호 로그인·복구·패스키·위임, 고객 corpus 전수 및 단일 writer 전환이 남아 있다.
 Plane 체크포인트 기록과 issue 정리는 Devin에게 위임한다. broad issue를 자동 Done 처리하지 않는다.

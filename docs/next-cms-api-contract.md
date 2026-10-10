@@ -386,3 +386,14 @@ CP81 native 개체 세션과 양의 safe integer version 하나를 사용한다.
 최신순을 보존한다. actor_ref와 내부 event ID는 포함하지 않는다. 같은 버전이 아니면409,
 현재 열람할 수 없는 개체는404, 철회된 세션/권한은401/403이다. GET 외에는405다.
 [상태 이력 계약과 실제 검증](next-cms-animal-history.md)을 따른다.
+
+## CP83 개체 연결 사진 API
+
+- GET `/api/cms/animals/{UUID}/photos?version=N`: 정확한 `{id,version,items}`, 최대40개.
+- GET `/api/cms/animals/{UUID}/photos/{assetUUID}?version=N&assetVersion=M&variant=V&sha=HEX`: 현재 연결된 파생 WebP.
+- ready 항목은 `card_320/detail_960`의 파생 SHA·너비·높이·byteSize만 제공한다. 비준비 상태의 variants는 null이다.
+- 현재 native 관리 권한과 개체 버전을 검사한다. 준비 완료 자산의 요청 버전/SHA 불일치409, 미연결/비준비404다.
+- 모든 응답은 private/no-store/Vary:Cookie/nosniff다. GET 외 method405, 중복/추가 query와 비정규 식별자400.
+- 전체 byte 무결성 검사와 최종 권한/연결 검사를 마친 뒤 반환하며 사진 업로드·권리 편집은 제공하지 않는다.
+
+[CP83 상세 계약과 검증](next-cms-animal-photos.md)을 따른다.

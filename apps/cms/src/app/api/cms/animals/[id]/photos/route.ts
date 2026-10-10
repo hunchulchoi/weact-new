@@ -1,0 +1,11 @@
+import {animalPhotoRequest} from '@/server/animal-photo-http';
+import {animalMethodNotAllowed} from '@/server/animal-http';
+export const dynamic='force-dynamic';
+export const runtime='nodejs';
+export const GET=animalPhotoRequest;
+export const POST=animalMethodNotAllowed;
+export const PUT=animalMethodNotAllowed;
+export const PATCH=animalMethodNotAllowed;
+export const DELETE=animalMethodNotAllowed;
+export const HEAD=animalMethodNotAllowed;
+export const OPTIONS=animalMethodNotAllowed;
