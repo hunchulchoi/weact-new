@@ -1,0 +1,44 @@
+.schedule-calendar { --calendar-green: #146d63; --calendar-line: #d8e3d8; min-width: 0; max-width: 100%; color: #243c38; overflow-wrap: anywhere; }
+.schedule-calendar * { box-sizing: border-box; min-width: 0; }
+.schedule-calendar__heading { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center; }
+.schedule-calendar__heading h2 { margin: 0; font-size: 24px; }
+.schedule-calendar__navigation { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.schedule-calendar button { min-height: 44px; max-width: 100%; border: 1px solid var(--calendar-line); border-radius: 8px; background: white; color: var(--calendar-green); padding: 8px 12px; font: inherit; cursor: pointer; }
+.schedule-calendar button:disabled { cursor: default; color: #596b66; opacity: .65; }
+.schedule-calendar button:focus-visible, .schedule-calendar input:focus-visible { outline: 3px solid var(--calendar-green); outline-offset: 2px; }
+.schedule-calendar__navigation label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 14px; }
+.schedule-calendar__navigation input { min-height: 44px; max-width: 100%; padding: 8px; border: 1px solid var(--calendar-line); border-radius: 8px; font: inherit; }
+.schedule-calendar__scope { margin: 20px 0 8px; font-size: 14px; font-weight: 600; }
+.schedule-calendar__help { margin: 8px 0 20px; color: #596b66; font-size: 13px; line-height: 1.7; }
+.schedule-calendar__weekdays, .schedule-calendar__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.schedule-calendar__weekdays { padding: 10px 0; text-align: center; color: #596b66; font-size: 13px; }
+.schedule-calendar__days { list-style: none; margin: 0; padding: 0; }
+.schedule-calendar__days li { min-width: 0; }
+.schedule-calendar__days button { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; align-items: flex-start; width: 100%; height: 88px; padding: 12px; border-radius: 8px; }
+.schedule-calendar__days button[aria-pressed="true"] { border-color: var(--calendar-green); outline: 1px solid var(--calendar-green); background: #edf4f0; }
+.schedule-calendar__count { font-size: 12px; font-weight: 600; }
+.schedule-calendar__day-number { font-weight: 600; }
+.schedule-calendar__agenda, .schedule-calendar__undated { margin-top: 28px; }
+.schedule-calendar h3 { font-size: 18px; margin: 0 0 16px; }
+.schedule-calendar__agenda-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.schedule-calendar__agenda-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding: 20px; border: 1px solid var(--calendar-line); border-radius: 12px; background: white; }
+.schedule-calendar h4 { margin: 0 0 8px; font-size: 17px; }
+.schedule-calendar__badge { display: inline-block; border-radius: 6px; padding: 4px 8px; background: #edf4f0; color: var(--calendar-green); font-size: 12px; }
+.schedule-calendar__badge--stopped { background: #f5ede7; color: #775747; }
+.schedule-calendar__phase { margin-left: 8px; color: #596b66; font-size: 12px; }
+.schedule-calendar__agenda-list p { margin: 8px 0 0; color: #596b66; font-size: 13px; line-height: 1.7; }
+.schedule-calendar__record-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.schedule-calendar__empty { margin: 0; padding: 20px; border: 1px solid var(--calendar-line); border-radius: 10px; color: #596b66; font-size: 14px; line-height: 1.7; }
+@media (max-width: 500px) {
+ .schedule-calendar__heading { align-items: flex-start; }
+ .schedule-calendar__navigation { gap: 6px; }
+ .schedule-calendar__navigation button { font-size: 13px; padding-inline: 10px; }
+ .schedule-calendar__navigation label { width: 100%; }
+ .schedule-calendar__weekdays, .schedule-calendar__days { gap: 2px; }
+ .schedule-calendar__days button { height: 62px; padding: 6px 3px; align-items: center; font-size: 13px; border-radius: 5px; }
+ .schedule-calendar__count { font-size: 11px; }
+ .schedule-calendar__agenda-list li { display: block; padding: 16px; }
+ .schedule-calendar__record-actions { margin-top: 12px; }
+}
+.schedule-calendar__view-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+.schedule-workspace .schedule-calendar__view-controls .button[aria-pressed="true"] { color: white; background: #146d63; border-color: #146d63; }
