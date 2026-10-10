@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useId,useRef,useState} from 'react';
 import type {KeyboardEvent} from 'react';
+import {usePathname} from 'next/navigation';
 import './public-site-header.css';
 const MENUS=[
  {id:'about',label:'위액트 소개',href:'/?view=about'},
@@ -12,6 +13,9 @@ const MENUS=[
 export type PublicSiteSection=typeof MENUS[number]['id'];
 /** Initial SSR keeps native links visible; only the hydrated mobile menu collapses. */
 export function PublicSiteHeader({active}:{active?:PublicSiteSection}){
+ const pathname=usePathname();
+ const inferred:PublicSiteSection|undefined=pathname==='/public/animals'?'adopt':pathname==='/public/stories'||/^\/public\/content\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pathname??'')?'stories':pathname==='/public/pages/about'?'about':pathname==='/public/pages/volunteer'?'volunteer':pathname==='/public/pages/donate'?'donate':pathname==='/public/pages/stories'?'stories':undefined;
+ const current=active??inferred;
  const [mobile,setMobile]=useState(false),[open,setOpen]=useState(false);
  const id=useId(),toggle=useRef<HTMLButtonElement|null>(null),nav=useRef<HTMLElement|null>(null),focusFirst=useRef(false);
  useEffect(()=>{
@@ -35,7 +39,7 @@ export function PublicSiteHeader({active}:{active?:PublicSiteSection}){
    <a className="public-site-header__brand" href="/" aria-label="WEACT 홈"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a>
    <button ref={toggle} type="button" className="public-site-header__toggle" hidden={!mobile} aria-expanded={open} aria-controls={'public-site-nav-'+id} onClick={()=>{if(open)close();else setOpen(true);}} onKeyDown={event=>{if(mobile&&event.key==='ArrowDown'){event.preventDefault();if(open)nav.current?.querySelector<HTMLAnchorElement>('a')?.focus();else{focusFirst.current=true;setOpen(true);}}}}>{open?'메뉴 닫기':'메뉴 열기'}<span aria-hidden="true">{open?'−':'+'}</span></button>
    <nav ref={nav} id={'public-site-nav-'+id} className="public-site-header__nav" aria-label="주 메뉴" hidden={mobile&&!open}>
-    {MENUS.map(item=><a key={item.id} href={item.href} aria-current={active===item.id?'page':undefined} className={item.id==='donate'?'public-site-header__donate':undefined} onClick={()=>{focusFirst.current=false;setOpen(false);}}>{item.label}</a>)}
+    {MENUS.map(item=><a key={item.id} href={item.href} aria-current={current===item.id?'page':undefined} className={item.id==='donate'?'public-site-header__donate':undefined} onClick={()=>{focusFirst.current=false;setOpen(false);}}>{item.label}</a>)}
    </nav>
   </div>
  </header>;
