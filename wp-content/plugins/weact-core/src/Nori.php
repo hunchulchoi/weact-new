@@ -29,7 +29,7 @@ final class Nori
         if(trim($text)==='')return [];$key=hash('sha256',$text);if(isset($this->memo[$key]))return $this->memo[$key];
         $data=($this->transport)(['tokenizer'=>['type'=>'nori_tokenizer','decompound_mode'=>'discard'],
             'filter'=>['lowercase','nori_part_of_speech','nori_readingform'],'text'=>$text]);
-        if(!is_array($data['tokens']??null) || !array_is_list($data['tokens']) || count($data['tokens'])>12000)throw new \RuntimeException('Search analyzer unavailable');
+        if(!is_array($data) || array_key_exists('error',$data) || !is_array($data['tokens']??null) || !array_is_list($data['tokens']) || count($data['tokens'])>12000)throw new \RuntimeException('Search analyzer unavailable');
         $tokens=[];foreach($data['tokens']as$row){$token=$row['token']??null;
             if(!is_string($token) || !mb_check_encoding($token,'UTF-8') || strlen($token)>320 || preg_match('/[\x00-\x20\x7f]/',$token))throw new \RuntimeException('Search analyzer unavailable');
             if(mb_strlen($token)>=2)$tokens[]=$token;

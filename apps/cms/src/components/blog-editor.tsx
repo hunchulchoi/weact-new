@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
-import { NodeSelection, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state';
+import {getMarkRange} from '@tiptap/core';
+import {publicRichLinkHref} from '@/lib/public-rich-link';
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhotoAttrs } from '@/lib/editor/cms-photo';
 import { cmsGalleryFromAssets, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
@@ -109,6 +111,15 @@ export function BlogEditor(props: BlogEditorProps) {
   const [selectedPhoto,setSelectedPhoto] = useState<{pos:number;node:ProseMirrorNode;attrs:CmsPhotoAttrs;index:number;count:number;gallery:boolean}|null>(null);
   const [tableContext,setTableContext] = useState<ReturnType<typeof activeCmsTable>>(null);
   const [selectedLinkCard,setSelectedLinkCard] = useState<{pos:number;node:ProseMirrorNode;attrs:CmsLinkCardAttrs}|null>(null);
+  const [inlineLink,setInlineLink]=useState<{from:number;to:number;linked:boolean;doc:ProseMirrorNode;source:typeof initialDocument;version:string}|null>(null);
+  const inlineLinkRef=useRef(inlineLink);inlineLinkRef.current=inlineLink;
+  const [inlineLinkUrl,setInlineLinkUrl]=useState(''),[inlineLinkError,setInlineLinkError]=useState('');
+  const inlineLinkInput=useRef<HTMLInputElement>(null),inlineLinkComposing=useRef(false);
+  const discardInlineLink=useCallback(()=>{
+    inlineLinkRef.current=null;setInlineLink(null);setInlineLinkError('');
+    if(inlineLinkComposing.current){inlineLinkComposing.current=false;setComposing(false);}
+  },[setComposing]);
+  useEffect(()=>{if(inlineLink)inlineLinkInput.current?.focus();},[inlineLink]);
   const [linkCardForm,setLinkCardForm] = useState(false);
   const [linkCardUrl,setLinkCardUrl] = useState('');
   const [linkCardTitle,setLinkCardTitle] = useState('');
@@ -172,6 +183,54 @@ export function BlogEditor(props: BlogEditorProps) {
     }
     lastSource.current=initialDocument;
   },[initialDocument,editor]);
+
+  useEffect(()=>{
+    const current=inlineLinkRef.current;
+    if(current && (current.source!==initialDocument || current.version!==document.version || !editable)){
+      discardInlineLink();
+    }
+  },[initialDocument,document.version,editable,discardInlineLink]);
+  useEffect(()=>{
+    if(!editor)return;
+    const invalidate=()=>{const current=inlineLinkRef.current;if(current && editor.state.doc!==current.doc)discardInlineLink();};
+    editor.on('transaction',invalidate);return()=>{editor.off('transaction',invalidate);};
+  },[editor,discardInlineLink]);
+  const canEditInlineLink=()=>!!editor && !editor.isDestroyed && editor.isEditable && editable
+    && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable
+    && !busyRef.current && !composingRef.current && !editor.view.composing && !editor.view.dom.closest('[inert]');
+  const openInlineLink=()=>{
+    if(!canEditInlineLink() || !editor || activeCmsTable(editor) || !(editor.state.selection instanceof TextSelection))return;
+    const {selection,doc}=editor.state,mark=editor.schema.marks.link;
+    if(!mark || selection.$from.parent.type.name==='codeBlock')return;
+    let from=selection.from,to=selection.to;
+    const range=getMarkRange(selection.$from,mark);
+    if(range && selection.to<=range.to){from=range.from;to=range.to;}
+    let unsupported=false;doc.nodesBetween(from,to,node=>{if(['table','tableCell','tableHeader','codeBlock'].includes(node.type.name) || (node.isText && node.marks.some(mark=>mark.type.name==='code')))unsupported=true;});
+    if(unsupported || editor.isActive('code'))return;
+    const href=editor.getAttributes('link').href as unknown;
+    const current={from,to,linked:typeof href==='string',doc,source:initialDocument,version:document.version};
+    inlineLinkRef.current=current;setInlineLink(current);setInlineLinkUrl(typeof href==='string'?href:'');setInlineLinkError('');
+  };
+  const closeInlineLink=(restore=true)=>{
+    if(composingRef.current || editor?.view.composing)return;
+    const current=inlineLinkRef.current;discardInlineLink();
+    if(restore && current && canEditInlineLink() && editor && current.doc===editor.state.doc){editor.chain().focus().setTextSelection({from:current.from,to:current.to}).run();editor.view.focus();}
+  };
+  const applyInlineLink=(remove=false)=>{
+    const current=inlineLinkRef.current;
+    if(!canEditInlineLink() || !editor || !current || current.source!==initialDocument || current.version!==document.version || current.doc!==editor.state.doc)return;
+    const href=remove?null:publicRichLinkHref(inlineLinkUrl.trim());
+    if(!remove && !href){setInlineLinkError('링크 주소를 확인해 주세요. 사용할 수 있는 http/https 주소를 입력해 주세요.');return;}
+    if(remove){editor.chain().focus().setTextSelection({from:current.from,to:current.to}).unsetLink().run();}
+    else if(current.from===current.to && !current.linked){
+      const original=editor.state.storedMarks??current.doc.resolve(current.from).marks();
+      const tr=editor.state.tr.insertText(href!,current.from,current.to);
+      tr.addMark(current.from,current.from+href!.length,editor.schema.marks.link!.create({href,target:null,rel:null,class:null}));
+      tr.setSelection(TextSelection.create(tr.doc,current.from+href!.length));tr.setStoredMarks(original.filter(mark=>mark.type.name!=='link'));
+      editor.view.dispatch(tr);editor.commands.focus();
+    }else editor.chain().focus().setTextSelection({from:current.from,to:current.to}).setLink({href:href!,target:null,rel:null,class:null}).run();
+    inlineLinkRef.current=null;setInlineLink(null);setInlineLinkError('');
+  };
 
   useEffect(()=>{
     if (!editor) return;
@@ -679,24 +738,7 @@ export function BlogEditor(props: BlogEditorProps) {
         <button type="button" disabled={!editor || !onUpload || !!tableContext} title={onUpload ? undefined : '사진 연결은 아직 준비되지 않았습니다'} onClick={() => fileRef.current?.click()}>사진</button>
         <button type="button" disabled={!editor || !onUpload || !!tableContext} title={onUpload ? undefined : '갤러리 연결은 아직 준비되지 않았습니다'} onClick={() => galleryRef.current?.click()}>갤러리</button>
         <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>표</button>
-        <button
-          type="button"
-          disabled={!editor || !editor.schema.marks.link || !!tableContext}
-          onClick={() => {
-            if (!editor) return;
-            const current = editor.getAttributes('link').href as string | undefined;
-            const url = window.prompt('링크 주소 (비우면 링크 해제)', current ?? 'https://');
-            if (url === null) return;
-            const trimmed = url.trim();
-            if (!trimmed) { editor.chain().focus().unsetLink().run(); return; }
-            let parsed: URL;
-            try { parsed = new URL(trimmed); } catch { setError('링크 주소를 확인해 주세요. http/https만 허용됩니다.'); return; }
-            if (!/^https?:$/.test(parsed.protocol)) { setError('링크는 http/https 주소만 사용할 수 있습니다.'); return; }
-            editor.chain().focus().extendMarkRange('link').setLink({ href: parsed.href }).run();
-          }}
-        >
-          링크
-        </button>
+        <button type="button" disabled={!editor || !editor.schema.marks.link || !!tableContext || composing || busy!==null || editor.isActive('code') || editor.isActive('codeBlock')} onClick={openInlineLink}>링크</button>
         <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} onClick={()=>{if(!editor || composing || busyRef.current || editor.view.composing)return;cancelMetadata();linkCardSubmitted.current=false;setLinkCardForm(true);setLinkCardError('');}}>링크 카드</button>
       </div>
       {tableContext && <div className="be-table-tools" role="group" aria-label="표 편집">
@@ -704,6 +746,12 @@ export function BlogEditor(props: BlogEditorProps) {
         {TABLE_CONTROLS.map(([command,label])=><button key={command} type="button" disabled={!editor || composing || busy!==null || !cmsTableCan(editor,command)} onClick={()=>{if(editor && !runCmsTableCommand(editor,command))setError('표 형식이나 크기를 확인해 주세요.');}}>{label}</button>)}
       </div>}
       </div>
+
+      {inlineLink && <form className="be-inline-link-form" role="dialog" aria-label="링크 편집" noValidate onSubmit={event=>{event.preventDefault();applyInlineLink();}} onKeyDown={event=>{if(event.key==='Escape' && !composingRef.current && !editor?.view.composing){event.preventDefault();closeInlineLink();}}}>
+        <label>링크 주소<input ref={inlineLinkInput} type="url" value={inlineLinkUrl} maxLength={2048} placeholder="https://" aria-describedby={inlineLinkError?'be-inline-link-error':undefined} onChange={event=>{setInlineLinkUrl(event.target.value);setInlineLinkError('');}} onCompositionStart={()=>{inlineLinkComposing.current=true;setComposing(true);}} onCompositionEnd={()=>{inlineLinkComposing.current=false;setComposing(false);}}/></label>
+        {inlineLinkError && <p id="be-inline-link-error" role="alert">{inlineLinkError}</p>}
+        <div><button type="submit" disabled={composing || busy!==null}>링크 적용</button>{inlineLink.linked && <button type="button" disabled={composing || busy!==null} onClick={()=>applyInlineLink(true)}>링크 해제</button>}<button type="button" disabled={composing} aria-label="링크 편집 취소" onClick={()=>closeInlineLink()}>취소</button></div>
+      </form>}
 
       {linkCardForm && <form className="be-link-card-form" role="dialog" aria-label="링크 카드 삽입" onKeyDown={event=>{if(event.key==='Escape' && !composing && busy===null && !editor?.view.composing){event.preventDefault();cancelMetadata();setLinkCardForm(false);setLinkCardError('');}}} onSubmit={event=>{event.preventDefault();insertLinkCard();}}>
         <p>제목과 출처를 표시하고, 조회한 설명이 있으면 함께 저장합니다.</p>
