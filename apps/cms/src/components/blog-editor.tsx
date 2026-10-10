@@ -6,6 +6,8 @@ import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhotoAttrs } from '@/lib/editor/cms-photo';
 import { cmsGalleryFromAssets, moveGalleryPhoto, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
 import { activeCmsTable, cmsTableCan, runCmsTableCommand, type CmsTableCommand } from '@/lib/editor/cms-table';
+import { normalizeLinkCard } from '@/lib/link-card';
+import type { CmsLinkCardAttrs } from '@/lib/editor/cms-link-card';
 import type { CmsMediaLibraryItem } from '@/contracts/media-library';
 import sanitizeHtml from 'sanitize-html';
 import type { BlogEditorProps, EditorSaveInput, StoryCategory } from '@/contracts/cms';
@@ -75,6 +77,14 @@ export function BlogEditor(props: BlogEditorProps) {
   const [featured,setFeatured] = useState<CmsMediaLibraryItem|null>(initialDocument.featuredPhoto??null);
   const [selectedPhoto,setSelectedPhoto] = useState<{pos:number;attrs:CmsPhotoAttrs;index:number;count:number;gallery:boolean}|null>(null);
   const [tableContext,setTableContext] = useState<ReturnType<typeof activeCmsTable>>(null);
+  const [selectedLinkCard,setSelectedLinkCard] = useState<{pos:number;attrs:CmsLinkCardAttrs}|null>(null);
+  const [linkCardForm,setLinkCardForm] = useState(false);
+  const [linkCardUrl,setLinkCardUrl] = useState('');
+  const [linkCardTitle,setLinkCardTitle] = useState('');
+  const [linkCardError,setLinkCardError] = useState('');
+  const linkCardUrlRef=useRef<HTMLInputElement>(null);
+  const linkCardSubmitted=useRef(false);
+  useEffect(()=>{if(linkCardForm)linkCardUrlRef.current?.focus();},[linkCardForm]);
 
   useEffect(() => { props.onDirtyChange?.(dirty); }, [dirty, props.onDirtyChange]);
   // The old prototype prop is explicit; real documents never regain a revoked grant by omission.
@@ -118,6 +128,7 @@ export function BlogEditor(props: BlogEditorProps) {
       if (selection instanceof NodeSelection && selection.node.type.name==='cmsPhoto' && (selection.$from.depth===0 || selection.$from.parent.type.name==='cmsGallery')) {
         setSelectedPhoto({pos:selection.from,attrs:selection.node.attrs as CmsPhotoAttrs,index:selection.$from.index(),count:selection.$from.parent.childCount,gallery:selection.$from.parent.type.name==='cmsGallery'});
       } else setSelectedPhoto(null);
+      setSelectedLinkCard(selection instanceof NodeSelection && selection.node.type.name==='cmsLinkCard' && selection.$from.depth===0?{pos:selection.from,attrs:selection.node.attrs as CmsLinkCardAttrs}:null);
     };
     editor.on('transaction',sync);sync();
     return ()=>{editor.off('transaction',sync);};
@@ -172,6 +183,33 @@ export function BlogEditor(props: BlogEditorProps) {
   const updatePhoto=(key:'alt'|'caption',value:string)=>{
     if (!editor || !selectedPhoto || !isCmsPhotoPlainText(value,key==='alt'?2000:4000)) return;
     editor.view.dispatch(editor.state.tr.setNodeMarkup(selectedPhoto.pos,undefined,{...selectedPhoto.attrs,[key]:value}));
+  };
+
+  const insertLinkCard=()=>{
+    if(!editor || !editable || composing || busyRef.current || editor.view.composing || tableContext || linkCardSubmitted.current)return;
+    const card=normalizeLinkCard(linkCardUrl,linkCardTitle);
+    if(!card){setLinkCardError('주소와 제목을 확인해 주세요. 공개 HTTPS 주소와 300자 이하의 일반 제목을 입력할 수 있습니다.');return;}
+    const {selection}=editor.state;
+    const pos=selection.$from.depth>0?selection.$from.after(1):selection.to;
+    if(!editor.commands.insertContentAt(pos,{type:'cmsLinkCard',attrs:{url:card.url,title:card.title}})){setLinkCardError('카드를 본문에 넣을 수 없습니다.');return;}
+    if(editor.state.doc.nodeAt(pos)?.type.name!=='cmsLinkCard'){setLinkCardError('카드를 본문에 넣을 수 없습니다.');return;}
+    editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc,pos)));
+    linkCardSubmitted.current=true;
+    setLinkCardForm(false);setLinkCardUrl('');setLinkCardTitle('');setLinkCardError('');
+  };
+  const changeLinkCard=(convert:boolean)=>{
+    if(!editor || !editable || !selectedLinkCard || composing || busyRef.current || editor.view.composing)return;
+    const {pos,attrs}=selectedLinkCard;
+    const node=editor.state.doc.nodeAt(pos),card=normalizeLinkCard(attrs.url,attrs.title);
+    if(node?.type.name!=='cmsLinkCard' || !card)return;
+    const transaction=editor.state.tr;
+    if(convert){
+      const link=editor.schema.marks.link;
+      if(!link)return;
+      const paragraph=editor.schema.nodes.paragraph!.create(null,editor.schema.text(card.title,[link.create({href:card.url,target:null,rel:null,class:null})]));
+      transaction.replaceWith(pos,pos+node.nodeSize,paragraph);
+    }else transaction.delete(pos,pos+node.nodeSize);
+    editor.view.dispatch(transaction);editor.commands.focus();
   };
 
   // Track IME composition without touching the editor's own input handling.
@@ -339,7 +377,6 @@ export function BlogEditor(props: BlogEditorProps) {
 
   return (
     <section className="blog-editor" aria-label="블로그 편집기">
-      <div className="be-sticky">
       <div className="be-toolbar" role="toolbar" aria-label="문서 정보">
         <label className="be-field be-title">
           제목
@@ -356,6 +393,7 @@ export function BlogEditor(props: BlogEditorProps) {
         <span className="be-status">{statusLabel(document)}{dirty ? ' · 저장하지 않은 변경' : ''}</span>
       </div>
 
+      <div className="be-sticky">
       <div className="be-toolbar be-toolbar--actions" role="toolbar" aria-label="서식 도구">
         <button type="button" disabled={!editor} aria-pressed={editor?.isActive('bold')} onClick={() => editor?.chain().focus().toggleBold().run()}>굵게</button>
         <button type="button" disabled={!editor} aria-pressed={editor?.isActive('italic')} onClick={() => editor?.chain().focus().toggleItalic().run()}>기울임</button>
@@ -402,6 +440,7 @@ export function BlogEditor(props: BlogEditorProps) {
         >
           링크
         </button>
+        <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} onClick={()=>{if(!editor || composing || busyRef.current || editor.view.composing)return;linkCardSubmitted.current=false;setLinkCardForm(true);setLinkCardError('');}}>링크 카드</button>
       </div>
       {tableContext && <div className="be-table-tools" role="group" aria-label="표 편집">
         <span>{tableContext.rows}행 · {tableContext.cols}열</span>
@@ -409,7 +448,20 @@ export function BlogEditor(props: BlogEditorProps) {
       </div>}
       </div>
 
+      {linkCardForm && <form className="be-link-card-form" role="dialog" aria-label="링크 카드 삽입" onKeyDown={event=>{if(event.key==='Escape' && !composing && busy===null && !editor?.view.composing){event.preventDefault();setLinkCardForm(false);setLinkCardError('');}}} onSubmit={event=>{event.preventDefault();insertLinkCard();}}>
+        <p>주소와 제목만 표시하는 카드입니다. 외부 사진이나 영상을 불러오지 않습니다.</p>
+        <label>링크 카드 URL<input ref={linkCardUrlRef} type="url" value={linkCardUrl} maxLength={2048} placeholder="https://" required aria-describedby={linkCardError?'be-link-card-error':undefined} onChange={event=>setLinkCardUrl(event.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
+        <label>링크 카드 제목<input value={linkCardTitle} maxLength={300} required aria-describedby={linkCardError?'be-link-card-error':undefined} onChange={event=>setLinkCardTitle(event.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
+        {linkCardError && <p id="be-link-card-error" role="alert">{linkCardError}</p>}
+        <div><button type="submit" disabled={composing || busy!==null || !editor}>카드 넣기</button><button type="button" disabled={composing || busy!==null} onClick={()=>{setLinkCardForm(false);setLinkCardError('');}} aria-label="카드 삽입 취소">취소</button></div>
+      </form>}
+
       <EditorContent editor={editor} className="be-body" aria-label="본문" />
+
+      {selectedLinkCard && <aside className="be-link-card-controls" aria-label="링크 카드 편집">
+        <strong>선택한 링크 카드</strong><p>{selectedLinkCard.attrs.title}</p>
+        <div><button type="button" disabled={composing || busy!==null} onClick={()=>changeLinkCard(true)}>일반 링크로 바꾸기</button><button type="button" disabled={composing || busy!==null} onClick={()=>changeLinkCard(false)}>카드 삭제</button></div>
+      </aside>}
 
       {selectedPhoto && <aside className="be-photo-controls" aria-label="사진 편집">
         <strong>선택한 사진</strong>

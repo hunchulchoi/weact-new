@@ -1032,3 +1032,43 @@
 - 고객 쓰기·독립된 검색 source adapter·고아 S3 재처리·OS IME·공개 Next 전환/G4/G5/main은
   후속이다. 기존 native search smoke의 cleanup 반환 계약은 갱신했으나 별도8글 실제 smoke를
   이번에 재실행한 것은 아니다. 관련 전체 이슈는 checkpoint만으로 완료 표시하지 않는다.
+
+
+## CP70 — 정적 링크 카드 저장·복원 (2026-10-10)
+
+- #47/#43/#44/#53, M10 `feat/next-cms`. 한국어 고정 도구에서 URL·제목을 입력해 출처
+  도메인을 가진 정적 카드를 삽입한다. 유튜브 승인 URL은 검증한 영상 ID의 watch 주소로
+  정규화한다. 선택한 카드 삭제·일반 링크 전환·저장 후 재편집을 연결했다.
+- [링크 카드 계약](next-cms-link-cards.md)의 정확한 루트 wire atom/native 표시 블록만
+  지원한다. 추가 속성·파서 복구·문단 내부 카드·모호한 entity·비정상 URL/제목을 거부하고,
+  기존 임의 core/html과 미지원 레거시는 읽기 전용 보호를 유지한다. 최대100카드다.
+  provider/영상 ID/출처는 URL에서 유도하며 메타 조회·썸네일·iframe·외부 HTTP/DNS는 없다.
+- 서버의 버전 CAS/원자적 저장/원본 snapshot/managed revision/읽기 모델 계약을 재사용했다.
+  일반 링크의 href-only 속성을 native KSES와 일치시키고 Tiptap 기본 target/rel이 재편집 때
+  붙어 저장 불가가 되는 회귀를 RED→GREEN으로 수정했다. PHP/TS query/path 직렬화 및
+  HTML4/HTML5 entity 해석의 차이를 교차 검사했다. 별도 최종 읽기 리뷰에 새 blocker가 없었다.
+- 실제 stage 저장에서 GMT 작성일이 없는 draft의 wp_update_post가 local 작성일을 다시
+  설정하는 문제를 발견했다. 명시한 날짜를 유지하는 edit_date=true를 추가하고 격리한 기존
+  writer에 날짜 회귀 테스트를 실행해 RED를 확인했다. 잘못된 날짜의 기존 이력은 보호하며
+  복원 가능한 날짜를 임의로 만들지 않는다. 정상 fixture의 최초 작성일만 CmsCreate와 맞췄다.
+- TDD 본문·atom·UI·native bootstrap·일반 링크·중복 submit·재편집·URL 보안·날짜 회귀
+  RED→GREEN. 최종 Node24.21.0 전체66파일1,346 tests, TypeScript 및 production build GREEN.
+  pinned PHP8.2 전체29 suite GREEN(card102/href36/저장48/표53/사진31 등), PHP8파일 lint GREEN.
+  build는 --load --provenance=false로 현재 Colima image store에 명시적으로 적재했다.
+- 실제 stage protocol2+정상/zero-GMT2 =4 tests/18.661초 PASS. 정상 정본 쓰기4회에서 카드
+  저장·일반 본문 변경·선택 managed 이력 복원·일반 링크 저장을 검증했다. 별도 zero-GMT
+  쓰기1회는 날짜 보존/미지원 이력 보호를 검증했다. 잘못된 카드 URL422에서 글/리비전/읽기
+  모델 무변경, native KSES 고정점, own HTTP 관찰0을 확인했다. 새 업로드/S3 작업은 없다.
+- 375/1440 메모리 prototype 카드 browser3 tests/3.623초 PASS. 각2카드, 중복0, 저장/재열기
+  3회, 일반 링크 전환1·삭제1, 외부 요청0·runtime/hydration오류0·화면 넘침0이었다.
+  synthetic composition만 검증했으며 실제 OS IME나 고객 HTTP 쓰기 합격을 대신하지 않는다.
+- 기존 sticky browser는 모바일406.42px/데스크톱187.67px로180px 기준 RED였다. 제목/분류와
+  카드 form을 고정 영역 밖으로 옮기고 표 도구를 한 줄 가로 스크롤로 수정했다. 기준을 유지한
+  재실행1 test/2.556초 PASS, 높이118.58/122.58px, overflow·오류0, 표 저장/재열기 보존이었다.
+- 기존 CP63 exact own seed/cleanup을 재사용해 users/posts/media/projections/options/S3Objects
+  잔여6종0, own cron도 정리했다. CP70 전/후 census는 generated_at 외 동일하다. ID/상태/
+  매체 checksum/DDL의 부분 보존 검사이며 전체 본문 백업은 아니다. SQL/본문/쿠키/토큰은
+  aggregate artifact에 저장하지 않았다. loopback preview만 교체했고 WP scope disabled,
+  Next write0/scope disabled를 확인했다. 새 preview 최초 ready503 후 재확인 ready200이었다.
+- #47은 In Progress다. 단독 URL 자동 붙여넣기·안전한 메타 조회·SSRF 방어·썸네일·재시도/
+  cache·선택 재생은 후속이다. 고객 쓰기·독립 source adapter·G4/G5/main 전환은 후속이다.

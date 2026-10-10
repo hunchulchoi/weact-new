@@ -40,6 +40,12 @@ final class CmsMutation
     {
         if(str_contains($html,'<!--') || preg_match('/\[(?:\/?[a-zA-Z][\w-]*)(?:\s|\])/',$html))return false;
         $tags=array_fill_keys(['p','h2','h3','strong','b','em','i','u','s','br','ul','ol','li','blockquote','hr'],[]);
+        preg_match_all('~<a\b(?:[^"\'>]|"[^"]*"|\'[^\']*\')*>~is',$html,$anchors);
+        foreach($anchors[0]as$anchor){
+            if(!preg_match('~^<a href="([^"]*)">$~D',$anchor,$match) || !class_exists(CmsEditorLinkCard::class)
+                || !CmsEditorLinkCard::ordinaryUrl(html_entity_decode($match[1],ENT_QUOTES|ENT_HTML5,'UTF-8')))return false;
+        }
+        if($anchors[0])$tags['a']=['href'=>true];
         return wp_kses($html,$tags)===$html;
     }
     public static function supported(string $html,?\WP_Post $owner=null): bool
@@ -251,7 +257,7 @@ final class CmsMutation
             }
             $wpdb->last_error='';
             $updated=wp_update_post(wp_slash(['ID'=>$id,'post_title'=>$input['title'],'post_content'=>$canonical,'post_status'=>$target['status'],
-                'post_date'=>$target['date'],'post_date_gmt'=>$target['dateGmt']]),true,false);
+                'post_date'=>$target['date'],'post_date_gmt'=>$target['dateGmt'],'edit_date'=>true]),true,false);
             if(is_wp_error($updated) || $updated!==$id || $wpdb->last_error!=='')throw new \RuntimeException('Canonical update failed');
             if($trashing){
                 $desired=get_post_meta($id,'_wp_desired_post_slug',true);

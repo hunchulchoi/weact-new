@@ -239,3 +239,11 @@ Requires PHP: 8.2
 
 /* Keep the menu toggle clickable above the open mobile nav panel */
 .menu-toggle{position:relative;z-index:6}
+
+/* Static CMS cards keep long URLs and titles inside mobile content. */
+.cms-body .weact-link-card{margin:24px 0;max-width:760px;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
+.cms-body .weact-link-card>a{display:flex;flex-direction:column;gap:8px;padding:20px 24px;text-decoration:none;overflow-wrap:anywhere}
+.cms-body .weact-link-card strong{font-size:18px;line-height:1.6}
+.cms-body .weact-link-card span{color:var(--muted);font-size:13px;line-height:1.5}
+.cms-body .weact-link-card>a:hover{background:var(--paper)}
+@media(max-width:500px){.cms-body .weact-link-card>a{padding:16px}.cms-body .weact-link-card strong{font-size:16px}}

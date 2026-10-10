@@ -1,0 +1,67 @@
+# Next CMS 링크 카드 — CP70
+
+Plane #47/M10의 첫 구현 체크포인트다. 고정 편집 도구의 **링크 카드**에서 URL과 제목을
+직접 입력한다. 출처 도메인을 함께 표시하고, 선택한 카드를 삭제하거나 일반 링크로 바꾼다.
+한글 조합 및 저장 중에는 변경을 막으며 카드 클릭은 편집 선택을 유지한다.
+
+## 현재 구현
+
+- 정적 카드에는 URL·제목·출처만 있다. 유튜브 watch/youtu.be/shorts/embed 주소의 영상 ID를
+  검증해 `https://www.youtube.com/watch?v=ID`로 정규화한다.
+- HTTPS 절대 주소, DNS 형식의 호스트, 주소 2,048자 이하를 허용한다. 인증 정보·포트
+  (명시적 443 포함)·fragment·제어 문자·역슬래시·IP/변형 IP·로컬/예약 suffix를 거부한다.
+  이는 URL 구문 정책이며 DNS 조회나 실제 목적지의 public IP 판정을 수행하지 않는다.
+- 제목은 한글·emoji·일반 따옴표·리터럴 entity 텍스트를 보존한다. UTF-16 기준 300자 이하,
+  잘 구성된 Unicode와 공백 정리를 적용한다. 제어 문자·태그 괄호·shortcode는 허용하지 않는다.
+- 카드 본문은 최대 100개다. 지원하지 않는 구조·레거시 HTML·임의 iframe/이미지·추가 속성은
+  기존 읽기 전용 보호를 유지한다. 문단/목록 내부 카드와 파서가 자동 복구한 구조를 거부한다.
+- 카드 조회, 썸네일 요청, 플레이어, 외부 DNS/HTTP 요청은 구현하지 않았다. 실패한 메타를
+  만들어 넣지 않는다. provider/video ID는 검증된 URL에서 유도하며 조회 시각은 생성하지 않는다.
+
+## 저장 계약
+
+에디터 wire는 다음 루트 atom이다. host는 URL에서 유도한 값과 정확히 일치해야 한다.
+
+```html
+<aside data-weact-link-card="1"><a href="https://www.youtube.com/watch?v=abcdefghijk"><strong>구조 소식</strong><span>www.youtube.com</span></a></aside>
+```
+
+네이티브 저장은 다음 고정 형식이다. 기존 임의 `core/html`을 편집 가능한 카드로 인정하지 않는다.
+
+```html
+<!-- wp:html {"weactNextCms":1,"weactLinkCard":1} -->
+<aside class="weact-link-card"><a href="https://www.youtube.com/watch?v=abcdefghijk" rel="noopener noreferrer"><strong>구조 소식</strong><span>www.youtube.com</span></a></aside>
+<!-- /wp:html -->
+```
+
+native serializer·KSES·PHP/브라우저 entity 해석·URL 직렬화의 고정점을 검사한다. Next는
+원문 SHA를 유지한 채 정확히 표시된 블록만 wire로 변환한다. 저장·읽기 모델·managed revision
+복원은 기존 인증/객체 권한/버전 CAS/원자적 저장 경로를 사용한다. 새 외부 조회 API는 없다.
+
+일반 링크 전환은 안전한 절대 HTTP(S) 주소의 `href`만 저장한다. Tiptap 기본 `target`/`rel`
+속성이 재편집 때 다시 붙지 않도록 기본값을 없앴다. HTML attribute의 apostrophe는 native
+KSES의 `&apos;` 형식으로 보존한다. 임의 추가 속성은 허용하지 않는다.
+
+stage 검증에서 GMT 작성일이 없는 초안의 `wp_update_post`가 지정한 작성일을 다시 설정하는
+문제를 발견했다. controlled writer의 `edit_date=true`로 의도한 날짜를 유지한다. 날짜가 유효하지
+않은 기존 이력은 계속 복원 불가로 보호하며, 복원 가능한 날짜를 임의로 만들어 넣지 않는다.
+
+## 검증 및 운영 경계
+
+- Node 24.21.0/Vitest, TypeScript, 고정 WordPress/PHP 8.2 순수 회귀와 실제 KSES 검사를 수행한다.
+- stage의 정확한 run 소유 CP63 seed/cleanup을 재사용한다. 복원 시나리오는 최초 삽입 때만
+  CmsCreate와 같은 유효한 작성일을 지정한다. 별도 zero-GMT seed는 날짜 보존과 이력 보호를 검사한다.
+- 정상 시나리오는 카드 저장·본문 변경·선택 revision 복원·일반 링크 저장 4회, zero-GMT 시나리오는
+  저장 1회다. 잘못된 대상 URL은 422와 정본/리비전/읽기 모델 무변경을 확인한다.
+- owned CLI에만 fixture gate를 열고 런타임 WP/Next 쓰기는 disabled로 유지한다. HTTP API 외부 요청을
+  막는 fixture 관찰자로 조회 0회를 확인한다. 업로드나 S3 작업은 수행하지 않는다.
+- 브라우저 검사는 375/1440의 메모리 prototype만 사용한다. 고객 HTTP 저장이나 OS IME 검수를
+  대신하지 않는다. census는 ID/상태/매체 checksum/DDL의 부분 보존 확인이며 전체 본문 백업이 아니다.
+- build 명령은 `docker build --load --provenance=false -t weact-next-cms-cp70 apps/cms`다.
+  loopback preview의 upstream hostname은 현재 stage nginx IP에만 매핑하며, 재생성 시 다시 확인한다.
+
+## 다음 체크포인트
+
+#47은 In Progress로 유지한다. 자동 단독 URL 붙여넣기, 인증·CSRF·객체 권한이 있는 metadata 조회,
+DNS/IP/실접속 pinning/redirect/이미지 SSRF 방어, 요청 한도·TTL cache·수동 재시도·썸네일·oEmbed
+및 명시적 선택 재생은 후속이다. 고객 쓰기·공개 Next 전환·G4/G5/main 전환은 이 체크포인트에 없다.

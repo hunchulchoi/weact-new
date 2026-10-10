@@ -30,7 +30,7 @@ describe('BlogEditor', () => {
   it('renders the Korean toolbar and title', async () => {
     render(<BlogEditor allowPublish={true} initialDocument={doc} />);
     for (const label of ['굵게', '기울임', '· 목록', '1. 목록', '사진', '갤러리', '표', '링크', '임시 저장', '미리보기', '게시']) {
-      expect(screen.getByRole('button', { name: new RegExp(label) })).toBeTruthy();
+      expect(screen.getByRole('button', { name: label })).toBeTruthy();
     }
     expect((screen.getByLabelText('제목') as HTMLInputElement).value).toBe('테스트 글');
     await waitFor(() => expect(document.querySelector('.ProseMirror')?.textContent).toContain('본문 내용'));
@@ -233,11 +233,13 @@ describe('BlogEditor', () => {
     await waitFor(() => expect((screen.getByRole('button', { name: '게시' }) as HTMLButtonElement).disabled).toBe(false));
   });
 
-  it('keeps both toolbars inside one sticky wrapper', () => {
+  it('keeps formatting tools fixed while document information scrolls with the page', () => {
     render(<BlogEditor allowPublish={true} initialDocument={doc} />);
     const sticky = document.querySelector('.be-sticky');
     expect(sticky).toBeTruthy();
-    expect(sticky!.querySelectorAll('[role=toolbar]').length).toBe(2);
+    expect(sticky!.querySelectorAll('[role=toolbar]').length).toBe(1);
+    expect(screen.getByRole('toolbar',{name:'서식 도구'}).closest('.be-sticky')).toBe(sticky);
+    expect(screen.getByRole('toolbar',{name:'문서 정보'}).closest('.be-sticky')).toBeNull();
   });
 
   it('offers a media shelf when media are provided', async () => {
