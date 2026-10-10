@@ -11,10 +11,11 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 class DeploymentContractTests(unittest.TestCase):
     def config(self, endpoint='http://minio:9000', check=True):
         env = os.environ.copy()
-        for key in ('S3_ENDPOINT', 'WP_URL', 'DB_HOST', 'DB_PORT'):
+        for key in ('S3_ENDPOINT', 'WP_URL', 'DB_HOST', 'DB_PORT', 'SEARCH_ENDPOINT'):
             env.pop(key, None)
         env.update(DB_NAME='synthetic', DB_USER='synthetic', DB_PASSWORD='synthetic',
-                   S3_BUCKET='weact', S3_ACCESS_KEY='synthetic', S3_SECRET_KEY='synthetic')
+                   S3_BUCKET='weact', S3_ACCESS_KEY='synthetic', S3_SECRET_KEY='synthetic',
+                   SEARCH_ENDPOINT='http://opensearch:9200')
         if endpoint is not None:
             env['S3_ENDPOINT'] = endpoint
         result = subprocess.run(['docker', 'compose', '--env-file', '/dev/null',

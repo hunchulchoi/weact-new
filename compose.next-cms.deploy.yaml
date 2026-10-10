@@ -1,0 +1,49 @@
+# Stage Next CMS overlay; always combine with compose.deploy.yaml.
+# Source/origin come from Portainer stack Environment, never from the browser.
+# This package keeps every native and Next write gate disabled.
+services:
+  wordpress:
+    environment:
+      WEACT_NEXT_CMS_BRIDGE_ENABLED: "${WEACT_NEXT_CMS_BRIDGE_ENABLED:-1}"
+      WEACT_NEXT_CMS_WRITE_SCOPE: disabled
+
+  next-cms:
+    build:
+      context: ./apps/cms
+      dockerfile: Dockerfile
+    restart: "no" # The existing sablier weact-new group manages stop/start.
+    init: true
+    stop_grace_period: 30s
+    depends_on:
+      nginx:
+        condition: service_started
+    networks:
+      traefik:
+        aliases: [weact-new-next-cms]
+    environment:
+      WEACT_API_BASE_URL: "${WEACT_CMS_API_BASE_URL:?set in stack env}"
+      WEACT_CMS_PUBLIC_ORIGIN: "${WEACT_CMS_PUBLIC_ORIGIN:?set in stack env}"
+      WEACT_CMS_ALLOW_STAGE_HTTP: "1"
+      WEACT_CMS_PROTOTYPE_ENABLED: "1"
+      WEACT_CMS_WRITE_ENABLED: "0"
+      WEACT_CMS_WRITE_SCOPE: disabled
+    labels:
+      sablier.enable: "true"
+      sablier.group: weact-new
+      traefik.enable: "true"
+      traefik.docker.allownonrunning: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik_default}
+      traefik.http.routers.weact-new-next-cms.rule: Host(`${TRAEFIK_HOST:-weact-new.devfor.link}`) && (PathPrefix(`/admin`) || PathPrefix(`/api/cms`) || PathPrefix(`/_next`) || PathPrefix(`/brand`))
+      traefik.http.routers.weact-new-next-cms.priority: "200"
+      traefik.http.routers.weact-new-next-cms.entrypoints: ${TRAEFIK_ENTRYPOINTS:-web,websecure}
+      traefik.http.routers.weact-new-next-cms.tls: "true"
+      traefik.http.routers.weact-new-next-cms.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.routers.weact-new-next-cms.service: weact-new-next-cms
+      traefik.http.routers.weact-new-next-cms.middlewares: crowdsec-bouncer@file,global-ratelimit@file,sablier-weact-new@file
+      traefik.http.services.weact-new-next-cms.loadbalancer.server.port: "3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
