@@ -15,6 +15,15 @@ ENABLED = (os.environ.get('WEACT_STAGE_TEST_ALLOW') == '1'
 
 
 class AuthenticatedHttpProtocol(unittest.TestCase):
+    def test_proof_filename_is_checkpoint_allowlisted(self):
+        from unittest.mock import patch
+        runner = AuthenticatedHttpStage(methodName='runTest')
+        with patch.dict(os.environ, {'WEACT_NEXT_CMS_HTTP_CHECKPOINT': 'cp78'}):
+            self.assertEqual(runner.proof_path().name, 'next-cms-cp78-http-proof.json')
+        with patch.dict(os.environ, {'WEACT_NEXT_CMS_HTTP_CHECKPOINT': '../private'}):
+            with self.assertRaisesRegex(AssertionError, '^Owned HTTP checkpoint rejected$'):
+                runner.proof_path()
+
     def test_target_requires_exact_loopback_and_v4_run(self):
         run = str(uuid.uuid4())
         self.assertEqual(target('http://127.0.0.1:18082', run), ('http://127.0.0.1:18082', run))
@@ -47,6 +56,12 @@ class AuthenticatedHttpProtocol(unittest.TestCase):
 
 @unittest.skipUnless(ENABLED, 'Root serialized owned HTTP opt-in required')
 class AuthenticatedHttpStage(unittest.TestCase):
+    def proof_path(self):
+        checkpoint = os.environ.get('WEACT_NEXT_CMS_HTTP_CHECKPOINT', 'cp77')
+        if checkpoint not in ['cp77', 'cp78']:
+            raise AssertionError('Owned HTTP checkpoint rejected')
+        return ROOT / 'artifacts' / ('next-cms-' + checkpoint + '-http-proof.json')
+
     def fixture(self, run, mode):
         args = ['docker', 'compose', '--env-file', '.env', '--env-file', '.env.runtime',
                 'run', '--rm', '-T', '--no-deps', '--user', '33:33',
@@ -97,9 +112,12 @@ class AuthenticatedHttpStage(unittest.TestCase):
         base, stack_run = target(os.environ.get('WEACT_NEXT_CMS_HTTP_TEST_URL'), os.environ.get('WEACT_NEXT_CMS_HTTP_RUN'))
         self.assert_owned_stack(stack_run)
         runs = [str(uuid.uuid4()), str(uuid.uuid4())]
+        proof_path = self.proof_path()
         proof = {'result': 'FAIL', 'accounts': 2, 'actualBffHttp': True,
                  'passwordLoginFormVerified': False, 'customerWrites': 0,
-                 'uploads': 0, 'canonicalWrites': 0, 'cleanup': []}
+                 'uploads': 0, 'canonicalWrites': 0, 'cleanup': [], 'fixtureRuns': runs}
+        # Only owned UUIDs, counts and verdicts; enough to recover an interrupted run.
+        proof_path.write_text(json.dumps(proof, indent=2) + '\n')
         try:
             actors = [self.fixture(run, 'create') for run in runs]
             self.assertTrue(actors[0]['user'] != actors[1]['user'] and actors[0]['post'] != actors[1]['post'], 'Independent actors and owners required')
@@ -206,7 +224,7 @@ class AuthenticatedHttpStage(unittest.TestCase):
                     cleanup_failed = True
             if cleanup_failed:
                 proof['result'] = 'FAIL'; proof['cleanupFailed'] = True
-            (ROOT / 'artifacts' / 'next-cms-cp77-http-proof.json').write_text(json.dumps(proof, indent=2) + '\n')
+            proof_path.write_text(json.dumps(proof, indent=2) + '\n')
             self.assertFalse(cleanup_failed, 'Owned cleanup incomplete; preserve stack/state for recovery')
 
     def assert_owned_stack(self, run):

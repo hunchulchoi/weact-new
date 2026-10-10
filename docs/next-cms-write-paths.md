@@ -382,3 +382,9 @@ canonical 저장4, 사진 승격/재열기·수정이력 metadata·교차 owner 
 metadata-only 수정 이력의 조회 후 인증 누락을 고쳐 세션/view 철회 후 제목을 반환하지 않는다.
 실제 서비스 gate는 disabled를 유지하고 임시 실행환경을 정리했다. 전체 전환과 실제 자료 쓰기는
 완료하지 않았다. 실행·소유권·재검사와 남은 범위는 [CP77 HTTP 계약](next-cms-authenticated-http.md)에 있다.
+
+## CP78 목록·관리자 메뉴의 읽기 권한 재검사
+
+목록 정렬 후와 메뉴 작업 권한 계산 후에도 온라인 세션·개인 정책을 재검사한다.
+두 계정의 실제 업로드·저장 회귀5 tests PASS와 fixture 잔여0, scoped census 일치를 확인했다.
+쓰기 gate는 disabled를 유지한다. [CP78 조회 철회 계약](next-cms-read-revocation.md)을 따른다.

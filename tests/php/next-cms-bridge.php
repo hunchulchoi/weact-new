@@ -16,6 +16,8 @@ function current_user_can($cap,...$args){return user_can($GLOBALS['actor'],$cap,
 function wp_create_nonce($action){return 'abc1234567';}
 function wp_verify_nonce($n,$a){return $n==='abc1234567';}
 function get_current_user_id(){return 7;}
+function clean_user_cache($id){}
+function wp_cache_delete($id,$group){}
 function get_post_meta($id,$key,$single=true){return $GLOBALS['meta'][$id][$key]??'';}
 function get_posts($args){return $GLOBALS['posts'];}
 function get_post($id){foreach($GLOBALS['posts'] as$p)if($p->ID===$id)return$p;return null;}

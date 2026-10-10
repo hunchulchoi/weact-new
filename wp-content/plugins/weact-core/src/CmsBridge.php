@@ -161,10 +161,29 @@ final class CmsBridge
             'edit'=>$post && class_exists(CmsMutation::class) && CmsMutation::editable($post) && CmsMutation::supported($post->post_content,$post) && self::allowed((string)self::resource($post),'edit'),
             'delete'=>$trash['trash'] || $trash['untrash']];
     }
+    /** Internal authority snapshot only; never included in a browser response. */
+    private static function readAuthority(): array
+    {
+        $id=get_current_user_id();$user=get_userdata($id);
+        return ['actor'=>$id,'roles'=>$user instanceof \WP_User?(array)$user->roles:[],
+            'caps'=>$user instanceof \WP_User?(array)($user->allcaps??[]):[],
+            'policy'=>get_user_meta($id,'_weact_client_permissions',true)];
+    }
+    private static function workspaceResources(): array
+    {
+        $resources=[];foreach(self::catalog()as$id=>$row)if(self::allowed($id))$resources[]=$row+['operations'=>self::ops(null,$id)];
+        return $resources;
+    }
     public static function workspace()
     {
         $session=self::session();if($session instanceof \WP_Error)return$session;
-        $resources=[];foreach(self::catalog()as$id=>$row)if(self::allowed($id))$resources[]=$row+['operations'=>self::ops(null,$id)];
+        $authority=self::readAuthority();$resources=self::workspaceResources();
+        $session=self::refreshSession();if($session instanceof \WP_Error)return $session;
+        $freshResources=self::workspaceResources();
+        // Creating resource descriptors can consult native grants. Close the
+        // session again after that read, and fail closed on a changed menu/ops.
+        $session=self::refreshSession();if($session instanceof \WP_Error)return $session;
+        if(self::readAuthority()!==$authority || $freshResources!==$resources)return self::error('FORBIDDEN',403);
         return ['actor'=>$session['actor'],'resources'=>$resources,'writesEnabled'=>class_exists(CmsMutation::class) && CmsMutation::enabled()];
     }
     private static function resource(\WP_Post $p): ?string
@@ -222,6 +241,7 @@ final class CmsBridge
         if(array_diff(array_keys($query),['resource','page','perPage','q','status','sort']))return self::error('INVALID_REQUEST',400);
         $resource=$query['resource']??null;
         if(!is_string($resource) || !self::allowed($resource))return self::error('FORBIDDEN',403);
+        $authority=self::readAuthority();
         $page=filter_var($query['page']??1,FILTER_VALIDATE_INT);$perPage=filter_var($query['perPage']??20,FILTER_VALIDATE_INT);
         $q=$query['q']??'';$status=$query['status']??'all';$sort=$query['sort']??'modified_desc';
         if($page===false || $page<1 || $page>100000 || $perPage===false || $perPage<1 || $perPage>50 || !is_string($q) || strlen($q)>400
@@ -240,6 +260,10 @@ final class CmsBridge
             }
             return$cmp?:($b['sourceId']<=>$a['sourceId']);
         });
+        // The inventory and sort can read many private rows. Do not return its
+        // titles, old operation flags or totals after online authority changed.
+        $session=self::refreshSession();if($session instanceof \WP_Error)return $session;
+        if(!self::allowed($resource) || self::readAuthority()!==$authority)return self::error('FORBIDDEN',403);
         $total=count($rows);$offset=($page-1)*$perPage;
         return ['items'=>array_slice($rows,$offset,$perPage),'total'=>$total,'page'=>$page,'perPage'=>$perPage,'hasMore'=>$offset+$perPage<$total];
     }
