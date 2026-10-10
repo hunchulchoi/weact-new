@@ -1,6 +1,8 @@
 import {Node} from '@tiptap/core';
 import type {DOMOutputSpec} from '@tiptap/pm/model';
 import {normalizeLinkCard} from '../link-card';
+import {Plugin} from '@tiptap/pm/state';
+import {handleCmsLinkCardPaste} from './cms-link-card-paste';
 export interface CmsLinkCardAttrs {url:string;title:string}
 const exactAttributes=(element:Element, names:string[])=>element.attributes.length===names.length && names.every(name=>element.hasAttribute(name));
 export function parseCmsLinkCard(element:HTMLElement):CmsLinkCardAttrs|false {
@@ -14,8 +16,10 @@ export function parseCmsLinkCard(element:HTMLElement):CmsLinkCardAttrs|false {
   if(!card || card.url!==url || card.title!==title || card.source!==span.textContent)return false;
   return {url,title};
 }
-export const CmsLinkCard=Node.create({
+export const CmsLinkCard=Node.create<{canPaste:()=>boolean}>({
   name:'cmsLinkCard',group:'block',atom:true,selectable:true,draggable:true,
+  addOptions(){return {canPaste:()=>true};},
+  addProseMirrorPlugins(){return [new Plugin({props:{handlePaste:(view,event)=>handleCmsLinkCardPaste(view,event,this.editor.isEditable && this.options.canPaste())}})];},
   addAttributes(){return {url:{default:null,rendered:false},title:{default:null,rendered:false}};},
   parseHTML(){return [{tag:'aside[data-weact-link-card]',getAttrs:element=>parseCmsLinkCard(element as HTMLElement)}];},
   renderHTML({node}):DOMOutputSpec {

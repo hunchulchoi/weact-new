@@ -1,6 +1,6 @@
-# Next CMS 링크 카드 — CP70
+# Next CMS 링크 카드 — CP70/CP71
 
-Plane #47/M10의 첫 구현 체크포인트다. 고정 편집 도구의 **링크 카드**에서 URL과 제목을
+Plane #47/M10의 정적 카드와 단독 URL 붙여넣기 체크포인트다. 고정 편집 도구의 **링크 카드**에서 URL과 제목을
 직접 입력한다. 출처 도메인을 함께 표시하고, 선택한 카드를 삭제하거나 일반 링크로 바꾼다.
 한글 조합 및 저장 중에는 변경을 막으며 카드 클릭은 편집 선택을 유지한다.
 
@@ -60,8 +60,24 @@ stage 검증에서 GMT 작성일이 없는 초안의 `wp_update_post`가 지정�
 - build 명령은 `docker build --load --provenance=false -t weact-next-cms-cp70 apps/cms`다.
   loopback preview의 upstream hostname은 현재 stage nginx IP에만 매핑하며, 재생성 시 다시 확인한다.
 
+## 단독 URL 붙여넣기 — CP71
+
+plain text HTTPS URL 하나를 빈 루트 문단에 붙여 넣으면 정적 카드를 만든다. 제목은 정규화한
+URL 그대로이며 원문에서 가져온 기사/영상 제목이 아니다. 조회된 메타를 만들어 넣지 않는다.
+카드 뒤에는 기존 빈 문단의 정렬과 현재 굵게/기울임 등 입력 서식을 유지한 문단·커서를 남겨 이어 쓸 수 있다.
+
+HTML·파일·여러 줄·혼합 텍스트·선택 영역·채워진 문단·중첩 문단/표/제목·미승인 URL·카드100개
+또는 canonical URL 제목300자 초과에서는 개입하지 않는다. 기본 붙여넣기가 원문을 처리한다.
+plain text에 일반 링크를 자동으로 붙이던 Tiptap paste rule도 끄므로 거부된 카드 URL 때문에
+새 href를 만들어 native 저장 검증에 걸리지 않는다. 원래 HTML의 링크 및 수동 링크·카드 전환은
+유지한다. 기존 미지원 레거시/shortcode 등 본문 보호는 계속 적용된다.
+
+현재 권한·동기적 busy/composition ref·실제 EditorView 편집/조합 상태·바깥 inert를 확인한다.
+같은 clipboard event는 한 번만 삽입하며 지연 삽입을 예약하지 않는다. Undo/redo와 주변 본문을
+보존한다. 검증의 clipboard·composition은 synthetic이며 OS 클립보드/한글 IME 합격은 아니다.
+
 ## 다음 체크포인트
 
-#47은 In Progress로 유지한다. 자동 단독 URL 붙여넣기, 인증·CSRF·객체 권한이 있는 metadata 조회,
+#47은 In Progress로 유지한다. 인증·CSRF·객체 권한이 있는 metadata 조회,
 DNS/IP/실접속 pinning/redirect/이미지 SSRF 방어, 요청 한도·TTL cache·수동 재시도·썸네일·oEmbed
 및 명시적 선택 재생은 후속이다. 고객 쓰기·공개 Next 전환·G4/G5/main 전환은 이 체크포인트에 없다.

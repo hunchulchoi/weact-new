@@ -1072,3 +1072,36 @@
   Next write0/scope disabled를 확인했다. 새 preview 최초 ready503 후 재확인 ready200이었다.
 - #47은 In Progress다. 단독 URL 자동 붙여넣기·안전한 메타 조회·SSRF 방어·썸네일·재시도/
   cache·선택 재생은 후속이다. 고객 쓰기·독립 source adapter·G4/G5/main 전환은 후속이다.
+
+
+## CP71 — 단독 URL 붙여넣기·본문/입력 서식 보존 (2026-10-10)
+
+- #47/#43/#44, M10 `feat/next-cms`. CP70 정적 카드 계약에서 plain text HTTPS URL 하나를
+  빈 루트 문단에 붙여 넣으면 카드로 만든다. 제목은 canonical URL 그대로이며 조회한 기사/
+  영상 제목이 아니다. 새 외부 metadata API·썸네일·native/DB/S3 저장 계약은 없다.
+- TextSelection의 빈 커서/루트 paragraph/편집 가능/현재 권한·동기적 busy/composition ref/
+  EditorView composing·바깥 inert를 검사한다. 카드100개 및 제목300 UTF16자 경계를 지킨다.
+  HTML·파일·여러 줄·혼합 텍스트·선택·채워진 문단·중첩/표/제목·미승인 URL은 기본 paste로
+  넘기고 새로운 카드나 링크 속성을 만들지 않는다. 같은 event는 WeakSet으로 중복 삽입하지 않는다.
+- 정확한 빈 문단 하나만 [card,기존 문단]으로 바꾸는 단일 transaction을 사용한다. 앞뒤 본문,
+  가운데 정렬 등 문단 attrs와 입력 storedMarks, 다음 문단 커서·Undo/redo를 보존한다.
+  저장 중 일반 입력을 잠그지 않고 붙인 원문·dirty 상태가 실패 뒤에도 남게 한다.
+- 기존 Tiptap link paste rule이 사설 URL fallback에 자동 href를 붙여 native 저장 검증에 막히는
+  실제 EditorView RED를 확인했다. linkOnPaste:false 및 shouldAutoLink:false로 literal plain text를
+  유지했다. 기존 HTML 링크·수동 링크·카드→일반 링크는 유지한다. 기존 미지원 본문 보호도 유지한다.
+- storedMarks 회귀 RED(빈 문단 bold/italic→null)를 발견해 다음 커서 설정 뒤 원래 marks를
+  복구했다. TDD missing helper·fallback 자동 anchor·stored marks RED→GREEN. 소유 단위15+
+  실제 BlogEditor6+독립 보존/보안79 =100 추가 tests, 최종 Node24.21.0 전체69파일1,446 tests,
+  TypeScript 및 production build GREEN. 별도 읽기 리뷰와 임시 실제 에디터2 tests도 통과했다.
+- 최초 CP70 빌드의 actual browser는 card0으로 기대한 RED였다. CP71 새 빌드 첫 반복에서
+  Playwright fill('')가 기존 atom을 완전히 지우지 못한 test setup RED가 있었다. 실제 전체선택/
+  Backspace로 초기화하고 카드0을 먼저 검사하도록 바꿨다. 제품 기준을 약화하지 않았다.
+- 최종 375/1440 synthetic clipboard browser2 tests/2.826초 PASS. 각 URL2카드(YT/amp query),
+  굵게 이어쓰기·prototype 저장/재열기1회, fallback6종·기존 본문·composition literal 보존,
+  외부 요청0·오류0·overflow0을 확인했다. OS 클립보드/실제 한글 IME나 고객 HTTP 저장 검수가 아니다.
+- 기존 정적 카드/전환/삭제/재편집 및 표/기존 레거시/sticky browser4 tests/5.362초 PASS.
+  고객 정본·DB schema·S3를 변경하지 않았다. loopback preview만 CP71 빌드로 교체했고 ready200,
+  WP scope disabled·Next write0/scope disabled를 확인했다. SQL/본문/쿠키/토큰 artifact는 없다.
+- #47 In Progress 유지. 인증/CSRF/객체 권한이 있는 metadata 조회·실접속 pinning을 포함한
+  DNS/IP/redirect/이미지 SSRF 방어·TTL cache/한도·썸네일·선택 재생이 후속이다.
+  공개 Next·독립 source adapter·고객 쓰기 및 G4/G5/main 전환은 후속이다.

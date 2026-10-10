@@ -65,10 +65,13 @@ export function BlogEditor(props: BlogEditorProps) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [composing, setComposing] = useState(false);
+  const [composing, setComposingState] = useState(false);
+  const composingRef=useRef(false);
+  const setComposing=useCallback((value:boolean)=>{composingRef.current=value;setComposingState(value);},[]);
   const fileRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
+  const pasteEditableRef=useRef(false);
   const changeRef = useRef(0);
   const inserted = useRef(new Set<string>());
   const featuredTokens = useRef(new Set<string>());
@@ -93,13 +96,14 @@ export function BlogEditor(props: BlogEditorProps) {
   const canView = ops.view;
   const canEdit = ops.edit;
   const editable = canView && canEdit && document.compatibility.editable;
+  pasteEditableRef.current=editable;
   const canPublish=editable && document.status==='draft' && (document.lifecycle?document.lifecycle.publish===true:!lifecycleRequired.current && props.allowPublish===true);
   const canUnpublish=editable && document.status==='publish' && document.lifecycle?.unpublish===true;
 
   const bump = useCallback(() => { changeRef.current += 1; setDirty(true); }, []);
 
   const editor = useEditor({
-    extensions: buildExtensions(),
+    extensions: buildExtensions({canPasteLinkCard:()=>!busyRef.current && !composingRef.current && pasteEditableRef.current}),
     content: editable ? initialDocument.html : '',
     immediatelyRender: false,
     onUpdate: bump,
