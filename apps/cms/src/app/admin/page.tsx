@@ -7,37 +7,43 @@ import { EntryLogout } from '@/components/EntryLogout';
 import { selectSourceCookie } from '@/server/source-session';
 import { AnimalSource } from '@/server/animal-source';
 import {contentNavigation,type AdminQuery} from '@/server/admin-navigation';
+import {PopupSource} from '@/server/popup-source';
 export const dynamic = 'force-dynamic';
 export default async function AdminPage({searchParams}:{searchParams?:Promise<AdminQuery>}={}) {
   let loginUrl='https://weact-new.devfor.link/wp-login.php';
   let hasSourceCookie=false;
   let animalsAvailable=false;
+  let popupsAvailable=false;
   try {
     const rawCookie=(await headers()).get('cookie');
     hasSourceCookie=selectSourceCookie(rawCookie)!==null;
     const config=loadConfig();
     loginUrl=loginLocation(config.sourceOrigin,config.publicOrigin);
     const source=new WordPressSource(config.sourceOrigin);
-    const [identity,animalIdentity]=await Promise.allSettled([
+    const [identity,animalIdentity,popupIdentity]=await Promise.allSettled([
       source.authenticate(rawCookie),
       hasSourceCookie?new AnimalSource(config.sourceOrigin).authenticate(rawCookie):Promise.reject(null),
+      hasSourceCookie?new PopupSource(config.sourceOrigin).authenticate(rawCookie):Promise.reject(null),
     ]);
     animalsAvailable=animalIdentity.status==='fulfilled';
+    popupsAvailable=popupIdentity.status==='fulfilled';
     if(identity.status==='rejected')throw identity.reason;
     const session=identity.value;
+    if(popupIdentity.status==='fulfilled' && popupIdentity.value.session.actorId!==session.actorId){animalsAvailable=false;popupsAvailable=false;throw new CmsSourceError('SOURCE_UNAVAILABLE',503);}
     const workspace=await source.workspace(session);
     const navigation=contentNavigation(searchParams?await searchParams:{});
     const resource=navigation.resource?workspace.resources.find(r=>r.id===navigation.resource && r.operations.view):workspace.resources.find(r=>r.id==='stories.rescue')??workspace.resources[0];
     if(navigation.resource && !resource)throw new CmsSourceError('FORBIDDEN',403);
     const initialDocument=navigation.id && resource?await source.detail(session,resource.id,navigation.id):null;
     const initialPage=resource && !initialDocument?await source.items(session,{resource:resource.id,page:1,perPage:20,q:'',status:'all',sort:'modified_desc'}):null;
-    return <><nav aria-label="관리 업무"><a className="button" href="/admin/dashboard">대시보드</a>{animalsAvailable && <a className="button" href="/admin/animals">개체관리</a>}</nav><AuthenticatedWorkspace actorLabel={workspace.actor.label} resources={workspace.resources} initialResourceId={resource?.id??null} initialPage={initialPage} {...(initialDocument?{initialDocument}:{})}/></>;
+    return <><nav aria-label="관리 업무"><a className="button" href="/admin/dashboard">대시보드</a>{animalsAvailable && <a className="button" href="/admin/animals">개체관리</a>}{popupsAvailable && <a className="button" href="/admin/popups">팝업 관리</a>}</nav><AuthenticatedWorkspace actorLabel={workspace.actor.label} resources={workspace.resources} initialResourceId={resource?.id??null} initialPage={initialPage} {...(initialDocument?{initialDocument}:{})}/></>;
   } catch(error) {
     const message=error instanceof CmsSourceError?error.message:'기존 자료 연결을 확인해 주세요.';
     return <main id="main" className="entry"><img className="entry-logo" src="/brand/weact-logo.svg" width="149" height="81" alt="위액트"/>
       <h1>관리자 로그인</h1><p role="status">{message}</p><p>기존 위액트 관리자 계정으로 로그인해 업무를 시작합니다.</p>
       <a className="button" href={loginUrl}>관리자 계정으로 로그인</a>
       {animalsAvailable && <p><a className="button" href="/admin/animals">개체관리</a></p>}
+      {popupsAvailable && <p><a className="button" href="/admin/popups">팝업 관리</a></p>}
       {hasSourceCookie && <EntryLogout/>}
     </main>;
   }

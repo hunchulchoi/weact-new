@@ -3,6 +3,7 @@ import {render,screen} from '@testing-library/react';
 import AdminPage from '../src/app/admin/page';
 import {CmsSourceError} from '../src/server/wordpress-source';
 const holder=vi.hoisted(()=>({headers:vi.fn(),authenticate:vi.fn(),workspace:vi.fn(),items:vi.fn()}));
+vi.mock('../src/server/popup-source',()=>({PopupSource:class{async authenticate(){throw new Error('No popup authority in this fixture');}}}));
 vi.mock('next/headers',()=>({headers:holder.headers}));
 vi.mock('../src/server/animal-source',()=>({AnimalSource:class {async authenticate(){throw new Error('No domain authority in this fixture');}}}));
 vi.mock('../src/server/config',()=>({loadConfig:()=>({sourceOrigin:'https://weact-new.devfor.link',publicOrigin:'https://weact-new.devfor.link'})}));

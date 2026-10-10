@@ -418,3 +418,15 @@ native 별도 grant·소유 fixture와 BFF 로컬 gate가 모두 허용한 상�
 마지막 fresh native 상세와 전체 DTO가 같아야 성공을 반환한다. private/no-store/Vary:Cookie/nosniff,
 서버 전용 nonce/cookie, Origin·Sec-Fetch-Site 검사와 안전한400/401/403/404/409/503 오류를 적용한다.
 실제 고객 쓰기는 disabled다. [구현과 검증의 범위](next-cms-animal-name.md)를 따른다.
+
+
+## CP87 팝업 관리 API
+
+- `/admin/popups`는 독립 팝업 관리 메뉴다. 기존 공지사항 게시글과 다른 대상이며 `/admin` 로그인 반환에서 현재 팝업 권한이 있는 계정에 진입 링크를 표시한다.
+- GET `/api/cms/popups` → native GET `/wp-json/weact/v1/next-cms/popups`: 쿼리 없음, `{items,operations:{view,create,edit,stop},asOf}`. 최대20개이며 브라우저에는 내부 actor/run/ledger/nonce를 보내지 않는다.
+- POST `/api/cms/popups/save` → native POST `/wp-json/weact/v1/next-cms/popups/save`: 쿼리 없음, 정확한 `{id,version,mutationId,title,message,startsAt,endsAt,buttonLabel,buttonUrl,publication}` UTF-8 JSON32768bytes. 생성의 id/version은 둘 다 null, 수정은 UUID4/양의 safe integer다.
+- 성공은 `{id,version,title,message,startsAt,endsAt,buttonLabel,buttonUrl,publication,updatedAt}`이며 생성 id는 mutationId, version1, 수정은 version+1이다. 현재 결과만 동일 요청으로 재생하고 충돌409에서 입력을 보존한다.
+- 제목120/문구4000 Unicode scalar, 기간은 UTC seconds ISO·최대366일·종료 미포함, 표시/입력은 한국시간이다. 사용 상태는 시작·종료가 모두 필요하다. 버튼 이름40자와 ASCII HTTPS/사이트 상대URL2000bytes는 함께 입력하며 URL을 그대로 보존한다.
+- bootstrap `weact_popup_session`과 중앙 메뉴 policy, 별도 소유 fixture grant/marker/만료를 사용한다. 중단은 수정 권한이다. 고객 쓰기 gate는 disabled를 유지하며 저장 검증은 소유 테스트 collection에 한정한다.
+- BFF는 Origin/Sec-Fetch-Site·비공개 no-store/Vary:Cookie/nosniff, 메서드405/HEAD 빈 본문, 전송별 전체5초 제한, 응답1,638,400bytes 제한을 적용한다. 저장 후 현재 native 목록·작업 권한·전체 레코드를 다시 확인한다. 브라우저 작업은 전체45초/2MiB로 제한한다.
+- 현재 단계는 관리 화면·저장 계약 구현이다. 고객 팝업 정본 이관·공개 사이트 자동 노출 완료를 의미하지 않는다. [구현 계획과 남은 범위](next-cms-popup-plan.md)를 따른다.

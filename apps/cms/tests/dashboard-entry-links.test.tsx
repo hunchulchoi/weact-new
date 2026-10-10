@@ -4,6 +4,7 @@ import AnimalPage from '../src/app/admin/animals/page';
 import AdminPage from '../src/app/admin/page';
 import {EMPTY_ANIMAL_FILTERS} from '../src/contracts/domain-animals';
 const h=vi.hoisted(()=>({headers:vi.fn(),animalAuth:vi.fn(),list:vi.fn(),cmsAuth:vi.fn(),workspace:vi.fn(),items:vi.fn(),detail:vi.fn()}));
+vi.mock('../src/server/popup-source',()=>({PopupSource:class{async authenticate(){throw new Error('No popup authority in this fixture');}}}));
 vi.mock('next/headers',()=>({headers:h.headers}));
 vi.mock('../src/server/config',()=>({loadConfig:()=>({sourceOrigin:'https://weact-new.devfor.link',publicOrigin:'https://weact-new.devfor.link'})}));
 vi.mock('../src/server/animal-source',()=>({AnimalSource:class{authenticate=h.animalAuth;list=h.list;}}));

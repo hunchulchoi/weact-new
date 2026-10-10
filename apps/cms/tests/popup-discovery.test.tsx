@@ -1,0 +1,17 @@
+import {beforeEach,describe,it,expect,vi} from 'vitest';
+import {render,screen} from '@testing-library/react';
+import AdminPage from '../src/app/admin/page';
+import {CmsSourceError} from '../src/server/wordpress-source';
+const h=vi.hoisted(()=>({popup:vi.fn(),animal:vi.fn(),cms:vi.fn(),headers:vi.fn()}));
+vi.mock('next/headers',()=>({headers:h.headers}));
+vi.mock('../src/server/config',()=>({loadConfig:()=>({sourceOrigin:'https://weact-new.devfor.link',publicOrigin:'https://weact-new.devfor.link'})}));
+vi.mock('../src/server/popup-source',()=>({PopupSource:class{authenticate=h.popup;}}));
+vi.mock('../src/server/animal-source',()=>({AnimalSource:class{authenticate=h.animal;}}));
+vi.mock('../src/server/wordpress-source',async original=>({...await original<typeof import('../src/server/wordpress-source')>(),WordPressSource:class{authenticate=h.cms;}}));
+beforeEach(()=>{vi.clearAllMocks();h.headers.mockResolvedValue(new Headers({cookie:'wordpress_logged_in_'+'a'.repeat(32)+'=private-cookie'}));h.cms.mockRejectedValue(new CmsSourceError('FORBIDDEN',403));h.animal.mockRejectedValue(new CmsSourceError('FORBIDDEN',403));h.popup.mockResolvedValue({session:{actorId:9,cookie:'private-cookie',restNonce:'private-nonce'},actorLabel:'팝업 담당자'});});
+describe('independent popup menu discovery',()=>{
+ it('offers the popup-only actor a permitted menu from the native login return',async()=>{render(await AdminPage());expect(screen.getByRole('link',{name:'팝업 관리'}).getAttribute('href')).toBe('/admin/popups');expect(screen.queryByRole('link',{name:'개체관리'})).toBeNull();expect(document.body.innerHTML).not.toMatch(/private-cookie|private-nonce/);});
+ it('hides the popup entry when popup native authority is denied',async()=>{h.popup.mockRejectedValueOnce(new CmsSourceError('FORBIDDEN',403));render(await AdminPage());expect(screen.queryByRole('link',{name:'팝업 관리'})).toBeNull();});
+ it('hides sibling menus when successful session authorities disagree',async()=>{h.cms.mockResolvedValueOnce({actorId:10});render(await AdminPage());expect(screen.queryByRole('link',{name:'팝업 관리'})).toBeNull();});
+ it('does not probe anonymous popup authority',async()=>{h.headers.mockResolvedValueOnce(new Headers());render(await AdminPage());expect(h.popup).not.toHaveBeenCalled();expect(screen.queryByRole('link',{name:'팝업 관리'})).toBeNull();});
+});

@@ -116,6 +116,11 @@ final class CmsBridge
     private static function allowed(string $resource,string $operation='view'): bool
     {
         if(!isset(self::catalog()[$resource]))return false;
+        return self::policyAllows($resource,$operation);
+    }
+    /** Shared policy predicate. Management menus never enter the content catalog. */
+    private static function policyAllows(string $resource,string $operation): bool
+    {
         $user=get_userdata(get_current_user_id());if(!$user instanceof \WP_User)return false;
         $raw=get_user_meta($user->ID,'_weact_client_permissions',true);
         if(in_array('weact_client',(array)$user->roles,true) || $raw!=='')
@@ -123,6 +128,21 @@ final class CmsBridge
                 && is_array($raw['resources'][$resource]??null) && ($raw['resources'][$resource]['view']??null)===true
                 && ($operation==='view' || ($raw['resources'][$resource][$operation]??null)===true);
         return user_can($user,'edit_weact_contents');
+    }
+    public static function managementSession(string $resource): array|\WP_Error
+    {
+        if($resource!=='popups')return self::error('FORBIDDEN',403);
+        $actor=get_current_user_id();if($actor>0){clean_user_cache($actor);wp_cache_delete($actor,'user_meta');}wp_set_current_user(0);
+        $session=CmsLogout::session();if($session instanceof \WP_Error)return$session;
+        $actor=$session['actor']['id'];clean_user_cache($actor);wp_cache_delete($actor,'user_meta');wp_set_current_user(0);wp_set_current_user($actor);
+        $user=get_userdata($actor);if(!$user instanceof \WP_User || get_user_meta($actor,'_weact_client_disabled',true)==='1')return self::error('AUTH_REQUIRED',401);
+        if(!user_can($user,'read') || !self::policyAllows($resource,'view'))return self::error('FORBIDDEN',403);return$session;
+    }
+    public static function managementPermission(string $resource,string $operation='view'): true|\WP_Error
+    {
+        if($resource!=='popups' || !in_array($operation,['view','create','edit','stop'],true))return self::error('FORBIDDEN',403);
+        $session=self::managementSession($resource);if($session instanceof \WP_Error)return$session;
+        return self::policyAllows($resource,$operation==='stop'?'edit':$operation)?true:self::error('FORBIDDEN',403);
     }
     public static function creationPermission(string $resource): true|\WP_Error
     {
