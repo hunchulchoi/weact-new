@@ -83,6 +83,7 @@ Plane 기록과 issue 정리는 Devin에게 위임하며 broad issue를 이번 �
 
 ## 다음 범위
 
+[이름 수정 계획](next-cms-animal-name-plan.md)과 [CP84 SQL 실패 보완](next-cms-repository-query-failures.md)에 이어
 개체 편집은 별도 UUID 소유 fixture에서 atomic write·버전·재시도 receipt·온라인 권한 회수를
 먼저 검증해야 한다. 기존 Repository beforeCommit만으로 UUID replay를 구현할 수 없으며,
 현재 고객 쓰기는 disabled다. 홈·후원 관리, 로그인/복구/패스키·위임, 고객 corpus 전수 및

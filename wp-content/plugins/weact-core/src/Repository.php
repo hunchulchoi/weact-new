@@ -16,6 +16,9 @@ final class Repository
     public function get(string $uuid, bool $lock=false): ?array
     {
         $row=$this->db->get_row($this->db->prepare("SELECT a.*,s.code species_code FROM {$this->prefix}animals a JOIN {$this->prefix}species s ON s.id=a.species_id WHERE a.public_id=%s".($lock?' FOR UPDATE':''),$uuid),ARRAY_A);
+        if ($lock && ($this->queryFailed() || ($row!==null && (!is_array($row) || $row===[])))) {
+            throw new \RuntimeException('Locked animal query failed');
+        }
         if (!$row) { return null; }
         foreach (['id','species_id','version','age_observed_months'] as $key) {
             if ($row[$key]!==null) { $row[$key]=(int)$row[$key]; }
@@ -82,9 +85,14 @@ final class Repository
             }
             if (!is_string($data['slug']) || !preg_match('/^[a-z0-9][a-z0-9-]{0,190}$/D',$data['slug'])) { throw new \DomainException('Invalid slug'); }
             $species=$this->db->get_var($this->db->prepare("SELECT id FROM {$this->prefix}species WHERE code=%s AND active=1",$data['species_code']));
+            if ($this->queryFailed()) { throw new \RuntimeException('Species query failed'); }
             if (!$species) { throw new \DomainException('Unknown species'); }
             if ($old && $data['publication_status']==='published') {
-                $unsafe=(int)$this->db->get_var($this->db->prepare("SELECT COUNT(*) FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id WHERE am.animal_id=%d AND (m.processing_status<>'ready' OR m.rights_status NOT IN ('authorized','self_created') OR m.deleted_at IS NOT NULL OR (SELECT COUNT(*) FROM {$this->prefix}media_variants v WHERE v.asset_id=m.id AND v.version=m.asset_version)<>4)",$old['id']));
+                $unsafe=$this->db->get_var($this->db->prepare("SELECT COUNT(*) FROM {$this->prefix}animal_media am JOIN {$this->prefix}media_assets m ON m.id=am.asset_id WHERE am.animal_id=%d AND (m.processing_status<>'ready' OR m.rights_status NOT IN ('authorized','self_created') OR m.deleted_at IS NOT NULL OR (SELECT COUNT(*) FROM {$this->prefix}media_variants v WHERE v.asset_id=m.id AND v.version=m.asset_version)<>4)",$old['id']));
+                if ($this->queryFailed() || (!is_int($unsafe) && (!is_string($unsafe) || !preg_match('/^(?:0|[1-9][0-9]*)$/D',$unsafe)))
+                    || filter_var($unsafe,FILTER_VALIDATE_INT)===false || (int)$unsafe<0) {
+                    throw new \RuntimeException('Gallery safety query failed');
+                }
                 if ($unsafe>0) { throw new \DomainException('Gallery must finish processing and rights review before publishing'); }
             }
             $stored=$data; $stored['is_hall_of_fame']=(int)$stored['is_hall_of_fame']; unset($stored['species_code']); $stored['species_id']=(int)$species;
@@ -100,7 +108,7 @@ final class Repository
             }
             foreach ($events as $event) { $this->check($this->db->insert($this->prefix.'animal_state_events',array_replace($event,['animal_id'=>$id,'actor_ref'=>$actor]))); }
             $result=$this->get($uuid);
-            if($result===null || !empty($this->db->last_error)){throw new \RuntimeException('Saved record query failed');}
+            if($result===null || $this->queryFailed()){throw new \RuntimeException('Saved record query failed');}
             if($beforeCommit!==null){$beforeCommit($result);}
             $this->check($this->db->query('COMMIT'));
             return $result;
@@ -109,6 +117,11 @@ final class Repository
     private function check($result): void
     {
         if ($result===false) { throw new \RuntimeException('Database operation failed'); }
+    }
+    private function queryFailed(): bool
+    {
+        // wpdb uses an empty string; existing test adapters also use null.
+        return ($this->db->last_error??'')!=='';
     }
     public function publicAnimal(array $row,bool $includeDetails=true): array
     {
