@@ -3,6 +3,10 @@
 FROM wordpress@sha256:6fcaca608dd4c2acb910e32cf415d96dddbd52de7b53a4eae16287f52b933309
 # wordpress 7.1.3 php8.2-fpm
 
+# Independent SELECT-only search tools use PDO, without WordPress bootstrap.
+# Match the already-qualified isolated source tool; configuration remains runtime-only.
+RUN docker-php-ext-install pdo_mysql
+
 # Official free Relevanssi, pinned independently of mutable plugin update feeds.
 # The installer verifies archive paths/types before extraction; runtime sync copies it to wp-content.
 # Keep this layer independent of application, schema, theme and PHP settings edits.
