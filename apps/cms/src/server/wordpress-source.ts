@@ -31,13 +31,13 @@ export class WordPressSource {
     const config = loadConfig({ ...process.env, WEACT_API_BASE_URL: origin });
     this.origin = config.sourceOrigin;this.writesEnabled=config.writesEnabled;
   }
-  private async request(path: string, session?: ValidatedSourceSession, bootstrapCookie?: string, input?: unknown): Promise<unknown> {
+  private async request(path: string, session?: ValidatedSourceSession, bootstrapCookie?: string, input?: unknown, bootstrapAction: 'weact_cms_session' | 'weact_cms_logout_session' = 'weact_cms_session'): Promise<unknown> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (bootstrapCookie) headers.Cookie = bootstrapCookie;
     if (session) { headers.Cookie = session.cookie; headers['X-WP-Nonce'] = session.restNonce; }
     if (input !== undefined) headers['Content-Type'] = 'application/json';
     try {
-      const response = await this.fetcher(this.origin + (bootstrapCookie ? '/wp-admin/admin-post.php?action=weact_cms_session' : '/wp-json/' + path), {
+      const response = await this.fetcher(this.origin + (bootstrapCookie ? '/wp-admin/admin-post.php?action=' + bootstrapAction : '/wp-json/' + path), {
         method: input === undefined ? 'GET' : 'POST', body: input === undefined ? undefined : JSON.stringify(input), headers, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000),
       });
       if (session || bootstrapCookie) {
@@ -67,9 +67,12 @@ export class WordPressSource {
     return { available: true, source: 'wordpress', writesEnabled: false };
   }
   async authenticate(header: string | null): Promise<ValidatedSourceSession> {
+    return this.authenticateUsing(header,'weact_cms_session');
+  }
+  private async authenticateUsing(header: string | null, action: 'weact_cms_session' | 'weact_cms_logout_session'): Promise<ValidatedSourceSession> {
     const cookie = selectSourceCookie(header);
     if (!cookie) throw new CmsSourceError('AUTH_REQUIRED', 401);
-    const response = await this.request('', undefined, cookie);
+    const response = await this.request('', undefined, cookie, undefined, action);
     try {
       const data = record(response);
       const actor = actorValue(data.actor);
@@ -77,6 +80,16 @@ export class WordPressSource {
         || (data.expiresAt as number) <= Date.now() || (data.expiresAt as number) > Date.now() + 365 * 86400000) throw new Error();
       return Object.freeze({ actorId: actor.id, cookie, restNonce: data.restNonce, expiresAt: data.expiresAt as number });
     } catch { throw new CmsSourceError('SOURCE_UNAVAILABLE', 503); }
+  }
+  /** End only the signed native session, even after content rights were revoked. */
+  async logout(header: string | null): Promise<{loggedOut:true}> {
+    const session=await this.authenticateUsing(header,'weact_cms_logout_session');
+    const response=await this.request('weact/v1/next-cms/logout',session,undefined,{});
+    try {
+      const value=record(response);
+      if(Object.keys(value).length!==1 || value.loggedOut!==true)throw new Error();
+      return {loggedOut:true};
+    }catch {throw new CmsSourceError('SOURCE_UNAVAILABLE',503);}
   }
   private requireSession(session: ValidatedSourceSession | null): asserts session is ValidatedSourceSession {
     if (!session || !Number.isSafeInteger(session.actorId) || session.actorId < 1 || session.expiresAt <= Date.now()

@@ -1,6 +1,6 @@
 # Next CMS 인증과 읽기 권한
 
-Plane M10 #53/#57 · `feat/next-cms` · CP58/CP77
+Plane M10 #53/#57 · `feat/next-cms` · CP58/CP77/CP80
 
 ## 계정과 세션
 
@@ -38,12 +38,17 @@ WordPress 관리자 역할을 Next 개발자 역할로 승격하지 않는다. �
 ## 기존 관리자 화면과 연결
 
 `AdminChrome::bounceHome`은 클라이언트를 개체관리로 이동시킨다. 브리지 활성 상태의
-정확한 `admin-post.php` + GET + `action=weact_cms_session`만 이 이동의 예외다.
+정확한 `admin-post.php` + GET + `action=weact_cms_session` 또는
+`action=weact_cms_logout_session`만 이 이동의 예외다.
 다른 admin-post 작업과 POST는 기존 동작을 유지한다.
 
 로그인 복귀 주소는 `https://weact-new.devfor.link/admin`만 기본 허용한다.
 로컬 staging의 WP_HOME이 localhost/127.0.0.1:18080인 경우 해당 호스트의 Next18081/admin 및18082/admin도 허용한다.
 Next 로그인 링크는 내부 Docker 원천 주소와 독립된 공개 주소로 만든다.
+
+CP80의 [현재 세션 로그아웃](next-cms-logout.md)은 별도 native 세션 bootstrap을 사용한다.
+유효한 세션은 콘텐츠 view 철회·계정 비활성화 후에도 본인 토큰 하나만 종료할 수 있다.
+콘텐츠 쓰기 gate를 열지 않으며 서버 nonce와 쿠키 값은 브라우저에 전달하지 않는다.
 
 ## 현재 배포 범위
 

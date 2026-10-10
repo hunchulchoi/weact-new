@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require __DIR__.'/../../wp-content/plugins/weact-core/src/Policy.php';
 require __DIR__.'/../../wp-content/plugins/weact-core/src/Repository.php';
 $db = new stdClass();
 $db->prefix = 'test_wp_';

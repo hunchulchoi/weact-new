@@ -26,8 +26,13 @@ export function WorkspaceShell({
   onSelect,
   actorLabel,
   onLogout,
+  logoutPending=false,
+  logoutBlocked=false,
+  logoutError=null,
+  onCompositionStartCapture,
+  onCompositionEndCapture,
   children,
-}: WorkspaceShellProps) {
+}: WorkspaceShellProps & {logoutPending?:boolean;logoutBlocked?:boolean;logoutError?:string|null;onCompositionStartCapture?:()=>void;onCompositionEndCapture?:()=>void}) {
   const groups = groupResources(resources);
   return (
     <div className="weact-workspace">
@@ -38,11 +43,13 @@ export function WorkspaceShell({
         <div className="weact-workspace__actor">
           <span>{actorLabel}</span>
           {onLogout ? (
-            <button type="button" className="weact-workspace__logout" onClick={onLogout}>
-              로그아웃
+            <button type="button" className="weact-workspace__logout" disabled={logoutPending || logoutBlocked} aria-describedby={logoutPending?'workspace-logout-status':undefined} title={logoutBlocked?'진행 중인 작업이 끝난 뒤 로그아웃할 수 있습니다.':undefined} onClick={onLogout}>
+              {logoutPending?'로그아웃 중…':'로그아웃'}
             </button>
           ) : null}
         </div>
+        {logoutPending && <p id="workspace-logout-status" role="status" aria-label="로그아웃 상태">로그아웃하는 중입니다…</p>}
+        {logoutError && <p role="alert">{logoutError}</p>}
         <nav className="weact-workspace__nav" aria-label="업무 메뉴">
           {groups.map(({ group, items }) => (
             <div key={group}>
@@ -56,6 +63,7 @@ export function WorkspaceShell({
                         type="button"
                         className="weact-workspace__nav-btn"
                         aria-current={selected ? 'page' : undefined}
+                        disabled={logoutPending}
                         onClick={() => onSelect(item.id)}
                       >
                         {item.label}
@@ -68,7 +76,7 @@ export function WorkspaceShell({
           ))}
         </nav>
       </aside>
-      <main id="main" className="weact-workspace__main">{children}</main>
+      <main id="main" className="weact-workspace__main" inert={logoutPending} onCompositionStartCapture={onCompositionStartCapture} onCompositionEndCapture={onCompositionEndCapture}>{children}</main>
     </div>
   );
 }

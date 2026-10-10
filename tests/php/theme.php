@@ -1,13 +1,21 @@
 <?php
 declare(strict_types=1);
+// This standalone render represents an anonymous public visitor; WordPress
+// provides these native functions when the actual theme runs.
+function is_user_logged_in(): bool { return false; }
+function current_user_can(string $capability,...$args): bool { return false; }
 $root = __DIR__.'/../../wp-content/themes/weact';
 $config = ['view'=>'home','asset_url'=>'/theme/assets','home_url'=>'/','api_url'=>'/api/animals',
-           'is_demo'=>true,'animal'=>null,'intro'=>null];
+           'is_demo'=>true,'animal'=>null,'intro'=>null,
+           'hero_image'=>['src'=>'/theme/assets/test-hero.webp','alt'=>'합성 이미지','width'=>1200,'height'=>800]];
 ob_start();
 require $root.'/template.php';
 $html = ob_get_clean();
 foreach (['lang="ko"','href="#main"','<h1','합성 이미지','입양하기','후원하기'] as $text) {
     if (!str_contains($html,$text)) { throw new RuntimeException('Missing home UI: '.$text); }
+}
+foreach (['class="hero-image"','src="/theme/assets/test-hero.webp"','width="1200" height="800"'] as $text) {
+    if (!str_contains($html,$text)) { throw new RuntimeException('Missing configured hero image: '.$text); }
 }
 $config['view']='adopt';
 ob_start(); require $root.'/template.php'; $html=ob_get_clean();

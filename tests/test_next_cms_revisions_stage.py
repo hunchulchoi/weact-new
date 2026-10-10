@@ -40,10 +40,10 @@ def _revision_inspect(kind, name):
     return rows[0]
 
 
-def assert_owned_http_stack(base, run, inspector=None):
+def assert_owned_http_stack(base, run, inspector=None, *, write_gate='fixture'):
     """Fail before any fixture setup unless exact root-owned CP77 HTTP stack."""
     try:
-        if base != 'http://127.0.0.1:18082':
+        if base != 'http://127.0.0.1:18082' or write_gate not in ('fixture', 'disabled'):
             raise ValueError()
         _revision_uuid(run)
         inspect = inspector or _revision_inspect
@@ -53,8 +53,8 @@ def assert_owned_http_stack(base, run, inspector=None):
         if network.get('Name') != names['network'] or any(network.get('Labels', {}).get(key) != value for key, value in required_labels.items()):
             raise ValueError()
         gates = {
-            'next': {'WEACT_CMS_WRITE_SCOPE': 'fixture', 'WEACT_CMS_WRITE_ENABLED': '1', 'WEACT_CMS_PROTOTYPE_ENABLED': '0', 'WEACT_CMS_ALLOW_STAGE_HTTP': '1', 'WEACT_CMS_PUBLIC_ORIGIN': base, 'WEACT_API_BASE_URL': 'http://weact-new-nginx-1'},
-            'wordpress': {'WEACT_NEXT_CMS_WRITE_SCOPE': 'fixture', 'WEACT_NEXT_CMS_BRIDGE_ENABLED': '1', 'WEACT_WORKER_ENABLED': '0', 'WEACT_DATA_SCOPE': 'weact-new', 'WORDPRESS_TABLE_PREFIX': 'weactnew_', 'WP_ENVIRONMENT_TYPE': 'staging'},
+            'next': {'WEACT_CMS_WRITE_SCOPE': write_gate, 'WEACT_CMS_WRITE_ENABLED': '1' if write_gate=='fixture' else '0', 'WEACT_CMS_PROTOTYPE_ENABLED': '0', 'WEACT_CMS_ALLOW_STAGE_HTTP': '1', 'WEACT_CMS_PUBLIC_ORIGIN': base, 'WEACT_API_BASE_URL': 'http://weact-new-nginx-1'},
+            'wordpress': {'WEACT_NEXT_CMS_WRITE_SCOPE': write_gate, 'WEACT_NEXT_CMS_BRIDGE_ENABLED': '1', 'WEACT_WORKER_ENABLED': '0', 'WEACT_DATA_SCOPE': 'weact-new', 'WORDPRESS_TABLE_PREFIX': 'weactnew_', 'WP_ENVIRONMENT_TYPE': 'staging'},
             'nginx': {},
         }
         for role in ('next', 'wordpress', 'nginx'):

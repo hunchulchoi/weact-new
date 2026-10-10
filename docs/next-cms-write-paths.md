@@ -1,10 +1,14 @@
-# Next CMS 저장 경로 — CP56–79
+# Next CMS 저장 경로 — CP56–80
 
 기준: `feat/next-cms`, 2026-10-10. 관련 Plane: WK158999-53 / 54 / 57 / 58 / 62.
 
 ## 적용 범위
 
 현재 실제 자료는 읽기 전용이다. `CmsMutation`의 저장은 stage에서 별도로 만든 본인 fixture에 한정한다.
+
+CP80의 [현재 세션 로그아웃](next-cms-logout.md)은 native 인증 작업으로 별도 처리한다.
+콘텐츠 disabled gate를 유지하면서 현재 토큰만 폐기하며, 계정의 콘텐츠 권한이나
+고객 자료·미디어를 변경하지 않는다.
 
 - `WEACT_NEXT_CMS_BRIDGE_ENABLED=1`, `WEACT_NEXT_CMS_WRITE_SCOPE=fixture`
 - 환경 `staging`, 데이터 범위 `weact-new`, 테이블 접두사 `weactnew_`

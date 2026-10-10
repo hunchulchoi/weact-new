@@ -146,7 +146,9 @@ def label_options(run):
     return [part for key, value in labels(run).items() for part in ('--label', key + '=' + value)]
 
 
-def start(client, run, root=ROOT):
+def start(client, run, root=ROOT, *, next_image=IMAGES['next'], write_gate='fixture'):
+    if next_image not in ('weact-next-cms-cp76', 'weact-next-cms-cp80') or write_gate not in ('fixture', 'disabled'):
+        raise StackError('Temporary HTTP stack image or gate rejected')
     names = run_names(run)
     for kind, name in names.items():
         if client.inspect('network' if kind == 'network' else 'container', name) is not None:
@@ -156,11 +158,12 @@ def start(client, run, root=ROOT):
     except OSError:
         raise StackError('Temporary HTTP stack loopback port unavailable') from None
     specs = {kind: clone_spec(kind, client.inspect('container', 'weact-stage-' + kind + '-1'), root) for kind in ('wordpress', 'nginx')}
+    specs['wordpress']['env']['WEACT_NEXT_CMS_WRITE_SCOPE'] = write_gate
     try: config_text = (root / 'docker/nginx/default.conf').read_text()
     except OSError: raise StackError('Reviewed nginx upstream unavailable') from None
     if re.findall(r'fastcgi_pass\s+([^;]+);', config_text) != ['wordpress:9000']:
         raise StackError('Reviewed nginx upstream invalid')
-    if client.inspect('image', IMAGES['next']) is None: raise StackError('Current reviewed Next image unavailable')
+    if client.inspect('image', next_image) is None: raise StackError('Current reviewed Next image unavailable')
     created = []
     try:
         network_id = client.call(['network', 'create', *label_options(run), names['network']]); created.append(('network', names['network']))
@@ -171,10 +174,10 @@ def start(client, run, root=ROOT):
             for mount in spec['mounts']: options.extend(['--mount', mount])
             container_ids[kind] = client.create(kind, options, spec['env'], spec['image'], spec['cmd']); created.append(('container', names[kind]))
             client.call(['start', names[kind]])
-        env = {'WEACT_API_BASE_URL': 'http://weact-new-nginx-1', 'WEACT_CMS_ALLOW_STAGE_HTTP': '1', 'WEACT_CMS_PUBLIC_ORIGIN': 'http://127.0.0.1:18082', 'WEACT_CMS_PROTOTYPE_ENABLED': '0', 'WEACT_CMS_WRITE_ENABLED': '1', 'WEACT_CMS_WRITE_SCOPE': 'fixture'}
-        container_ids['next'] = client.create('next', ['--name', names['next'], '--network', names['network'], '--publish', '127.0.0.1:18082:3000', *label_options(run)], env, IMAGES['next'], [])
+        env = {'WEACT_API_BASE_URL': 'http://weact-new-nginx-1', 'WEACT_CMS_ALLOW_STAGE_HTTP': '1', 'WEACT_CMS_PUBLIC_ORIGIN': 'http://127.0.0.1:18082', 'WEACT_CMS_PROTOTYPE_ENABLED': '0', 'WEACT_CMS_WRITE_ENABLED': '1' if write_gate=='fixture' else '0', 'WEACT_CMS_WRITE_SCOPE': write_gate}
+        container_ids['next'] = client.create('next', ['--name', names['next'], '--network', names['network'], '--publish', '127.0.0.1:18082:3000', *label_options(run)], env, next_image, [])
         created.append(('container', names['next'])); client.call(['start', names['next']])
-        return {'run': run, 'names': names, 'containers': container_ids, 'network': network_id, 'origin': 'http://127.0.0.1:18082', 'wordpressGate': 'fixture', 'nextGate': 'fixture', 'liveGateChanged': False, 'sharedMountsReadOnly': True, 'databaseOrStorageCreated': False}
+        return {'run': run, 'names': names, 'containers': container_ids, 'network': network_id, 'origin': 'http://127.0.0.1:18082', 'wordpressGate': write_gate, 'nextGate': write_gate, 'liveGateChanged': False, 'sharedMountsReadOnly': True, 'databaseOrStorageCreated': False}
     except Exception:
         # Start has not handed ownership to a fixture yet. Remove only resources
         # successfully created here, after rechecking immutable ownership labels.
@@ -208,10 +211,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('mode', choices=('start', 'stop'))
     parser.add_argument('--run', required=True)
+    parser.add_argument('--next-image', choices=('weact-next-cms-cp76', 'weact-next-cms-cp80'), default=IMAGES['next'])
+    parser.add_argument('--write-gate', choices=('fixture', 'disabled'), default='fixture')
     args = parser.parse_args()
     try:
         authorize(os.environ)
-        result = start(Docker(), args.run) if args.mode == 'start' else stop(Docker(), args.run, fixtures_cleaned=os.environ.get('WEACT_NEXT_CMS_HTTP_FIXTURE_CLEANED') == '1')
+        result = start(Docker(), args.run, next_image=args.next_image, write_gate=args.write_gate) if args.mode == 'start' else stop(Docker(), args.run, fixtures_cleaned=os.environ.get('WEACT_NEXT_CMS_HTTP_FIXTURE_CLEANED') == '1')
         print(json.dumps(result, sort_keys=True)); return 0
     except StackError as error:
         print(str(error), file=sys.stderr); return 1
