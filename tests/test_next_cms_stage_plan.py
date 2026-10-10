@@ -116,6 +116,7 @@ class NextCmsStagePlanTests(unittest.TestCase):
 
     def test_rejects_open_write_gates_and_preserves_closed_gates(self):
         for name, values in {'WEACT_CMS_WRITE_ENABLED': ['1', 'true', '', '01'],
+                             'WEACT_NEXT_CMS_WRITE_ENABLED': ['1', 'true', '', '01'],
                              'WEACT_CMS_WRITE_SCOPE': ['fixture', '', 'customer'],
                              'WEACT_NEXT_CMS_WRITE_SCOPE': ['fixture', '', 'customer']}.items():
             for value in values:

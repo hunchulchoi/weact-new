@@ -61,7 +61,7 @@ def environment(value):
         size += len(name.encode('utf-8')) + len(item.encode('utf-8'))
         if size > MAX_ENV_BYTES:
             invalid()
-        if name == 'WEACT_CMS_WRITE_ENABLED' and item != '0':
+        if name in ('WEACT_CMS_WRITE_ENABLED', 'WEACT_NEXT_CMS_WRITE_ENABLED') and item != '0':
             invalid()
         if name in ('WEACT_CMS_WRITE_SCOPE', 'WEACT_NEXT_CMS_WRITE_SCOPE') and item != 'disabled':
             invalid()
