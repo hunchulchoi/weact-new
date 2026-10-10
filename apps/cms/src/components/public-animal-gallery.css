@@ -7,3 +7,7 @@
 .weact-animal-gallery button:focus-visible{outline:3px solid #146d63;outline-offset:3px;}
 .weact-animal-gallery button:disabled{opacity:.5;cursor:default;}
 @media(max-width:500px){.weact-animal-gallery{max-width:100%;}.weact-animal-gallery__navigation button{flex:1 1 140px;min-width:0;white-space:normal;}}
+
+.weact-animal-gallery__recovery{margin:0 0 12px;}
+.weact-animal-gallery__recovery a{display:inline-flex;align-items:center;box-sizing:border-box;min-height:44px;max-width:100%;padding-block:8px;color:#146d63;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;}
+.weact-animal-gallery__recovery a:focus-visible{outline:3px solid #146d63;outline-offset:3px;}

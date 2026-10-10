@@ -9,13 +9,15 @@ function valid(value:unknown):value is PublicAnimalGalleryMetadata{
  return value.photos.every((photo,position)=>exact(photo,['position','alt','width','height'])&&photo.position===position&&!Object.is(photo.position,-0)&&typeof photo.alt==='string'&&photo.alt.isWellFormed()&&[...photo.alt].length<=500&&new TextEncoder().encode(photo.alt).byteLength<=2000&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(photo.alt)&&typeof photo.width==='number'&&Number.isSafeInteger(photo.width)&&photo.width>=1&&photo.width<=640&&typeof photo.height==='number'&&Number.isSafeInteger(photo.height)&&photo.height>=1&&photo.height<=16384&&photo.width*photo.height<=40000000);
 }
 function Gallery({metadata}:{metadata:PublicAnimalGalleryMetadata}){
- const [position,setPosition]=useState(0),photo=metadata.photos[position]!;
+ const [position,setPosition]=useState(0),[failedPosition,setFailedPosition]=useState<number|null>(null),photo=metadata.photos[position]!;
+ const select=(next:number)=>{if(next!==position)setFailedPosition(null);setPosition(next);};
  return <section className="weact-animal-gallery" aria-label="친구 사진 갤러리">
-  <PublicAnimalPhoto publicId={metadata.publicId} variant="card_640" position={position} galleryVersion={metadata.galleryVersion} alt={photo.alt}/>
+  <PublicAnimalPhoto publicId={metadata.publicId} variant="card_640" position={position} galleryVersion={metadata.galleryVersion} alt={photo.alt} onFailure={()=>setFailedPosition(position)}/>
+  {failedPosition===position&&<p className="weact-animal-gallery__recovery"><a href={'/public/animals/'+metadata.publicId}>사진 다시 확인하기</a></p>}
   <p className="weact-animal-gallery__position" role="status" aria-live="polite" aria-atomic="true">사진 {metadata.photos.length}장 중 {position+1}번째</p>
   {metadata.photos.length>1&&<>
-   <div className="weact-animal-gallery__navigation"><button type="button" disabled={position===0} onClick={()=>setPosition(current=>Math.max(0,current-1))}>이전 사진</button><button type="button" disabled={position===metadata.photos.length-1} onClick={()=>setPosition(current=>Math.min(metadata.photos.length-1,current+1))}>다음 사진</button></div>
-   <div className="weact-animal-gallery__choices" role="group" aria-label="사진 선택">{metadata.photos.map(photo=><button key={photo.position} type="button" aria-label={`${photo.position+1}번째 사진 선택`} aria-pressed={position===photo.position} onClick={()=>setPosition(photo.position)}>{photo.position+1}</button>)}</div>
+   <div className="weact-animal-gallery__navigation"><button type="button" disabled={position===0} onClick={()=>select(Math.max(0,position-1))}>이전 사진</button><button type="button" disabled={position===metadata.photos.length-1} onClick={()=>select(Math.min(metadata.photos.length-1,position+1))}>다음 사진</button></div>
+   <div className="weact-animal-gallery__choices" role="group" aria-label="사진 선택">{metadata.photos.map(photo=><button key={photo.position} type="button" aria-label={`${photo.position+1}번째 사진 선택`} aria-pressed={position===photo.position} onClick={()=>select(photo.position)}>{photo.position+1}</button>)}</div>
   </>}
  </section>;
 }
