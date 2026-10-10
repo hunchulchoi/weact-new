@@ -1,5 +1,7 @@
 import type {ContentSummary} from './cms';
 
+export type DashboardContentMode='published'|'modified';
+
 /** Counts describe the records visible to this actor now; axes may overlap. */
 export type AnimalDashboardCounts={total:number;inCare:number;adopted:number;underReview:number};
 export type AnimalDashboardSummary={counts:AnimalDashboardCounts;asOf:string};
@@ -8,6 +10,7 @@ export type DashboardContentCard={resource:string;label:string} & (
   {status:'ready';total:number;items:ContentSummary[]}|{status:'unavailable'}
 );
 export type CmsDashboard={
+  contentMode?:DashboardContentMode;
   actorLabel:string;
   asOf:string;
   timeZone:'Asia/Seoul';

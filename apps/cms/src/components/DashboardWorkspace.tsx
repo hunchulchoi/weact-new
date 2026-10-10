@@ -1,7 +1,8 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useLayoutEffect,useRef,useState} from 'react';
 import type {ContentSummary,CmsStatus,StoryCategory} from '@/contracts/cms';
-import type {CmsDashboard,DashboardAnimalCard,DashboardContentCard} from '@/contracts/dashboard';
+import type {CmsDashboard,DashboardAnimalCard,DashboardContentCard,DashboardContentMode} from '@/contracts/dashboard';
+import {dashboardAnimalLink} from '@/lib/dashboard-animal-links';
 import {EntryLogout} from './EntryLogout';
 import './dashboard-workspace.css';
 
@@ -22,7 +23,8 @@ function summary(value:unknown,resource:string):ContentSummary{
  return {id:v.id as string,source:'wordpress',sourceId:v.sourceId as number,publicId:v.publicId as string|null,resource,title:plain(v.title,10000),status:v.status as CmsStatus,category:v.category as StoryCategory,author:v.author===null?null:plain(v.author,200),createdAt:nullableTime(v.createdAt),modifiedAt:nullableTime(v.modifiedAt),publishedAt:nullableTime(v.publishedAt),publicUrl:null,version:v.version,operations:{view:true,create:false,edit:false,delete:false}};
 }
 function dashboardValue(value:unknown):CmsDashboard{
- const v=record(value),donations=record(v.donations);
+ const v=record(value),donations=record(v.donations),contentMode=v.contentMode===undefined?'modified':v.contentMode;
+ if(contentMode!=='modified'&&contentMode!=='published')throw new Error();
  if(v.timeZone!=='Asia/Seoul'||donations.status!=='not_connected'||Object.keys(donations).length!==1||!Array.isArray(v.content)||v.content.length>5)throw new Error();
  let animals:DashboardAnimalCard|null=null;
  if(v.animals!==null){const a=record(v.animals);if(a.status==='unavailable')animals={status:'unavailable'};else if(a.status==='ready'){
@@ -37,52 +39,69 @@ function dashboardValue(value:unknown):CmsDashboard{
   if(card.status==='unavailable')return {resource,label,status:'unavailable'};
   if(card.status!=='ready'||!Array.isArray(card.items))throw new Error();const total=count(card.total);
   if(card.items.length!==Math.min(5,total))throw new Error();const items=card.items.map(row=>summary(row,resource));
-  if(new Set(items.map(row=>row.id)).size!==items.length)throw new Error();
+  if(new Set(items.map(row=>row.id)).size!==items.length||contentMode==='published'&&items.some(row=>row.status!=='publish'))throw new Error();
   return {resource,label,status:'ready',total,items};
  });
- return {actorLabel:plain(v.actorLabel,200),asOf:time(v.asOf),timeZone:'Asia/Seoul',animals,content,donations:{status:'not_connected'}};
+ return {actorLabel:plain(v.actorLabel,200),asOf:time(v.asOf),timeZone:'Asia/Seoul',contentMode,animals,content,donations:{status:'not_connected'}};
 }
 function safe(value:unknown):CmsDashboard|null{try{return dashboardValue(value);}catch{return null;}}
-async function readDashboard(signal:AbortSignal):Promise<CmsDashboard>{
- const response=await fetch('/api/cms/dashboard',{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:{Accept:'application/json'}});
+async function readDashboard(signal:AbortSignal,mode:DashboardContentMode):Promise<CmsDashboard>{
+ const response=await fetch('/api/cms/dashboard'+(mode==='published'?'?content=published':''),{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:{Accept:'application/json'}});
  if(response.status!==200)throw new Error(response.status===401?'로그인이 필요합니다.':response.status===403?'대시보드를 열람할 권한이 없습니다.':ERROR);
  if(response.headers.get('content-type')?.split(';')[0]?.trim()!=='application/json'||!response.body)throw new Error(ERROR);
  const reader=response.body.getReader(),chunks:Uint8Array[]=[];let size=0;
- const cancel=()=>{void reader.cancel().catch(()=>{});};signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();
+ const cancel=()=>{try{void Promise.resolve(reader.cancel()).catch(()=>{});}catch{/* Cleanup cannot disclose or invalidate a verified response. */}};signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();
  try{for(;;){if(signal.aborted)throw new Error(ERROR);const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>2*1024*1024)throw new Error(ERROR);chunks.push(value);}}
- finally{signal.removeEventListener('abort',cancel);void reader.cancel().catch(()=>{});reader.releaseLock();}
+ finally{signal.removeEventListener('abort',cancel);cancel();try{reader.releaseLock();}catch{/* A cleanup failure does not change the response proof. */}}
  if(signal.aborted)throw new Error(ERROR);const bytes=new Uint8Array(size);let at=0;for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.length;}
- return dashboardValue(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+ const dashboard=dashboardValue(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+ if(dashboard.contentMode!==mode)throw new Error(ERROR);return dashboard;
 }
-function contentLink(resource:string,id?:string){return '/admin?'+new URLSearchParams(id?{resource,id}:{resource});}
+function contentLink(resource:string,mode:DashboardContentMode,id?:string){return '/admin?'+new URLSearchParams({...{resource},...(id?{id}:{}),...(mode==='published'?{status:'publish',sort:'published_desc'}:{})});}
+function dateLabel(label:string,value:string|null){return value?<span>{label} <time dateTime={value}>{TIME.format(new Date(value))}</time></span>:<span>{label} 미상</span>;}
 
 export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashboard}){
- const [dashboard,setDashboard]=useState<CmsDashboard|null>(()=>safe(initialDashboard)),[loading,setLoading]=useState(false),[error,setError]=useState<string|null>(()=>safe(initialDashboard)?null:ERROR);
- const generation=useRef(0),sending=useRef(false),controller=useRef<AbortController|null>(null),current=useRef(initialDashboard);
+ const [dashboard,setDashboard]=useState<CmsDashboard|null>(()=>safe(initialDashboard)),[mode,setMode]=useState<DashboardContentMode>(()=>safe(initialDashboard)?.contentMode??'modified'),[loading,setLoading]=useState(false),[error,setError]=useState<string|null>(()=>safe(initialDashboard)?null:ERROR);
+ const [logoutBusy,setLogoutBusy]=useState(false),[logoutEpoch,setLogoutEpoch]=useState(0);
+ const generation=useRef(0),sending=useRef(false),controller=useRef<AbortController|null>(null),current=useRef(initialDashboard),modeRef=useRef(mode),loggingOut=useRef(false),logoutGeneration=useRef(0),logoutOwner=useRef(initialDashboard);
  current.current=initialDashboard;
- useEffect(()=>{generation.current++;controller.current?.abort();controller.current=null;sending.current=false;const value=safe(initialDashboard);setDashboard(value);setLoading(false);setError(value?null:ERROR);return()=>{generation.current++;controller.current?.abort();};},[initialDashboard]);
- async function refresh(){
-  if(sending.current)return;const epoch=++generation.current,owner=initialDashboard,request=new AbortController();controller.current=request;sending.current=true;setDashboard(null);setError(null);setLoading(true);
-  const active=()=>generation.current===epoch&&current.current===owner;
-  let rejectTimeout!:(error:Error)=>void;const timeout=new Promise<never>((_resolve,reject)=>{rejectTimeout=reject;});
-  const timer=setTimeout(()=>{request.abort();rejectTimeout(new Error(ERROR));},45000);
-  try{const value=await Promise.race([readDashboard(request.signal),timeout]);if(active()&&!request.signal.aborted)setDashboard(value);}
+ useLayoutEffect(()=>{
+  generation.current++;controller.current?.abort();controller.current=null;sending.current=false;
+  if(logoutOwner.current!==initialDashboard){logoutOwner.current=initialDashboard;logoutGeneration.current++;setLogoutEpoch(logoutGeneration.current);}
+  loggingOut.current=false;setLogoutBusy(false);
+  const value=safe(initialDashboard);modeRef.current=value?.contentMode??'modified';setMode(modeRef.current);setDashboard(value);setLoading(false);setError(value?null:ERROR);
+  return()=>{generation.current++;controller.current?.abort();sending.current=false;};
+ },[initialDashboard]);
+ async function refresh(nextMode:DashboardContentMode=modeRef.current,changing=false){
+  if(loggingOut.current||(changing?nextMode===modeRef.current:sending.current))return;
+  controller.current?.abort();const epoch=++generation.current,owner=initialDashboard,request=new AbortController();controller.current=request;sending.current=true;modeRef.current=nextMode;setMode(nextMode);setDashboard(null);setError(null);setLoading(true);
+  const active=()=>generation.current===epoch&&current.current===owner&&modeRef.current===nextMode;
+  let rejectAbort!:(error:Error)=>void;const aborted=new Promise<never>((_resolve,reject)=>{rejectAbort=reject;});
+  const onAbort=()=>rejectAbort(new Error(ERROR));request.signal.addEventListener('abort',onAbort,{once:true});
+  const timer=setTimeout(()=>request.abort(),45000);
+  try{const value=await Promise.race([readDashboard(request.signal,nextMode),aborted]);if(active()&&!request.signal.aborted)setDashboard(value);}
   catch(error){if(active())setError(error instanceof Error&&['로그인이 필요합니다.','대시보드를 열람할 권한이 없습니다.'].includes(error.message)?error.message:ERROR);}
-  finally{clearTimeout(timer);if(active()){sending.current=false;setLoading(false);controller.current=null;}}
+  finally{clearTimeout(timer);request.signal.removeEventListener('abort',onAbort);if(active()){sending.current=false;setLoading(false);controller.current=null;}}
  }
+ const logoutChanged=(busy:boolean,epoch:number)=>{
+  if(epoch!==logoutGeneration.current)return;
+  loggingOut.current=busy;setLogoutBusy(busy);
+  if(busy){generation.current++;controller.current?.abort();controller.current=null;sending.current=false;setDashboard(null);setError(null);setLoading(false);}
+ };
  const metrics=dashboard?.animals?.status==='ready'?[
-  {label:'전체 개체',value:dashboard.animals.counts.total,href:'/admin/animals'},
-  {label:'보호 중',value:dashboard.animals.counts.inCare,href:'/admin/animals?protection=in_care'},
-  {label:'입양 완료',value:dashboard.animals.counts.adopted,href:'/admin/animals?adoption=adopted'},
-  {label:'신청 심사 중',value:dashboard.animals.counts.underReview,href:'/admin/animals?application=under_review'},
+  {label:'전체 개체',value:dashboard.animals.counts.total,href:dashboardAnimalLink('total')},
+  {label:'보호 중',value:dashboard.animals.counts.inCare,href:dashboardAnimalLink('inCare')},
+  {label:'입양 완료',value:dashboard.animals.counts.adopted,href:dashboardAnimalLink('adopted')},
+  {label:'신청 심사 중',value:dashboard.animals.counts.underReview,href:dashboardAnimalLink('underReview')},
  ]:[];
  return <div className="dashboard-workspace">
   <header className="dashboard-workspace__header"><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a>
    <nav aria-label="관리 화면"><a href="/admin/dashboard" aria-current="page">대시보드</a><a href="/admin">콘텐츠 관리</a>{dashboard?.animals&&<a href="/admin/animals">개체관리</a>}</nav>
-   <div className="dashboard-workspace__actor">{dashboard&&<span>{dashboard.actorLabel}</span>}<EntryLogout/></div>
+   <div className="dashboard-workspace__actor">{dashboard&&<span>{dashboard.actorLabel}</span>}<EntryLogout key={logoutEpoch} onBusyChange={busy=>logoutChanged(busy,logoutEpoch)}/></div>
   </header>
   <main id="main" className="dashboard-workspace__main">
-   <div className="dashboard-workspace__heading"><div><p className="dashboard-workspace__eyebrow">WEACT 운영 현황</p><h1>대시보드</h1><p className="dashboard-workspace__help">현시점 집계와 최근 수정한 활동 소식을 확인합니다.</p></div><button type="button" className="button" disabled={loading} onClick={()=>void refresh()}>{error?'대시보드 다시 불러오기':'대시보드 새로고침'}</button></div>
+   <div className="dashboard-workspace__heading"><div><p className="dashboard-workspace__eyebrow">WEACT 운영 현황</p><h1>대시보드</h1><p className="dashboard-workspace__help">현시점 집계와 활동 소식을 확인합니다.</p></div><button type="button" className="button" disabled={loading||logoutBusy} onClick={()=>void refresh()}>{error?'대시보드 다시 불러오기':'대시보드 새로고침'}</button></div>
+   <div className="dashboard-workspace__modes" role="group" aria-label="활동 소식 표시 기준">{([{id:'modified',label:'최근 수정글'},{id:'published',label:'최근 공개글'}] as const).map(choice=><button key={choice.id} type="button" className="button" aria-pressed={mode===choice.id} disabled={logoutBusy} onClick={()=>void refresh(choice.id,true)}>{choice.label}</button>)}</div>
    {loading&&<p role="status" aria-label="대시보드 상태" className="dashboard-workspace__loading"><span aria-hidden="true" className="dashboard-workspace__spinner"/>대시보드를 불러오는 중…</p>}
    {error&&<div className="dashboard-workspace__error"><p role="alert">{error}</p>{error==='로그인이 필요합니다.'&&<a href="/admin">로그인 안내 보기</a>}</div>}
    {dashboard&&<>
@@ -90,10 +109,10 @@ export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashb
     {dashboard.animals&&<section aria-label="현시점 개체 집계" className="dashboard-workspace__animals"><h2>현시점 개체 집계</h2><p className="dashboard-workspace__help">열람 가능한 개체의 현재 상태입니다. 보호·입양·신청 상태는 중복 집계될 수 있습니다.</p>
      {dashboard.animals.status==='unavailable'?<p className="dashboard-workspace__unavailable">조회 불가</p>:<><div className="dashboard-workspace__metrics">{metrics.map(metric=><a key={metric.label} href={metric.href} className="dashboard-workspace__metric"><span>{metric.label}</span><strong>{metric.value}</strong><span className="dashboard-workspace__metric-unit">마리</span></a>)}</div><p className="dashboard-workspace__help">개체 집계 기준 <time dateTime={dashboard.animals.asOf}>{TIME.format(new Date(dashboard.animals.asOf))}</time> · Asia/Seoul</p></>}
     </section>}
-    <section className="dashboard-workspace__content" aria-label="활동 소식"><h2>활동 소식</h2><p className="dashboard-workspace__help">열람할 수 있는 게시판별 최근 수정 글을 최대 5개씩 표시합니다.</p>
+    <section className="dashboard-workspace__content" aria-label="활동 소식"><h2>활동 소식</h2><p className="dashboard-workspace__help">열람할 수 있는 게시판별 {mode==='published'?'최근 공개 글':'최근 수정 글'}을 최대 5개씩 표시합니다.</p>
      {dashboard.content.length===0?<p>현재 열람 가능한 활동 게시판이 없습니다.</p>:<div className="dashboard-workspace__boards">{dashboard.content.map(card=><section className="dashboard-workspace__board" aria-label={card.label} key={card.resource}>
-      <div className="dashboard-workspace__board-heading"><h3>{card.label}</h3><a href={contentLink(card.resource)}>게시판 보기</a></div>
-      {card.status==='unavailable'?<p className="dashboard-workspace__unavailable">조회 불가</p>:<><p className="dashboard-workspace__total">전체 {card.total}개 · 최근 수정</p>{card.items.length===0?<p>등록된 글이 없습니다.</p>:<ol className="dashboard-workspace__recent">{card.items.map(item=><li key={item.id}><a href={contentLink(card.resource,item.id)}>{item.title||'제목 없음'}</a><div className="dashboard-workspace__row-meta"><span className={'dashboard-workspace__badge dashboard-workspace__badge--'+item.status}>{STATUS_LABELS[item.status]}</span>{item.modifiedAt?<time dateTime={item.modifiedAt}>{TIME.format(new Date(item.modifiedAt))}</time>:<span>수정일 미상</span>}</div></li>)}</ol>}</>}
+      <div className="dashboard-workspace__board-heading"><h3>{card.label}</h3><a href={contentLink(card.resource,mode)}>게시판 보기</a></div>
+      {card.status==='unavailable'?<p className="dashboard-workspace__unavailable">조회 불가</p>:<><p className="dashboard-workspace__total">{mode==='published'?'공개':'전체'} {card.total}개 · {mode==='published'?'최근 공개':'최근 수정'}</p>{card.items.length===0?<p>등록된 글이 없습니다.</p>:<ol className="dashboard-workspace__recent">{card.items.map(item=><li key={item.id}><a href={contentLink(card.resource,mode,item.id)}>{item.title||'제목 없음'}</a><div className="dashboard-workspace__row-meta"><span className={'dashboard-workspace__badge dashboard-workspace__badge--'+item.status}>{STATUS_LABELS[item.status]}</span>{mode==='published'?dateLabel('공개일',item.publishedAt):dateLabel('수정일',item.modifiedAt)}</div><div className="dashboard-workspace__row-details"><span>작성자 {item.author||'미상'}</span>{dateLabel('등록일',item.createdAt)}{mode==='published'?dateLabel('수정일',item.modifiedAt):dateLabel('공개일',item.publishedAt)}</div></li>)}</ol>}</>}
      </section>)}</div>}
     </section>
     <section aria-label="후원" className="dashboard-workspace__donations"><div><h2>후원</h2><p className="dashboard-workspace__help">후원 집계는 아직 연결되지 않았습니다.</p></div><span className="dashboard-workspace__disconnected">미연동</span></section>

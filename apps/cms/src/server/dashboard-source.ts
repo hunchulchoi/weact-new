@@ -1,5 +1,5 @@
 import 'server-only';
-import type {AnimalDashboardSummary,CmsDashboard,DashboardContentCard,DashboardAnimalCard} from '@/contracts/dashboard';
+import type {AnimalDashboardSummary,CmsDashboard,DashboardContentCard,DashboardAnimalCard,DashboardContentMode} from '@/contracts/dashboard';
 import type {CmsResource} from '@/contracts/cms';
 import {loadConfig} from './config';
 import {selectSourceCookie} from './source-session';
@@ -8,6 +8,7 @@ import {WordPressSource,CmsSourceError,type ValidatedSourceSession} from './word
 import {animalNameJson} from './animal-name-json';
 import {animalRecord} from './animal-value';
 import {utcSeconds} from './visibility-input';
+import {dashboardSelection} from './dashboard-selection';
 type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
 const COUNT_KEYS=['total','inCare','adopted','underReview'] as const;
 const MAX_BYTES=16384;
@@ -52,16 +53,17 @@ export class CmsDashboardSource{
   try{return await Promise.race([operation,deadline]);}catch(error){throw safe(error);}
   finally{clearTimeout(timer);controller.abort();if(reader){void reader.cancel().catch(()=>{});try{reader.releaseLock();}catch{/* Do not await untrusted cancellation. */}}}
  }
- private async content(session:ValidatedSourceSession,resources:CmsResource[]):Promise<DashboardContentCard[]>{
+ private async content(session:ValidatedSourceSession,resources:CmsResource[],mode:DashboardContentMode):Promise<DashboardContentCard[]>{
   const cards:DashboardContentCard[]=[];
   // Each batch completes before another is sent, including permission failures.
   for(let offset=0;offset<resources.length;offset+=2){
-   const batch=resources.slice(offset,offset+2),results=await Promise.allSettled(batch.map(resource=>this.cms.items(session,{resource:resource.id,page:1,perPage:5,q:'',status:'all',sort:'modified_desc'})));
-   for(let i=0;i<results.length;i++){const result=results[i]!,resource=batch[i]!;if(result.status==='rejected'){authority(result.reason);cards.push({resource:resource.id,label:resource.label,status:'unavailable'});}else cards.push({resource:resource.id,label:resource.label,status:'ready',total:result.value.total,items:result.value.items});}
+   const batch=resources.slice(offset,offset+2),results=await Promise.allSettled(batch.map(resource=>this.cms.items(session,{resource:resource.id,page:1,perPage:5,q:'',status:mode==='published'?'publish':'all',sort:mode==='published'?'published_desc':'modified_desc'})));
+   for(let i=0;i<results.length;i++){const result=results[i]!,resource=batch[i]!;if(result.status==='rejected'){authority(result.reason);cards.push({resource:resource.id,label:resource.label,status:'unavailable'});}else if(mode==='published'&&result.value.items.some(item=>item.status!=='publish'))cards.push({resource:resource.id,label:resource.label,status:'unavailable'});else cards.push({resource:resource.id,label:resource.label,status:'ready',total:result.value.total,items:result.value.items});}
   }
   return cards;
  }
- async load(header:string|null):Promise<CmsDashboard>{
+ async load(header:string|null,mode:DashboardContentMode='modified'):Promise<CmsDashboard>{
+  dashboardSelection({content:mode});
   const cookie=selectSourceCookie(header);if(!cookie)throw new CmsSourceError('AUTH_REQUIRED',401);
   const [cmsAuth,animalAuth]=await Promise.allSettled([this.cms.authenticate(cookie),this.animals.authenticate(cookie)]);
   const initialErrors=[cmsAuth,animalAuth].filter(result=>result.status==='rejected').map(result=>safe((result as PromiseRejectedResult).reason));
@@ -73,7 +75,7 @@ export class CmsDashboardSource{
   const resources=workspace?.resources.filter(resource=>resource.type==='stories'&&resource.operations.view).slice(0,5)??[];
   const [animalResult,contentResult]=await Promise.allSettled([
    animalAuth.status==='fulfilled'?this.summary(animalAuth.value.session):Promise.resolve(null),
-   cmsAuth.status==='fulfilled'?this.content(cmsAuth.value,resources):Promise.resolve([]),
+   cmsAuth.status==='fulfilled'?this.content(cmsAuth.value,resources,mode):Promise.resolve([]),
   ]);
   let animalCard:DashboardAnimalCard|null=null;
   if(animalResult.status==='rejected'){authority(animalResult.reason);animalCard={status:'unavailable'};}else if(animalResult.value)animalCard={status:'ready',...animalResult.value};
@@ -98,6 +100,6 @@ export class CmsDashboardSource{
   }
   if(animalAuth.status==='fulfilled'&&(!freshAnimal.value||freshAnimal.value.session.actorId!==animalAuth.value.session.actorId||freshAnimal.value.actorLabel!==animalAuth.value.actorLabel))throw unavailable();
   if(actorLabel===undefined)throw unavailable();
-  return {actorLabel,asOf:new Date().toISOString().replace(/\.\d{3}Z$/,'Z'),timeZone:'Asia/Seoul',animals:animalCard,content:contentResult.value,donations:{status:'not_connected'}};
+  return {actorLabel,asOf:new Date().toISOString().replace(/\.\d{3}Z$/,'Z'),timeZone:'Asia/Seoul',animals:animalCard,content:contentResult.value,contentMode:mode,donations:{status:'not_connected'}};
  }
 }
