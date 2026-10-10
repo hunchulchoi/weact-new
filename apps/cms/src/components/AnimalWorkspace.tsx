@@ -14,6 +14,7 @@ import {MAX_ANIMAL_MUTATION_VERSION} from '@/contracts/domain-animal-mutation';
 import './animal-workspace.css';
 import './animal-grid-columns.css';
 import {AnimalPublicLocation} from '@/components/AnimalPublicLocation';
+import {AnimalFilterSummary} from './AnimalFilterSummary';
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const labels={protection:{in_care:'보호 중',deceased:'사망'},adoption:{available:'입양 가능',adopted:'입양 완료'},application:{open:'접수 중',under_review:'심사 중',closed:'마감'},publication:{draft:'초안',published:'공개',hidden:'비공개',archived:'보관'},publicTab:{available:'가족을 기다려요',preparing:'입양 준비 중',adopted:'입양 완료',honorary:'명예의 전당'}};
 const filterLabels={protection:'보호 상태',adoption:'입양 상태',application:'입양 신청 상태',publication:'공개 상태',publicTab:'공개 목록'} as const;
@@ -145,6 +146,7 @@ export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANI
   setFilters({...next.filters});setQuery(next.filters.q);setPage(null);setError(null);setSelected(next.id);setRetry(value=>value+1);
  };
  const guardLink=(event:React.MouseEvent)=>{if((event.target as Element).closest('a')&&!canLeave())event.preventDefault();};
+ const filterEpoch=listGeneration.current;
  return <div className="animal-workspace">
   <header className="animal-workspace__header" onClickCapture={guardLink}><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a><nav aria-label="관리 화면"><a href="/admin/dashboard">대시보드</a><a href="/admin/animals" aria-current="page">개체관리</a><a href="/admin">콘텐츠 관리</a></nav><div className="animal-workspace__actor"><span>{actorLabel}</span><EntryLogout key={scopeEpoch} blocked={nameSaving||stateSaving||composing} onBeforeLogout={()=>canLeave(true)} onBusyChange={busy=>{if(busy)focusIntent.current=null;loggingOut.current=busy;setLogoutBusy(busy);}}/></div></header>
   <main id="main" className="animal-workspace__main" inert={logoutBusy} onClickCapture={guardLink} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={()=>{composition.current=false;setComposing(false);}}><h1>개체관리</h1><p className="animal-workspace__help">등록된 개체 자료를 확인합니다. 이름 수정은 현재 권한이 있을 때 제공되며 보호·입양·입양 신청·공개 상태는 각각 구분합니다.</p>
@@ -161,6 +163,13 @@ export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANI
     <p className="animal-workspace__help">개체관리에는 초안·비공개 개체도 포함됩니다. 공개 위치는 홈페이지 입양 목록의 분류입니다.</p>
     <form aria-label="개체 이름 검색" className="animal-workspace__search" onSubmit={event=>{event.preventDefault();navigateList({...filters,q:query,offset:0});}}><label htmlFor="animal-name-search">이름 검색</label><input id="animal-name-search" type="search" maxLength={240} value={query} onChange={event=>setQuery(event.target.value)}/><button type="submit" className="button">검색</button></form>
     <div className="animal-workspace__filters">{(['protection','adoption','application','publication','publicTab'] as const).map(key=><label key={key}>{filterLabels[key]}<select value={filters[key]} onChange={event=>navigateList({...filters,[key]:event.target.value,offset:0})}><option value="">전체</option>{Object.entries(labels[key]).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>)}</div>
+    <AnimalFilterSummary filters={filters} disabled={logoutBusy||nameSaving||stateSaving||composing} onChange={(next,removed)=>{
+     if(filterEpoch!==listGeneration.current||navigation.current.id!==null||loggingOut.current)return;
+     const draft=query,restoreFocus=document.activeElement?.hasAttribute('data-animal-filter-action'),before=listGeneration.current;
+     navigateList(next);if(before===listGeneration.current)return;
+     if(removed!==null&&removed!=='q')setQuery(draft);
+     if(restoreFocus)document.getElementById('animal-name-search')?.focus();
+    }}/>
     <div className="animal-grid__columns"><button ref={columnsToggle} type="button" className="button animal-grid__columns-toggle" aria-expanded={columnsExpanded} aria-controls={columnsId} onClick={()=>setColumnsExpanded(value=>!value)}>표시할 열</button>
      <fieldset id={columnsId} className="animal-grid__columns-options" hidden={!columnsExpanded} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();setColumnsExpanded(false);columnsToggle.current?.focus();}}}><legend>표시할 열</legend>{([{id:'species',label:'종'},{id:'modified',label:'수정일'}] as const).map(({id,label})=><label key={id}><input type="checkbox" checked={visibleColumns[id]} onChange={event=>{const checked=event.target.checked;setVisibleColumns(current=>({...current,[id]:checked}));}}/>{label}</label>)}</fieldset>
     </div>

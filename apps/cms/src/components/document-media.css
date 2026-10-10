@@ -23,3 +23,13 @@
 .dm-gallery-guide { color: #42534d; font-size: 14px; }
 .dm-empty .button { min-height: 44px; max-width: 100%; white-space: normal; }
 @media (max-width: 500px) { .dm-gallery-selection .button { width: 100%; min-height: 44px; white-space: normal; } }
+.dm-preview-open { margin-top: .6rem; min-height: 44px; max-width: 100%; white-space: normal; }
+.dm-preview { width: min(900px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; padding: 20px; border: 1px solid #dbe2dc; border-radius: 12px; overflow: auto; background: #fff; color: #243b36; }
+.dm-preview::backdrop { background: rgb(20 40 35 / 55%); }
+.dm-preview-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.dm-preview-heading h3 { margin: 0; font-size: 18px; line-height: 1.6; color: #146d63; overflow-wrap: anywhere; }
+.dm-preview .button { min-height: 44px; max-width: 100%; white-space: normal; }
+.dm .dm-preview-image { width: 100%; height: auto; max-height: 65dvh; aspect-ratio: auto; object-fit: contain; }
+.dm .dm-preview-image--loading { visibility: hidden; max-height: 160px; }
+.dm-preview-size { color: #42534d; font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 500px) { .dm-preview { padding: 16px; } .dm-preview-heading .button { width: 100%; } }

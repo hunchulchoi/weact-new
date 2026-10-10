@@ -119,7 +119,15 @@ export function PopupWorkspace({actorLabel,initialPage}:{actorLabel:string;initi
  const hasUnsavedInput=Boolean(canWrite&&editing&&JSON.stringify(editing.draft)!==JSON.stringify(toDraft(editing.owner)));
  useEffect(()=>{
   if(!hasUnsavedInput)return;
-  const warn=(event:BeforeUnloadEvent)=>{if(logoutPending.current)return;event.preventDefault();event.returnValue='';};
+  const owner=scope.current;
+  const warn=(event:BeforeUnloadEvent)=>{
+   // A queued listener must check the current draft after its authority is cleared,
+   // even before passive effect cleanup removes the old registration.
+   if(logoutPending.current||!root.current?.isConnected||scope.current.source!==owner.source||scope.current.actor!==owner.actor)return;
+   const state=editorState.current,draft=state.editing;
+   if(!state.page||!draft||!(draft.owner?state.page.operations.edit:state.page.operations.create)||JSON.stringify(draft.draft)===JSON.stringify(toDraft(draft.owner)))return;
+   event.preventDefault();event.returnValue='';
+  };
   window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
  },[hasUnsavedInput]);
  return <div ref={root} className="popup-workspace"><header className="popup-workspace__header"><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a><nav aria-label="관리 화면"><a href="/admin/popups" aria-current="page">팝업 관리</a><a href="/admin">콘텐츠 관리</a><a href="/admin/dashboard">대시보드</a></nav><div className="popup-workspace__actor">{page&&<span>{actorLabel}</span>}<EntryLogout blocked={busy||loading||composing} onBeforeLogout={()=>{

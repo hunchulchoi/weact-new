@@ -63,6 +63,7 @@ function dateLabel(label:string,value:string|null){return value?<span>{label} <t
 
 export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashboard}){
  const [dashboard,setDashboard]=useState<CmsDashboard|null>(()=>safe(initialDashboard)),[mode,setMode]=useState<DashboardContentMode>(()=>safe(initialDashboard)?.contentMode??'modified'),[loading,setLoading]=useState(false),[error,setError]=useState<string|null>(()=>safe(initialDashboard)?null:ERROR);
+ const [board,setBoard]=useState('');const currentDashboard=useRef(dashboard),reviewedOwner=useRef(initialDashboard);currentDashboard.current=dashboard;
  const [logoutBusy,setLogoutBusy]=useState(false),[logoutEpoch,setLogoutEpoch]=useState(0);
  const generation=useRef(0),sending=useRef(false),controller=useRef<AbortController|null>(null),current=useRef(initialDashboard),modeRef=useRef(mode),loggingOut=useRef(false),logoutGeneration=useRef(0),logoutOwner=useRef(initialDashboard);
  current.current=initialDashboard;
@@ -70,25 +71,26 @@ export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashb
   generation.current++;controller.current?.abort();controller.current=null;sending.current=false;
   if(logoutOwner.current!==initialDashboard){logoutOwner.current=initialDashboard;logoutGeneration.current++;setLogoutEpoch(logoutGeneration.current);}
   loggingOut.current=false;setLogoutBusy(false);
-  const value=safe(initialDashboard);modeRef.current=value?.contentMode??'modified';setMode(modeRef.current);setDashboard(value);setLoading(false);setError(value?null:ERROR);
+  const value=safe(initialDashboard);modeRef.current=value?.contentMode??'modified';setMode(modeRef.current);reviewedOwner.current=initialDashboard;currentDashboard.current=value;setDashboard(value);setBoard('');setLoading(false);setError(value?null:ERROR);
   return()=>{generation.current++;controller.current?.abort();sending.current=false;};
  },[initialDashboard]);
  async function refresh(nextMode:DashboardContentMode=modeRef.current,changing=false){
   if(loggingOut.current||(changing?nextMode===modeRef.current:sending.current))return;
-  controller.current?.abort();const epoch=++generation.current,owner=initialDashboard,request=new AbortController();controller.current=request;sending.current=true;modeRef.current=nextMode;setMode(nextMode);setDashboard(null);setError(null);setLoading(true);
+  controller.current?.abort();const epoch=++generation.current,owner=initialDashboard,request=new AbortController();controller.current=request;sending.current=true;modeRef.current=nextMode;setMode(nextMode);currentDashboard.current=null;setDashboard(null);setBoard('');setError(null);setLoading(true);
   const active=()=>generation.current===epoch&&current.current===owner&&modeRef.current===nextMode;
   let rejectAbort!:(error:Error)=>void;const aborted=new Promise<never>((_resolve,reject)=>{rejectAbort=reject;});
   const onAbort=()=>rejectAbort(new Error(ERROR));request.signal.addEventListener('abort',onAbort,{once:true});
   const timer=setTimeout(()=>request.abort(),45000);
-  try{const value=await Promise.race([readDashboard(request.signal,nextMode),aborted]);if(active()&&!request.signal.aborted)setDashboard(value);}
+  try{const value=await Promise.race([readDashboard(request.signal,nextMode),aborted]);if(active()&&!request.signal.aborted){currentDashboard.current=value;setDashboard(value);}}
   catch(error){if(active())setError(error instanceof Error&&['로그인이 필요합니다.','대시보드를 열람할 권한이 없습니다.'].includes(error.message)?error.message:ERROR);}
   finally{clearTimeout(timer);request.signal.removeEventListener('abort',onAbort);if(active()){sending.current=false;setLoading(false);controller.current=null;}}
  }
  const logoutChanged=(busy:boolean,epoch:number)=>{
   if(epoch!==logoutGeneration.current)return;
   loggingOut.current=busy;setLogoutBusy(busy);
-  if(busy){generation.current++;controller.current?.abort();controller.current=null;sending.current=false;setDashboard(null);setError(null);setLoading(false);}
+  if(busy){generation.current++;controller.current?.abort();controller.current=null;sending.current=false;currentDashboard.current=null;setDashboard(null);setBoard('');setError(null);setLoading(false);}
  };
+ const visibleContent=dashboard?.content.filter(card=>!board||card.resource===board)??[];
  const metrics=dashboard?.animals?.status==='ready'?[
   {label:'전체 개체',value:dashboard.animals.counts.total,href:dashboardAnimalLink('total')},
   {label:'보호 중',value:dashboard.animals.counts.inCare,href:dashboardAnimalLink('inCare')},
@@ -112,7 +114,12 @@ export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashb
      {dashboard.animals.status==='unavailable'?<p className="dashboard-workspace__unavailable">조회 불가</p>:<><div className="dashboard-workspace__metrics">{metrics.map(metric=><a key={metric.label} href={metric.href} aria-label={`${metric.label} ${metric.value} 마리`} className="dashboard-workspace__metric"><span>{metric.label}</span><strong>{metric.value}</strong><span className="dashboard-workspace__metric-unit">마리</span></a>)}</div><p className="dashboard-workspace__help">개체 집계 기준 <time dateTime={dashboard.animals.asOf}>{TIME.format(new Date(dashboard.animals.asOf))}</time> · Asia/Seoul</p></>}
     </section>}
     <section className="dashboard-workspace__content" aria-label="활동 소식"><h2>활동 소식</h2><p className="dashboard-workspace__help">열람할 수 있는 게시판별 {mode==='published'?'최근 공개 글':'최근 수정 글'}을 최대 5개씩 표시합니다.</p>
-     {dashboard.content.length===0?<p>현재 열람 가능한 활동 게시판이 없습니다.</p>:<div className="dashboard-workspace__boards">{dashboard.content.map(card=><section className="dashboard-workspace__board" aria-label={card.label} key={card.resource}>
+     {dashboard.content.length>0&&<label className="dashboard-workspace__board-filter">활동 소식 게시판<select aria-label="활동 소식 게시판" value={board} disabled={loading||logoutBusy} onChange={event=>{
+      // Only the currently rendered, online-reviewed snapshot defines selectable boards.
+      if(sending.current||loggingOut.current||current.current!==initialDashboard||reviewedOwner.current!==initialDashboard||currentDashboard.current!==dashboard||event.currentTarget.closest('[inert],[aria-disabled="true"]'))return;
+      const selected=event.currentTarget.value;if(selected===''||dashboard.content.some(card=>card.resource===selected))setBoard(selected);
+     }}><option value="">모든 허용 게시판</option>{dashboard.content.map(card=><option key={card.resource} value={card.resource}>{card.label}</option>)}</select><span>현재 조회된 게시판의 최근 글을 분류별로 확인합니다.</span></label>}
+     {dashboard.content.length===0?<p>현재 열람 가능한 활동 게시판이 없습니다.</p>:<div className="dashboard-workspace__boards">{visibleContent.map(card=><section className="dashboard-workspace__board" aria-label={card.label} key={card.resource}>
       <div className="dashboard-workspace__board-heading"><h3>{card.label}</h3><a href={contentLink(card.resource,mode)}>게시판 보기</a></div>
       {card.status==='unavailable'?<p className="dashboard-workspace__unavailable">조회 불가</p>:<><p className="dashboard-workspace__total">{mode==='published'?'공개':'전체'} {card.total}개 · {mode==='published'?'최근 공개':'최근 수정'}</p>{card.items.length===0?<p>등록된 글이 없습니다.</p>:<ol className="dashboard-workspace__recent">{card.items.map(item=><li key={item.id}><a href={contentLink(card.resource,mode,item.id)}>{item.title||'제목 없음'}</a><div className="dashboard-workspace__row-meta"><a className={'dashboard-workspace__badge dashboard-workspace__status-link dashboard-workspace__badge--'+item.status} href={contentLink(card.resource,mode,undefined,item.status)} aria-label={card.label+' '+STATUS_LABELS[item.status]+' 글 보기'}>{STATUS_LABELS[item.status]}</a>{mode==='published'?dateLabel('공개일',item.publishedAt):dateLabel('수정일',item.modifiedAt)}</div><div className="dashboard-workspace__row-details"><span>작성자 {item.author||'미상'}</span>{dateLabel('등록일',item.createdAt)}{mode==='published'?dateLabel('수정일',item.modifiedAt):dateLabel('공개일',item.publishedAt)}</div></li>)}</ol>}</>}
      </section>)}</div>}

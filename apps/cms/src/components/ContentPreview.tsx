@@ -73,14 +73,23 @@ function QueuedPhoto({identity,alt,gate,scope,onDenied}:{identity:CmsPreviewMedi
 function PreviewBody({result,scope,onDenied}:{result:CmsPreviewResult;scope:unknown;onDenied:(status:401|403)=>void}){
  const [gate,setGate]=useState<PhotoGate|null>(null);useLayoutEffect(()=>{const fresh=photoGate();setGate(fresh);return()=>fresh.dispose();},[]);
  const deny=(status:401|403)=>{gate?.dispose();onDenied(status);};
- const photos=result.photos??[],tree=previewTree(result.html,photos);
+ const photos=result.photos??[],tree=previewTree(result.html,photos);let tables=0;
  const render=(node:TreeNode,path:string):ReactNode=>{
   if(node.nodeName==='#text'&&'value'in node)return node.value;
   if(!('tagName'in node))return null;
   const marker=node.attrs.find(attr=>attr.name==='data-weact-preview-photo');
   if(marker){const photo=photos[Number(marker.value)]!;if(!gate)return <p key={path} role="status">사진 미리보기 대기 중…</p>;return <QueuedPhoto key={path} identity={{resource:result.resource,id:result.id,documentVersion:result.version,attachment:photo.attachment,uuid:photo.uuid,assetVersion:photo.assetVersion,sha:photo.sha}} alt={photo.alt} gate={gate} scope={scope} onDenied={deny}/>;}
+  const tableLabel=node.tagName==='table'?'본문 표 '+ ++tables:null;
   const attrs:Record<string,string|number>={key:path};for(const attr of node.attrs)attrs[attr.name==='colspan'?'colSpan':'rowSpan']=Number(attr.value);
-  return createElement(node.tagName,attrs,...node.childNodes.map((child,i)=>render(child,path+'.'+i)));
+  const children=node.childNodes.map((child,i)=>render(child,path+'.'+i));
+  if(tableLabel){
+   // The reviewed table's first row covers its full grid, including colspan cells.
+   const rows=node.childNodes.flatMap(child=>'tagName'in child&&child.tagName==='tbody'?child.childNodes:[child]);
+   const first=rows.find(child=>'tagName'in child&&child.tagName==='tr');
+   const columns=first&&'childNodes'in first?first.childNodes.reduce((count,cell)=>count+('tagName'in cell&&['th','td'].includes(cell.tagName)?Number(cell.attrs.find(attr=>attr.name==='colspan')?.value??1):0),0):1;
+   return <div key={path} className="cms-content-preview__table-scroll" role="region" aria-label={tableLabel} tabIndex={0}>{createElement('table',{...attrs,'aria-label':tableLabel,style:{minWidth:Math.min(20,Math.max(1,columns))*72}},...children)}</div>;
+  }
+  return createElement(node.tagName,attrs,...children);
  };
  return <div>{tree.childNodes.map((node,i)=>render(node,String(i)))}</div>;
 }
@@ -113,6 +122,18 @@ export async function requestContentPreview(input:PreviewRequest,signal:AbortSig
   return cleanPreview(rawJson(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),input);
  }finally{signal.removeEventListener('abort',cancel);if(reader){cancelReader(reader);try{reader.releaseLock();}catch{/* An ignored abort may leave a pending read. */}}else cancelBody(response?.body);}
 }
+/** Re-read live focus targets: loading, retry and table results change while the dialog is open. */
+function previewFocusTargets(modal:HTMLDialogElement):HTMLElement[]{
+ return [...modal.querySelectorAll<HTMLElement>('button:not(:disabled),[tabindex]')].filter(target=>{
+  if(target.tabIndex<0 || !target.isConnected)return false;
+  for(let node:HTMLElement|null=target;node;node=node.parentElement){
+   if(node.hidden || node.hasAttribute('inert') || node.getAttribute('aria-hidden')==='true' || node.getAttribute('aria-disabled')==='true')return false;
+   const style=getComputedStyle(node);if(style.display==='none' || style.visibility==='hidden' || style.visibility==='collapse')return false;
+   if(node===modal)return true;
+  }
+  return false;
+ });
+}
 function message(error:unknown){const code=error instanceof EditorRequestError?error.code:null;return code==='AUTH_REQUIRED'?'로그인이 필요합니다.':code==='FORBIDDEN'?'이 글을 열람할 권한이 없습니다.':code==='CONFLICT'?'글이 변경되었습니다. 입력은 유지되니 최신 글을 확인한 뒤 다시 미리보기를 열어 주세요.':code==='UNSUPPORTED_CONTENT'?'미리보기에서 사용할 수 없는 본문이나 사진이 있습니다. 입력은 유지됩니다.':FAILURE;}
 export function ContentPreview(props:Props){
  const heading=useId(),button=useRef<HTMLButtonElement|null>(null),dialog=useRef<HTMLDialogElement|null>(null);
@@ -137,5 +158,5 @@ export function ContentPreview(props:Props){
   catch(error){if(valid()){setState({key,scope,open:true,loading:false,result:null,error:message(error)});if(error instanceof EditorRequestError&&(error.code==='AUTH_REQUIRED'||error.code==='FORBIDDEN'))callbacks.current.onAuthorityDenied?.(error.code==='AUTH_REQUIRED'?401:403);}}
   finally{controller.signal.removeEventListener('abort',abort);if(initiated===sequence.current){clearTimer();active.current=null;busy.current=false;callbacks.current.onBusyChange?.(false);}}
  }
- return <><button ref={button} type="button" className="be-secondary" disabled={props.disabled||!!visible?.loading} onClick={()=>void load()}>{visible?.loading?'불러오는 중…':'미리보기'}</button>{visible?.open&&<dialog ref={dialog} className="cms-content-preview" role="dialog" aria-modal="true" aria-labelledby={heading} onCancel={event=>{event.preventDefault();close();}} onClose={close} onKeyDown={event=>{if(event.nativeEvent.isComposing)return;if(event.key==='Escape'){event.preventDefault();close();}if(event.key==='Tab'){const buttons=dialog.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');if(!buttons?.length)return;const first=buttons[0]!,last=buttons[buttons.length-1]!;if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}}}><header><h2 id={heading}>본문 미리보기</h2><button type="button" className="button" onClick={close} aria-label="미리보기 닫기">닫기</button></header><p className="cms-content-preview__note">미리보기는 저장·게시하지 않습니다. 저장된 사진만 권한을 확인해 표시하며, 링크는 이동할 수 없습니다.</p>{visible.loading&&<p className="cms-content-preview__loading" role="status" aria-live="polite"><span className="cms-content-preview__spinner" aria-hidden="true"/>미리보기를 불러오는 중…</p>}{visible.error&&<div><p role="alert">{visible.error}</p><button type="button" className="button" disabled={props.disabled||busy.current} onClick={()=>void load()}>미리보기 다시 조회</button></div>}{visible.result&&<article className="cms-content-preview__body"><h1>{visible.result.title}</h1><PreviewBody key={sequence.current} result={visible.result} scope={props.scopeToken} onDenied={status=>{if(sequence.current!==visibleSequence||current.current.key!==key||current.current.scope!==props.scopeToken)return;cancel();setState({key,scope:props.scopeToken,open:true,loading:false,result:null,error:message(new EditorRequestError(status===401?'AUTH_REQUIRED':'FORBIDDEN'))});callbacks.current.onAuthorityDenied?.(status);}}/></article>}</dialog>}</>;
+ return <><button ref={button} type="button" className="be-secondary" disabled={props.disabled||!!visible?.loading} onClick={()=>void load()}>{visible?.loading?'불러오는 중…':'미리보기'}</button>{visible?.open&&<dialog ref={dialog} className="cms-content-preview" role="dialog" aria-modal="true" aria-labelledby={heading} onCancel={event=>{event.preventDefault();close();}} onClose={close} onKeyDown={event=>{if(event.nativeEvent.isComposing)return;if(event.key==='Escape'){event.preventDefault();close();}if(event.key==='Tab'){const targets=dialog.current?previewFocusTargets(dialog.current):[];if(!targets.length)return;const first=targets[0]!,last=targets[targets.length-1]!;if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}}}><header><h2 id={heading}>본문 미리보기</h2><button type="button" className="button" onClick={close} aria-label="미리보기 닫기">닫기</button></header><p className="cms-content-preview__note">미리보기는 저장·게시하지 않습니다. 저장된 사진만 권한을 확인해 표시하며, 링크는 이동할 수 없습니다.</p>{visible.loading&&<p className="cms-content-preview__loading" role="status" aria-live="polite"><span className="cms-content-preview__spinner" aria-hidden="true"/>미리보기를 불러오는 중…</p>}{visible.error&&<div><p role="alert">{visible.error}</p><button type="button" className="button" disabled={props.disabled||busy.current} onClick={()=>void load()}>미리보기 다시 조회</button></div>}{visible.result&&<article className="cms-content-preview__body"><h1>{visible.result.title}</h1><PreviewBody key={sequence.current} result={visible.result} scope={props.scopeToken} onDenied={status=>{if(sequence.current!==visibleSequence||current.current.key!==key||current.current.scope!==props.scopeToken)return;cancel();setState({key,scope:props.scopeToken,open:true,loading:false,result:null,error:message(new EditorRequestError(status===401?'AUTH_REQUIRED':'FORBIDDEN'))});callbacks.current.onAuthorityDenied?.(status);}}/></article>}</dialog>}</>;
 }
