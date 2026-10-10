@@ -80,7 +80,7 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
     def test_next_router_is_tls_scoped_and_preserves_existing_wordpress_router(self):
         labels = self.config()['services']['next-cms']['labels']
         rule = labels['traefik.http.routers.weact-new-next-cms.rule']
-        self.assertEqual(rule, 'Host(`weact-new.devfor.link`) && (PathPrefix(`/admin`) || PathPrefix(`/api/cms`) || PathPrefix(`/_next`) || PathPrefix(`/brand`) || Path(`/favicon.ico`) || PathPrefix(`/public/content/`) || PathPrefix(`/public/photos/`) || Path(`/public/stories`) || Path(`/public/stories/`))')
+        self.assertEqual(rule, 'Host(`weact-new.devfor.link`) && (PathPrefix(`/admin`) || PathPrefix(`/api/cms`) || PathPrefix(`/_next`) || PathPrefix(`/brand`) || Path(`/favicon.ico`) || PathPrefix(`/public/content/`) || PathPrefix(`/public/photos/`) || Path(`/public/stories`) || Path(`/public/stories/`) || Path(`/public/animals`) || PathPrefix(`/public/animals/`) || PathPrefix(`/public/pages/`) || PathPrefix(`/public/animal-photos/`))')
         self.assertNotIn('/wp-login', rule)
         self.assertNotIn('/wp-admin', rule)
         self.assertNotIn('/wp-json', rule)
@@ -103,6 +103,10 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
         self.assertIn('PathPrefix(`/public/photos/`)', rule)
         self.assertIn('Path(`/public/stories`)', rule)
         self.assertIn('Path(`/public/stories/`)', rule)
+        self.assertIn('Path(`/public/animals`)', rule)
+        self.assertIn('PathPrefix(`/public/animals/`)', rule)
+        self.assertIn('PathPrefix(`/public/pages/`)', rule)
+        self.assertIn('PathPrefix(`/public/animal-photos/`)', rule)
         self.assertNotIn('PathPrefix(`/public`)', rule)
         self.assertNotIn('PathPrefix(`/`)', rule)
         self.assertNotIn('Path(`/`)', rule)

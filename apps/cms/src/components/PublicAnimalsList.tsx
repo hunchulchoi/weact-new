@@ -1,4 +1,5 @@
 import {useId} from 'react';
+import {PublicAnimalPhoto} from './PublicAnimalPhoto';
 import type {PublicAnimal,PublicAnimalTab,PublicAnimalsPage,PublicAnimalsQuery} from '@/contracts/public-animals';
 import './public-animals-list.css';
 const LABELS={available:'가족을 기다려요',preparing:'만남을 준비해요',adopted:'가족을 만났어요',honorary:'명예의 전당'} as const;
@@ -37,25 +38,26 @@ function pilotUrl(query:PublicAnimalsQuery,tab:PublicAnimalTab,page:number):stri
  const params=new URLSearchParams({tab,page:String(page)});if(query.q!=='')params.set('q',query.q);if(query.species!==null)params.set('species',query.species);if(query.sex!==null)params.set('sex',query.sex);
  for(const[native,key]of[['min_age','minAge'],['max_age','maxAge'],['min_weight','minWeight'],['max_weight','maxWeight']] as const)if(query[key]!==null)params.set(native,String(query[key]));return '/public/animals?'+params;
 }
-function AnimalCard({item,tab}:{item:PublicAnimal;tab:PublicAnimalTab}){
+function AnimalCard({item,tab,showPhotos}:{item:PublicAnimal;tab:PublicAnimalTab;showPhotos:boolean}){
  const heading=useId(),species=Object.hasOwn(SPECIES,item.species)?SPECIES[item.species as keyof typeof SPECIES]:item.species;
  const age=item.ageMonths===null?'나이 확인 중':Math.floor(item.ageMonths/12)+'살 '+item.ageMonths%12+'개월'+(item.birthPrecision==='exact'?'':' (추정)');
  return <article className="weact-public-animals__card" aria-labelledby={heading}>
   <p className="weact-public-animals__placement"><span>공개 분류</span> <strong>{LABELS[tab]}</strong></p>
-  <h2 id={heading}><a href={'/?animal='+item.publicId}>{item.name}</a></h2>
+  <h2 id={heading}><a href={(showPhotos?'/public/animals/':'/?animal=')+item.publicId}>{item.name}</a></h2>
+  {showPhotos&&<PublicAnimalPhoto publicId={item.publicId} variant="card_320"/>}
   <dl className="weact-public-animals__facts"><div><dt>동물 종류</dt><dd>{species}</dd></div><div><dt>성별</dt><dd>{SEX[item.sex]}</dd></div><div><dt>나이</dt><dd>{age}</dd></div><div><dt>체중</dt><dd>{item.weightKg===null?'체중 미정':item.weightKg+' kg'}</dd></div></dl>
  </article>;
 }
-export type PublicAnimalsListProps={page:PublicAnimalsPage;query?:PublicAnimalsQuery};
+export type PublicAnimalsListProps={page:PublicAnimalsPage;query?:PublicAnimalsQuery;showPhotos?:boolean};
 /** Pure ordered public view. This plain receipt does not authorize photos or applications. */
-export function PublicAnimalsList({page,query}:PublicAnimalsListProps){
+export function PublicAnimalsList({page,query,showPhotos=false}:PublicAnimalsListProps){
  if(!valid(page))return <p role="alert">공개된 친구 목록을 확인할 수 없습니다.</p>;
  const current=currentQuery(page,query),previous=page.page>1,next=page.hasMore&&page.page<41667;
  return <section className="weact-public-animals" aria-label="입양 친구 목록">
   <header className="weact-public-animals__header"><span className="weact-public-animals__eyebrow">입양하기</span><h1>새로운 가족을 만나는 일.</h1><p>입양은 서로의 삶을 알아가는 과정에서 시작됩니다.</p></header>
   <nav className="weact-public-animals__tabs" aria-label="친구 분류">{(Object.keys(LABELS) as PublicAnimalTab[]).map(tab=><a key={tab} href={pilotUrl(current,tab,1)} aria-current={tab===page.tab?'page':undefined}>{LABELS[tab]}</a>)}</nav>
   <div className="weact-public-animals__count"><p>총 {page.total}명</p><p>이름 가나다 순</p></div>
-  {page.items.length===0?<p className="weact-public-animals__empty">조건에 맞는 친구가 아직 없어요. 다른 조건으로 찾아보세요.</p>:<div className="weact-public-animals__grid">{page.items.map(item=><AnimalCard key={item.publicId} item={item} tab={page.tab}/>)}</div>}
+  {page.items.length===0?<p className="weact-public-animals__empty">조건에 맞는 친구가 아직 없어요. 다른 조건으로 찾아보세요.</p>:<div className="weact-public-animals__grid">{page.items.map(item=><AnimalCard key={item.publicId} item={item} tab={page.tab} showPhotos={showPhotos}/>)}</div>}
   <nav className="weact-public-animals__pagination" aria-label="친구 목록 페이지">
    {previous?<a href={pilotUrl(current,page.tab,page.page-1)}>이전 페이지</a>:<span aria-disabled="true">이전 페이지</span>}
    <span aria-current="page">{page.page} 페이지</span>

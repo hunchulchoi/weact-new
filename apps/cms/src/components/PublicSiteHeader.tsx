@@ -14,7 +14,7 @@ export type PublicSiteSection=typeof MENUS[number]['id'];
 /** Initial SSR keeps native links visible; only the hydrated mobile menu collapses. */
 export function PublicSiteHeader({active}:{active?:PublicSiteSection}){
  const pathname=usePathname();
- const inferred:PublicSiteSection|undefined=pathname==='/public/animals'?'adopt':pathname==='/public/stories'||/^\/public\/content\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pathname??'')?'stories':pathname==='/public/pages/about'?'about':pathname==='/public/pages/volunteer'?'volunteer':pathname==='/public/pages/donate'?'donate':pathname==='/public/pages/stories'?'stories':undefined;
+ const inferred:PublicSiteSection|undefined=pathname==='/public/animals'||/^\/public\/animals\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pathname??'')?'adopt':pathname==='/public/stories'||/^\/public\/content\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pathname??'')?'stories':pathname==='/public/pages/about'?'about':pathname==='/public/pages/volunteer'?'volunteer':pathname==='/public/pages/donate'?'donate':pathname==='/public/pages/stories'?'stories':undefined;
  const current=active??inferred;
  const [mobile,setMobile]=useState(false),[open,setOpen]=useState(false);
  const id=useId(),toggle=useRef<HTMLButtonElement|null>(null),nav=useRef<HTMLElement|null>(null),focusFirst=useRef(false);

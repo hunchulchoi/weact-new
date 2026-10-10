@@ -21,6 +21,6 @@ export async function generateMetadata(props:Props={}):Promise<Metadata>{
 /** Pilot only. Friendly source409/503 failures render HTML200, not status parity. */
 export default async function PublicAnimalsPageRoute(props:Props={}){
  const {query,result}=await receipt(props);
- if(result.kind==='ready')return <main id="main"><PublicAnimalsList page={result.page} query={query}/></main>;
+ if(result.kind==='ready')return <main id="main"><PublicAnimalsList page={result.page} query={query} showPhotos/></main>;
  return <main id="main" className="entry"><h1>입양하기</h1><p role="status">{result.kind==='changed'?'친구 목록이 변경되었습니다. 다시 불러와 주세요.':'공개 친구 목록을 잠시 불러올 수 없습니다. 다시 시도해 주세요.'}</p><a className="button" href={publicAnimalsPageUrl(query)}>다시 불러오기</a><p><a href="/public/animals">첫 페이지로 돌아가기</a></p></main>;
 }
