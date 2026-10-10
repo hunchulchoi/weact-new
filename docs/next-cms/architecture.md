@@ -1,6 +1,6 @@
 # Next.js CMS 전환: 정본과 단계별 경계
 
-관련 Plane: WK158999-49–65, M10. 개발 브랜치: `feat/next-cms`. CP90 기준.
+관련 Plane: WK158999-49–65, M10. 개발 브랜치: `feat/next-cms`. CP93 기준.
 
 ## 현재 원천과 쓰기 권한
 
@@ -28,6 +28,7 @@ G2에서 전수 조사와 역사·충돌·권한 보존을 검증한 뒤 새 정
   토큰 하나만 종료합니다. 비밀번호 로그인 폼·메일 복구·패스키 검증을 대신하지 않습니다.
 - [개체관리 읽기](../next-cms-animals.md)는 native 개체 권한과 도메인 UUID/version을
   사용합니다. 관리 전체를 기본으로 하며 공개 입양 분류와 네 운영 상태를 구분합니다.
+  [목록 URL 복원](../next-cms-animal-grid-navigation.md)은 검색·상태·페이지·UUID 상세와 온라인 뒤로/앞으로 복원을 지원하고, 이름 편집 중 이탈과 저장/로그아웃/IME 탐색을 제어합니다.
   [상태 이력](../next-cms-animal-history.md)은 현재 개체 버전과 온라인 권한을 재검사해 읽습니다.
   [연결된 개체 사진](../next-cms-animal-photos.md)은 인증 프록시와 반환 전 관계/무결성 검사를 거칩니다.
   [저장 전 SQL 실패 처리](../next-cms-repository-query-failures.md)는 잠금·사진 집계 오류를 쓰기로 이어지지 않게 합니다.
