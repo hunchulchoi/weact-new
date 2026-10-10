@@ -17,6 +17,8 @@
 .dm-choices label { flex-wrap: wrap; min-height: 44px; }
 .dm-selection-order { display: inline-block; border-radius: 999px; padding: .2rem .6rem; background: #e6f0ed; color: #146d63; font-weight: 700; overflow-wrap: anywhere; }
 .dm-gallery-selection { margin-top: 16px; }
+.dm-gallery-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dm-gallery-actions .button { min-height: 44px; max-width: 100%; white-space: normal; }
 .dm-gallery-selection p { margin: .4rem 0; line-height: 1.6; overflow-wrap: anywhere; }
 .dm-gallery-guide { color: #42534d; font-size: 14px; }
 .dm-empty .button { min-height: 44px; max-width: 100%; white-space: normal; }

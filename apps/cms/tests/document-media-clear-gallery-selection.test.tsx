@@ -1,0 +1,38 @@
+import {afterEach,describe,expect,it,vi} from 'vitest';
+import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {DocumentMedia} from '../src/components/document-media';
+import type {CmsMediaLibraryPage} from '../src/contracts/media-library';
+const resource='stories.rescue',owner='wp:10';
+function data(ids=[3,4,5],page=1,total=ids.length,id=owner):CmsMediaLibraryPage{return {resource,id,page,perPage:20,total,hasMore:page*20<total,items:ids.map(n=>{const image={resource,id,attachment:n,uuid:'01234567-89ab-cdef-0123-'+String(n).padStart(12,'0'),version:n,sha:'a'.repeat(64),variant:'detail_960' as const};return {id:n,alt:'ALT '+n,caption:'원문 '+n+'\n공백  유지',width:4,height:4,image,thumbnail:{...image,variant:'card_320' as const}};})};}
+function choice(id:number){return within(screen.getByRole('listitem',{name:'사진 '+id})).getByRole('checkbox');}
+function clear(){return screen.getByRole('button',{name:'갤러리 선택 전체 해제'});}
+function insert(){return screen.getByRole('button',{name:'선택한 사진을 갤러리로 넣기'});}
+async function open(){await userEvent.click(screen.getByRole('button',{name:'사진 목록'}));await screen.findByRole('listitem',{name:'사진 3'});}
+afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
+describe('CP238 clear current-page gallery selection',()=>{
+ it('offers a disabled clear command for zero choices without extra requests',async()=>{
+  const fetcher=vi.fn(async()=>Response.json(data())),gallery=vi.fn();vi.stubGlobal('fetch',fetcher);render(<DocumentMedia resource={resource} id={owner} enabled onInsertGallery={gallery}/>);await open();expect(clear()).toHaveProperty('disabled',true);fireEvent.click(clear());expect(fetcher).toHaveBeenCalledTimes(1);expect(gallery).not.toHaveBeenCalled();expect(screen.getByText('현재 페이지에서 선택한 사진 0장')).toBeTruthy();
+ });
+ it.each([1,20])('clears all%s choices in one local command without deleting any saved photo',async(count)=>{
+  const page=data(Array.from({length:count},(_,i)=>i+3)),before=JSON.stringify(page),fetcher=vi.fn(async()=>Response.json(page)),gallery=vi.fn();vi.stubGlobal('fetch',fetcher);render(<DocumentMedia resource={resource} id={owner} enabled onInsertGallery={gallery}/>);await open();for(const item of [...page.items].reverse())fireEvent.click(choice(item.id));expect(clear()).toHaveProperty('disabled',false);fireEvent.click(clear());expect(screen.getByText('현재 페이지에서 선택한 사진 0장')).toBeTruthy();expect(insert()).toHaveProperty('disabled',true);expect(clear()).toHaveProperty('disabled',true);expect(screen.getAllByRole('checkbox').every(node=>!(node as HTMLInputElement).checked)).toBe(true);expect(screen.queryByText(/선택 순서/)).toBeNull();expect(screen.getAllByRole('listitem')).toHaveLength(count);expect(JSON.stringify(page)).toBe(before);expect(gallery).not.toHaveBeenCalled();expect(fetcher).toHaveBeenCalledTimes(1);
+ });
+ it('starts a new click order after clearing while preserving original identities ALT and captions',async()=>{
+  const page=data(),gallery=vi.fn();vi.stubGlobal('fetch',vi.fn(async()=>Response.json(page)));render(<DocumentMedia resource={resource} id={owner} enabled onInsertGallery={gallery}/>);await open();for(const n of [5,3,4])fireEvent.click(choice(n));fireEvent.click(clear());for(const n of [4,5])fireEvent.click(choice(n));expect(document.getElementById(choice(4).getAttribute('aria-describedby')!)?.textContent).toBe('선택 순서 1번');expect(document.getElementById(choice(5).getAttribute('aria-describedby')!)?.textContent).toBe('선택 순서 2번');fireEvent.click(insert());expect(gallery.mock.calls[0][0]).toEqual([page.items[1],page.items[2]]);expect(gallery.mock.calls[0][1]).toMatch(/^[a-f0-9-]{36}$/);
+ });
+ it.each(['[Enter]','[Space]'])('returns focus to the first selected checkbox after keyboard%s clear',async(key)=>{
+  vi.stubGlobal('fetch',vi.fn(async()=>Response.json(data())));render(<DocumentMedia resource={resource} id={owner} enabled onInsertGallery={vi.fn()}/>);await open();fireEvent.click(choice(5));fireEvent.click(choice(3));clear().focus();await userEvent.keyboard(key);expect(document.activeElement).toBe(choice(5));expect(choice(5)).toHaveProperty('checked',false);expect(clear()).toHaveProperty('disabled',true);await userEvent.keyboard('[Space]');expect(choice(5)).toHaveProperty('checked',true);expect(document.getElementById(choice(5).getAttribute('aria-describedby')!)?.textContent).toBe('선택 순서 1번');
+ });
+ it('does not offer clearing without gallery insertion authority and revocation resets it',async()=>{
+  vi.stubGlobal('fetch',vi.fn(async()=>Response.json(data())));const gallery=vi.fn(),props={resource,id:owner,onInsertGallery:gallery},view=render(<DocumentMedia {...props} enabled/>);await open();fireEvent.click(choice(3));view.rerender(<DocumentMedia {...props} enabled={false}/>);expect(screen.queryByRole('button',{name:'갤러리 선택 전체 해제'})).toBeNull();view.rerender(<DocumentMedia {...props} enabled/>);expect(clear()).toHaveProperty('disabled',true);expect(choice(3)).toHaveProperty('checked',false);expect(gallery).not.toHaveBeenCalled();view.rerender(<DocumentMedia resource={resource} id={owner} enabled onInsert={vi.fn()}/>);expect(screen.queryByRole('button',{name:'갤러리 선택 전체 해제'})).toBeNull();
+ });
+ it('keeps clear hidden during page loading and fresh page selection independent',async()=>{
+  let resolve!:(response:Response)=>void;const fetcher=vi.fn().mockResolvedValueOnce(Response.json(data([3,4],1,21))).mockImplementationOnce(()=>new Promise<Response>(done=>{resolve=done;}));vi.stubGlobal('fetch',fetcher);render(<DocumentMedia resource={resource} id={owner} enabled onInsertGallery={vi.fn()}/>);await open();fireEvent.click(choice(3));fireEvent.click(screen.getByRole('button',{name:'다음 사진'}));expect(screen.queryByRole('button',{name:'갤러리 선택 전체 해제'})).toBeNull();await act(async()=>resolve(Response.json(data([6,7],2,21))));expect(clear()).toHaveProperty('disabled',true);fireEvent.click(choice(7));fireEvent.click(clear());expect(document.activeElement).toBe(choice(7));expect(choice(7)).toHaveProperty('checked',false);
+ });
+ it('starts a new owner with no prior clear target or selection',async()=>{
+  const fetcher=vi.fn().mockResolvedValueOnce(Response.json(data())).mockResolvedValueOnce(Response.json(data([3,4],1,2,'wp:20')));vi.stubGlobal('fetch',fetcher);const gallery=vi.fn(),view=render(<DocumentMedia resource={resource} id={owner} enabled onInsertGallery={gallery}/>);await open();fireEvent.click(choice(5));view.rerender(<DocumentMedia resource={resource} id="wp:20" enabled onInsertGallery={gallery}/>);expect(screen.queryByRole('button',{name:'갤러리 선택 전체 해제'})).toBeNull();await open();expect(clear()).toHaveProperty('disabled',true);fireEvent.click(choice(4));fireEvent.click(clear());expect(document.activeElement).toBe(choice(4));expect(gallery).not.toHaveBeenCalled();
+ });
+ it('preserves separate single insertion and featured-photo callbacks after clearing',async()=>{
+  const page=data(),gallery=vi.fn(),single=vi.fn(),featured=vi.fn();vi.stubGlobal('fetch',vi.fn(async()=>Response.json(page)));render(<DocumentMedia resource={resource} id={owner} enabled onInsertGallery={gallery} onInsert={single} onFeatured={featured}/>);await open();fireEvent.click(choice(3));fireEvent.click(clear());const row=screen.getByRole('listitem',{name:'사진 3'});fireEvent.click(within(row).getByRole('button',{name:'본문에 넣기'}));fireEvent.click(within(row).getByRole('button',{name:'대표 사진으로 선택'}));expect(single.mock.calls[0][0]).toEqual(page.items[0]);expect(featured.mock.calls[0][0]).toEqual(page.items[0]);expect(gallery).not.toHaveBeenCalled();
+ });
+});
