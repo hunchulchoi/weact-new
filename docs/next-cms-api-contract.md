@@ -398,6 +398,15 @@ CP81 native 개체 세션과 양의 safe integer version 하나를 사용한다.
 
 [CP83 상세 계약과 검증](next-cms-animal-photos.md)을 따른다.
 
+## CP86 관리자 대시보드 API
+
+- Next `GET /api/cms/dashboard`: 쿼리 없음. `CmsDashboard`는 `actorLabel/asOf/timeZone/animals/content/donations`이다.
+- `animals`: 최초 권한 없음은 null, 허용된 조회 장애는 `{status:'unavailable'}`, 성공은 `{status:'ready',asOf,counts:{total,inCare,adopted,underReview}}`.
+- `content`: 허용된 stories 분류 최대5개. 각 `{resource,label,status:'ready',total,items}` 또는 `{resource,label,status:'unavailable'}`. `items`는 기존 ContentSummary 최대5개, 수정일 내림차순이다.
+- `donations`는 정확히 `{status:'not_connected'}`이며 금액/개인정보를 제공하지 않는다. `timeZone`은 `Asia/Seoul`이다.
+- Native `GET /wp-json/weact/v1/next-cms/animal-dashboard`: 쿼리 없음, `{counts,asOf}`. 현재 도메인 관리 범위의 단일 집계이며 월간 이벤트가 아니다.
+- 조회/철회/부분 장애·응답 한도·메서드/비공개 캐시 정책은 [대시보드](next-cms-dashboard.md)를 따른다.
+
 ## CP85 개체 이름 수정 API
 
 `POST /api/cms/animals/{UUID}/name` → native `POST /wp-json/weact/v1/next-cms/animals/{UUID}/name`.

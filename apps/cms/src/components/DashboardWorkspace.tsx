@@ -1,0 +1,103 @@
+'use client';
+import {useEffect,useRef,useState} from 'react';
+import type {ContentSummary,CmsStatus,StoryCategory} from '@/contracts/cms';
+import type {CmsDashboard,DashboardAnimalCard,DashboardContentCard} from '@/contracts/dashboard';
+import {EntryLogout} from './EntryLogout';
+import './dashboard-workspace.css';
+
+const RESOURCES=['stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report'];
+const STATUS_LABELS:Record<CmsStatus,string>={publish:'공개',draft:'초안',private:'비공개',pending:'검토 대기',future:'예약',trash:'휴지통'};
+const ERROR='대시보드를 불러오지 못했습니다. 다시 시도해 주세요.';
+const TIME=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
+const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+function record(value:unknown):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value))throw new Error();return value as Record<string,unknown>;}
+function plain(value:unknown,max:number):string{if(typeof value!=='string'||!value.isWellFormed()||value.length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value))throw new Error();return value;}
+function time(value:unknown):string{if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)||value.startsWith('0000-'))throw new Error();const date=new Date(value);if(!Number.isFinite(date.valueOf())||date.toISOString()!==value.replace('Z','.000Z'))throw new Error();return value;}
+function nullableTime(value:unknown):string|null{return value===null?null:time(value);}
+function count(value:unknown):number{if(!Number.isSafeInteger(value)||(value as number)<0)throw new Error();return value as number;}
+function summary(value:unknown,resource:string):ContentSummary{
+ const v=record(value),op=record(v.operations);
+ if(v.source!=='wordpress'||!Number.isSafeInteger(v.sourceId)||(v.sourceId as number)<1||v.id!==`wp:${v.sourceId}`||v.resource!==resource||v.category!==resource.slice(8)||typeof v.status!=='string'||!Object.hasOwn(STATUS_LABELS,v.status)||typeof v.version!=='string'||!/^sha256:[a-f0-9]{64}$/.test(v.version)||v.publicId!==null&&(typeof v.publicId!=='string'||!UUID.test(v.publicId))||op.view!==true||['create','edit','delete'].some(k=>typeof op[k]!=='boolean'))throw new Error();
+ if(v.publicUrl!==null)plain(v.publicUrl,2000);
+ return {id:v.id as string,source:'wordpress',sourceId:v.sourceId as number,publicId:v.publicId as string|null,resource,title:plain(v.title,10000),status:v.status as CmsStatus,category:v.category as StoryCategory,author:v.author===null?null:plain(v.author,200),createdAt:nullableTime(v.createdAt),modifiedAt:nullableTime(v.modifiedAt),publishedAt:nullableTime(v.publishedAt),publicUrl:null,version:v.version,operations:{view:true,create:false,edit:false,delete:false}};
+}
+function dashboardValue(value:unknown):CmsDashboard{
+ const v=record(value),donations=record(v.donations);
+ if(v.timeZone!=='Asia/Seoul'||donations.status!=='not_connected'||Object.keys(donations).length!==1||!Array.isArray(v.content)||v.content.length>5)throw new Error();
+ let animals:DashboardAnimalCard|null=null;
+ if(v.animals!==null){const a=record(v.animals);if(a.status==='unavailable')animals={status:'unavailable'};else if(a.status==='ready'){
+  const c=record(a.counts),total=count(c.total),inCare=count(c.inCare),adopted=count(c.adopted),underReview=count(c.underReview);
+  if(Object.keys(c).length!==4||[inCare,adopted,underReview].some(n=>n>total))throw new Error();
+  animals={status:'ready',asOf:time(a.asOf),counts:{total,inCare,adopted,underReview}};
+ }else throw new Error();}
+ const seen=new Set<string>();
+ const content:DashboardContentCard[]=v.content.map(raw=>{
+  const card=record(raw),resource=plain(card.resource,100),label=plain(card.label,200);
+  if(!RESOURCES.includes(resource)||seen.has(resource)||!label.trim())throw new Error();seen.add(resource);
+  if(card.status==='unavailable')return {resource,label,status:'unavailable'};
+  if(card.status!=='ready'||!Array.isArray(card.items))throw new Error();const total=count(card.total);
+  if(card.items.length!==Math.min(5,total))throw new Error();const items=card.items.map(row=>summary(row,resource));
+  if(new Set(items.map(row=>row.id)).size!==items.length)throw new Error();
+  return {resource,label,status:'ready',total,items};
+ });
+ return {actorLabel:plain(v.actorLabel,200),asOf:time(v.asOf),timeZone:'Asia/Seoul',animals,content,donations:{status:'not_connected'}};
+}
+function safe(value:unknown):CmsDashboard|null{try{return dashboardValue(value);}catch{return null;}}
+async function readDashboard(signal:AbortSignal):Promise<CmsDashboard>{
+ const response=await fetch('/api/cms/dashboard',{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:{Accept:'application/json'}});
+ if(response.status!==200)throw new Error(response.status===401?'로그인이 필요합니다.':response.status===403?'대시보드를 열람할 권한이 없습니다.':ERROR);
+ if(response.headers.get('content-type')?.split(';')[0]?.trim()!=='application/json'||!response.body)throw new Error(ERROR);
+ const reader=response.body.getReader(),chunks:Uint8Array[]=[];let size=0;
+ const cancel=()=>{void reader.cancel().catch(()=>{});};signal.addEventListener('abort',cancel,{once:true});if(signal.aborted)cancel();
+ try{for(;;){if(signal.aborted)throw new Error(ERROR);const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>2*1024*1024)throw new Error(ERROR);chunks.push(value);}}
+ finally{signal.removeEventListener('abort',cancel);void reader.cancel().catch(()=>{});reader.releaseLock();}
+ if(signal.aborted)throw new Error(ERROR);const bytes=new Uint8Array(size);let at=0;for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.length;}
+ return dashboardValue(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+}
+function contentLink(resource:string,id?:string){return '/admin?'+new URLSearchParams(id?{resource,id}:{resource});}
+
+export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashboard}){
+ const [dashboard,setDashboard]=useState<CmsDashboard|null>(()=>safe(initialDashboard)),[loading,setLoading]=useState(false),[error,setError]=useState<string|null>(()=>safe(initialDashboard)?null:ERROR);
+ const generation=useRef(0),sending=useRef(false),controller=useRef<AbortController|null>(null),current=useRef(initialDashboard);
+ current.current=initialDashboard;
+ useEffect(()=>{generation.current++;controller.current?.abort();controller.current=null;sending.current=false;const value=safe(initialDashboard);setDashboard(value);setLoading(false);setError(value?null:ERROR);return()=>{generation.current++;controller.current?.abort();};},[initialDashboard]);
+ async function refresh(){
+  if(sending.current)return;const epoch=++generation.current,owner=initialDashboard,request=new AbortController();controller.current=request;sending.current=true;setDashboard(null);setError(null);setLoading(true);
+  const active=()=>generation.current===epoch&&current.current===owner;
+  let rejectTimeout!:(error:Error)=>void;const timeout=new Promise<never>((_resolve,reject)=>{rejectTimeout=reject;});
+  const timer=setTimeout(()=>{request.abort();rejectTimeout(new Error(ERROR));},45000);
+  try{const value=await Promise.race([readDashboard(request.signal),timeout]);if(active()&&!request.signal.aborted)setDashboard(value);}
+  catch(error){if(active())setError(error instanceof Error&&['로그인이 필요합니다.','대시보드를 열람할 권한이 없습니다.'].includes(error.message)?error.message:ERROR);}
+  finally{clearTimeout(timer);if(active()){sending.current=false;setLoading(false);controller.current=null;}}
+ }
+ const metrics=dashboard?.animals?.status==='ready'?[
+  {label:'전체 개체',value:dashboard.animals.counts.total,href:'/admin/animals'},
+  {label:'보호 중',value:dashboard.animals.counts.inCare,href:'/admin/animals?protection=in_care'},
+  {label:'입양 완료',value:dashboard.animals.counts.adopted,href:'/admin/animals?adoption=adopted'},
+  {label:'신청 심사 중',value:dashboard.animals.counts.underReview,href:'/admin/animals?application=under_review'},
+ ]:[];
+ return <div className="dashboard-workspace">
+  <header className="dashboard-workspace__header"><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a>
+   <nav aria-label="관리 화면"><a href="/admin/dashboard" aria-current="page">대시보드</a><a href="/admin">콘텐츠 관리</a>{dashboard?.animals&&<a href="/admin/animals">개체관리</a>}</nav>
+   <div className="dashboard-workspace__actor">{dashboard&&<span>{dashboard.actorLabel}</span>}<EntryLogout/></div>
+  </header>
+  <main id="main" className="dashboard-workspace__main">
+   <div className="dashboard-workspace__heading"><div><p className="dashboard-workspace__eyebrow">WEACT 운영 현황</p><h1>대시보드</h1><p className="dashboard-workspace__help">현시점 집계와 최근 수정한 활동 소식을 확인합니다.</p></div><button type="button" className="button" disabled={loading} onClick={()=>void refresh()}>{error?'대시보드 다시 불러오기':'대시보드 새로고침'}</button></div>
+   {loading&&<p role="status" aria-label="대시보드 상태" className="dashboard-workspace__loading"><span aria-hidden="true" className="dashboard-workspace__spinner"/>대시보드를 불러오는 중…</p>}
+   {error&&<div className="dashboard-workspace__error"><p role="alert">{error}</p>{error==='로그인이 필요합니다.'&&<a href="/admin">로그인 안내 보기</a>}</div>}
+   {dashboard&&<>
+    <p className="dashboard-workspace__asof">기준 시각 <time dateTime={dashboard.asOf}>{TIME.format(new Date(dashboard.asOf))}</time> · Asia/Seoul · UTC+09:00</p>
+    {dashboard.animals&&<section aria-label="현시점 개체 집계" className="dashboard-workspace__animals"><h2>현시점 개체 집계</h2><p className="dashboard-workspace__help">열람 가능한 개체의 현재 상태입니다. 보호·입양·신청 상태는 중복 집계될 수 있습니다.</p>
+     {dashboard.animals.status==='unavailable'?<p className="dashboard-workspace__unavailable">조회 불가</p>:<><div className="dashboard-workspace__metrics">{metrics.map(metric=><a key={metric.label} href={metric.href} className="dashboard-workspace__metric"><span>{metric.label}</span><strong>{metric.value}</strong><span className="dashboard-workspace__metric-unit">마리</span></a>)}</div><p className="dashboard-workspace__help">개체 집계 기준 <time dateTime={dashboard.animals.asOf}>{TIME.format(new Date(dashboard.animals.asOf))}</time> · Asia/Seoul</p></>}
+    </section>}
+    <section className="dashboard-workspace__content" aria-label="활동 소식"><h2>활동 소식</h2><p className="dashboard-workspace__help">열람할 수 있는 게시판별 최근 수정 글을 최대 5개씩 표시합니다.</p>
+     {dashboard.content.length===0?<p>현재 열람 가능한 활동 게시판이 없습니다.</p>:<div className="dashboard-workspace__boards">{dashboard.content.map(card=><section className="dashboard-workspace__board" aria-label={card.label} key={card.resource}>
+      <div className="dashboard-workspace__board-heading"><h3>{card.label}</h3><a href={contentLink(card.resource)}>게시판 보기</a></div>
+      {card.status==='unavailable'?<p className="dashboard-workspace__unavailable">조회 불가</p>:<><p className="dashboard-workspace__total">전체 {card.total}개 · 최근 수정</p>{card.items.length===0?<p>등록된 글이 없습니다.</p>:<ol className="dashboard-workspace__recent">{card.items.map(item=><li key={item.id}><a href={contentLink(card.resource,item.id)}>{item.title||'제목 없음'}</a><div className="dashboard-workspace__row-meta"><span className={'dashboard-workspace__badge dashboard-workspace__badge--'+item.status}>{STATUS_LABELS[item.status]}</span>{item.modifiedAt?<time dateTime={item.modifiedAt}>{TIME.format(new Date(item.modifiedAt))}</time>:<span>수정일 미상</span>}</div></li>)}</ol>}</>}
+     </section>)}</div>}
+    </section>
+    <section aria-label="후원" className="dashboard-workspace__donations"><div><h2>후원</h2><p className="dashboard-workspace__help">후원 집계는 아직 연결되지 않았습니다.</p></div><span className="dashboard-workspace__disconnected">미연동</span></section>
+   </>}
+  </main>
+ </div>;
+}

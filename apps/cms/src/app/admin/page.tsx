@@ -6,8 +6,9 @@ import { AuthenticatedWorkspace } from '@/components/authenticated-workspace';
 import { EntryLogout } from '@/components/EntryLogout';
 import { selectSourceCookie } from '@/server/source-session';
 import { AnimalSource } from '@/server/animal-source';
+import {contentNavigation,type AdminQuery} from '@/server/admin-navigation';
 export const dynamic = 'force-dynamic';
-export default async function AdminPage() {
+export default async function AdminPage({searchParams}:{searchParams?:Promise<AdminQuery>}={}) {
   let loginUrl='https://weact-new.devfor.link/wp-login.php';
   let hasSourceCookie=false;
   let animalsAvailable=false;
@@ -25,9 +26,12 @@ export default async function AdminPage() {
     if(identity.status==='rejected')throw identity.reason;
     const session=identity.value;
     const workspace=await source.workspace(session);
-    const resource=workspace.resources.find(r=>r.id==='stories.rescue')??workspace.resources[0];
-    const initialPage=resource?await source.items(session,{resource:resource.id,page:1,perPage:20,q:'',status:'all',sort:'modified_desc'}):null;
-    return <>{animalsAvailable && <nav aria-label="관리 업무"><a className="button" href="/admin/animals">개체관리</a></nav>}<AuthenticatedWorkspace actorLabel={workspace.actor.label} resources={workspace.resources} initialResourceId={resource?.id??null} initialPage={initialPage}/></>;
+    const navigation=contentNavigation(searchParams?await searchParams:{});
+    const resource=navigation.resource?workspace.resources.find(r=>r.id===navigation.resource && r.operations.view):workspace.resources.find(r=>r.id==='stories.rescue')??workspace.resources[0];
+    if(navigation.resource && !resource)throw new CmsSourceError('FORBIDDEN',403);
+    const initialDocument=navigation.id && resource?await source.detail(session,resource.id,navigation.id):null;
+    const initialPage=resource && !initialDocument?await source.items(session,{resource:resource.id,page:1,perPage:20,q:'',status:'all',sort:'modified_desc'}):null;
+    return <><nav aria-label="관리 업무"><a className="button" href="/admin/dashboard">대시보드</a>{animalsAvailable && <a className="button" href="/admin/animals">개체관리</a>}</nav><AuthenticatedWorkspace actorLabel={workspace.actor.label} resources={workspace.resources} initialResourceId={resource?.id??null} initialPage={initialPage} {...(initialDocument?{initialDocument}:{})}/></>;
   } catch(error) {
     const message=error instanceof CmsSourceError?error.message:'기존 자료 연결을 확인해 주세요.';
     return <main id="main" className="entry"><img className="entry-logo" src="/brand/weact-logo.svg" width="149" height="81" alt="위액트"/>

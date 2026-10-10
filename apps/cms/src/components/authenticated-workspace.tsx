@@ -36,15 +36,15 @@ async function read<T>(path:string,signal:AbortSignal):Promise<T> {
   if (!response.ok) { const data=await response.json().catch(()=>null);throw new Error(ERRORS[data?.error?.code] ?? '자료를 불러올 수 없습니다. 다시 시도해 주세요.'); }
   return response.json();
 }
-export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,initialPage}:{actorLabel:string;resources:CmsResource[];initialResourceId:string|null;initialPage:ContentPage|null}) {
+export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,initialPage,initialDocument=null}:{actorLabel:string;resources:CmsResource[];initialResourceId:string|null;initialPage:ContentPage|null;initialDocument?:EditorDocument|null}) {
   const [resourceId,setResourceId]=useState(initialResourceId);
   const [creating,setCreating]=useState<string|null>(null);
   const [filters,setFilters]=useState<CmsFilters>({q:'',status:'all',sort:'modified_desc'});
   const [page,setPage]=useState(1);const [retry,setRetry]=useState(0);
-  const documentRef=useRef<EditorDocument|null>(null),metadataMounted=useRef(false);
+  const documentRef=useRef<EditorDocument|null>(initialDocument),metadataMounted=useRef(false);
   const metadataRequests=useRef(new Set<AbortController>());
   const abortMetadata=()=>{for(const controller of metadataRequests.current)controller.abort();metadataRequests.current.clear();};
-  const [result,setResult]=useState(initialPage);const [document,setDocumentState]=useState<EditorDocument|null>(null);
+  const [result,setResult]=useState(initialPage);const [document,setDocumentState]=useState<EditorDocument|null>(initialDocument);
   const setDocument=(value:EditorDocument|null)=>{abortMetadata();documentRef.current=value;setDocumentState(value);};
   documentRef.current=document;
   const [loading,setLoading]=useState(false);const [error,setError]=useState<string|null>(null);

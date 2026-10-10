@@ -31,8 +31,8 @@ async function request(path:string,signal:AbortSignal):Promise<unknown>{
  return response.json();
 }
 function failure(error:unknown){return error instanceof Error && ['로그인이 필요합니다.','개체 자료를 열람할 권한이 없습니다.','개체 자료를 찾을 수 없습니다.'].includes(error.message)?error.message:'개체 자료를 불러오지 못했습니다. 다시 시도해 주세요.';}
-export function AnimalWorkspace({actorLabel,initialPage}:{actorLabel:string;initialPage:DomainAnimalPage}){
- const [filters,setFilters]=useState<DomainAnimalFilters>({...EMPTY_ANIMAL_FILTERS}),[query,setQuery]=useState(''),[page,setPage]=useState<DomainAnimalPage|null>(initialPage),[retry,setRetry]=useState(0);
+export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANIMAL_FILTERS}:{actorLabel:string;initialPage:DomainAnimalPage;initialFilters?:DomainAnimalFilters}){
+ const [filters,setFilters]=useState<DomainAnimalFilters>({...initialFilters}),[query,setQuery]=useState(initialFilters.q),[page,setPage]=useState<DomainAnimalPage|null>(initialPage),[retry,setRetry]=useState(0);
  const [loading,setLoading]=useState(false),[error,setError]=useState<string|null>(null),[selected,setSelected]=useState<string|null>(null),[detail,setDetail]=useState<DomainAnimalDetail|null>(null),[detailLoading,setDetailLoading]=useState(false),[detailError,setDetailError]=useState<string|null>(null);
  const first=useRef(true),listGeneration=useRef(0),detailGeneration=useRef(0),listController=useRef<AbortController|null>(null),detailController=useRef<AbortController|null>(null),listStale=useRef(false);
  useEffect(()=>{if(first.current){first.current=false;return;}const generation=++listGeneration.current,controller=new AbortController();listController.current?.abort();listController.current=controller;detailController.current?.abort();detailGeneration.current++;setSelected(null);setDetail(null);setDetailError(null);setPage(null);setLoading(true);setError(null);
@@ -49,7 +49,7 @@ export function AnimalWorkspace({actorLabel,initialPage}:{actorLabel:string;init
  const nameSaved=(saved:DomainAnimalDetail)=>{if(!detail || selected!==saved.id || detail.id!==saved.id || saved.version!==detail.version+1)return;detailController.current?.abort();detailGeneration.current++;setDetail(saved);setDetailError(null);listStale.current=true;};
  const denyHistory=(status:401|403)=>{detailController.current?.abort();listController.current?.abort();detailGeneration.current++;listGeneration.current++;setSelected(null);setDetail(null);setDetailError(null);setDetailLoading(false);setPage(null);setLoading(false);setError(status===401?'로그인이 필요합니다.':'개체 자료를 열람할 권한이 없습니다.');};
  return <div className="animal-workspace">
-  <header className="animal-workspace__header"><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a><nav aria-label="관리 화면"><a href="/admin/animals" aria-current="page">개체관리</a><a href="/admin">콘텐츠 관리</a></nav><div className="animal-workspace__actor"><span>{actorLabel}</span><EntryLogout/></div></header>
+  <header className="animal-workspace__header"><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a><nav aria-label="관리 화면"><a href="/admin/dashboard">대시보드</a><a href="/admin/animals" aria-current="page">개체관리</a><a href="/admin">콘텐츠 관리</a></nav><div className="animal-workspace__actor"><span>{actorLabel}</span><EntryLogout/></div></header>
   <main id="main" className="animal-workspace__main"><h1>개체관리</h1><p className="animal-workspace__help">등록된 개체 자료를 확인합니다. 이름 수정은 현재 권한이 있을 때 제공되며 보호·입양·입양 신청·공개 상태는 각각 구분합니다.</p>
    {selected?<section aria-label="개체 상세"><button type="button" className="button" onClick={back}>목록으로</button>
     {detailLoading && <p role="status" aria-label="개체 상세 상태">개체 자료를 불러오는 중…</p>}
