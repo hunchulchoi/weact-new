@@ -14,6 +14,10 @@ function refused(callable $call): void {
 }
 class PreparePDO extends CorpusPDO {
     public bool $withdrawAfterAnalysis=false,$changeAfterAnalysis=false,$withdrawPageAfterAnalysis=false,$changePageAfterAnalysis=false;
+    public function beginTransaction(): bool {
+        if(in_array($this->fault,['beginActiveFalse','beginActiveThrow'],true)){++$this->begins;$this->active=true;if($this->fault==='beginActiveThrow')throw new RuntimeException('PRIVATE BEGIN');return false;}
+        return parent::beginTransaction();
+    }
     public function rowsFor(string $sql,array $bound): array {
         if(str_contains($sql,'weact_contents')&&isset($bound[':publicId0'])){
             $ids=[];foreach($bound as$key=>[$value,$type])if(str_starts_with($key,':publicId'))$ids[]=$value;
@@ -52,6 +56,8 @@ $now=new DateTimeImmutable('2026-10-11T00:00:00Z');$docs=(new Weact\NativeConten
 $db=new PreparePDO;$first=row();$second=row(2,metadata(['_weact_public_id'=>'22345678-1234-4234-8234-123456789abc']));$second['public_id']='22345678-1234-4234-8234-123456789abc';$second['native_id']='13';$db->contents=[$first,$second];$result=NativeIndexPrepareDryRun::execute(array_replace($env,['WEACT_SEARCH_SOURCE_LIMIT'=>'1']),fn()=>$db,null,analyzer());ok($result['contentsCount']===2&&$result['batches']===3&&$db->rollbacks===1);
 foreach(['withdraw','change','cancel','analysisError']as$case){$db=new PreparePDO;$db->contents=[row()];$stop=false;$during=static function()use($db,$case,&$stop){if($case==='withdraw')$db->withdrawAfterAnalysis=true;if($case==='change')$db->changeAfterAnalysis=true;if($case==='cancel')$stop=true;if($case==='analysisError')throw new RuntimeException('PRIVATE ANALYZER');};$cancelled=static function()use(&$stop){return $stop;};refused(fn()=>NativeIndexPrepareDryRun::execute($env,fn()=>$db,null,analyzer($during),$cancelled));ok($db->rollbacks===1&&!$db->active);}
 foreach(['session','begin','readonly','lateReadonly','isolation','deadline','lateDeadline','verifyQuery','verifyExtra','driver','attributes','prepare','bind','execute','fetch','silent','close','rollback','rollbackThrow','contentChanged','pageChanged']as$fault){$db=new PreparePDO;$db->fault=$fault;$db->contents=[row()];$db->pages=[pageRow()];refused(fn()=>NativeIndexPrepareDryRun::execute($env,fn()=>$db,null,analyzer()));if(!in_array($fault,['session','begin'],true))ok($db->rollbacks===1);}
+// A failed BEGIN can still leave this owned connection active; never leak it.
+foreach(['beginActiveFalse','beginActiveThrow']as$fault){$db=new PreparePDO;$db->fault=$fault;refused(fn()=>NativeIndexPrepareDryRun::execute($env,fn()=>$db,null,analyzer()));ok($db->begins===1&&$db->rollbacks===1&&!$db->active);}
 foreach([true,1,'0',null]as$persistent){$db=new PreparePDO;$db->persistent=$persistent;refused(fn()=>NativeIndexPrepareDryRun::execute($env,fn()=>$db,null,analyzer()));ok($db->begins===0&&$db->rollbacks===0);}
 $db=new PreparePDO;$db->active=true;refused(fn()=>NativeIndexPrepareDryRun::execute($env,fn()=>$db,null,analyzer()));ok($db->commands===[]&&$db->rollbacks===0);
 $db=new PreparePDO;$db->contents=[row()];$db->pages=[pageRow()];refused(fn()=>NativeIndexPrepareDryRun::execute(array_replace($env,['WEACT_SEARCH_SOURCE_MAX_DOCUMENTS'=>'1']),fn()=>$db,null,analyzer()));ok($db->rollbacks===1&&!$db->active);

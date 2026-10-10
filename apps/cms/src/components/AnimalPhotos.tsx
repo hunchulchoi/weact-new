@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useId,useMemo,useRef,useState} from 'react';
+import {AnimalPhotoListError,requestAnimalPhotoList} from '@/lib/animal-photo-list-client';
 import {ANIMAL_PHOTO_PROCESSING,ANIMAL_PHOTO_RIGHTS} from '@/contracts/domain-animal-photos';
 import type {AnimalPhotoVariant,DomainAnimalPhoto,DomainAnimalPhotoManifest,DomainAnimalPhotos} from '@/contracts/domain-animal-photos';
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -99,9 +100,9 @@ export function AnimalPhotos({id,version,onAuthorityDenied}:{id:string;version:n
  async function load(){
   if(!UUID.test(id) || !positive(version) || pending.current)return;
   const requestOwner=owner,requestGeneration=++generation.current,requestController=new AbortController();controller.current?.abort();controller.current=requestController;pending.current=true;setModal(null);setState({owner,generation:requestGeneration,loading:true,photos:null,error:null,status:null});
-  let status=503;const active=()=>!requestController.signal.aborted && currentOwner.current===requestOwner && generation.current===requestGeneration;
-  try{const response=await fetch('/api/cms/animals/'+id+'/photos?version='+version,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',signal:requestController.signal});status=response.status;if(status!==200)throw new Error();const photos=photosValue(await response.json(),id,version);if(active())setState({owner,generation:requestGeneration,loading:false,photos,error:null,status:null});}
-  catch{if(active()){const safe=status===200?503:status;setState({owner,generation:requestGeneration,loading:false,photos:null,error:message(safe),status:safe});if(safe===401 || safe===403)deniedCallback.current?.(safe);}}
+  const active=()=>!requestController.signal.aborted && currentOwner.current===requestOwner && generation.current===requestGeneration;
+  try{const photos=photosValue(await requestAnimalPhotoList(id,version,requestController.signal),id,version);if(active())setState({owner,generation:requestGeneration,loading:false,photos,error:null,status:null});}
+  catch(error){if(active()){const safe=error instanceof AnimalPhotoListError?error.status:503;setState({owner,generation:requestGeneration,loading:false,photos:null,error:message(safe),status:safe});if(safe===401 || safe===403)deniedCallback.current?.(safe);}}
   finally{if(active())pending.current=false;}
  }
  function terminal(status:401|403|409,sourceGeneration:number){if(currentOwner.current!==owner || generation.current!==sourceGeneration)return;controller.current?.abort();generation.current++;pending.current=false;setModal(null);setState({owner,generation:generation.current,loading:false,photos:null,error:message(status),status});if(status===401 || status===403)deniedCallback.current?.(status);}

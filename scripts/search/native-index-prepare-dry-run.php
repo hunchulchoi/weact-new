@@ -50,7 +50,7 @@ final class NativeIndexPrepareDryRun
      * never environment-selected classes, endpoints, SQL or document input. */
     public static function execute(array $env,callable $pdoFactory,?callable $sourceFactory=null,?callable $analyzerFactory=null,?callable $shouldStop=null): array
     {
-        self::$phase='configuration';$pdo=null;$began=false;$failed=false;$closed=false;$summary=null;
+        self::$phase='configuration';$pdo=null;$began=false;$beginAttempted=false;$failed=false;$closed=false;$summary=null;
         $deadline=hrtime(true)+self::SECONDS*1000000000;
         try{
             self::require(($env['WEACT_SEARCH_INDEX_PREPARE_DRY_RUN_ALLOW']??null)==='1'&&($env['WEACT_SEARCH_ENDPOINT']??null)===self::ENDPOINT&&($env['WEACT_ALLOW_STAGE_HTTP']??null)==='1');
@@ -60,7 +60,7 @@ final class NativeIndexPrepareDryRun
             self::require($pdo instanceof PDO&&in_array($pdo->getAttribute(PDO::ATTR_PERSISTENT),[false,0],true));self::check($deadline,$shouldStop);
             self::$phase='transaction';self::require(!$pdo->inTransaction());
             foreach(['SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED','SET SESSION TRANSACTION READ ONLY','SET SESSION max_statement_time=5']as$sql){self::check($deadline,$shouldStop);self::require($pdo->exec($sql)!==false);}
-            self::require($pdo->beginTransaction());$began=true;self::verifyTransaction($pdo);self::check($deadline,$shouldStop);
+            $beginAttempted=true;self::require($pdo->beginTransaction());$began=true;self::verifyTransaction($pdo);self::check($deadline,$shouldStop);
             $clock=new DateTimeImmutable(gmdate('Y-m-d H:i:s'),new DateTimeZone('UTC'));
             $callbacks=($sourceFactory??[self::class,'sources'])($pdo,$config['prefix']);
             self::require(is_array($callbacks)&&array_keys($callbacks)===['contentsBatch','contentsCurrent','pagesDocuments']);foreach($callbacks as$callback)self::require(is_callable($callback));
@@ -102,7 +102,9 @@ final class NativeIndexPrepareDryRun
             unset($snapshot,$index,$prepare,$projector,$callbacks);
         }catch(Throwable $error){$failed=true;}
         finally{
-            if($began){if(!$failed)self::$phase='cleanup';try{$closed=$pdo->inTransaction()&&$pdo->rollBack()&&!$pdo->inTransaction();}catch(Throwable $error){$closed=false;}}
+            // This connection had no inherited transaction before BEGIN was attempted.
+            // PDO may report failure after BEGIN reached the server; clean up owned state.
+            if($beginAttempted){if(!$failed)self::$phase='cleanup';try{$active=$pdo->inTransaction();$closed=$active?$pdo->rollBack()&&!$pdo->inTransaction():!$began;}catch(Throwable $error){$closed=false;}}
         }
         if($failed||!$closed)throw new RuntimeException('Search index preparation unavailable');self::check($deadline,$shouldStop);$summary['transactionClosed']=true;return $summary;
     }
