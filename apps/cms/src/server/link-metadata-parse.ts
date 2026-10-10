@@ -47,3 +47,26 @@ export function extractLinkMetadata(html:string,url:string,fetchedAt:string):Lin
   };
   return {url:identity.url,title:select('og:title','title',300),description:select('og:description','description',500),source:identity.source,provider:identity.provider,videoId:identity.videoId,fetchedAt};
 }
+
+/** Internal candidate only: never sent to a browser or fetched without the public-IP transport. */
+export function extractLinkThumbnailCandidate(html:string,url:string):string|null {
+  if(typeof html!=='string' || !html.isWellFormed() || Buffer.byteLength(html,'utf8')>512*1024 || !normalizeLinkCard(url,'링크'))return null;
+  const duplicates:number[]=[];
+  const document=parse(html,{sourceCodeLocationInfo:true,onParseError:error=>{if(error.code==='duplicate-attribute')duplicates.push(error.startOffset);}});
+  const root=document.childNodes.find(node=>element(node,'html'));
+  const head=root && 'childNodes' in root?root.childNodes.find(node=>element(node,'head')):undefined;
+  const candidates:(string|null)[]=[];
+  if(head && 'childNodes' in head)for(const node of head.childNodes){
+    if(!element(node,'meta') || attribute(node,'property')?.trim().toLowerCase()!=='og:image')continue;
+    const location=node.sourceCodeLocation?.startTag;
+    const ambiguous=attribute(node,'name')!==null || !!location && duplicates.some(offset=>offset>=location.startOffset && offset<location.endOffset);
+    candidates.push(ambiguous?null:attribute(node,'content'));
+  }
+  if(candidates.length!==1 || !candidates[0])return null;
+  const raw=candidates[0];if(raw.length>2048 || /[\s\\#\u0000-\u001f\u007f-\u009f]/.test(raw))return null;
+  try{
+    // Check original authority before WHATWG can erase an explicit default port.
+    const absolute=/^[a-z][a-z0-9+.-]*:/i.test(raw)?raw:raw.startsWith('//')?'https:'+raw:new URL(raw,url).href;
+    return normalizeLinkCard(absolute,'링크')?.url??null;
+  }catch{return null;}
+}

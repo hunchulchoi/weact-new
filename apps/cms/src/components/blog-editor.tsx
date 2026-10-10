@@ -8,6 +8,8 @@ import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhot
 import { cmsGalleryFromAssets, moveGalleryPhoto, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
 import { activeCmsTable, cmsTableCan, runCmsTableCommand, type CmsTableCommand } from '@/lib/editor/cms-table';
 import { normalizeLinkCard } from '@/lib/link-card';
+import {validateLinkCardThumbnail} from '@/lib/link-card-thumbnail';
+import type {LinkThumbnailInput} from '@/contracts/link-thumbnail';
 import { validateLinkCardMetadata } from '@/lib/link-card-metadata';
 import type { CmsLinkCardAttrs } from '@/lib/editor/cms-link-card';
 import type { CmsMediaLibraryItem } from '@/contracts/media-library';
@@ -24,6 +26,7 @@ type BusyKind = 'draft' | 'save' | 'publish' | 'unpublish' | 'preview' | 'upload
 type MetadataTarget={kind:'form';url:string;title:string;titleSerial:number}|{kind:'card';pos:number;node:ProseMirrorNode;url:string;title:string};
 type StoredLinkMetadata=NonNullable<ReturnType<typeof validateLinkCardMetadata>>;
 type MetadataDisplay={target:MetadataTarget;state:'loading'|'success'|'failure';message:string;proposedTitle?:string;proposedMetadata?:StoredLinkMetadata};
+type ThumbnailDisplay={target:MetadataTarget;state:'loading'|'success'|'failure';message:string;proposed?:CmsPhotoAttrs};
 const metadataTimeLabel=(value:string)=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
 const TABLE_CONTROLS:Array<[CmsTableCommand,string]>=[
   ['addRowBefore','행 위에 추가'],['addRowAfter','행 아래에 추가'],['deleteRow','행 삭제'],
@@ -106,6 +109,10 @@ export function BlogEditor(props: BlogEditorProps) {
   const [linkCardTitle,setLinkCardTitle] = useState('');
   const [linkCardError,setLinkCardError] = useState('');
   const [linkCardMetadata,setLinkCardMetadata]=useState<StoredLinkMetadata|null>(null);
+  const [linkCardThumbnail,setLinkCardThumbnail]=useState<CmsPhotoAttrs|null>(null);
+  const [thumbnailDisplay,setThumbnailDisplay]=useState<ThumbnailDisplay|null>(null);
+  const thumbnailActive=useRef<{sequence:number;controller:AbortController;target:MetadataTarget}|null>(null);
+  const thumbnailSequence=useRef(0),thumbnailAbortRef=useRef<()=>void>(()=>{});
   const linkCardUrlRef=useRef<HTMLInputElement>(null);
   const linkCardSubmitted=useRef(false);
   const [metadataDisplay,setMetadataDisplay]=useState<MetadataDisplay|null>(null);
@@ -126,8 +133,8 @@ export function BlogEditor(props: BlogEditorProps) {
   const canEdit = ops.edit;
   const editable = canView && canEdit && document.compatibility.editable;
   pasteEditableRef.current=editable;
-  const metadataAuthority=useRef({document,source:initialDocument,callback:props.onLinkMetadata,editable});
-  metadataAuthority.current={document,source:initialDocument,callback:props.onLinkMetadata,editable};
+  const metadataAuthority=useRef({document,source:initialDocument,callback:props.onLinkMetadata,thumbnailCallback:props.onLinkThumbnail,editable});
+  metadataAuthority.current={document,source:initialDocument,callback:props.onLinkMetadata,thumbnailCallback:props.onLinkThumbnail,editable};
   const canPublish=editable && document.status==='draft' && (document.lifecycle?document.lifecycle.publish===true:!lifecycleRequired.current && props.allowPublish===true);
   const canUnpublish=editable && document.status==='publish' && document.lifecycle?.unpublish===true;
 
@@ -163,6 +170,12 @@ export function BlogEditor(props: BlogEditorProps) {
         if(mapped.deleted || payload.transaction.doc.nodeAt(mapped.pos)!==active.target.node)metadataAbortRef.current();
         else active.target.pos=mapped.pos;
       }
+      const thumbnail=thumbnailActive.current;
+      if(thumbnail?.target.kind==='card' && payload){
+        const mapped=payload.transaction.mapping.mapResult(thumbnail.target.pos,1);
+        if(mapped.deleted || payload.transaction.doc.nodeAt(mapped.pos)!==thumbnail.target.node)thumbnailAbortRef.current();
+        else thumbnail.target.pos=mapped.pos;
+      }
       if(payload?.transaction.getMeta('weact-table-rejection'))setError('표의 형식이나 셀 내용을 확인해 주세요. 기본 글자 서식만 사용할 수 있습니다.');
       const {selection,doc}=editor.state;
       setTableContext(activeCmsTable(editor));
@@ -175,13 +188,19 @@ export function BlogEditor(props: BlogEditorProps) {
     return ()=>{editor.off('transaction',sync);};
   },[editor]);
 
+  const cancelThumbnail=useCallback(()=>{
+    thumbnailSequence.current++;thumbnailActive.current?.controller.abort();thumbnailActive.current=null;
+    if(metadataMounted.current)setThumbnailDisplay(null);
+  },[]);
+  thumbnailAbortRef.current=cancelThumbnail;
   const cancelMetadata=useCallback(()=>{
+    thumbnailAbortRef.current();
     metadataSequence.current++;metadataActive.current?.controller.abort();metadataActive.current=null;
     if(metadataMounted.current)setMetadataDisplay(null);
   },[]);
   metadataAbortRef.current=cancelMetadata;
   useEffect(()=>{metadataMounted.current=true;return()=>{metadataMounted.current=false;cancelMetadata();};},[cancelMetadata]);
-  useEffect(()=>{cancelMetadata();},[initialDocument,document.id,document.resource,document.version,editable,!!props.onLinkMetadata,cancelMetadata]);
+  useEffect(()=>{cancelMetadata();},[initialDocument,document.id,document.resource,document.version,editable,!!props.onLinkMetadata,!!props.onLinkThumbnail,cancelMetadata]);
   useEffect(()=>{
     if(!editor)return;
     // An outside mutation can make the workspace inert without changing editor props.
@@ -243,6 +262,7 @@ export function BlogEditor(props: BlogEditorProps) {
         }
       }
       setMetadataDisplay({target:displayTarget,state:'success',message,proposedTitle,proposedMetadata});
+      if(authority.thumbnailCallback)void getThumbnail(displayTarget,fetched,true);
     }catch{
       if(current())setMetadataDisplay({target,state:'failure',message:'링크 정보를 가져오지 못했습니다. 주소와 제목은 그대로 유지됩니다.'});
     }finally{
@@ -253,6 +273,58 @@ export function BlogEditor(props: BlogEditorProps) {
   metadataPasteRef.current=pos=>{
     const node=editor?.state.doc.nodeAt(pos);
     if(node?.type.name==='cmsLinkCard'){automaticCardTitles.current.add(node);void getMetadata({kind:'card',pos,node,url:node.attrs.url,title:node.attrs.title});}
+  };
+  const canGetThumbnail=()=>metadataMounted.current && !!editor && !editor.isDestroyed && editor.isEditable && metadataAuthority.current.editable && !!metadataAuthority.current.thumbnailCallback
+    && !busyRef.current && !composingRef.current && !editor.view.composing && !editor.view.dom.closest('[inert]');
+  const setCardThumbnail=(target:Extract<MetadataTarget,{kind:'card'}>,thumbnail:CmsPhotoAttrs|null,automatic=false)=>{
+    if(!editor || editor.state.doc.nodeAt(target.pos)!==target.node)return;
+    thumbnailActive.current=null;
+    const transaction=editor.state.tr.setNodeMarkup(target.pos,undefined,{...target.node.attrs,thumbnail});
+    transaction.setStoredMarks(editor.state.storedMarks);if(automatic)transaction.setMeta('addToHistory',false);
+    const updated=transaction.doc.nodeAt(target.pos)!;if(humanCardTitles.current.has(target.node))humanCardTitles.current.add(updated);
+    editor.view.dispatch(transaction);
+    setMetadataDisplay(display=>display?.target.kind==='card' && display.target.node===target.node?{...display,target:{...display.target,node:updated}}:display);
+    return {...target,node:updated};
+  };
+  const getThumbnail=async(target:MetadataTarget,metadata?:StoredLinkMetadata,automatic=false)=>{
+    if(!editor || !canGetThumbnail())return;
+    const stored=metadata??(target.kind==='form'?linkCardMetadata:validateLinkCardMetadata(target.node.attrs.description??null,target.node.attrs.fetchedAt??null));
+    if(!stored?.fetchedAt)return;
+    const same=thumbnailActive.current?.target;if(same && same.kind===target.kind && same.url===target.url && (same.kind==='form' || target.kind==='card' && same.node===target.node))return;
+    cancelThumbnail();const authority=metadataAuthority.current,controller=new AbortController(),sequence=++thumbnailSequence.current;
+    thumbnailActive.current={sequence,controller,target};setThumbnailDisplay({target,state:'loading',message:'썸네일을 가져오는 중…'});
+    const current=()=>{
+      const fresh=metadataAuthority.current;
+      return thumbnailActive.current?.sequence===sequence && !controller.signal.aborted && canGetThumbnail()
+        && fresh.source===authority.source && fresh.document.id===authority.document.id && fresh.document.resource===authority.document.resource && fresh.document.version===authority.document.version
+        && (target.kind==='form'?formCurrent.current.open && formCurrent.current.url===target.url:editor.state.doc.nodeAt(target.pos)===target.node);
+    };
+    try{
+      const input:LinkThumbnailInput={resource:authority.document.resource,id:authority.document.id,version:authority.document.version,url:target.url,mutationId:crypto.randomUUID()};
+      const upload=await authority.thumbnailCallback!(input,controller.signal);if(!current())return;
+      if(upload===null){setThumbnailDisplay({target,state:'success',message:'제공된 썸네일이 없습니다.'});return;}
+      if(upload.resource!==input.resource || upload.id!==input.id || upload.mutationId!==input.mutationId || upload.pending!==true || !Number.isSafeInteger(upload.expiresAt) || upload.expiresAt<=Date.now())throw new Error();
+      const attrs=cmsPhotoAttrsFromAsset(upload.asset,{resource:input.resource,id:input.id});
+      const thumbnail=validateLinkCardThumbnail({...attrs,alt:target.kind==='form'?formCurrent.current.title:target.node.attrs.title,caption:''},{resource:input.resource,id:input.id});if(!thumbnail)throw new Error();
+      let displayTarget=target,proposed:CmsPhotoAttrs|undefined;
+      if(target.kind==='form')setLinkCardThumbnail(thumbnail);
+      else if(target.node.attrs.thumbnail){proposed=thumbnail;}
+      else displayTarget=setCardThumbnail(target,thumbnail,automatic)!;
+      setThumbnailDisplay({target:displayTarget,state:'success',message:proposed?'기존 썸네일을 유지했습니다.':'썸네일을 가져왔습니다.',proposed});
+    }catch{if(current())setThumbnailDisplay({target,state:'failure',message:'썸네일을 가져오지 못했습니다. 텍스트 카드는 유지됩니다.'});}
+    finally{if(thumbnailActive.current?.sequence===sequence)thumbnailActive.current=null;}
+  };
+  const getSelectedThumbnail=()=>{
+    if(!editor || !selectedLinkCard)return;const node=editor.state.doc.nodeAt(selectedLinkCard.pos);
+    if(node?.type.name==='cmsLinkCard')void getThumbnail({kind:'card',pos:selectedLinkCard.pos,node,url:node.attrs.url,title:node.attrs.title});
+  };
+  const changeThumbnail=(remove=false)=>{
+    if(!editor || !selectedLinkCard || !editable || busyRef.current || composingRef.current || editor.view.composing || editor.view.dom.closest('[inert]'))return;
+    const node=editor.state.doc.nodeAt(selectedLinkCard.pos);if(node?.type.name!=='cmsLinkCard')return;
+    const display=thumbnailDisplay;
+    if(!remove && (display?.state!=='success' || display.target.kind!=='card' || display.target.node!==node || !display.proposed))return;
+    const thumbnail=remove?null:validateLinkCardThumbnail(display!.proposed,{resource:document.resource,id:document.id});if(!remove && !thumbnail)return;
+    cancelThumbnail();setCardThumbnail({kind:'card',pos:selectedLinkCard.pos,node,url:node.attrs.url,title:node.attrs.title},thumbnail);
   };
   const getFormMetadata=()=>void getMetadata({kind:'form',url:formCurrent.current.url,title:formCurrent.current.title,titleSerial:formCurrent.current.titleSerial});
   const getSelectedMetadata=()=>{
@@ -354,14 +426,15 @@ export function BlogEditor(props: BlogEditorProps) {
     if(!editor || !editable || composing || busyRef.current || editor.view.composing || tableContext || linkCardSubmitted.current)return;
     const card=normalizeLinkCard(linkCardUrl,linkCardTitle);
     if(!card){setLinkCardError('주소와 제목을 확인해 주세요. 공개 HTTPS 주소와 300자 이하의 일반 제목을 입력할 수 있습니다.');return;}
+    if(linkCardThumbnail && (!linkCardMetadata?.fetchedAt || !validateLinkCardThumbnail(linkCardThumbnail,{resource:document.resource,id:document.id}))){setLinkCardError('썸네일의 소유 문서를 확인해 주세요.');return;}
     cancelMetadata();const {selection}=editor.state;
     const pos=selection.$from.depth>0?selection.$from.after(1):selection.to;
-    if(!editor.commands.insertContentAt(pos,{type:'cmsLinkCard',attrs:{url:card.url,title:card.title,...(linkCardMetadata??{})}})){setLinkCardError('카드를 본문에 넣을 수 없습니다.');return;}
+    if(!editor.commands.insertContentAt(pos,{type:'cmsLinkCard',attrs:{url:card.url,title:card.title,...(linkCardMetadata??{}),thumbnail:linkCardThumbnail}})){setLinkCardError('카드를 본문에 넣을 수 없습니다.');return;}
     if(editor.state.doc.nodeAt(pos)?.type.name!=='cmsLinkCard'){setLinkCardError('카드를 본문에 넣을 수 없습니다.');return;}
     editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc,pos)));
     if(formCurrent.current.titleSerial>0){const insertedCard=editor.state.doc.nodeAt(pos);if(insertedCard)humanCardTitles.current.add(insertedCard);}
     linkCardSubmitted.current=true;formCurrent.current.titleSerial=0;
-    setLinkCardForm(false);setLinkCardUrl('');setLinkCardTitle('');setLinkCardMetadata(null);setLinkCardError('');
+    setLinkCardForm(false);setLinkCardUrl('');setLinkCardTitle('');setLinkCardMetadata(null);setLinkCardThumbnail(null);setLinkCardError('');
   };
   const changeLinkCard=(convert:boolean)=>{
     if(!editor || !editable || !selectedLinkCard || composing || busyRef.current || editor.view.composing)return;
@@ -617,11 +690,12 @@ export function BlogEditor(props: BlogEditorProps) {
 
       {linkCardForm && <form className="be-link-card-form" role="dialog" aria-label="링크 카드 삽입" onKeyDown={event=>{if(event.key==='Escape' && !composing && busy===null && !editor?.view.composing){event.preventDefault();cancelMetadata();setLinkCardForm(false);setLinkCardError('');}}} onSubmit={event=>{event.preventDefault();insertLinkCard();}}>
         <p>제목과 출처를 표시하고, 조회한 설명이 있으면 함께 저장합니다.</p>
-        <label>링크 카드 URL<input ref={linkCardUrlRef} type="url" value={linkCardUrl} maxLength={2048} placeholder="https://" required aria-describedby={linkCardError?'be-link-card-error':undefined} onChange={event=>{cancelMetadata();setLinkCardMetadata(null);formCurrent.current.url=event.target.value;setLinkCardUrl(event.target.value);}} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
+        <label>링크 카드 URL<input ref={linkCardUrlRef} type="url" value={linkCardUrl} maxLength={2048} placeholder="https://" required aria-describedby={linkCardError?'be-link-card-error':undefined} onChange={event=>{cancelMetadata();setLinkCardMetadata(null);setLinkCardThumbnail(null);formCurrent.current.url=event.target.value;setLinkCardUrl(event.target.value);}} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
         <label>링크 카드 제목<input value={linkCardTitle} maxLength={300} required aria-describedby={linkCardError?'be-link-card-error':undefined} onChange={event=>{formCurrent.current.titleSerial++;formCurrent.current.title=event.target.value;setLinkCardTitle(event.target.value);}} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
         {linkCardError && <p id="be-link-card-error" role="alert">{linkCardError}</p>}
         {linkCardMetadata?.fetchedAt && <aside className="be-link-metadata-preview" aria-label="조회한 링크 정보"><p>{linkCardMetadata.description??'제공된 설명이 없습니다.'}</p><small>정보 조회: {metadataTimeLabel(linkCardMetadata.fetchedAt)}</small></aside>}
-        <div>{props.onLinkMetadata && <button type="button" disabled={composing || busy!==null || !editor || metadataDisplay?.state==='loading' || !normalizeLinkCard(linkCardUrl,'링크')} onClick={getFormMetadata}>{metadataDisplay?.state==='failure'?'링크 정보 다시 가져오기':'링크 정보 가져오기'}</button>}<button type="submit" disabled={composing || busy!==null || !editor}>카드 넣기</button><button type="button" disabled={composing || busy!==null} onClick={()=>{cancelMetadata();setLinkCardForm(false);setLinkCardError('');}} aria-label="카드 삽입 취소">취소</button></div>
+        {linkCardThumbnail && <img className="be-thumbnail-preview" src={linkCardThumbnail.src} alt={linkCardThumbnail.alt}/>}
+        <div>{props.onLinkThumbnail && linkCardMetadata?.fetchedAt && <button type="button" disabled={composing || busy!==null || thumbnailDisplay?.state==='loading'} onClick={()=>void getThumbnail({kind:'form',url:formCurrent.current.url,title:formCurrent.current.title,titleSerial:formCurrent.current.titleSerial})}>{thumbnailDisplay?.state==='failure'?'썸네일 다시 가져오기':'썸네일 가져오기'}</button>}{props.onLinkMetadata && <button type="button" disabled={composing || busy!==null || !editor || metadataDisplay?.state==='loading' || !normalizeLinkCard(linkCardUrl,'링크')} onClick={getFormMetadata}>{metadataDisplay?.state==='failure'?'링크 정보 다시 가져오기':'링크 정보 가져오기'}</button>}<button type="submit" disabled={composing || busy!==null || !editor}>카드 넣기</button><button type="button" disabled={composing || busy!==null} onClick={()=>{cancelMetadata();setLinkCardForm(false);setLinkCardError('');}} aria-label="카드 삽입 취소">취소</button></div>
       </form>}
 
       {metadataDisplay && <div className="be-link-metadata-status" role="status" aria-live="polite" aria-busy={metadataDisplay.state==='loading'}>
@@ -636,6 +710,16 @@ export function BlogEditor(props: BlogEditorProps) {
 
       <EditorContent editor={editor} className="be-body" aria-label="본문" />
 
+      {thumbnailDisplay && <div className="be-metadata-status" role="status" aria-label="링크 썸네일 상태" aria-live="polite" aria-busy={thumbnailDisplay.state==='loading'}>
+        {thumbnailDisplay.state==='loading' && <span className="be-metadata-spinner" aria-hidden="true"/>}<span>{thumbnailDisplay.message}</span>
+        {props.onLinkThumbnail && thumbnailDisplay.state==='failure' && thumbnailDisplay.target.kind==='card' && !selectedLinkCard && <button type="button" disabled={composing || busy!==null} onClick={()=>{
+          const target=thumbnailDisplay.target;
+          if(!editor || target.kind!=='card')return;
+          const positions:number[]=[];editor.state.doc.forEach((node,pos)=>{if(node===target.node)positions.push(pos);});
+          if(positions.length===1)void getThumbnail({...target,pos:positions[0]!});else cancelThumbnail();
+        }}>썸네일 다시 가져오기</button>}
+      </div>}
+
       {selectedLinkCard && <aside className="be-link-card-controls" aria-label="링크 카드 편집">
         <strong>선택한 링크 카드</strong><p>{selectedLinkCard.attrs.title}</p>
         {selectedLinkCard.attrs.fetchedAt && <aside className="be-link-metadata-preview" aria-label="저장된 링크 정보"><p>{selectedLinkCard.attrs.description??'제공된 설명이 없습니다.'}</p><small>정보 조회: {metadataTimeLabel(selectedLinkCard.attrs.fetchedAt)}</small></aside>}
@@ -644,6 +728,9 @@ export function BlogEditor(props: BlogEditorProps) {
         <div>{props.onLinkMetadata && <button type="button" disabled={composing || busy!==null || metadataDisplay?.state==='loading'} onClick={getSelectedMetadata}>{metadataDisplay?.state==='failure'?'링크 정보 다시 가져오기':'링크 정보 가져오기'}</button>}
           {metadataDisplay?.state==='success' && metadataDisplay.proposedTitle && metadataDisplay.target.kind==='card' && editor?.state.doc.nodeAt(selectedLinkCard.pos)===metadataDisplay.target.node && <button type="button" disabled={composing || busy!==null} onClick={()=>applyLinkCardProposal('title')}>가져온 제목 적용</button>}
           {metadataDisplay?.state==='success' && metadataDisplay.proposedMetadata && metadataDisplay.target.kind==='card' && editor?.state.doc.nodeAt(selectedLinkCard.pos)===metadataDisplay.target.node && <button type="button" disabled={composing || busy!==null} onClick={()=>applyLinkCardProposal('metadata')}>가져온 설명 적용</button>}
+          {props.onLinkThumbnail && selectedLinkCard.attrs.fetchedAt && <button type="button" disabled={composing || busy!==null || thumbnailDisplay?.state==='loading'} onClick={getSelectedThumbnail}>{thumbnailDisplay?.state==='failure'?'썸네일 다시 가져오기':'썸네일 가져오기'}</button>}
+          {thumbnailDisplay?.state==='success' && thumbnailDisplay.proposed && thumbnailDisplay.target.kind==='card' && editor?.state.doc.nodeAt(selectedLinkCard.pos)===thumbnailDisplay.target.node && <button type="button" disabled={composing || busy!==null} onClick={()=>changeThumbnail()}>가져온 썸네일 적용</button>}
+          {selectedLinkCard.attrs.thumbnail && <button type="button" disabled={composing || busy!==null} onClick={()=>changeThumbnail(true)}>썸네일 삭제</button>}
           <button type="button" disabled={composing || busy!==null} onClick={()=>changeLinkCard(true)}>일반 링크로 바꾸기</button><button type="button" disabled={composing || busy!==null} onClick={()=>changeLinkCard(false)}>카드 삭제</button></div>
       </aside>}
 

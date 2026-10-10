@@ -1,4 +1,4 @@
-# Next CMS 링크 카드 — CP70/CP71/CP72/CP73/CP74
+# Next CMS 링크 카드 — CP70/CP71/CP72/CP73/CP74/CP75
 
 Plane #47/M10의 정적 카드와 단독 URL 붙여넣기 체크포인트다. 고정 편집 도구의 **링크 카드**에서 URL과 제목을
 직접 입력한다. 출처 도메인을 함께 표시하고, 선택한 카드를 삭제하거나 일반 링크로 바꾼다.
@@ -16,8 +16,9 @@ Plane #47/M10의 정적 카드와 단독 URL 붙여넣기 체크포인트다. �
 - 카드 본문은 최대 100개다. 지원하지 않는 구조·레거시 HTML·임의 iframe/이미지·추가 속성은
   기존 읽기 전용 보호를 유지한다. 문단/목록 내부 카드와 파서가 자동 복구한 구조를 거부한다.
 - CP73의 편집 가능한 WordPress 문서에는 제목 조회·재시도 UI가 있다. prototype은 callback이
-  없어 조회 메뉴를 숨긴다. 실패한 메타를 만들어 넣지 않는다. 썸네일/플레이어는 후속이다.
+  없어 조회 메뉴를 숨긴다. 실패한 메타를 만들어 넣지 않는다. 플레이어는 후속이다.
   CP74에서 설명·조회시각 저장을 추가했다. provider/video ID는 URL에서 유도한다.
+  CP75는 검증된 서버 이미지 bytes를 managed 미디어로 저장하는 [v3 썸네일](next-cms-link-thumbnails.md)을 추가했다.
 
 ## 저장 계약
 
@@ -90,7 +91,7 @@ CP72에 인증·CSRF·객체 권한/version 재검사, DNS/IP/실접속 pinning/
 CP73에 조회/재시도·spinner·사용자 제목/늦은 응답 보호를 연결했다.
 기존 v1 wire/native 계약은 유지하며, CP74 메타 카드만 v2를 사용한다. 현재 런타임 조회 gate는 닫혀 있다.
 
-#47은 In Progress로 유지한다. 이미지 SSRF 방어·썸네일·oEmbed 및 명시적 선택 재생은 후속이다.
+#47은 In Progress로 유지한다. CP75의 이미지 SSRF 방어·managed 썸네일 이후 oEmbed 및 명시적 선택 재생은 남아 있다.
 고객 쓰기·공개 Next 전환·G4/G5/main 전환은 이 체크포인트에 없다.
 
 ## 설명·조회시각 저장 — CP74
@@ -132,3 +133,24 @@ projection/option/S3 객체 0, 외부 조회·S3 쓰기 0이다. 실행 전후 c
 375/1440 loopback production browser 8 tests 통과. v2는 synthetic HTML clipboard와 메모리
 prototype 저장·재열기로 확인했으며 인증된 실제 HTTP 메타 조회나 OS clipboard/IME 검수는 아니다.
 고객 쓰기·공개 사이트·main/G4/G5 전환은 하지 않았다. Next/WP 쓰기 gate는 disabled다.
+
+## managed 썸네일 — CP75
+
+기존 v1/v2를 유지하며 조회시각과 managed 사진이 있는 카드만 v3를 사용한다.
+원격 `og:image`는 서버에서 검증·정규화한 뒤 기존 private 원본/4WebP변형 미디어 경로로
+업로드한다. 카드에는 owner-bound detail960 identity만 저장하며 외부 이미지/iframe은 없다.
+제목·설명 제안, 실패 시 텍스트 카드, exact node/PM mapping·Undo·IME/inert 보호를 유지한다.
+저장·selected revision 복원·공개/비공개 매체 참조 검사에 썸네일을 포함한다.
+
+정확한 wire/native 형식, sharp/cache 한도 및 검증과 남은 범위는
+[CP75 썸네일 계약](next-cms-link-thumbnails.md)에 있다. Node92파일/2,175 tests, PHP32묶음,
+타입·production build 및 loopback prototype 브라우저9 tests PASS다. 전체 Node에는 실제
+example.com DNS/TLS opt-in1 PASS가 포함된다. Stage 소유4 tests/18.304초 PASS:
+native REST upload1/attachment1/신규5 S3객체,4 canonical writes, pending 승격/리비전 왕복/
+detail photoCount1/v2 전환/projection/고정점/invalid422 rollback/날짜/inventory를 확인했다.
+cleanup6종 잔여0이며 census PASS다. custom16 tables 포함 scoped read-only snapshot이
+generated_at만 제외하고 정확히 일치하고 changedSections=[]다. 전체 백업은 아니다.
+증거: `artifacts/next-cms-cp75-census-comparison.json`. mutation qualifier 자체의 외부 요청/S3쓰기는0이고
+최종 소유 inventory 읽기는 허용했다. 기존 CP74 회귀5 tests/29.353초/9 canonical writes도
+PASS/cleanup0이다. live 쓰기는 disabled이며 실제 HTTP BFF Stage 업로드를 검증한 것으로
+해석하지 않는다. #47은 In Progress다.

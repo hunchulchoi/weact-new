@@ -1,4 +1,4 @@
-# Next CMS 저장 경로 — CP56–69
+# Next CMS 저장 경로 — CP56–75
 
 기준: `feat/next-cms`, 2026-10-10. 관련 Plane: WK158999-53 / 54 / 57 / 58 / 62.
 
@@ -329,4 +329,32 @@ description/fetchedAt/썸네일을 저장하는 계약과 공개 런타임 gate�
 - loopback production browser 8 tests의 v2 메타 보존은 synthetic HTML clipboard/메모리
   prototype 증거다. 실제 고객 인증 조회나 OS IME 검수는 아니며 Next/WP 쓰기 gate는 disabled다.
 - 상세 계약은 [링크 카드](next-cms-link-cards.md), SSRF/조회 계약은 [메타 조회](next-cms-link-metadata.md).
-  #47/M10은 In Progress. 썸네일·oEmbed·선택 재생·공개 Next/G4/G5/main은 남아 있다.
+  #47/M10은 In Progress. CP74 당시 후속인 썸네일은 CP75에 추가했고,
+  oEmbed·선택 재생·공개 Next/G4/G5/main은 남아 있다.
+
+## CP75 링크 카드 managed 썸네일
+
+기존 v1/v2는 유지한다. v3는 `core/html` marker에 exact thumbnail identity를 넣고
+owner-bound detail960 figure와 기존 URL·제목·출처·설명·조회시각을 함께 저장한다.
+외부 이미지 주소는 서버 내부 후보로만 사용하고, 검증된 bytes를 기존 `CmsUpload`로
+pending attachment/private 원본/4WebP변형에 저장한다. 이 업로드는 정본 글의 본문·버전·
+리비전·projection을 변경하지 않는다. 정본 save에서 attachment lock/`photoForSave` 검증과
+pending 승격을 기존 트랜잭션 안에서 수행하며 managed restore는 `photoForRestore`를 사용한다.
+저장된 참조·library·공개/비공개 GET에도 v3 썸네일을 포함한다. 삭제 UI는 참조만 제거하며
+S3 객체 보관 정책을 변경하지 않는다.
+
+BFF는 정확한 쿠키/Origin/owner edit/version을 수집 전·업로드 전·응답 전에 다시 확인한다.
+SSRF transport·sharp/byte/pixel/time/cache 한도와 exact wire/native는
+[썸네일 계약](next-cms-link-thumbnails.md)을 따른다. v1/v2 및 보호된 레거시 범위는 유지한다.
+
+Root Node92파일/2,175 tests·PHP32묶음·타입/build·loopback prototype 브라우저9 PASS.
+전체 Node에는 실제 example.com DNS/TLS opt-in1 PASS가 포함된다. Stage 소유4 tests/18.304초
+PASS: CLI native REST upload1/attachment1/신규5 S3객체,4 canonical writes, pending 승격/
+revision 왕복/detail photoCount1/v2 전환/projection/고정점/invalid422 rollback/날짜/inventory를
+확인했다. qualifier의 외부 요청/S3쓰기는0이고 최종 소유 inventory 읽기는 허용했다.
+cleanup6종 잔여0, census PASS다. custom16 tables 포함 scoped read-only snapshot이
+generated_at만 제외하고 정확히 일치하고 changedSections=[]다. 전체 백업은 아니다.
+증거: `artifacts/next-cms-cp75-census-comparison.json`. 기존 CP74 Stage 회귀5 tests/29.353초/
+9 canonical writes도 PASS/cleanup0이다. HTTP BFF end-to-end
+Stage 업로드를 검증한 것은 아니며 live WP/Next 쓰기는 disabled다. #47은 In Progress로
+oEmbed·선택 영상 재생·고객 인수 검수·실제 자료 쓰기/cutover가 남아 있다.

@@ -86,18 +86,30 @@ final class CmsEditorLinkCard
         $trimmed=preg_replace('/^['.$space.']+|['.$space.']+$/u','',$value);
         return preg_replace('/['.$space.']+/u',' ',$trimmed)===$value;
     }
-    private static function card(string $raw,bool $wire): ?array
+    private static function card(string $raw,bool $wire,?\WP_Post $owner=null,?string $resource=null,?array $nativeThumbnail=null): ?array
     {
-        if(strlen($raw)>2097152 || !mb_check_encoding($raw,'UTF-8') || preg_match('/\p{Cc}/u',$raw))return null;
+        if(strlen($raw)>2097152 || !mb_check_encoding($raw,'UTF-8'))return null;
         $open=$wire?'<aside data-weact-link-card="1">':'<aside class="weact-link-card">';
-        $prefix=$wire?'<aside data-weact-link-card="2" data-fetched-at="':'<aside class="weact-link-card" data-fetched-at="';
-        $version=1;$fetchedAt=null;
-        if(preg_match('~^'.preg_quote($prefix,'~').'([^"<]*)">~D',$raw,$metadata)){
+        $version=1;$fetchedAt=null;$thumbnail=null;
+        foreach([2,3]as$candidate){
+            $prefix=$wire?'<aside data-weact-link-card="'.$candidate.'" data-fetched-at="':'<aside class="weact-link-card" data-fetched-at="';
+            if(!preg_match('~^'.preg_quote($prefix,'~').'([^"<]*)">~D',$raw,$metadata))continue;
             $open=$metadata[0];$fetchedAt=self::decode($metadata[1]);
-            if($fetchedAt===null || !self::timestamp($fetchedAt))return null;$version=2;
+            if($fetchedAt===null || !self::timestamp($fetchedAt))return null;
+            $version=$wire?$candidate:($nativeThumbnail===null?2:3);break;
         }
+        if($version===3){
+            if($owner===null || ($wire && $resource===null))return null;
+            $content=substr($raw,strlen($open));$figure=CmsEditorBody::linkThumbnailPrefix($content);
+            if($figure===null)return null;
+            $thumbnail=$wire?CmsEditorBody::linkThumbnailFromWire($figure,$owner,$resource):CmsEditorBody::linkThumbnailFromNative($figure,$nativeThumbnail,$owner);
+            if($thumbnail===null)return null;
+            $raw=$open.substr($content,strlen($figure));
+        }
+        // Photo alt text follows existing photo policy; controls are refused in card text/attributes.
+        if(preg_match('/\p{Cc}/u',$raw))return null;
         $rel=$wire?'':' rel="noopener noreferrer"';
-        $tail=$version===2?'(?:<p>([^<]*)</p>)?':'';
+        $tail=$version>=2?'(?:<p>([^<]*)</p>)?':'';
         if(!preg_match('~^'.preg_quote($open,'~').'<a href="([^"<]*)"'.preg_quote($rel,'~').'><strong>([^<]*)</strong><span>([^<]*)</span>'.$tail.'</a></aside>$~Ds',$raw,$matches,PREG_UNMATCHED_AS_NULL))return null;
         $url=self::decode($matches[1]);$title=self::decode($matches[2]);$host=self::decode($matches[3]);
         if($url===null || $title===null || $host===null)return null;$card=self::normalize($url,$title);
@@ -105,26 +117,42 @@ final class CmsEditorLinkCard
         if($version===1)return $card;
         $description=($matches[4]??null)===null?null:self::decode($matches[4]);
         if(($matches[4]??null)!==null && ($description===null || !self::description($description)))return null;
-        return $card+['version'=>2,'description'=>$description,'fetchedAt'=>$fetchedAt];
+        return $card+['version'=>$version,'description'=>$description,'fetchedAt'=>$fetchedAt]+($version===3?['thumbnail'=>$thumbnail]:[]);
     }
-    private static function native(array $card): array
+    private static function native(array $card,?\WP_Post $owner=null): array
     {
         $version=$card['version']??1;
-        $metadata=$version===2?' data-fetched-at="'.CmsEditorBody::attribute($card['fetchedAt']).'"':'';
-        $description=$version===2 && $card['description']!==null?'<p>'.CmsEditorBody::escape($card['description']).'</p>':'';
-        $html="\n".'<aside class="weact-link-card"'.$metadata.'><a href="'.CmsEditorBody::attribute($card['url']).'" rel="noopener noreferrer"><strong>'.CmsEditorBody::escape($card['title']).'</strong><span>'.CmsEditorBody::escape($card['host']).'</span>'.$description.'</a></aside>'."\n";
-        return ['blockName'=>'core/html','attrs'=>['weactNextCms'=>1,'weactLinkCard'=>$version],'innerBlocks'=>[],'innerHTML'=>$html,'innerContent'=>[$html]];
+        $metadata=$version>=2?' data-fetched-at="'.CmsEditorBody::attribute($card['fetchedAt']).'"':'';
+        $description=$version>=2 && $card['description']!==null?'<p>'.CmsEditorBody::escape($card['description']).'</p>':'';
+        $thumbnail=$version===3?CmsEditorBody::linkThumbnailHtml($card['thumbnail'],$owner):'';
+        $html="\n".'<aside class="weact-link-card"'.$metadata.'>'.$thumbnail.'<a href="'.CmsEditorBody::attribute($card['url']).'" rel="noopener noreferrer"><strong>'.CmsEditorBody::escape($card['title']).'</strong><span>'.CmsEditorBody::escape($card['host']).'</span>'.$description.'</a></aside>'."\n";
+        $attrs=['weactNextCms'=>1,'weactLinkCard'=>$version];
+        if($version===3){$p=$card['thumbnail'];$attrs['thumbnail']=['id'=>$p['id'],'weactNextCms'=>1,'uuid'=>$p['uuid'],'version'=>$p['version'],'sha'=>$p['sha']];}
+        return ['blockName'=>'core/html','attrs'=>$attrs,'innerBlocks'=>[],'innerHTML'=>$html,'innerContent'=>[$html]];
     }
-    public static function fromWire(string $wire): ?array
+    public static function fromWire(string $wire,?\WP_Post $owner=null,?string $resource=null): ?array
     {
-        $card=self::card($wire,true);return $card===null?null:self::native($card);
+        $card=self::card($wire,true,$owner,$resource);return $card===null?null:self::native($card,$owner);
     }
-    public static function supportedBlock(array $block): bool
+    private static function fromBlock(array $block,?\WP_Post $owner): ?array
     {
-        if(($block['blockName']??null)!=='core/html' || !in_array($block['attrs']??null,[['weactNextCms'=>1,'weactLinkCard'=>1],['weactNextCms'=>1,'weactLinkCard'=>2]],true) || !empty($block['innerBlocks']))return false;
+        $attrs=$block['attrs']??null;$thumbnail=null;
+        if(($block['blockName']??null)!=='core/html' || !is_array($attrs) || !empty($block['innerBlocks']))return null;
+        if(($attrs['weactLinkCard']??null)===3){
+            if($owner===null || array_keys($attrs)!==['weactNextCms','weactLinkCard','thumbnail'] || $attrs['weactNextCms']!==1 || !is_array($attrs['thumbnail']))return null;
+            $thumbnail=$attrs['thumbnail'];
+        }elseif(!in_array($attrs,[['weactNextCms'=>1,'weactLinkCard'=>1],['weactNextCms'=>1,'weactLinkCard'=>2]],true))return null;
         $html=$block['innerHTML']??'';
-        if(!is_string($html) || !str_starts_with($html,"\n") || !str_ends_with($html,"\n"))return false;
-        $card=self::card(substr($html,1,-1),false);
-        return $card!==null && serialize_block($block)===serialize_block(self::native($card));
+        if(!is_string($html) || !str_starts_with($html,"\n") || !str_ends_with($html,"\n"))return null;
+        $card=self::card(substr($html,1,-1),false,$owner,null,$thumbnail);
+        return $card!==null && serialize_block($block)===serialize_block(self::native($card,$owner))?$card:null;
+    }
+    public static function supportedBlock(array $block,?\WP_Post $owner=null): bool
+    {
+        return self::fromBlock($block,$owner)!==null;
+    }
+    public static function thumbnail(array $block,\WP_Post $owner): ?array
+    {
+        return self::fromBlock($block,$owner)['thumbnail']??null;
     }
 }

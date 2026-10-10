@@ -77,7 +77,12 @@ final class CmsRevision
         $freshGrant=self::authorize($fresh);if($freshGrant instanceof \WP_Error)return $freshGrant;
         $current=self::record($fresh,$rid);if($current instanceof \WP_Error)return $current;
         if($freshGrant!==$grant || CmsBridge::version($fresh)!==$version || $current['version']!==$record['version'])return CmsMutation::error('CONFLICT',409);
-        $photos=0;$walk=static function(array $blocks)use(&$walk,&$photos){foreach($blocks as$block){if(($block['blockName']??null)==='core/image')$photos++;if(!empty($block['innerBlocks']))$walk($block['innerBlocks']);}};$walk(parse_blocks($current['post']->post_content));
+        $photos=0;$walk=static function(array $blocks)use(&$walk,&$photos,$fresh){foreach($blocks as$block){
+            if(($block['blockName']??null)==='core/image')$photos++;
+            if(($block['blockName']??null)==='core/html' && ($block['attrs']['weactLinkCard']??null)===3
+                && CmsEditorLinkCard::thumbnail($block,$fresh)!==null)$photos++;
+            if(!empty($block['innerBlocks']))$walk($block['innerBlocks']);
+        }};$walk(parse_blocks($current['post']->post_content));
         // Close online authority once more after the second private metadata/body scan.
         $session=CmsBridge::refreshSession();if($session instanceof \WP_Error)return $session;clean_post_cache($id);wp_cache_delete($id,'post_meta');
         $final=CmsBridge::postFor($query['resource'],$id,'edit');if($final instanceof \WP_Error)return $final;

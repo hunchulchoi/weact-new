@@ -7,6 +7,8 @@ final class NextCmsPhotoSaveFixture
     private const MARKER='_weact_next_cms_photo_save_fixture';
     private const PENDING='_weact_next_cms_pending_media';
     private const VARIANTS=['card_320','card_640','detail_960','detail_1600'];
+    private static string $thumbnailPhase='';
+    public static function failurePhase(): string {return self::$thumbnailPhase;}
     private static function check(bool $ok): void {if(!$ok)throw new RuntimeException('Owned photo-save fixture refused');}
     private static function emit(array $data): void {echo 'WEACT_NEXT_CMS_PHOTO_SAVE_JSON='.json_encode($data,JSON_THROW_ON_ERROR)."\n";}
     private static function persist(string $key,array $state): void {
@@ -122,6 +124,12 @@ final class NextCmsPhotoSaveFixture
     {
         $post=get_post($state['post']);self::check($post instanceof WP_Post);$out=[];
         foreach(parse_blocks($post->post_content)as$block){
+            if(($block['blockName']??null)==='core/html' && ($block['attrs']['weactLinkCard']??null)===3){
+                $photo=\Weact\CmsEditorLinkCard::thumbnail($block,$post);self::check(is_array($photo));
+                $manifest=get_post_meta($photo['id'],\Weact\CmsMedia::META,true);self::check(is_array($manifest) && $photo['uuid']===$manifest['uuid']
+                    && $photo['version']===$manifest['version'] && $photo['sha']===$manifest['variants']['detail_960']['sha256']);
+                $out[]=['id'=>$photo['id'],'alt'=>$photo['alt'],'caption'=>$photo['caption']];continue;
+            }
             if(($block['blockName']??null)!=='core/image')continue;
             $attrs=$block['attrs'];$id=$attrs['id']??0;$manifest=get_post_meta($id,\Weact\CmsMedia::META,true);
             $keys=array_keys($attrs);sort($keys);$expectedKeys=['id','weactNextCms','uuid','version','sha'];sort($expectedKeys);self::check($keys===$expectedKeys);
@@ -202,6 +210,110 @@ final class NextCmsPhotoSaveFixture
         self::emit(['run'=>$state['run'],'hits'=>$hits,'status'=>$result->get_error_data()['status']??null,'crossConnection'=>true,
             'revoked'=>$revoked,'canonicalMatch'=>$canonicalMatch,'unchanged'=>self::snapshot($state)===$before,'rolledBackRevisionsEvicted'=>$evicted,'createdRevisions'=>count($created)]);
     }
+    /** Real native REST upload under fixture-only CLI scope; no live gate or external bytes. */
+    private static function thumbnailUpload(array &$state,string $key,array $records): void
+    {
+        self::check(getenv('WEACT_NEXT_CMS_LINK_CARD_THUMBNAIL_TEST_ALLOW')==='1' && $records===[] && $state['overrides']===[]
+            && self::ownerFingerprint($state)['counter']===$state['fingerprint']['counter']);
+        $bytes=base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEElEQVR4nGMQSQmAIwbiOABBgwyBarmVzQAAAABJRU5ErkJggg==',true);
+        self::check(is_string($bytes));$before=self::ownerFingerprint($state);$expiry=time()+300;$token=WP_Session_Tokens::get_instance($state['user'])->create($expiry);
+        $_COOKIE[LOGGED_IN_COOKIE]=wp_generate_auth_cookie($state['user'],$expiry,'logged_in',$token);wp_set_current_user($state['user']);
+        try{
+            $request=new WP_REST_Request('POST','/weact/v1/next-cms/media-upload');
+            $request->set_query_params(['resource'=>'stories.rescue','id'=>(string)$state['post'],'version'=>$before['version'],'mutationId'=>wp_generate_uuid4()]);
+            $request->set_header('Content-Type','image/png');$request->set_header('X-WP-Nonce',wp_create_nonce('wp_rest'));$request->set_body($bytes);
+            $response=rest_do_request($request);self::check($response instanceof WP_REST_Response && $response->get_status()===200);
+            $data=$response->get_data();self::check(is_array($data) && ($data['resource']??null)==='stories.rescue' && ($data['id']??null)==='wp:'.$state['post'] && ($data['pending']??null)===true);
+            $updated=self::records($state,$key);self::check(count($updated)===1 && self::ownerFingerprint($state)===$before);
+            $record=reset($updated);self::check($record['pending']['state']==='pending' && $record['manifest']['original']['sha256']===hash('sha256',$bytes));
+            self::inventory(new \Weact\Storage(),$record);
+            self::emit(['run'=>$state['run'],'nativeRestUpload'=>true,'syntheticPng'=>true,'attachments'=>1,'objects'=>5,'canonicalOwnerUnchanged'=>true]);
+        }finally{wp_set_current_user(0);WP_Session_Tokens::get_instance($state['user'])->destroy($token);unset($_COOKIE[LOGGED_IN_COOKIE]);}
+    }
+    /** Qualify only the trusted single upload already recorded by the guarded CP61 seed. */
+    private static function thumbnailQualify(array &$state,string $key,array $records): void
+    {
+        self::$thumbnailPhase='GUARD';
+        self::check(getenv('WEACT_NEXT_CMS_LINK_CARD_THUMBNAIL_TEST_ALLOW')==='1' && count($records)===1 && $state['overrides']===[]);
+        global $wpdb;$id=$state['post'];$attachment=(int)array_key_first($records);$record=$records[$attachment];
+        self::check($record['pending']['state']==='pending' && self::ownerFingerprint($state)['counter']===$state['fingerprint']['counter']);
+        $expiry=time()+300;$token=WP_Session_Tokens::get_instance($state['user'])->create($expiry);
+        $_COOKIE[LOGGED_IN_COOKIE]=wp_generate_auth_cookie($state['user'],$expiry,'logged_in',$token);wp_set_current_user($state['user']);
+        self::check(get_user_meta($state['user'],'_weact_next_cms_fixture_restore_grant',false)===[]);
+        update_user_meta($state['user'],'_weact_next_cms_fixture_restore_grant',['version'=>1,'run'=>$state['run'],'resources'=>['stories.rescue'],'expiresAt'=>time()+1800]);
+        self::$thumbnailPhase='ASSET';
+        $owner=get_post($id);$media=new \Weact\CmsMedia();$asset=$media->bridgeAsset($owner,'stories.rescue',$attachment);self::check(is_array($asset));
+        $image=$asset['image'];$url='/api/cms/media?'.http_build_query($image,'','&',PHP_QUERY_RFC3986);
+        $escape=static fn(string $value)=>\Weact\CmsEditorBody::escape($value);
+        $alt="썸네일 \"' <text> &amp; 🐶";$description="현장 기록 &amp; 동행 ' e\u{0301}";$fetchedAt='2026-10-10T06:00:00.000Z';
+        $figure='<figure data-weact-photo="1" data-attachment="'.$attachment.'" data-uuid="'.$image['uuid'].'" data-version="'.$image['version'].'" data-sha="'.$image['sha'].'"><img src="'.$escape($url).'" alt="'.$escape($alt).'"><figcaption></figcaption></figure>';
+        $v1='<aside data-weact-link-card="1"><a href="https://www.youtube.com/watch?v=abcdefghijk"><strong>구조 소식</strong><span>www.youtube.com</span></a></aside>';
+        $v2='<aside data-weact-link-card="2" data-fetched-at="'.$fetchedAt.'"><a href="https://weact.org/info"><strong>안내</strong><span>weact.org</span></a></aside>';
+        $v3='<aside data-weact-link-card="3" data-fetched-at="'.$fetchedAt.'">'.$figure.'<a href="https://weact.org/rescue"><strong>구조 기록</strong><span>weact.org</span><p>'.$escape($description).'</p></a></aside>';
+        $wire='<p>앞 본문</p>'.$v1.$v2.$v3.'<p>뒤 본문</p>';$before=self::ownerFingerprint($state);$store=new \Weact\Storage();$inventory=self::inventory($store,$record);
+        $save=static function(string $html)use($state){clean_post_cache($state['post']);wp_cache_delete($state['post'],'post_meta');$p=get_post($state['post']);
+            return \Weact\CmsMutation::save(['id'=>'wp:'.$p->ID,'resource'=>'stories.rescue','version'=>\Weact\CmsBridge::version($p),'title'=>$p->post_title,'html'=>$html,'category'=>'rescue','intent'=>'save','mutationId'=>wp_generate_uuid4()]);};
+        $projection=static function(string $html)use($state,$wpdb){$row=$wpdb->get_row($wpdb->prepare("SELECT body_html,publication_status FROM {$wpdb->prefix}weact_contents WHERE public_id=%s",$state['publicId']),ARRAY_A);
+            self::check($wpdb->last_error==='' && is_array($row) && $row['body_html']===$html && $row['publication_status']==='draft');};
+        $scheduled=static fn($pre,$event)=>in_array($event->hook??'',['weact_next_cms_reconcile_effect','weact_search_index_post'],true) && ($event->args[0]??null)===$id?false:$pre;
+        $httpRequests=0;$http=static function($pre)use(&$httpRequests){$httpRequests++;return new WP_Error('owned_thumbnail_no_network','Owned fixture denies remote lookup');};
+        add_filter('pre_schedule_event',$scheduled,PHP_INT_MAX,2);add_filter('pre_http_request',$http,PHP_INT_MAX);
+        try{
+            self::$thumbnailPhase='SAVE_INITIAL';
+            self::check(is_array($save($wire)));clean_post_cache($id);wp_cache_delete($id,'post_meta');$saved=get_post($id);$native=$saved->post_content;
+            self::$thumbnailPhase='NATIVE_INITIAL';
+            self::check(\Weact\CmsEditorBody::supportedNative($native,$saved) && wp_kses($native,'post')===$native
+                && substr_count($native,'<!-- wp:html ' )===3 && substr_count($native,'"weactLinkCard":3,"thumbnail":')===1
+                && substr_count($native,'<img ')===1 && !str_contains($native,'/api/cms/') && !str_contains($native,'data-weact-photo')
+                && str_contains($native,\Weact\CmsEditorBody::attribute($alt)) && str_contains($native,$escape($description)));
+            self::$thumbnailPhase='PROJECTION_INITIAL';
+            $projection($native);self::check(self::photos($state)===[['id'=>$attachment,'alt'=>$alt,'caption'=>'']]);
+            self::$thumbnailPhase='PROMOTION';
+            $updated=self::records($state,$key);self::check($updated[$attachment]['pending']['state']==='saved');
+            self::$thumbnailPhase='REVISION_RECORD';
+            $revision=null;foreach(wp_get_post_revisions($id)as$rev)if($rev->post_content===$native){$candidate=\Weact\CmsRevision::record($saved,$rev->ID);if(is_array($candidate)){$revision=$candidate;break;}}self::check(is_array($revision));
+            self::$thumbnailPhase='REVISION_DETAIL';
+            $revisionDetail=\Weact\CmsRevision::detail(['resource'=>'stories.rescue','id'=>(string)$id,'revisionId'=>(string)$revision['post']->ID]);
+            self::check(is_array($revisionDetail) && $revisionDetail['photoCount']===1 && $revisionDetail['html']===$native);
+            self::$thumbnailPhase='INVALID_ROLLBACK';
+            $snapshot=self::snapshot($state);
+            foreach([str_replace($fetchedAt,'2026-02-30T06:00:00.000Z',$wire),str_replace('data-attachment="'.$attachment.'"','data-attachment="0"',$wire),
+                str_replace('<figcaption></figcaption>','<figcaption>금지</figcaption>',$wire),str_replace($escape($description),str_repeat('가',501),$wire)]as$bad){
+                $refused=$save($bad);self::check($refused instanceof WP_Error && ($refused->get_error_data()['status']??null)===422 && self::snapshot($state)===$snapshot);
+            }
+            $changed=str_replace([$escape($alt),$escape($description)],[$escape('변경된 썸네일'),$escape('수정된 현장 기록')],$wire);
+            self::$thumbnailPhase='SAVE_MODIFIED';
+            self::check(is_array($save($changed)));clean_post_cache($id);wp_cache_delete($id,'post_meta');$modified=get_post($id);
+            self::$thumbnailPhase='VERIFY_MODIFIED';
+            self::check($modified->post_content!==$native && self::photos($state)===[['id'=>$attachment,'alt'=>'변경된 썸네일','caption'=>'']]);$projection($modified->post_content);
+            self::$thumbnailPhase='RESTORE';
+            self::check(is_array(\Weact\CmsMutation::restore(['id'=>'wp:'.$id,'resource'=>'stories.rescue','version'=>\Weact\CmsBridge::version($modified),
+                'revisionId'=>$revision['post']->ID,'revisionVersion'=>$revision['version'],'mutationId'=>wp_generate_uuid4()])));
+            self::$thumbnailPhase='VERIFY_RESTORED';
+            clean_post_cache($id);wp_cache_delete($id,'post_meta');$restored=get_post($id);self::check($restored->post_content===$native
+                && self::photos($state)===[['id'=>$attachment,'alt'=>$alt,'caption'=>'']]);$projection($native);
+            $originalRevision=get_post($revision['post']->ID);self::check($originalRevision instanceof WP_Post && $originalRevision->post_content===$native);
+            self::$thumbnailPhase='SAVE_ORDINARY';
+            $ordinary='<p><a href="https://weact.org/rescue">구조 기록</a></p>';self::check(is_array($save($ordinary)));clean_post_cache($id);$final=get_post($id);
+            self::$thumbnailPhase='VERIFY_ORDINARY';
+            self::check($final->post_content===$ordinary && self::photos($state)===[] && self::ownerFingerprint($state)['counter']===$before['counter']+4
+                && $final->post_date===$owner->post_date && $final->post_date_gmt===$owner->post_date_gmt && $httpRequests===0);$projection($ordinary);
+            self::$thumbnailPhase='INVENTORY';
+            // Canonical card phases are finished; only the exact validated owned S3 listing follows.
+            remove_filter('pre_http_request',$http,PHP_INT_MAX);
+            self::check(self::inventory($store,$updated[$attachment])===$inventory && get_post_meta($attachment,self::PENDING,true)===$updated[$attachment]['pending']);
+            self::$thumbnailPhase='COMPLETE';
+            self::emit(['run'=>$state['run'],'thumbnailMode'=>true,'canonicalWrites'=>4,'counterDelta'=>4,'v1CardCount'=>1,'v2CardCount'=>1,'v3CardCount'=>1,
+                'pendingPromoted'=>true,'revisionRoundtrip'=>true,'revisionThumbnailCount'=>1,'ordinaryLinkRoundtrip'=>true,'projectionMatch'=>true,'invalidRolledBack'=>true,
+                'nativeKsesFixedPoint'=>true,'datesPreserved'=>true,'inventoryUnchanged'=>true,'externalRequests'=>$httpRequests,'s3Writes'=>0]);
+        }finally{
+            remove_filter('pre_http_request',$http,PHP_INT_MAX);remove_filter('pre_schedule_event',$scheduled,PHP_INT_MAX);
+            foreach(_get_cron_array()?:[]as$hooks)foreach($hooks['weact_next_cms_reconcile_effect']??[]as$event)
+                if(($event['args'][0]??null)===$id)wp_clear_scheduled_hook('weact_next_cms_reconcile_effect',$event['args']);
+            delete_user_meta($state['user'],'_weact_next_cms_fixture_restore_grant');
+            wp_set_current_user(0);WP_Session_Tokens::get_instance($state['user'])->destroy($token);unset($_COOKIE[LOGGED_IN_COOKIE]);
+        }
+    }
     private static function sync(array $state): void
     {
         global $wpdb;$now=$wpdb->get_row("SELECT * FROM {$wpdb->options} WHERE option_name='weact_cms_sync_error'",ARRAY_A);
@@ -219,6 +331,7 @@ final class NextCmsPhotoSaveFixture
             && getenv('WEACT_NEXT_CMS_BRIDGE_ENABLED')==='1' && getenv('WEACT_NEXT_CMS_WRITE_SCOPE')==='fixture');
         $run=getenv('WEACT_NEXT_CMS_PHOTO_SAVE_RUN');self::check(is_string($run) && (bool)preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$run));
         $tag='nextcms_photo_'.str_replace('-','',$run);$key='weact_'.$tag;$mode=getenv('WEACT_NEXT_CMS_PHOTO_SAVE_MODE');
+        if(in_array($mode,['thumbnail-upload','thumbnail-qualify'],true))self::check(getenv('WEACT_NEXT_CMS_LINK_CARD_THUMBNAIL_TEST_ALLOW')==='1');
         if($mode==='create'){
             self::check(get_option($key,null)===null && !get_user_by('login',$tag));$sync=$wpdb->get_row("SELECT * FROM {$wpdb->options} WHERE option_name='weact_cms_sync_error'",ARRAY_A);
             self::check(!$sync || !maybe_unserialize($sync['option_value']));
@@ -226,7 +339,12 @@ final class NextCmsPhotoSaveFixture
             $user=wp_insert_user(['user_login'=>$tag,'user_pass'=>wp_generate_password(48,true,true),'user_email'=>$tag.'@example.invalid','display_name'=>'Next 업로드 검증 운영자','role'=>'weact_client']);
             self::check(is_int($user) && $user>0);$state['user']=$user;update_user_meta($user,self::MARKER,$run);
             update_user_meta($user,'_weact_client_permissions',['version'=>1,'resources'=>['stories.rescue'=>['view'=>true,'edit'=>true]]]);self::persist($key,$state);
-            $post=wp_insert_post(['post_type'=>'weact_story','post_status'=>'draft','post_author'=>$user,'post_title'=>$tag.' draft','post_content'=>'<p>업로드 이후에도 보존할 원문입니다.</p>'],true);
+            $creation=['post_type'=>'weact_story','post_status'=>'draft','post_author'=>$user,'post_title'=>$tag.' draft','post_content'=>'<p>업로드 이후에도 보존할 원문입니다.</p>'];
+            // Managed restore requires real dates. Legacy CP61 modes preserve their original seed.
+            if(getenv('WEACT_NEXT_CMS_LINK_CARD_THUMBNAIL_TEST_ALLOW')==='1'){
+                $creation['post_date']=current_time('mysql');$creation['post_date_gmt']=current_time('mysql',true);
+            }
+            $post=wp_insert_post($creation,true);
             self::check(is_int($post) && $post>0);$state['post']=$post;
             update_post_meta($post,self::MARKER,$run);update_post_meta($post,'_weact_next_cms_fixture_run',$run);update_post_meta($post,'_weact_board_tab','rescue');
             $state['publicId']=get_post_meta($post,'_weact_public_id',true);self::check(is_string($state['publicId']) && (bool)preg_match('/^[a-f0-9-]{36}$/D',$state['publicId']));
@@ -244,6 +362,8 @@ final class NextCmsPhotoSaveFixture
         $records=self::records($state,$key);
         self::check(!$state['post'] || self::ownerFingerprint($state)['counter']>=$state['fingerprint']['counter']);
         if($mode==='inspect'){self::inspect($state,$records);return;}
+        if($mode==='thumbnail-upload'){self::thumbnailUpload($state,$key,$records);return;}
+        if($mode==='thumbnail-qualify'){self::thumbnailQualify($state,$key,$records);return;}
         if(in_array($mode,['late-policy-race','late-token-race'],true)){self::lateRace($state,$key,$mode);return;}
         if($mode==='foreign'){
             $wpdb->last_error='';$ids=$wpdb->get_col($wpdb->prepare("SELECT p.ID FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id=p.ID AND m.meta_key=%s WHERE p.post_type='attachment' AND p.post_author<>%d ORDER BY p.ID LIMIT 100",\Weact\CmsMedia::META,$state['user']));
@@ -310,4 +430,4 @@ final class NextCmsPhotoSaveFixture
         self::emit(['run'=>$run,'residual'=>['users'=>0,'posts'=>0,'media'=>0,'projections'=>0,'options'=>0,'s3Objects'=>0]]);
     }
 }
-try{NextCmsPhotoSaveFixture::run();}catch(Throwable $e){throw new RuntimeException('Next CMS photo-save fixture operation refused; preserve owned state');}
+try{NextCmsPhotoSaveFixture::run();}catch(Throwable $e){$phase=NextCmsPhotoSaveFixture::failurePhase();throw new RuntimeException('Next CMS photo-save fixture operation refused; preserve owned state'.($phase!==''?'; Owned thumbnail phase: '.$phase:''));}

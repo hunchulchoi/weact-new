@@ -1,3 +1,5 @@
+import type {LinkThumbnailInput} from './link-thumbnail';
+import type {CmsMediaUploadResult} from './media-upload';
 import type {LinkMetadataInput,LinkMetadataResult} from './link-metadata';
 import type { CmsMediaIdentity } from './media';
 import type { CmsMediaLibraryItem } from './media-library';
@@ -41,6 +43,7 @@ export type BlogEditorProps = {
   allowPublish?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onSave?: (input: EditorSaveInput) => Promise<EditorDocument>;
+  onLinkThumbnail?: (input:LinkThumbnailInput,signal:AbortSignal)=>Promise<CmsMediaUploadResult|null>;
   onLinkMetadata?: (input:LinkMetadataInput,signal:AbortSignal)=>Promise<LinkMetadataResult>;
   onPreview?: (input: EditorSaveInput) => Promise<string>;
   onUpload?: (files: File[]) => Promise<MediaAsset[]>;

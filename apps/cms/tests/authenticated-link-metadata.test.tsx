@@ -26,3 +26,25 @@ it('keeps a captured old callback revoked after reopening the same owner/version
 it('refuses metadata becoming ready while composing',async()=>{let resolve!:(response:Response)=>void;await mount(async url=>url==='/api/cms/link-metadata'?new Promise<Response>(done=>resolve=done):Response.json(owner));const outcome=latest.props!.onLinkMetadata!(input,new AbortController().signal).catch(error=>error);fireEvent.compositionStart(screen.getByLabelText('메타 편집기'));resolve(Response.json(metadata));expect(await outcome).toMatchObject({code:'FORBIDDEN'});});
 it('aborts pending metadata on unmount and rejects retained callbacks afterwards',async()=>{let networkSignal:AbortSignal|undefined;const rendered=await mount(async(url,options)=>{if(url==='/api/cms/link-metadata'){networkSignal=options?.signal as AbortSignal;return new Promise(()=>{});}return Response.json(owner);});const callback=latest.props!.onLinkMetadata!;const outcome=callback(input,new AbortController().signal).catch(error=>error);rendered.unmount();expect(networkSignal?.aborted).toBe(true);expect(await outcome).toMatchObject({code:'SOURCE_UNAVAILABLE'});await expect(callback(input,new AbortController().signal)).rejects.toMatchObject({code:'FORBIDDEN'});});
 it('rejects captured callback during an in-flight save before any metadata request',async()=>{const fetcher=vi.fn(async(url:string)=>url==='/api/cms/save'?new Promise<Response>(()=>{}):Response.json(owner));await mount(fetcher);const callback=latest.props!.onLinkMetadata!;fireEvent.click(screen.getByRole('button',{name:'테스트 저장'}));expect(latest.props!.onLinkMetadata).toBeUndefined();await expect(callback(input,new AbortController().signal)).rejects.toMatchObject({code:'FORBIDDEN'});expect(fetcher.mock.calls.some(([url])=>url==='/api/cms/link-metadata')).toBe(false);});
+
+const thumbnailInput={...input,mutationId:'01234567-0123-4567-8901-012345678901'};
+function thumbnailResponse(){const image={resource:input.resource,id:input.id,attachment:21,uuid:'12345678-1234-1234-1234-123456789012',version:1,sha:'c'.repeat(64),variant:'detail_960'};return {upload:{resource:input.resource,id:input.id,mutationId:thumbnailInput.mutationId,pending:true,expiresAt:Date.now()+60000,asset:{id:21,alt:'',caption:'',width:320,height:180,image,thumbnail:{...image,variant:'card_320',sha:'d'.repeat(64)}}}};}
+it('binds thumbnail callback to the authenticated owner and aborts retained requests on leave',async()=>{
+ let pendingSignal:AbortSignal|undefined;await mount(async(url,options)=>{if(url==='/api/cms/link-thumbnail'){pendingSignal=options?.signal as AbortSignal;return new Promise(()=>{});}return Response.json(owner);});
+ const callback=latest.props!.onLinkThumbnail!;expect(callback).toBeTypeOf('function');
+ await expect(callback({...thumbnailInput,id:'wp:11'},new AbortController().signal)).rejects.toMatchObject({code:'FORBIDDEN'});
+ const pending=callback(thumbnailInput,new AbortController().signal).catch(error=>error);expect(pendingSignal?.aborted).toBe(false);
+ fireEvent.click(screen.getByRole('button',{name:'목록으로'}));expect(pendingSignal?.aborted).toBe(true);expect(await pending).toMatchObject({code:'SOURCE_UNAVAILABLE'});
+ await expect(callback(thumbnailInput,new AbortController().signal)).rejects.toMatchObject({code:'FORBIDDEN'});
+});
+it('accepts only a current owned thumbnail upload and blocks it during composition',async()=>{
+ await mount(async url=>Response.json(url==='/api/cms/link-thumbnail'?thumbnailResponse():url.includes('items?')?{items:[owner],total:1,page:1,perPage:20,hasMore:false}:owner),true);
+ const callback=latest.props!.onLinkThumbnail!;expect((await callback(thumbnailInput,new AbortController().signal))?.asset.id).toBe(21);
+ fireEvent.compositionStart(screen.getByLabelText('메타 편집기'));expect(latest.props!.onLinkThumbnail).toBeUndefined();
+ await expect(callback(thumbnailInput,new AbortController().signal)).rejects.toMatchObject({code:'FORBIDDEN'});
+});
+it('drops a thumbnail after canonical save advances document version',async()=>{
+ let finish!:(r:Response)=>void;await mount(async url=>url==='/api/cms/link-thumbnail'?new Promise<Response>(done=>finish=done):Response.json(url==='/api/cms/save'?{...owner,version:'sha256:'+'b'.repeat(64)}:owner));
+ const pending=latest.props!.onLinkThumbnail!(thumbnailInput,new AbortController().signal).catch(error=>error);
+ fireEvent.click(screen.getByRole('button',{name:'테스트 저장'}));await waitFor(()=>expect(latest.props!.initialDocument.version).not.toBe(owner.version));finish(Response.json(thumbnailResponse()));expect(await pending).toMatchObject({code:'SOURCE_UNAVAILABLE'});
+});

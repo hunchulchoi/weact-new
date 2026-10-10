@@ -243,8 +243,12 @@ final class CmsMedia
         $attachment=get_post($id);
         if($parentFallback && $attachment && (int)$attachment->post_parent===(int)$post->ID)return true;
         if((int)get_post_thumbnail_id($post->ID)===$id)return true;
-        $walk=function(array $blocks)use(&$walk,$id):bool{
+        $walk=function(array $blocks)use(&$walk,$id,$post):bool{
             foreach($blocks as$b){
+                if(($b['blockName']??'')==='core/html' && class_exists(CmsEditorLinkCard::class)){
+                    $thumbnail=CmsEditorLinkCard::thumbnail($b,$post);
+                    if($thumbnail!==null && $thumbnail['id']===$id)return true;
+                }
                 if(($b['blockName']??'')==='core/image' && (int)($b['attrs']['id']??0)===$id)return true;
                 if(($b['blockName']??'')==='core/cover' && (int)($b['attrs']['id']??0)===$id)return true;
                 if(($b['blockName']??'')==='core/media-text' && (int)($b['attrs']['mediaId']??0)===$id)return true;
@@ -475,9 +479,13 @@ final class CmsMedia
             if(count($ids)>1000)throw new \RuntimeException('Media reference capacity exceeded');
         };
         $add(get_post_thumbnail_id($post->ID));
-        $walk=static function(array $blocks)use(&$walk,$add):void {
+        $walk=static function(array $blocks)use(&$walk,$add,$post):void {
             foreach($blocks as$block){
                 $name=$block['blockName']??'';$attrs=$block['attrs']??[];
+                if($name==='core/html' && class_exists(CmsEditorLinkCard::class)){
+                    $thumbnail=CmsEditorLinkCard::thumbnail($block,$post);
+                    if($thumbnail!==null)$add($thumbnail['id']);
+                }
                 if(in_array($name,['core/image','core/cover'],true))$add($attrs['id']??0);
                 if($name==='core/media-text')$add($attrs['mediaId']??0);
                 if($name==='core/gallery' && is_array($attrs['ids']??null))foreach($attrs['ids']as$id)$add($id);

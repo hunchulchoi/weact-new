@@ -25,11 +25,11 @@ async function wait<T>(operation:Promise<T>,signal:AbortSignal):Promise<T>{
  const abort=()=>rejectAbort(new Error());signal.addEventListener('abort',abort,{once:true});
  try{if(signal.aborted)throw new Error();return await Promise.race([operation,cancelled]);}finally{signal.removeEventListener('abort',abort);}
 }
-async function json(response:Response,signal:AbortSignal):Promise<unknown>{
+export async function readLinkResponseJson(response:Response,signal:AbortSignal,maximum=8192):Promise<unknown>{
  if(response.redirected || !/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')??''))throw new Error();
- const length=response.headers.get('Content-Length');if(length!==null && (!/^(?:0|[1-9][0-9]*)$/.test(length) || Number(length)>8192))throw new Error();
+ const length=response.headers.get('Content-Length');if(length!==null && (!/^(?:0|[1-9][0-9]*)$/.test(length) || Number(length)>maximum))throw new Error();
  const reader=response.body?.getReader();if(!reader)throw new Error();const chunks:Uint8Array[]=[];let size=0;
- try{for(;;){const next=await wait(reader.read(),signal);if(next.done)break;size+=next.value.byteLength;if(size>8192)throw new Error();chunks.push(next.value);}}
+ try{for(;;){const next=await wait(reader.read(),signal);if(next.done)break;size+=next.value.byteLength;if(size>maximum)throw new Error();chunks.push(next.value);}}
  finally{void reader.cancel().catch(()=>{});reader.releaseLock();}
  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
  const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);const value:unknown=JSON.parse(text);
@@ -49,7 +49,7 @@ export async function requestLinkMetadata(input:LinkMetadataInput,signal:AbortSi
  try{
   combined.throwIfAborted();
   const response=await wait(fetch('/api/cms/link-metadata',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal:combined,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}),combined);
-  const value=await json(response,combined);combined.throwIfAborted();
+  const value=await readLinkResponseJson(response,combined);combined.throwIfAborted();
   if(response.status!==200){const code=record(value) && record(value.error) && typeof value.error.code==='string'?value.error.code:'';throw new EditorRequestError(CODES[response.status]?.includes(code)?code:'SOURCE_UNAVAILABLE');}
   return result(value);
  }catch(error){if(error instanceof EditorRequestError)throw error;throw new EditorRequestError('SOURCE_UNAVAILABLE');}

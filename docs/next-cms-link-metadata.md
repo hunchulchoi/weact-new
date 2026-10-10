@@ -1,4 +1,4 @@
-# Next CMS 링크 메타 조회 — CP72/CP73
+# Next CMS 링크 메타 조회 — CP72/CP73/CP74/CP75
 
 Plane #47/M10, `feat/next-cms`의 서버 기반 체크포인트다. CP70/CP71 카드의 wire/native
 계약은 그대로다. CP73에 아래 에디터 조회 UI를 연결했다. 런타임 gate는 닫혀 있다.
@@ -92,7 +92,8 @@ query string, 잘못된 리소스/ID/SHA/URL, 8KiB 초과 및 비정상 UTF-8 �
   해당 OG 키가 없을 때만 title/meta description을 사용한다. 존재하지만 잘못된 OG는 null이다.
 - 중복 키/속성, 모호한 property/name, 제어·bidi 문자, 태그 괄호·shortcode,
   제목 300/설명 500 UTF-16자 초과는 null이다. NFC와 공백 정리를 적용하며 임의 절단하지 않는다.
-- body/script/base/og:url/image/iframe을 메타로 사용하지 않는다. 파서는 외부 요청을 하지 않는다.
+- body/script/base/og:url/iframe을 텍스트 메타로 사용하지 않는다. 파서는 외부 요청을 하지 않는다.
+  CP75의 별도 썸네일 경로만 head의 단일 `og:image` 후보를 서버 내부에 보관한다.
 - 프로세스별 분당 사용자 20/초기 도메인 20/전체 60 요청, redirect 목적지에도 도메인 한도를
   적용한다. cache hit·동일 요청 합류도 요청 한도를 소비한다. active quota는 퇴출하지 않는다.
 - 동일 사용자/resource/id/version/정규화 URL의 SHA 키로만 합류·캐시한다. pending 4개,
@@ -116,8 +117,8 @@ query string, 잘못된 리소스/ID/SHA/URL, 8KiB 초과 및 비정상 UTF-8 �
 - Next write 0/scope disabled, WP scope disabled를 유지했다. loopback preview만 교체했다.
   새 DB/S3 쓰기·stage 인증 fixture 쓰기·census는 수행하지 않았다.
 - CP72 당시 후속이던 조회/재시도 UI와 stale 응답/제목 보존은 CP73에서 구현했다.
-- #47은 In Progress다. CP74에 설명/조회시각 저장을 추가했다. 썸네일 transport/cache,
-  oEmbed/선택 재생은 후속이다. 공개 Next·고객 쓰기·독립 source
+- #47은 In Progress다. CP74에 설명/조회시각 저장을 추가했다.
+  CP75에 이미지 transport/cache와 managed 썸네일을 추가했다. oEmbed/선택 재생은 후속이다. 공개 Next·고객 쓰기·독립 source
   adapter 및 G4/G5/main 전환은 완료되지 않았다.
 
 ## CP74 저장과 재조회 제안
@@ -129,5 +130,25 @@ query string, 잘못된 리소스/ID/SHA/URL, 8KiB 초과 및 비정상 UTF-8 �
 stale 보호를 따른다. 입력칸을 수정하지 않고 나올 때는 제안을 취소하지 않는다.
 
 저장 wire/native 형식과 stage 리비전 증거는 [카드 계약](next-cms-link-cards.md#설명조회시각-저장--cp74)에 있다.
-조회시각의 유효한 형식은 실제 조회·출처를 인증하는 증거가 아니다. 이미지·oEmbed·플레이어는
-후속 범위이며 운영 조회 gate는 계속 닫혀 있다.
+조회시각의 유효한 형식은 실제 조회·출처를 인증하는 증거가 아니다. CP74 당시 후속이던
+이미지는 CP75에 추가했으며 oEmbed·플레이어는 남아 있다. 운영 조회 gate는 계속 닫혀 있다.
+
+## CP75 서버 이미지 후보와 managed 썸네일
+
+메타 HTML 수집 cache는 텍스트 응답과 별개로 단일 `og:image` 후보를 서버 내부에 보관한다.
+`POST /api/cms/link-thumbnail`만 이 후보를 받아 동일 DNS/TLS/peer/redirect transport로
+최대2MiB JPEG/PNG/WebP를 읽고 sharp0.35.5로 static WebP를 만든다. 기존 native fixture
+미디어 업로드와 owner 참조 저장을 사용하며 원격 이미지 주소는 client/정본에 전달하지 않는다.
+텍스트 메타 API 응답의 exact7필드는 바꾸지 않았다. 캐시도 조회 전/후 권한·버전 검사를 대신하지 않는다.
+
+[썸네일 계약](next-cms-link-thumbnails.md)에 v3 wire/native, 별도 이미지 quota/cache,
+native decoder 취소 한계와 검증 상태를 기록했다. Node2,175/PHP32/타입/build는 통과했고,
+loopback prototype 브라우저9도 통과했다. 전체 Node에는 실제 example.com DNS/TLS opt-in1 PASS가
+포함된다. Stage 소유4 tests/18.304초 PASS: native REST upload1/attachment1/신규5 S3객체와
+4 canonical writes, pending 승격/리비전 왕복/detail photoCount1/v2 전환/projection/고정점/
+invalid422 rollback/날짜/inventory를 확인했다. cleanup6종 잔여0, census PASS다.
+custom16 tables 포함 scoped read-only snapshot이 generated_at만 제외하고 정확히 일치하고
+changedSections=[]다. 증거: `artifacts/next-cms-cp75-census-comparison.json`. 전체 백업은 아니다.
+mutation qualifier의 외부 요청/S3쓰기는0이며 최종 소유 inventory에는 신뢰된 S3 읽기를 허용했다.
+기존 CP74 회귀5 tests/29.353초/9 canonical writes도 PASS/cleanup0이다.
+live 쓰기는 disabled이며 HTTP BFF Stage 업로드 검증을 주장하지 않는다. #47은 In Progress다.

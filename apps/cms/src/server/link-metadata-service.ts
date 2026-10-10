@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import {normalizeLinkCard} from '@/lib/link-card';
 import type {LinkMetadataResult} from '@/contracts/link-metadata';
 import {fetchPublicHtml} from './link-metadata-fetch';
-import {extractLinkMetadata} from './link-metadata-parse';
+import {extractLinkMetadata,extractLinkThumbnailCandidate} from './link-metadata-parse';
 import {RESOURCE_IDS} from './source-contract';
 export class LinkMetadataError extends Error {
   constructor(public readonly status:400|422|429|503,public readonly code='LINK_METADATA_UNAVAILABLE'){
@@ -12,12 +12,13 @@ export class LinkMetadataError extends Error {
 }
 export type LinkMetadataIdentity={actorId:number;resource:string;id:string;version:string;url:string};
 type Dependencies={now?:()=>number;fetch?:(url:string,signal?:AbortSignal,options?:{beforeRequest?:(hostname:string,hopIndex:number)=>void})=>Promise<{url:string;html:string}>;extract?:(html:string,url:string,fetchedAt:string)=>LinkMetadataResult};
+type Collected={metadata:LinkMetadataResult;imageUrl:string|null};
 type Counter={until:number;count:number};
 /** Process-local bounds are conservative. Active quotas are never evicted to admit new identities. */
 export class LinkMetadataService {
   private readonly now:()=>number;private readonly fetcher:NonNullable<Dependencies['fetch']>;private readonly extract:NonNullable<Dependencies['extract']>;
   private readonly actors=new Map<number,Counter>();private readonly domains=new Map<string,Counter>();private global:Counter={until:0,count:0};
-  private readonly cache=new Map<string,{until:number;value:LinkMetadataResult}>();private readonly pending=new Map<string,Promise<LinkMetadataResult>>();
+  private readonly cache=new Map<string,{until:number;value:Collected}>();private readonly pending=new Map<string,Promise<Collected>>();
   constructor(deps:Dependencies={}){this.now=deps.now??Date.now;this.fetcher=deps.fetch??fetchPublicHtml;this.extract=deps.extract??extractLinkMetadata;}
   private quota(actor:number,domain:string,now:number):void {
     for(const [key,value]of this.actors)if(value.until<=now)this.actors.delete(key);
@@ -32,14 +33,14 @@ export class LinkMetadataService {
     const d=this.domains.get(hostname);if((!d&&this.domains.size>=256)||(d?.count??0)>=20)throw new LinkMetadataError(429,'RATE_LIMITED');
     this.domains.set(hostname,{until:d?.until??now+60000,count:(d?.count??0)+1});
   }
-  private async wait(operation:Promise<LinkMetadataResult>,signal?:AbortSignal):Promise<LinkMetadataResult>{
+  private async wait(operation:Promise<Collected>,signal?:AbortSignal):Promise<Collected>{
     if(!signal)return {...await operation};
     let rejectAbort!:(error:LinkMetadataError)=>void;const aborted=new Promise<never>((_,reject)=>{rejectAbort=reject;});
     const abort=()=>rejectAbort(new LinkMetadataError(503));signal.addEventListener('abort',abort,{once:true});
     try{if(signal.aborted)throw new LinkMetadataError(503);return {...await Promise.race([operation,aborted])};}
     finally{signal.removeEventListener('abort',abort);}
   }
-  async get(input:LinkMetadataIdentity,signal?:AbortSignal):Promise<LinkMetadataResult>{
+  private async collect(input:LinkMetadataIdentity,signal?:AbortSignal):Promise<Collected>{
     const card=normalizeLinkCard(input.url,'링크');
     if(!card || !RESOURCE_IDS.includes(input.resource as typeof RESOURCE_IDS[number]) || !Number.isSafeInteger(input.actorId) || input.actorId<1 || !/^wp:[1-9][0-9]{0,14}$/.test(input.id) || !/^sha256:[a-f0-9]{64}$/.test(input.version))throw new LinkMetadataError(400,'INVALID_REQUEST');
     signal?.throwIfAborted();const now=this.now();this.quota(input.actorId,card.source,now);
@@ -54,7 +55,8 @@ export class LinkMetadataService {
         const fetched=await this.fetcher(card.url,AbortSignal.timeout(10000),{beforeRequest:(host,hop)=>{if(hop>0)this.redirectQuota(host);}});
         let result:LinkMetadataResult;try{result=this.extract(fetched.html,fetched.url,new Date(this.now()).toISOString());}catch{throw new LinkMetadataError(422);}
         if(this.cache.size>=256)this.cache.delete(this.cache.keys().next().value!);
-        this.cache.set(key,{until:this.now()+600000,value:{...result}});return result;
+        const collected={metadata:{...result},imageUrl:extractLinkThumbnailCandidate(fetched.html,fetched.url)};
+        this.cache.set(key,{until:this.now()+600000,value:collected});return collected;
       }catch(error){if(error instanceof LinkMetadataError)throw error;throw new LinkMetadataError(503);}
     })();
     this.pending.set(key,operation);
@@ -62,5 +64,7 @@ export class LinkMetadataService {
     void operation.then(()=>{this.pending.delete(key);},()=>{this.pending.delete(key);});
     return this.wait(operation,signal);
   }
+  async get(input:LinkMetadataIdentity,signal?:AbortSignal):Promise<LinkMetadataResult>{return {...(await this.collect(input,signal)).metadata};}
+  async getThumbnailCandidate(input:LinkMetadataIdentity,signal?:AbortSignal):Promise<string|null>{return (await this.collect(input,signal)).imageUrl;}
 }
 export const linkMetadataService=new LinkMetadataService();

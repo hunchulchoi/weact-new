@@ -26,7 +26,8 @@
     "@tiptap/extension-text-align": "3.31.4",
     "@tiptap/extension-text-style": "3.31.4",
     "sanitize-html": "2.18.0",
-    "parse5": "8.0.1"
+    "parse5": "8.0.1",
+    "sharp": "0.35.5"
   },
   "devDependencies": {
     "typescript": "5.9.3",

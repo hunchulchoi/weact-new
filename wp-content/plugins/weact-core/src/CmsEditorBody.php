@@ -115,7 +115,8 @@ final class CmsEditorBody
             foreach(parse_blocks($html)as$block){
                 if(($block['blockName']??null)===null){$part=$block['innerHTML']??'';$rebuilt.=$part;$prose.=$part;continue;}
                 if(($block['blockName']??null)==='core/html'){
-                    if(!self::atTopLevel($prose) || !class_exists(CmsEditorLinkCard::class) || !CmsEditorLinkCard::supportedBlock($block) || ++$cards>100)return false;
+                    if(!self::atTopLevel($prose) || !class_exists(CmsEditorLinkCard::class) || !CmsEditorLinkCard::supportedBlock($block,$owner) || ++$cards>100)return false;
+                    $thumbnail=CmsEditorLinkCard::thumbnail($block,$owner);if($thumbnail!==null)$count++;
                     $canonical=serialize_block($block);
                 }elseif(($block['blockName']??null)==='core/table'){
                     if(!class_exists(CmsEditorTable::class) || !CmsEditorTable::supportedBlock($block))return false;
@@ -145,19 +146,40 @@ final class CmsEditorBody
         $url='/api/cms/media?'.http_build_query(['resource'=>$resource,'id'=>'wp:'.$owner->ID,'attachment'=>$photo['id'],'uuid'=>$photo['uuid'],'version'=>$photo['version'],'sha'=>$photo['sha'],'variant'=>'detail_960'],'','&',PHP_QUERY_RFC3986);
         return $f['image']['src']===$url?$photo+['alt'=>$f['alt'],'caption'=>$f['caption']]:null;
     }
+    /** Consume the complete quoted figure before considering tag-like literal alt text. */
+    public static function linkThumbnailPrefix(string $raw): ?string
+    {
+        return preg_match('~^'.self::FIGURE.'~Ds',$raw,$match)?$match[0]:null;
+    }
+    /** Link thumbnails reuse photo syntax and owner/resource identity without granting media access. */
+    public static function linkThumbnailFromWire(string $raw,\WP_Post $owner,string $resource): ?array
+    {
+        $photo=self::wirePhoto($raw,$owner,$resource);return $photo!==null && $photo['caption']===''?$photo:null;
+    }
+    public static function linkThumbnailFromNative(string $raw,array $identity,\WP_Post $owner): ?array
+    {
+        $html="\n".$raw."\n";
+        $photo=self::nativePhoto(['blockName'=>'core/image','attrs'=>$identity,'innerBlocks'=>[],'innerHTML'=>$html,'innerContent'=>[$html]],(int)$owner->ID);
+        return $photo!==null && $photo['caption']===''?$photo:null;
+    }
+    public static function linkThumbnailHtml(array $photo,\WP_Post $owner): string
+    {
+        return self::nativeHtml($photo,(int)$owner->ID);
+    }
     /** Caller owns the owner transaction. No submitted URL or native media metadata is trusted. */
     public static function prepare(string $html,\WP_Post $owner,string $resource,?array $featured=null): array|\WP_Error
     {
         $invalid=static fn()=>CmsMutation::error('UNSUPPORTED_CONTENT',422);
         if(!mb_check_encoding($html,'UTF-8') || strlen($html)>2097152)return$invalid();
-        preg_match_all('~<aside\b(?:[^"\'>]|"[^"]*"|\'[^\']*\')*>.*?</aside>|<table\b[^>]*>.*?</table>|<div data-weact-gallery="1">(?:'.self::FIGURE.')*</div>|'.self::FIGURE.'~s',$html,$matches,PREG_OFFSET_CAPTURE);
+        preg_match_all('~<aside\b(?:[^"\'>]|"[^"]*"|\'[^\']*\')*>(?:(?!</aside>)(?:[^<]|<(?:[^"\'>]|"[^"]*"|\'[^\']*\')*>))*</aside>|<table\b[^>]*>.*?</table>|<div data-weact-gallery="1">(?:'.self::FIGURE.')*</div>|'.self::FIGURE.'~s',$html,$matches,PREG_OFFSET_CAPTURE);
         $parts=[];$photos=[];$prose='';$last=0;$cards=0;
         foreach($matches[0]as[$raw,$offset]){
             $part=self::ordinaryLinks(substr($html,$last,$offset-$last));if($part===null)return$invalid();
             $parts[]=$part;$prose.=$part;$last=$offset+strlen($raw);
             if(str_starts_with($raw,'<aside')){
-                $card=class_exists(CmsEditorLinkCard::class)?CmsEditorLinkCard::fromWire($raw):null;
+                $card=class_exists(CmsEditorLinkCard::class)?CmsEditorLinkCard::fromWire($raw,$owner,$resource):null;
                 if($card===null || !self::atTopLevel($prose) || ++$cards>100)return$invalid();$parts[]=['card'=>$card];
+                $thumbnail=CmsEditorLinkCard::thumbnail($card,$owner);if($thumbnail!==null)$photos[]=['photo'=>$thumbnail];
             }elseif(str_starts_with($raw,'<table')){
                 $table=class_exists(CmsEditorTable::class)?CmsEditorTable::fromWire($raw):null;if($table===null)return$invalid();
                 $parts[]=['table'=>$table];
@@ -208,6 +230,9 @@ final class CmsEditorBody
         $photos=[];
         $walk=static function(array $blocks)use(&$walk,&$photos,$owner):void{foreach($blocks as$block){
             if(($block['blockName']??null)==='core/image'){$photo=self::nativePhoto($block,$owner->ID);if(!$photo)throw new \DomainException('Unsupported revision photo');$photos[]=['photo'=>$photo];}
+            if(($block['blockName']??null)==='core/html' && ($block['attrs']['weactLinkCard']??null)===3){
+                $thumbnail=CmsEditorLinkCard::thumbnail($block,$owner);if($thumbnail===null)throw new \DomainException('Unsupported revision thumbnail');$photos[]=['photo'=>$thumbnail];
+            }
             if(!empty($block['innerBlocks']))$walk($block['innerBlocks']);
         }};$walk(parse_blocks($html));
         $media=new CmsMedia();

@@ -8,13 +8,14 @@ $meta=[10=>['_weact_next_cms_fixture_run'=>$run,'_weact_public_id'=>$run]];$gran
 function get_current_user_id(){return $GLOBALS['actor'];}function get_user_meta($id,$key,$single=true){return $key==='_weact_next_cms_fixture_restore_grant'?$GLOBALS['grant']:'';}
 function get_post_meta($id,$key,$single=true){if(isset($GLOBALS['metaHook']))($GLOBALS['metaHook'])($id,$key,$single);$v=$GLOBALS['meta'][$id][$key]??null;return $single?($v??''):($v===null?[]:(!empty($GLOBALS['duplicateMeta'])?[$v,$v]:[$v]));}
 function get_post($id){return $GLOBALS['posts'][$id]??null;}function wp_is_post_autosave($post){return str_contains($post->post_name,'autosave');}
-function clean_post_cache($id){}function wp_cache_delete($id,$group){}function parse_blocks($html){return [];}
+function clean_post_cache($id){}function wp_cache_delete($id,$group){}function parse_blocks($html){return $GLOBALS['parsedBlocks']??[];}
 function check($ok,$label){$GLOBALS['checks']++;if(!$ok)throw new \RuntimeException($label);}$checks=0;
 }
 namespace Weact {
 class CmsMutation {static function enabled(){return true;}static function editable($p){return $GLOBALS['editable'];}static function supported($html,$p){return !str_contains($html,'<!-- legacy');}static function error($code,$status){return new \WP_Error($code,'',['status'=>$status]);}}
 class CmsBridge {static function postFor($r,$id,$op='view'){return $GLOBALS['allowed'] && $r==='stories.rescue'?\get_post($id):CmsMutation::error('FORBIDDEN',403);}static function version($p){return 'sha256:'.hash('sha256',serialize($p));}static function refreshSession(){return !empty($GLOBALS['expired'])?CmsMutation::error('AUTH_REQUIRED',401):['actor'=>['id'=>7]];}}
 class CmsCategory {static function category($p){return 'rescue';}}
+class CmsEditorLinkCard {static function thumbnail($block,$owner){return ($block['attrs']['thumbnail']['owner']??null)===$owner->ID?['id'=>3]:null;}}
 }
 namespace {
 require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsRevision.php';
@@ -40,6 +41,10 @@ check(R::record($posts[10],999)->data['status']===404,'unknown revision');
 $revision->post_content='<p>원문</p>';$duplicateMeta=true;check(R::record($posts[10],100)->data['status']===422,'duplicate history metadata refused');$duplicateMeta=false;
 $query=['resource'=>'stories.rescue','id'=>'10','revisionId'=>'100'];$detail=R::detail($query);check(is_array($detail) && $detail['html']==='<p>원문</p>' && $detail['contentId']==='wp:10','private managed revision body returned');
 check(R::detail($query+['actor'=>'7'])->data['status']===400,'private revision unknown query refused');
+$parsedBlocks=[['blockName'=>'core/image'],['blockName'=>'core/html','attrs'=>['weactLinkCard'=>3,'thumbnail'=>['owner'=>10]]],['blockName'=>'core/html','attrs'=>['weactLinkCard'=>2]],['blockName'=>'core/gallery','innerBlocks'=>[['blockName'=>'core/image']]]];
+check(R::detail($query)['photoCount']===3,'revision photo count includes validated owned card thumbnail');
+$parsedBlocks[1]['attrs']['thumbnail']['owner']=11;check(R::detail($query)['photoCount']===2,'unvalidated foreign card thumbnail not counted');unset($parsedBlocks);
+
 foreach(['policy','token','grant','owner','revision']as$mode){$calls=0;$goodTitle=$posts[10]->post_title;$goodRevision=$revision->post_title;$goodGrant=$grant;
  $metaHook=static function($id,$key,$single)use(&$calls,$mode){if($id!==100 || $key!=='_weact_next_cms_revision_lifecycle' || $single)return;if(++$calls!==2)return;
    if($mode==='policy')$GLOBALS['allowed']=false;if($mode==='token')$GLOBALS['expired']=true;if($mode==='grant')$GLOBALS['grant']['resources']=[];

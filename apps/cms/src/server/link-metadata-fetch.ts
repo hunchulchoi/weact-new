@@ -6,7 +6,6 @@ import {checkServerIdentity,type TLSSocket} from 'node:tls';
 import type {ClientRequest,IncomingMessage} from 'node:http';
 import {normalizeLinkCard} from '../lib/link-card';
 
-const MAX_BYTES=512*1024;
 const REDIRECTS=new Set([301,302,303,307,308]);
 export class LinkMetadataFetchError extends Error {
   constructor(){super('링크 정보를 불러올 수 없습니다.');this.name='LinkMetadataFetchError';}
@@ -40,8 +39,10 @@ function peer(socket:TLSSocket,address:string,tls=true):boolean {
   return socket.remoteAddress===address && isPublicMetadataAddress(socket.remoteAddress)
     && socket.remotePort===443 && (!tls || (socket.encrypted===true && socket.authorized===true));
 }
-type Reply={status:number;location?:string;html?:string};
-function htmlRequest(url:URL,address:string,signal:AbortSignal):Promise<Reply> {
+type Profile='html'|'thumbnail';
+type Reply={status:number;location?:string;bytes?:Uint8Array;mime?:string};
+function byteRequest(url:URL,address:string,signal:AbortSignal,profile:Profile):Promise<Reply> {
+  const maxBytes=profile==='html'?512*1024:2*1024*1024;
   return new Promise((resolve,reject)=>{
     let req:ClientRequest|undefined,res:IncomingMessage|undefined,settled=false;
     const cleanup=()=>signal.removeEventListener('abort',fail);
@@ -53,7 +54,7 @@ function htmlRequest(url:URL,address:string,signal:AbortSignal):Promise<Reply> {
       protocol:'https:',hostname:url.hostname,port:443,path:url.pathname+url.search,method:'GET',
       agent:false,family:4,autoSelectFamily:false,servername:url.hostname,rejectUnauthorized:true,
       checkServerIdentity,maxHeaderSize:16*1024,
-      headers:{Accept:'text/html,application/xhtml+xml','Accept-Encoding':'identity','User-Agent':'WeactLinkMetadata/1.0',Connection:'close'},
+      headers:{Accept:profile==='html'?'text/html,application/xhtml+xml':'image/jpeg,image/png,image/webp','Accept-Encoding':'identity','User-Agent':profile==='html'?'WeactLinkMetadata/1.0':'WeactLinkThumbnail/1.0',Connection:'close'},
       lookup:(hostname,lookupOptions,callback)=>{
         if(hostname!==url.hostname || signal.aborted){callback(new LinkMetadataFetchError(),'',4);return;}
         if(typeof lookupOptions==='object' && lookupOptions.all)callback(null,[{address,family:4}]);
@@ -72,19 +73,20 @@ function htmlRequest(url:URL,address:string,signal:AbortSignal):Promise<Reply> {
           done({status,location});res.destroy();return;
         }
         const type=res.headers['content-type'],encoding=res.headers['content-encoding'],length=res.headers['content-length'];
-        if(status!==200 || typeof type!=='string' || !/^(?:text\/html|application\/xhtml\+xml)(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?\s*$/i.test(type)
+        const supportedType=typeof type==='string' && (profile==='html'?/^(?:text\/html|application\/xhtml\+xml)(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?\s*$/i.test(type):/^image\/(?:jpeg|png|webp)$/i.test(type));
+        if(status!==200 || !supportedType
           || (encoding!==undefined && encoding!=='identity')
-          || (length!==undefined && (typeof length!=='string' || !/^(?:0|[1-9][0-9]*)$/.test(length) || Number(length)>MAX_BYTES))){fail();return;}
+          || (length!==undefined && (typeof length!=='string' || !/^(?:0|[1-9][0-9]*)$/.test(length) || Number(length)>maxBytes))){fail();return;}
         const chunks:Buffer[]=[];let bytes=0;
         res.on('data',(chunk:Buffer)=>{
           if(settled)return;
           if(!Buffer.isBuffer(chunk) || signal.aborted || !peer(res!.socket as TLSSocket,address)){fail();return;}
-          bytes+=chunk.length;if(bytes>MAX_BYTES){fail();return;}chunks.push(chunk);
+          bytes+=chunk.length;if(bytes>maxBytes){fail();return;}chunks.push(chunk);
         });
         res.on('end',()=>{
           if(settled)return;
           if(signal.aborted || !res!.complete || !peer(res!.socket as TLSSocket,address) || (length!==undefined && Number(length)!==bytes)){fail();return;}
-          try {const html=new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks,bytes));done({status,html});}catch{fail();}
+          done({status,bytes:Buffer.concat(chunks,bytes),mime:(type as string).toLowerCase()});
         });
         res.on('close',()=>{if(!settled)fail();});
       });
@@ -99,21 +101,22 @@ function htmlRequest(url:URL,address:string,signal:AbortSignal):Promise<Reply> {
 }
 export type LinkMetadataFetchOptions={beforeRequest?:(hostname:string,hopIndex:number)=>void};
 /** No cookies, proxies, connection reuse, compressed bodies, IPv6 or hostname DNS fallback. */
-export async function fetchPublicHtml(raw:string,signal?:AbortSignal,options:LinkMetadataFetchOptions={}):Promise<{url:string;html:string}> {
+export async function fetchPublicBytes(raw:string,profile:Profile,signal?:AbortSignal,options:LinkMetadataFetchOptions={}):Promise<{url:string;bytes:Uint8Array;mime:string}> {
   const controller=new AbortController();
   const stop=()=>controller.abort();
   const timer=setTimeout(stop,5000);timer.unref?.();
   signal?.addEventListener('abort',stop,{once:true});if(signal?.aborted)stop();
   let hookError:unknown,hookFailed=false;
   try {
+    if(profile!=='html' && profile!=='thumbnail')throw new LinkMetadataFetchError();
     let url=canonical(raw);const seen=new Set<string>();
     for(let hop=0;hop<=2;hop++){
       if(controller.signal.aborted || seen.has(url.href))throw new LinkMetadataFetchError();seen.add(url.href);
       try{options.beforeRequest?.(url.hostname,hop);}catch(error){hookFailed=true;hookError=error;throw error;}
       const answers=await abortable(resolve4(url.hostname),controller.signal);
       if(controller.signal.aborted || !Array.isArray(answers) || !answers.length || answers.length>32 || answers.some(address=>!isPublicMetadataAddress(address)))throw new LinkMetadataFetchError();
-      const response=await htmlRequest(url,answers[0]!,controller.signal);
-      if(response.html!==undefined)return {url:url.href,html:response.html};
+      const response=await byteRequest(url,answers[0]!,controller.signal,profile);
+      if(response.bytes!==undefined)return {url:url.href,bytes:response.bytes,mime:response.mime!};
       const location=response.location!;
       // Validate original authority before WHATWG URL can hide explicit default ports.
       if(!location || /[\s\\#\u0000-\u001f\u007f-\u009f]/.test(location))throw new LinkMetadataFetchError();
@@ -127,4 +130,9 @@ export async function fetchPublicHtml(raw:string,signal?:AbortSignal,options:Lin
     if(hookFailed && error===hookError)throw error;
     throw new LinkMetadataFetchError();
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',stop);}
+}
+/** Existing HTML API retains fatal UTF8 decoding and its original response shape. */
+export async function fetchPublicHtml(raw:string,signal?:AbortSignal,options:LinkMetadataFetchOptions={}):Promise<{url:string;html:string}> {
+  const response=await fetchPublicBytes(raw,'html',signal,options);
+  try{return {url:response.url,html:new TextDecoder('utf-8',{fatal:true}).decode(response.bytes)};}catch{throw new LinkMetadataFetchError();}
 }

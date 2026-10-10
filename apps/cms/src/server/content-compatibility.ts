@@ -36,12 +36,12 @@ function safeLinkUrl(raw: string): boolean {
 /** Never return an editable document when Tiptap could silently discard source structure. */
 export function prepareForEditor(raw: string, context?: { resource: string; id: string }): { html: string; compatibility: ContentCompatibility; sourceSha256: string } {
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > 2 * 1024 * 1024) throw new Error('본문 형식을 확인해 주세요.');
-  const candidate = convertNativeLinkCards(convertNativeTables(convertNativePhotos(raw, context)));
+  const candidate = convertNativeLinkCards(convertNativeTables(convertNativePhotos(raw, context)),context);
   let protectedSource = false;
   let linkCards=0;
   let repairedElement=false;
   const walk = (node: Node): void => {
-    if(isEditorLinkCard(node,candidate)) { if(++linkCards>100)protectedSource=true; return; }
+    if(isEditorLinkCard(node,candidate,context)) { if(++linkCards>100)protectedSource=true; return; }
     if (isEditorPhoto(node, context) || isEditorGallery(node, context) || isEditorTable(node,candidate)) return;
     if (node.nodeName === '#comment' && 'data' in node && !supportedComment(node.data)) protectedSource = true;
     if ('tagName' in node) {
