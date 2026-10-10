@@ -14,7 +14,7 @@ const JSON_LIMIT=20*1024*1024+64*1024,IMAGE_LIMIT=20*1024*1024;
 const unavailable=()=>new PublicContentSourceError('SOURCE_UNAVAILABLE',503);
 function integer(value:string):boolean{return /^[1-9][0-9]{0,15}$/.test(value)&&Number.isSafeInteger(Number(value));}
 function input(value:PublicAnimalPhotoInput):PublicAnimalPhotoInput{
- if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype||Reflect.ownKeys(value).length!==(Object.hasOwn(value,'position')?3:2)||!Object.hasOwn(value,'publicId')||!Object.hasOwn(value,'variant')||typeof value.publicId!=='string'||!idPattern.test(value.publicId)||!['card_320','card_640'].includes(value.variant)||(Object.hasOwn(value,'position')&&(typeof value.position!=='number'||!Number.isSafeInteger(value.position)||Object.is(value.position,-0)||value.position<0||value.position>39)))throw new PublicContentSourceError('INVALID_REQUEST',400);
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype||Reflect.ownKeys(value).length!==(2+Number(Object.hasOwn(value,'position'))+Number(Object.hasOwn(value,'galleryVersion')))||!Object.hasOwn(value,'publicId')||!Object.hasOwn(value,'variant')||typeof value.publicId!=='string'||!idPattern.test(value.publicId)||!['card_320','card_640'].includes(value.variant)||(Object.hasOwn(value,'position')&&(typeof value.position!=='number'||!Number.isSafeInteger(value.position)||Object.is(value.position,-0)||value.position<0||value.position>39))||(Object.hasOwn(value,'galleryVersion')&&(!Object.hasOwn(value,'position')||typeof value.galleryVersion!=='string'||!/^[a-f0-9]{64}$/.test(value.galleryVersion))))throw new PublicContentSourceError('INVALID_REQUEST',400);
  return {...value};
 }
 /** Separate current-photo authority; plain animal DTOs do not carry photo grants. */
@@ -42,6 +42,7 @@ export class PublicAnimalPhotoSource{
  }
  private async metadata(value:PublicAnimalPhotoInput,signal:AbortSignal){
   const wire=publicAnimalDetailJson(await this.buffer('/wp-json/weact/v1/animals/'+value.publicId,false,signal));publicAnimalDetailValue(wire,value.publicId);
+  if(value.galleryVersion!==undefined&&createHash('sha256').update(JSON.stringify(wire)).digest('hex')!==value.galleryVersion)throw new PublicContentSourceError('CONFLICT',409);
   const gallery=(wire as {gallery:{url:string;width:number;height:number;alt:string;srcset:string}[]}).gallery,first=gallery[value.position??0];if(!first)throw new PublicContentSourceError('NOT_FOUND',404);
   const main=this.descriptor(first.url,value.publicId);if(main.variant!=='card_640'||first.width>640)throw unavailable();
   const candidates=first.srcset===''?[]:first.srcset.split(', ').map(entry=>{const match=/^(\S+) ([1-9][0-9]*)w$/.exec(entry);if(!match)throw unavailable();const descriptor=this.descriptor(match[1],value.publicId);if(descriptor.asset!==main.asset||descriptor.revision!==main.revision||descriptor.version!==main.version||Number(match[2])!==(descriptor.variant==='card_320'?Math.min(320,first.width):first.width))throw unavailable();return descriptor;});

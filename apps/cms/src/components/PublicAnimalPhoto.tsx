@@ -4,7 +4,7 @@ import {useViewportImage} from '@/lib/use-viewport-image';
 import {acquireImageRequest} from '@/lib/image-request-scheduler';
 import './public-animal-photo.css';
 
-export type PublicAnimalPhotoProps={publicId:string;variant?:'card_320'|'card_640';position?:number;alt?:string};
+export type PublicAnimalPhotoProps={publicId:string;variant?:'card_320'|'card_640';position?:number;galleryVersion?:string;alt?:string};
 type Variant=NonNullable<PublicAnimalPhotoProps['variant']>;
 function Failure(){return <p className="weact-animal-photo__fallback">친구 사진을 불러올 수 없습니다.</p>;}
 function Photo({src,variant,alt}:{src:string;variant:Variant;alt:string}){
@@ -53,8 +53,8 @@ function Photo({src,variant,alt}:{src:string;variant:Variant;alt:string}){
  </figure>;
 }
 /** Default cards stay decorative. Explicit selected positions may carry validated gallery ALT. */
-export function PublicAnimalPhoto({publicId,variant='card_640',position,alt}:PublicAnimalPhotoProps){
- if(typeof publicId!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(publicId)||!['card_320','card_640'].includes(variant)||(position!==undefined&&(!Number.isSafeInteger(position)||Object.is(position,-0)||position<0||position>39))||(position!==undefined&&alt!==undefined&&(typeof alt!=='string'||!alt.isWellFormed()||[...alt].length>500||new TextEncoder().encode(alt).byteLength>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(alt))))return <figure className="weact-animal-photo weact-animal-photo--error" aria-label="친구 사진"><figcaption>친구 사진</figcaption><Failure/></figure>;
- const src='/public/animal-photos/'+publicId+'?variant='+variant+(position===undefined?'':'&position='+position);
+export function PublicAnimalPhoto({publicId,variant='card_640',position,galleryVersion,alt}:PublicAnimalPhotoProps){
+ if(typeof publicId!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(publicId)||!['card_320','card_640'].includes(variant)||(position!==undefined&&(!Number.isSafeInteger(position)||Object.is(position,-0)||position<0||position>39))||(galleryVersion!==undefined&&(position===undefined||typeof galleryVersion!=='string'||!/^[a-f0-9]{64}$/.test(galleryVersion)))||(position!==undefined&&alt!==undefined&&(typeof alt!=='string'||!alt.isWellFormed()||[...alt].length>500||new TextEncoder().encode(alt).byteLength>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(alt))))return <figure className="weact-animal-photo weact-animal-photo--error" aria-label="친구 사진"><figcaption>친구 사진</figcaption><Failure/></figure>;
+ const src='/public/animal-photos/'+publicId+'?variant='+variant+(position===undefined?'':'&position='+position)+(galleryVersion===undefined?'':'&galleryVersion='+galleryVersion);
  return <Photo key={src} src={src} variant={variant} alt={position===undefined?'':alt??''}/>;
 }
