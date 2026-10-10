@@ -36,10 +36,27 @@ export class WordPressSource {
     if (bootstrapCookie) headers.Cookie = bootstrapCookie;
     if (session) { headers.Cookie = session.cookie; headers['X-WP-Nonce'] = session.restNonce; }
     if (input !== undefined) headers['Content-Type'] = 'application/json';
-    try {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    let received: Response | undefined;
+    const unavailable = () => new CmsSourceError('SOURCE_UNAVAILABLE', 503);
+    // Fetch implementations and stream cancellation may ignore AbortSignal. Bound
+    // the caller's entire header/body wait independently of those implementations.
+    const cancel = (target: { cancel(): Promise<unknown> } | null | undefined) => {
+      try { if (target) void target.cancel().catch(() => {}); } catch { /* Cleanup cannot hold or replace the bounded result. */ }
+    };
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => { controller.abort(); reject(unavailable()); }, 5000);
+    });
+    const operation = (async () => {
       const response = await this.fetcher(this.origin + (bootstrapCookie ? '/wp-admin/admin-post.php?action=' + bootstrapAction : '/wp-json/' + path), {
-        method: input === undefined ? 'GET' : 'POST', body: input === undefined ? undefined : JSON.stringify(input), headers, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(5000),
+        method: input === undefined ? 'GET' : 'POST', body: input === undefined ? undefined : JSON.stringify(input), headers, redirect: 'error', cache: 'no-store', signal: controller.signal,
       });
+      // A response delivered after Promise.race settled must not become a session
+      // or acquire a body reader. Cancel its stream without waiting for cleanup.
+      if (controller.signal.aborted) { cancel(response.body); throw unavailable(); }
+      received = response;
       if (session || bootstrapCookie) {
         const errors: Record<number, ConstructorParameters<typeof CmsSourceError>[0]> = { 400: 'INVALID_REQUEST', 401: 'AUTH_REQUIRED', 403: 'FORBIDDEN', 404: 'NOT_FOUND', 409: 'CONFLICT', 422: 'UNSUPPORTED_CONTENT' };
         if (errors[response.status]) throw new CmsSourceError(errors[response.status]!, response.status);
@@ -47,19 +64,27 @@ export class WordPressSource {
       if (!response.ok || !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') ?? '')) throw new Error();
       const size = response.headers.get('content-length');
       if (size && (!/^\d+$/.test(size) || Number(size) > MAX_RESPONSE_BYTES)) throw new Error();
-      const reader = response.body?.getReader(); if (!reader) throw new Error();
+      reader = response.body?.getReader(); if (!reader) throw new Error();
       const chunks: Uint8Array[] = []; let bytes = 0;
-      try {
-        while (true) {
-          const result = await reader.read(); if (result.done) break;
-          bytes += result.value.byteLength; if (bytes > MAX_RESPONSE_BYTES) throw new Error();
-          chunks.push(result.value);
-        }
-      } finally { await reader.cancel(); reader.releaseLock(); }
+      while (true) {
+        const result = await reader.read();
+        if (controller.signal.aborted) throw unavailable();
+        if (result.done) break;
+        bytes += result.value.byteLength; if (bytes > MAX_RESPONSE_BYTES) throw new Error();
+        chunks.push(result.value);
+      }
       const body = new Uint8Array(bytes); let offset = 0;
       for (const chunk of chunks) { body.set(chunk, offset); offset += chunk.byteLength; }
       return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
+    })();
+    try {
+      return await Promise.race([operation, deadline]);
     } catch (error) { if (error instanceof CmsSourceError) throw error; throw new CmsSourceError('SOURCE_UNAVAILABLE', 503); }
+    finally {
+      clearTimeout(timer); controller.abort();
+      if (reader) { cancel(reader); try { reader.releaseLock(); } catch { /* Pending reads or cancellation cannot retain the caller. */ } }
+      else cancel(received?.body);
+    }
   }
   async probe(): Promise<{ available: true; source: 'wordpress'; writesEnabled: false }> {
     const data = await this.request('weact/v1/contents?limit=1');

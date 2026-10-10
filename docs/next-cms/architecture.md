@@ -1,6 +1,6 @@
 # Next.js CMS 전환: 정본과 단계별 경계
 
-관련 Plane: WK158999-49–65, M10. 개발 브랜치: `feat/next-cms`. CP87 기준.
+관련 Plane: WK158999-49–65, M10. 개발 브랜치: `feat/next-cms`. CP88 기준.
 
 ## 현재 원천과 쓰기 권한
 
@@ -17,6 +17,7 @@ G2에서 전수 조사와 역사·충돌·권한 보존을 검증한 뒤 새 정
 - App Router와 한국어 관리 목록, Tiptap 편집 도구의 실행 기반.
 - 서버 전용 설정/원천 어댑터. 외부 입력으로 원천 호스트를 바꾸지 못하며 리디렉션, 크기 초과,
   HTML 오류 페이지와 잘못된 JSON은 실패 처리합니다. 서버 설정을 브라우저에 전달하지 않습니다.
+  [공통 통신 대기 제한](../next-cms-transport-timeouts.md)은 headers·본문 전체 읽기와 늦은 결과 사용을 제한합니다.
 - `/admin`과 개인 자료 API는 기존 native WordPress 세션과 resource/객체별 온라인
   권한을 확인합니다. 익명은401, 권한 철회는403, 승인 범위를 벗어난 객체는404입니다.
   [인증 경계](../next-cms-auth-boundary.md)와 [조회 중 철회](../next-cms-read-revocation.md)를 따릅니다.
