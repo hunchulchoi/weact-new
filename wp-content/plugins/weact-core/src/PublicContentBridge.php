@@ -47,7 +47,7 @@ final class PublicContentBridge
         // Exactly the existing Contents public policy; native ownership is additionally checked below.
         $where="(c.author_ref IS NULL OR c.author_ref NOT LIKE 'wp:%' OR EXISTS (SELECT 1 FROM $posts native JOIN $meta identity ON identity.post_id=native.ID AND identity.meta_key='_weact_public_id' AND identity.meta_value=c.public_id WHERE native.post_type='weact_story' AND native.post_status='publish' AND native.post_password='' AND native.post_date_gmt>'0000-00-00 00:00:00' AND native.post_date_gmt<=UTC_TIMESTAMP())) AND c.publication_status='published' AND c.deleted_at IS NULL AND c.kind IN ('story','notice','report') AND COALESCE(c.source_published_at,c.created_at)<=UTC_TIMESTAMP(6)";
         $text=self::boundedText('c',['title'=>1200,'summary'=>65536,'body_html'=>1048576]);
-        $rows=self::rows($wpdb->prepare("SELECT c.id,c.public_id,c.kind,c.category_id,c.slug,c.publication_status,c.author_ref,c.source_published_at,c.created_at,c.updated_at,c.deleted_at,c.version,$text,category.code category_code FROM $contents c LEFT JOIN {$p}weact_content_categories category ON category.id=c.category_id WHERE $where AND BINARY c.public_id=%s LIMIT 2",$uuid));
+        $rows=self::rows($wpdb->prepare("SELECT c.id,c.public_id,c.kind,c.category_id,c.slug,c.publication_status,c.author_ref,c.source_published_at,c.created_at,c.updated_at,c.deleted_at,c.version,$text,category.code category_code FROM $contents c LEFT JOIN {$p}weact_content_categories category ON category.id=c.category_id WHERE $where AND c.public_id=%s AND BINARY c.public_id=%s LIMIT 2",$uuid,$uuid));
         if(!$rows)return self::error('NOT_FOUND',404);if(count($rows)!==1)self::failed();$row=$rows[0];
         if(($row['public_id']??null)!==$uuid||!in_array($row['kind']??null,['story','notice','report'],true))self::failed();
         if(($row['publication_status']??null)!=='published'||($row['deleted_at']??null)!==null)return self::error('NOT_FOUND',404);
@@ -58,7 +58,7 @@ final class PublicContentBridge
         if(is_string($author)&&strncasecmp($author,'wp:',3)===0){
             if(!preg_match('/^wp:[1-9][0-9]*$/D',$author))self::failed();
             $text=self::boundedText('p',['post_title'=>1200,'post_excerpt'=>65536,'post_content'=>1048576]);
-            $owners=self::rows($wpdb->prepare("SELECT p.ID,p.post_type,p.post_status,p.post_password,p.post_author,p.post_date,p.post_date_gmt,p.post_modified_gmt,p.post_name,$text FROM $posts p JOIN $meta identity ON identity.post_id=p.ID WHERE BINARY identity.meta_key='_weact_public_id' AND BINARY identity.meta_value=%s LIMIT 2",$uuid));
+            $owners=self::rows($wpdb->prepare("SELECT p.ID,p.post_type,p.post_status,p.post_password,p.post_author,p.post_date,p.post_date_gmt,p.post_modified_gmt,p.post_name,$text FROM $posts p JOIN $meta identity ON identity.post_id=p.ID WHERE identity.meta_key='_weact_public_id' AND BINARY identity.meta_key='_weact_public_id' AND identity.meta_value=%s AND BINARY identity.meta_value=%s LIMIT 2",$uuid,$uuid));
             if(!$owners)return self::error('NOT_FOUND',404);if(count($owners)!==1)self::failed();$native=$owners[0];
             if(($native['post_type']??null)!=='weact_story'||($native['post_status']??null)!=='publish'||($native['post_password']??null)!=='')return self::error('NOT_FOUND',404);
             self::bounds($native);
@@ -70,7 +70,7 @@ final class PublicContentBridge
                 $version=CmsBridge::version($post);if(!preg_match('/^sha256:[a-f0-9]{64}$/D',$version))self::failed();
                 $published=get_post_meta($id,'_weact_cms_imported',true)?(get_post_meta($id,'_weact_source_published_at',true)?:null):$native['post_date_gmt'];
                 // No metadata or category hooks after this final publication/body/owner receipt.
-                $last=self::rows($wpdb->prepare("SELECT p.ID,p.post_type,p.post_status,p.post_password,p.post_author,p.post_date,p.post_date_gmt,p.post_modified_gmt,p.post_name,$text FROM $posts p JOIN $meta identity ON identity.post_id=p.ID WHERE BINARY identity.meta_key='_weact_public_id' AND BINARY identity.meta_value=%s LIMIT 2",$uuid));
+                $last=self::rows($wpdb->prepare("SELECT p.ID,p.post_type,p.post_status,p.post_password,p.post_author,p.post_date,p.post_date_gmt,p.post_modified_gmt,p.post_name,$text FROM $posts p JOIN $meta identity ON identity.post_id=p.ID WHERE identity.meta_key='_weact_public_id' AND BINARY identity.meta_key='_weact_public_id' AND identity.meta_value=%s AND BINARY identity.meta_value=%s LIMIT 2",$uuid,$uuid));
                 if(!$last)return self::error('NOT_FOUND',404);if(count($last)!==1)self::failed();$fresh=$last[0];
                 if(($fresh['post_type']??null)!=='weact_story'||($fresh['post_status']??null)!=='publish'||($fresh['post_password']??null)!==''||($fresh['post_date_gmt']??null)==='0000-00-00 00:00:00')return self::error('NOT_FOUND',404);
                 self::bounds($fresh);$freshDate=self::iso($fresh['post_date_gmt']??null);if(!$freshDate||$freshDate>gmdate('Y-m-d\TH:i:s\Z'))return self::error('NOT_FOUND',404);
