@@ -16,7 +16,7 @@ import { normalizeCmsMediaUrl } from '@/lib/media-url';
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import './blog-editor.css';
 
-type BusyKind = 'draft' | 'save' | 'publish' | 'preview' | 'upload' | null;
+type BusyKind = 'draft' | 'save' | 'publish' | 'unpublish' | 'preview' | 'upload' | null;
 const TABLE_CONTROLS:Array<[CmsTableCommand,string]>=[
   ['addRowBefore','행 위에 추가'],['addRowAfter','행 아래에 추가'],['deleteRow','행 삭제'],
   ['addColumnBefore','열 왼쪽에 추가'],['addColumnAfter','열 오른쪽에 추가'],['deleteColumn','열 삭제'],
@@ -55,6 +55,7 @@ export function sanitizeLegacy(html: string): string {
 export function BlogEditor(props: BlogEditorProps) {
   const { initialDocument, onSave, onPreview, onUpload, media } = props;
   const [document, setDocument] = useState(initialDocument);
+  const lastSource=useRef(initialDocument);
   const [title, setTitle] = useState(initialDocument.title);
   const [category] = useState<StoryCategory | null>(initialDocument.category);
   const [dirty, setDirty] = useState(false);
@@ -76,10 +77,14 @@ export function BlogEditor(props: BlogEditorProps) {
   const [tableContext,setTableContext] = useState<ReturnType<typeof activeCmsTable>>(null);
 
   useEffect(() => { props.onDirtyChange?.(dirty); }, [dirty, props.onDirtyChange]);
-  const ops = initialDocument.operations;
+  // The old prototype prop is explicit; real documents never regain a revoked grant by omission.
+  const lifecycleRequired=useRef(props.allowPublish!==true || initialDocument.lifecycle!==undefined);
+  const ops = document.operations;
   const canView = ops.view;
   const canEdit = ops.edit;
-  const editable = canView && canEdit && initialDocument.compatibility.editable;
+  const editable = canView && canEdit && document.compatibility.editable;
+  const canPublish=editable && document.status==='draft' && (document.lifecycle?document.lifecycle.publish===true:!lifecycleRequired.current && props.allowPublish===true);
+  const canUnpublish=editable && document.status==='publish' && document.lifecycle?.unpublish===true;
 
   const bump = useCallback(() => { changeRef.current += 1; setDirty(true); }, []);
 
@@ -89,6 +94,20 @@ export function BlogEditor(props: BlogEditorProps) {
     immediatelyRender: false,
     onUpdate: bump,
   });
+
+  useEffect(()=>{
+    const previous=lastSource.current;
+    if(previous===initialDocument)return;
+    // Refresh authority separately from local input; a save response may arrive after more typing.
+    setDocument(initialDocument);
+    const wasEditable=previous.operations.view && previous.operations.edit && previous.compatibility.editable;
+    const nowEditable=initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable;
+    if(!wasEditable && nowEditable){
+      if(!editor)return;
+      editor.commands.setContent(initialDocument.html,{emitUpdate:false});
+    }
+    lastSource.current=initialDocument;
+  },[initialDocument,editor]);
 
   useEffect(()=>{
     if (!editor) return;
@@ -211,8 +230,11 @@ export function BlogEditor(props: BlogEditorProps) {
   );
 
   const save = useCallback(
-    (intent: 'draft' | 'save' | 'publish') =>
-      guard(intent, async () => {
+    (intent: 'draft' | 'save' | 'publish' | 'unpublish') => {
+      if (!editable || !onSave || composing || busyRef.current) return;
+      if(intent==='publish' && (!canPublish || !window.confirm('이 글의 제목, 본문, 사진을 위액트 홈페이지에 공개할까요? 저장하지 않은 변경도 함께 저장됩니다.')))return;
+      if(intent==='unpublish' && (!canUnpublish || !window.confirm('이 글을 초안으로 전환하여 위액트 홈페이지에서 내릴까요? 저장하지 않은 변경도 함께 저장됩니다.')))return;
+      return guard(intent, async () => {
         if (!onSave) return;
         const pending = input(intent);
         if ([...pending.title].length>300) {setError('제목은 최대 300자까지 입력할 수 있습니다.');return;}
@@ -221,9 +243,10 @@ export function BlogEditor(props: BlogEditorProps) {
         setCategoryIfAllowed(saved.category);
         // Only clear the dirty flag when nothing was typed after the save snapshot.
         if (changeRef.current === pending.changeCount) {setDirty(false);featuredChanged.current=false;}
-        setNotice(intent === 'publish' ? '게시했습니다.' : intent === 'draft' ? '임시 저장했습니다.' : '저장했습니다.');
-      }),
-    [guard, onSave, input],
+        setNotice(intent === 'publish' ? '게시했습니다.' : intent === 'unpublish' ? '초안으로 전환했습니다.' : intent === 'draft' ? '임시 저장했습니다.' : '저장했습니다.');
+      });
+    },
+    [guard, onSave, input,editable,composing,canPublish,canUnpublish],
   );
 
   // Category cannot leave the source's permitted set; the contract carries the
@@ -277,17 +300,17 @@ export function BlogEditor(props: BlogEditorProps) {
 
   const readOnlyBody = (
     <>
-      {initialDocument.compatibility.warnings.length > 0 && (
+      {document.compatibility.warnings.length > 0 && (
         <div className="be-warn" role="alert">
           <strong>{canEdit ? '이 글은 편집기로 열 수 없는 형식입니다.' : '읽기 전용입니다.'}</strong>
           <ul>
-            {initialDocument.compatibility.warnings.map((warning, i) => (
+            {document.compatibility.warnings.map((warning, i) => (
               <li key={i}>{warning}</li>
             ))}
           </ul>
         </div>
       )}
-      <article className="be-legacy" dangerouslySetInnerHTML={{ __html: sanitizeLegacy(initialDocument.html) }} />
+      <article className="be-legacy" dangerouslySetInnerHTML={{ __html: sanitizeLegacy(document.html) }} />
     </>
   );
 
@@ -295,8 +318,8 @@ export function BlogEditor(props: BlogEditorProps) {
     return (
       <section className="blog-editor blog-editor--readonly" aria-label="읽기 전용 원문">
         <div className="be-readonly-head">
-          <h2>{initialDocument.title}</h2>
-          <span className="be-status">{statusLabel(initialDocument)}</span>
+          <h2>{document.title}</h2>
+          <span className="be-status">{statusLabel(document)}</span>
         </div>
         {readOnlyBody}
       </section>
@@ -304,7 +327,7 @@ export function BlogEditor(props: BlogEditorProps) {
   }
 
   const saveDisabled = busy !== null || composing || !onSave;
-  const draftable = document.status !== 'publish';
+  const draftable = document.status === 'draft';
   let featuredSrc:string|null=null;
   if(featured){
     try {
@@ -320,7 +343,7 @@ export function BlogEditor(props: BlogEditorProps) {
       <div className="be-toolbar" role="toolbar" aria-label="문서 정보">
         <label className="be-field be-title">
           제목
-          <input value={title} maxLength={600} onChange={(e) => { setTitle(e.target.value); bump(); }} />
+          <input value={title} maxLength={600} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)} onChange={(e) => { setTitle(e.target.value); bump(); }} />
         </label>
         {isStoryResource(document) && (
           <label className="be-field be-category">
@@ -437,11 +460,13 @@ export function BlogEditor(props: BlogEditorProps) {
               {busy === 'save' ? '저장 중…' : '저장'}
             </button>
           )}
+          {document.status==='publish' && document.publicUrl && <a className="be-public-link" href={document.publicUrl} target="_blank" rel="noopener noreferrer">공개된 글 보기</a>}
           <button type="button" className="be-secondary" disabled={!onPreview || busy !== null} title={onPreview ? undefined : '미리보기는 아직 연결되지 않았습니다'} onClick={preview}>
             {busy === 'preview' ? '불러오는 중…' : '미리보기'}
           </button>
-          {props.allowPublish !== false && <button type="button" className="be-primary" disabled={saveDisabled} onClick={() => save('publish')}>
-            {busy === 'publish' ? '게시 중…' : '게시'}
+          {canUnpublish && <button type="button" className="be-secondary" disabled={saveDisabled} onClick={()=>save('unpublish')}>{busy==='unpublish' && <span className="be-lifecycle-spinner" aria-hidden="true"/>}{busy==='unpublish'?'초안 전환 중…':'초안으로 전환'}</button>}
+          {canPublish && <button type="button" className="be-primary" disabled={saveDisabled} onClick={() => save('publish')}>
+            {busy === 'publish' && <span className="be-lifecycle-spinner" aria-hidden="true"/>}{busy === 'publish' ? '게시 중…' : '게시'}
           </button>}
         </div>
       </div>

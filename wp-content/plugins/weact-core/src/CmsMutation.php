@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Weact;
 
-/** Atomic draft writer. Until cutover, only the current actor's marked stage fixtures can enter. */
+/** Atomic fixture writer. Publication has a separate server grant until customer cutover. */
 final class CmsMutation
 {
     private static int $writing = 0;
@@ -14,7 +14,8 @@ final class CmsMutation
     }
     public static function editable(\WP_Post $post): bool
     {
-        return self::enabled() && $post->post_status==='draft' && (int)$post->post_author===get_current_user_id()
+        return self::enabled() && ($post->post_status==='draft' || ($post->post_status==='publish' && class_exists(CmsLifecycle::class) && !(CmsLifecycle::authorize($post,'editPublished') instanceof \WP_Error)))
+            && $post->post_password==='' && (int)$post->post_author===get_current_user_id()
             && is_string($marker=get_post_meta($post->ID,'_weact_next_cms_fixture_run',true))
             && (bool)preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D',$marker);
     }
@@ -67,7 +68,25 @@ final class CmsMutation
         $featured=(int)get_post_meta($post->ID,'_thumbnail_id',true);$wpdb->last_error='';
         update_metadata('post',$id,'_weact_next_cms_revision_featured',$featured);
         if($wpdb->last_error!=='' || get_post_meta($id,'_weact_next_cms_revision_featured',true)!=$featured)throw new \RuntimeException('Revision metadata failed');
+        if(class_exists(CmsLifecycle::class)){
+            $state=CmsLifecycle::state($post);$wpdb->last_error='';update_metadata('post',$id,'_weact_next_cms_revision_lifecycle',$state);
+            if($wpdb->last_error!=='' || get_post_meta($id,'_weact_next_cms_revision_lifecycle',true)!==$state)throw new \RuntimeException('Revision lifecycle metadata failed');
+        }
         return $id;
+    }
+    private static function verifyProjection(\WP_Post $post,string $canonical,array $target): void
+    {
+        global $wpdb;$uuid=get_post_meta($post->ID,'_weact_public_id',true);$wpdb->last_error='';
+        $row=$wpdb->get_row($wpdb->prepare("SELECT public_id,title,body_html,publication_status,source_published_at,author_ref FROM {$wpdb->prefix}weact_contents WHERE public_id=%s",$uuid),ARRAY_A);
+        if($wpdb->last_error!=='' || !$row || $row['public_id']!==$uuid || $row['title']!==$post->post_title || $row['body_html']!==$canonical
+            || $row['publication_status']!==($target['status']==='publish'?'published':'draft') || !CmsLifecycle::projectionDateMatches($row['source_published_at'],$target['dateGmt'])
+            || $row['author_ref']!=='wp:'.$post->post_author)throw new \RuntimeException('Lifecycle projection changed');
+    }
+    private static function identity(\WP_Post $post): array
+    {
+        $meta=[];foreach(['_weact_public_id','_weact_board_tab','_weact_content_kind','_weact_source_url','_weact_cms_import_source_url',
+            '_weact_source_published_at','_weact_cms_imported','_weact_next_cms_fixture_run','_weact_next_cms_created']as$key)$meta[$key]=get_post_meta($post->ID,$key,true);
+        return [$post->ID,$post->post_type,$post->post_name??null,$post->post_password,$post->post_author,$post->post_excerpt,$meta];
     }
     public static function save(array $raw): array|\WP_Error
     {
@@ -77,6 +96,12 @@ final class CmsMutation
         $id=(int)substr($input['id'],3);$actor=get_current_user_id();
         $post=CmsBridge::postFor($input['resource'],$id,'edit');if($post instanceof \WP_Error)return$post;
         if(!self::editable($post))return self::error('FORBIDDEN',403);
+        $action=in_array($input['intent'],['publish','unpublish'],true)?$input['intent']:($post->post_status==='publish'?'editPublished':null);
+        $authority=null;
+        if($action!==null){
+            if(!class_exists(CmsLifecycle::class))return self::error('UNSUPPORTED_CONTENT',422);
+            $authority=CmsLifecycle::authorize($post,$action);if($authority instanceof \WP_Error)return$authority;
+        }
         global $wpdb;$transaction=false;$hookRemoved=false;$driver=null;$reportMode=null;$connectionGuard=null;$revisionIds=[];$revisionTracker=null;$titleFilter=null;$committed=false;$prepared=null;
         try {
             // wpdb normally reconnects/replays SQL after errno 2006, which would lose this lock.
@@ -102,7 +127,11 @@ final class CmsMutation
             $post=CmsBridge::postFor($input['resource'],$id,'edit');
             if($post instanceof \WP_Error)return self::rollback($post,$id);
             if(!self::editable($post) || get_current_user_id()!==$actor)return self::rollback(self::error('FORBIDDEN',403),$id);
-            $before=clone$post;$current=CmsBridge::version($post);
+            if($action!==null){$currentAuthority=CmsLifecycle::authorize($post,$action);
+                if($currentAuthority instanceof \WP_Error)return self::rollback($currentAuthority,$id);
+                if($currentAuthority!==$authority)return self::rollback(self::error('FORBIDDEN',403),$id);
+            }
+            $before=clone$post;$current=CmsBridge::version($post);$identity=$authority!==null?self::identity($post):null;
             $hash=hash('sha256',serialize($input));$receipts=get_post_meta($id,'_weact_next_cms_mutation_receipts',true);if(!is_array($receipts))$receipts=[];
             if(isset($receipts[$input['mutationId']])){
                 $receipt=$receipts[$input['mutationId']];
@@ -113,8 +142,9 @@ final class CmsMutation
                 return CmsBridge::detail(['resource'=>$input['resource'],'id'=>$id]);
             }
             if(!hash_equals($current,$input['version']))return self::rollback(self::error('CONFLICT',409),$id);
-            // Draft editing is the first proven lifecycle. Publish/private/trash await their own gates.
-            if($post->post_status!=='draft' || $input['intent']==='publish' || !self::supported($post->post_content,$post)
+            $target=class_exists(CmsLifecycle::class)?CmsLifecycle::target($post,$input['intent']):['status'=>'draft','date'=>$post->post_date,'dateGmt'=>$post->post_date_gmt];
+            if($target instanceof \WP_Error)return self::rollback($target,$id);
+            if(!self::supported($post->post_content,$post)
                 || strip_tags($input['title'])!==$input['title'])return self::rollback(self::error('UNSUPPORTED_CONTENT',422),$id);
             $prepared=class_exists(CmsEditorBody::class)?CmsEditorBody::prepare($input['html'],$post,$input['resource'],is_array($input['featuredMedia']??null)?$input['featuredMedia']:null):
                 (self::basicSupported($input['html'])?['html'=>$input['html'],'photos'=>[],'pendingIds'=>[]]:self::error('UNSUPPORTED_CONTENT',422));
@@ -133,6 +163,9 @@ final class CmsMutation
             self::$writing=$id;
             if(class_exists(CmsEditorBody::class))CmsEditorBody::promote($prepared);
             if(get_post_meta($id,'_weact_next_cms_original_snapshot',true)==='')self::meta($id,'_weact_next_cms_original_snapshot',['version'=>2,'title'=>$post->post_title,'html'=>$post->post_content,'excerpt'=>$post->post_excerpt,'featuredId'=>$featuredBefore]);
+            if($authority!==null && get_post_meta($id,'_weact_next_cms_original_lifecycle',true)==='')self::meta($id,'_weact_next_cms_original_lifecycle',CmsLifecycle::state($before));
+            $originalLifecycle=get_post_meta($id,'_weact_next_cms_original_lifecycle',true);
+            $originalBody=get_post_meta($id,'_weact_next_cms_original_snapshot',true);
             if(function_exists('add_action')){
                 $revisionTracker=static function($revisionId,$revision)use($id,&$revisionIds){if($revision instanceof \WP_Post && $revision->post_type==='revision' && (int)$revision->post_parent===$id)$revisionIds[]=(int)$revisionId;};
                 add_action('wp_insert_post',$revisionTracker,PHP_INT_MAX,2);
@@ -147,10 +180,13 @@ final class CmsMutation
             }
             if(function_exists('remove_action')){remove_action('save_post',[Cms::class,'syncPost'],30);$hookRemoved=true;}
             $wpdb->last_error='';
-            $updated=wp_update_post(wp_slash(['ID'=>$id,'post_title'=>$input['title'],'post_content'=>$canonical,'post_status'=>'draft']),true,false);
+            $updated=wp_update_post(wp_slash(['ID'=>$id,'post_title'=>$input['title'],'post_content'=>$canonical,'post_status'=>$target['status'],
+                'post_date'=>$target['date'],'post_date_gmt'=>$target['dateGmt']]),true,false);
             if(is_wp_error($updated) || $updated!==$id || $wpdb->last_error!=='')throw new \RuntimeException('Canonical update failed');
             clean_post_cache($id);$after=get_post($id);
-            if(!$after instanceof \WP_Post || $after->post_title!==$input['title'] || $after->post_content!==$canonical || $after->post_status!=='draft')throw new \RuntimeException('Canonical bytes changed');
+            if(!$after instanceof \WP_Post || $after->post_title!==$input['title'] || $after->post_content!==$canonical || $after->post_status!==$target['status']
+                || $after->post_date!==$target['date'] || $after->post_date_gmt!==$target['dateGmt']
+                || ($identity!==null && self::identity($after)!==$identity))throw new \RuntimeException('Canonical bytes changed');
             $wpdb->last_error='';Cms::syncPost($id,$after,true,true);
             if($wpdb->last_error!=='')throw new \RuntimeException('Projection failed');
             $revision=self::snapshot($after);
@@ -168,8 +204,18 @@ final class CmsMutation
             $fresh=CmsBridge::postFor($input['resource'],$id,'edit');
             if($fresh instanceof \WP_Error)return self::rollback($fresh,$id);
             if(get_current_user_id()!==$actor || !self::editable($fresh))return self::rollback(self::error('FORBIDDEN',403),$id);
+            if($action!==null){$currentAuthority=CmsLifecycle::authorize($fresh,$action);
+                if($currentAuthority instanceof \WP_Error)return self::rollback($currentAuthority,$id);
+                if($currentAuthority!==$authority)return self::rollback(self::error('FORBIDDEN',403),$id);
+            }
             if((int)get_post_meta($id,'_thumbnail_id',true)!==$expectedFeatured || $fresh->post_content!==$canonical || $fresh->post_title!==$input['title'] || CmsBridge::version($fresh)!==$version
+                || $fresh->post_status!==$target['status'] || $fresh->post_date!==$target['date'] || $fresh->post_date_gmt!==$target['dateGmt']
                 || (class_exists(CmsEditorBody::class) && !CmsEditorBody::verify($prepared,$fresh,$input['resource'])))throw new \RuntimeException('Final canonical proof changed');
+            if($authority!==null){
+                if(self::identity($fresh)!==$identity || get_post_meta($id,'_weact_next_cms_original_lifecycle',true)!==$originalLifecycle
+                    || get_post_meta($id,'_weact_next_cms_original_snapshot',true)!==$originalBody)throw new \RuntimeException('Lifecycle identity or original changed');
+                self::verifyProjection($fresh,$canonical,$target);
+            }
             if($wpdb->query('COMMIT')===false)throw new \RuntimeException('Commit failed');$transaction=false;$committed=true;
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
             try { CmsSearch::service()->enqueue($id,get_post($id),true,$before);delete_post_meta($id,'_weact_next_cms_effect_pending',$version); }

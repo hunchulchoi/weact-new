@@ -77,3 +77,5 @@
 .be-body table[data-weact-table] th { background: #edf4ee; font-weight: 600; }
 .be-body table[data-weact-table] .selectedCell:after { content: ''; position: absolute; inset: 0; background: rgb(54 124 80 / 15%); pointer-events: none; }
 .be-body table[data-weact-table] p { white-space: pre-wrap; }
+
+.be-lifecycle-spinner{display:inline-block;width:12px;height:12px;margin-right:7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:be-lifecycle-spin 1s linear infinite}.be-public-link{display:inline-flex;align-items:center;padding:8px 12px;color:#315b39;overflow-wrap:anywhere}@keyframes be-lifecycle-spin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){.be-lifecycle-spinner{animation:none}}

@@ -4,16 +4,16 @@
 
 ## 적용 범위
 
-현재 실제 자료는 읽기 전용이다. `CmsMutation`의 저장은 stage에서 별도로 만든 초안만 허용한다.
+현재 실제 자료는 읽기 전용이다. `CmsMutation`의 저장은 stage에서 별도로 만든 본인 fixture에 한정한다.
 
 - `WEACT_NEXT_CMS_BRIDGE_ENABLED=1`, `WEACT_NEXT_CMS_WRITE_SCOPE=fixture`
 - 환경 `staging`, 데이터 범위 `weact-new`, 테이블 접두사 `weactnew_`
 - UUID 형식의 `_weact_next_cms_fixture_run` 마커
-- 현재 로그인 사용자가 작성한 `draft`
+- 현재 로그인 사용자가 작성한 `draft`, CP65 별도 lifecycle grant가 있는 `publish`
 - 개인 리소스 권한의 `view`와 `edit`가 모두 true
 - 관리자·운영자는 개인 권한 외에도 기존 `edit_post` 권한을 확인
 
-실제 자료의 원문, UUID, 카테고리, 작성자, 원본 URL을 바꾸는 쓰기는 열지 않았다. 신규 활동글 초안은 CP64 서버 grant를 가진 fixture에서 검증한다. 게시·비공개·예약·휴지통 전환, 삭제, 복원과 전체 서비스의 단일 쓰기 경로 전환은 후속 범위다. 현재 제한은 별도 승인을 요청하는 절차가 아니라 아직 검증되지 않은 기능을 여는 것을 막는 구현 게이트다.
+실제 자료의 원문, UUID, 카테고리, 작성자, 원본 URL을 바꾸는 쓰기는 열지 않았다. 신규 활동글 초안은 CP64 서버 grant를 가진 fixture에서 검증한다. fixture 게시·초안 전환은 CP65에서 검증한다. 실제 자료 쓰기·비공개·예약·휴지통 전환·삭제·복원과 전체 서비스의 단일 쓰기 경로 전환은 후속 범위다. 현재 제한은 별도 승인을 요청하는 절차가 아니라 아직 검증되지 않은 기능을 여는 것을 막는 구현 게이트다.
 
 ## CP64 신규 초안 할당
 
@@ -37,6 +37,30 @@ origin의 version/actor/run/resource/mutationId/requestHash와 id/publicId를 �
 다른 메뉴로 이동한 뒤 도착한 응답은 새 화면을 바꾸지 않는다. 생성 성공 후에는 실제
 owner ID를 가지고 기존 편집·업로드를 사용한다. 생성 자체에는 S3 쓰기나 미디어가 없다.
 
+## CP65 공개 상태 전환
+
+공개·초안 전환은 save 트랜잭션을 재사용하되 서버 lifecycle grant와 명시적인 발행 권한을
+추가한다. 공개 상태의 일반 save는 상태·공개 날짜를 유지하며 implicit draft intent로 내리지 않는다.
+새 publish는 draft에서만 허용하고 서버 GMT 현재 시각과 사이트 시간대를 한 번 선택한다.
+unpublish는 공개 날짜를 유지하는 명시적 초안 전환이다. 미래 날짜의 published owner도 거절한다.
+
+잠금 전, 행 잠금 뒤, COMMIT 직전에 action별 권한과 같은 서버 grant를 재검증한다.
+상태/제목/본문/대표사진/날짜/버전/receipt와 domain 공개 상태·날짜·작성자 프로젝션을 확인한다.
+SQL DATETIME(6)의 정확한 0 소수초 표기 `.000000`과 native 초 단위 표기는 같은 시각으로
+비교한다. 다른 날짜나 0이 아닌 소수초는 거절한다.
+UUID·slug·작성자·암호·분류·원본 URL/날짜·creation origin 및 기존 원문 snapshot을
+locked owner와 비교해 native hook이 허용한 입력 외 필드를 바꾸면 롤백한다.
+리비전 `_weact_next_cms_revision_lifecycle`의 `{version:1,status,date,dateGmt}`는 부모의
+당시 상태·local/GMT 날짜다. native revision row의 inherit 상태와 구분한다. 첫 controlled
+save 전 `_weact_next_cms_original_lifecycle`에 같은 형식으로 한 번 기록하고 덮어쓰지 않는다.
+초안 생성의 최초 리비전도 상태/날짜를 기록한다. 복원 API는 후속이다.
+
+same UUID replay는 결과가 publish여도 동작하지만 이후 버전이 달라진 과거 publish receipt로
+재발행할 수 없다. native APIs/hook 흐름을 유지하고 외부 Nori/Relevanssi 후처리는 COMMIT 뒤에
+예약한다. 비공개 상태와 digest 불일치인 검색 후보는 기존 search 공개 자격 검사로 제외한다.
+현재 pinned WP core의 `_publish_post_hook`은 `publish_post`에만 연결되어 있어 이 CPT의
+전환은 pingback hook을 실행하지 않는다. `transition_post_status` core cache 정리는 유지한다.
+
 ## 요청 및 세션
 
 브라우저 → `POST /api/cms/save` → 온라인 WP 세션 확인 → 고정된 `POST /weact/v1/next-cms/save`.
@@ -56,7 +80,7 @@ owner ID를 가지고 기존 편집·업로드를 사용한다. 생성 자체에
 5. 현재 정본 버전과 입력 버전 비교. 불일치하면 409, 본문 갱신 없음.
 6. 저장 UUID의 기존 기록 확인. 같은 사용자·요청·현재 결과 버전이면 이전 성공 응답을 반환. 다른 입력으로 UUID를 재사용하면 409.
 7. 최초 원문의 제목·본문·요약을 `_weact_next_cms_original_snapshot`에 한 번만 보존. CP62 신규 snapshot은 version2이며 native 대표사진 ID도 보존한다. 기존 snapshot은 변경하지 않는다.
-8. 수정 전 네이티브 리비전, 정본 초안과 선택적 native 대표사진 갱신, 엄격한 도메인 프로젝션 동기화, 수정 후 리비전을 저장. bridge가 관리하는 각 리비전에는 `_weact_next_cms_revision_featured`도 기록한다.
+8. 수정 전 네이티브 리비전, 허용된 정본 상태/날짜와 선택적 native 대표사진 갱신, 엄격한 도메인 프로젝션 동기화, 수정 후 리비전을 저장. bridge가 관리하는 각 리비전에는 `_weact_next_cms_revision_featured`도 기록한다.
 9. 증가하는 버전 카운터, 최근 20건의 요청 영수증, 검색 후처리 마커를 같은 트랜잭션에 기록.
 10. COMMIT 후 검색 예약을 처리. 성공 시 일치하는 마커만 제거. 후처리 실패가 이미 커밋된 정본의 실패로 표시되지 않게 한다.
 
@@ -86,4 +110,4 @@ SQL·리비전·프로젝션·메타·COMMIT 실패는 롤백한다. 부모 글,
 
 ## 검증 한계
 
-순수 테스트와 stage의 소유 테스트 문서로 동시 저장·재시도·네이티브 오류 주입을 검증한다. 검증 후 테스트 계정·글·리비전·프로젝션을 삭제하고 보존 census를 비교한다. census는 식별자·상태·매체와 DDL의 부분 검증이며 모든 원문을 포함한 백업은 아니다. 정형 사진·갤러리·대표사진·표는 fixture에서 검증한다. 전체 상태 전환, 검색 후처리 재처리, 고객 쓰기와 G4/G5 컷오버는 후속 범위다.
+순수 테스트와 stage의 소유 테스트 문서로 동시 저장·재시도·네이티브 오류 주입을 검증한다. 검증 후 테스트 계정·글·리비전·프로젝션을 삭제하고 보존 census를 비교한다. census는 식별자·상태·매체와 DDL의 부분 검증이며 모든 원문을 포함한 백업은 아니다. 정형 사진·갤러리·대표사진·표 및 draft/publish 전환은 fixture에서 검증한다. 비공개·예약·휴지통·복원과 검색 후처리 재처리, 고객 쓰기와 G4/G5 컷오버는 후속 범위다.

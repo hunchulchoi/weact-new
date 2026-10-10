@@ -1,8 +1,10 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { BlogEditor, sanitizeLegacy } from '@/components/blog-editor';
 import type { EditorDocument, EditorSaveInput, MediaAsset } from '@/contracts/cms';
+
+beforeEach(()=>vi.spyOn(window,'confirm').mockReturnValue(true));
 
 // jsdom lacks layout; ProseMirror needs these to measure positions.
 beforeAll(() => {
@@ -26,7 +28,7 @@ const asset: MediaAsset = { id: 9, url: mediaUrl(9), alt: 'alt', caption: '', wi
 
 describe('BlogEditor', () => {
   it('renders the Korean toolbar and title', async () => {
-    render(<BlogEditor initialDocument={doc} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} />);
     for (const label of ['굵게', '기울임', '· 목록', '1. 목록', '사진', '갤러리', '표', '링크', '임시 저장', '미리보기', '게시']) {
       expect(screen.getByRole('button', { name: new RegExp(label) })).toBeTruthy();
     }
@@ -35,7 +37,7 @@ describe('BlogEditor', () => {
   });
 
   it('disables actions when their handlers are absent', () => {
-    render(<BlogEditor initialDocument={doc} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} />);
     expect((screen.getByRole('button', { name: '임시 저장' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '게시' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '미리보기' }) as HTMLButtonElement).disabled).toBe(true);
@@ -43,14 +45,14 @@ describe('BlogEditor', () => {
   });
 
   it('hides the body entirely without view permission', () => {
-    render(<BlogEditor initialDocument={{ ...doc, operations: { ...doc.operations, view: false } }} />);
+    render(<BlogEditor allowPublish={true} initialDocument={{ ...doc, operations: { ...doc.operations, view: false } }} />);
     expect(screen.getByRole('alert').textContent).toContain('볼 권한이 없습니다');
     expect(document.querySelector('.be-legacy')).toBeNull();
     expect(document.querySelector('.ProseMirror')).toBeNull();
   });
 
   it('is read-only without edit permission and shows no save/photo buttons', () => {
-    render(<BlogEditor initialDocument={{ ...doc, operations: { ...doc.operations, edit: false } }} />);
+    render(<BlogEditor allowPublish={true} initialDocument={{ ...doc, operations: { ...doc.operations, edit: false } }} />);
     expect(screen.queryByRole('toolbar')).toBeNull();
     expect(screen.queryByRole('button', { name: '임시 저장' })).toBeNull();
     expect(screen.queryByRole('button', { name: '사진' })).toBeNull();
@@ -58,7 +60,7 @@ describe('BlogEditor', () => {
   });
 
   it('renders read-only sanitized original with warnings when not compatible', () => {
-    render(<BlogEditor initialDocument={{
+    render(<BlogEditor allowPublish={true} initialDocument={{
       ...doc,
       html: '<p>본문 <script>alert(1)</script><a href="javascript:evil()">링크</a></p>',
       compatibility: { editable: false, warnings: ['레거시 단축코드 포함'] },
@@ -89,7 +91,7 @@ describe('BlogEditor', () => {
 
   it('saves draft intent with version and current html', async () => {
     const onSave = vi.fn(async (_input: EditorSaveInput) => ({ ...doc, version: '4' }));
-    render(<BlogEditor initialDocument={doc} onSave={onSave} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onSave={onSave} />);
     await userEvent.click(screen.getByRole('button', { name: '임시 저장' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     const input = onSave.mock.calls[0]![0];
@@ -102,7 +104,7 @@ describe('BlogEditor', () => {
 
   it('publishes with publish intent', async () => {
     const onSave = vi.fn(async (_input: EditorSaveInput) => ({ ...doc, status: 'publish' as const, version: '4' }));
-    render(<BlogEditor initialDocument={doc} onSave={onSave} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onSave={onSave} />);
     await userEvent.click(screen.getByRole('button', { name: '게시' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
     expect(onSave.mock.calls[0]![0].intent).toBe('publish');
@@ -112,7 +114,7 @@ describe('BlogEditor', () => {
   it('offers plain save instead of draft for published documents', async () => {
     const published = { ...doc, status: 'publish' as const };
     const onSave = vi.fn(async (_input: EditorSaveInput) => ({ ...published, version: '4' }));
-    render(<BlogEditor initialDocument={published} onSave={onSave} />);
+    render(<BlogEditor allowPublish={true} initialDocument={published} onSave={onSave} />);
     expect(screen.queryByRole('button', { name: '임시 저장' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: '저장' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
@@ -122,7 +124,7 @@ describe('BlogEditor', () => {
   it('dedupes a second click while a save is in flight', async () => {
     let release!: () => void;
     const onSave = vi.fn((_input: EditorSaveInput) => new Promise<EditorDocument>((resolve) => { release = () => resolve({ ...doc, version: '4' }); }));
-    render(<BlogEditor initialDocument={doc} onSave={onSave} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onSave={onSave} />);
     const button = screen.getByRole('button', { name: '임시 저장' });
     await userEvent.click(button);
     await userEvent.click(button);
@@ -134,7 +136,7 @@ describe('BlogEditor', () => {
   it('keeps the dirty flag when content changed during an in-flight save', async () => {
     let release!: () => void;
     const onSave = vi.fn((_input: EditorSaveInput) => new Promise<EditorDocument>((resolve) => { release = () => resolve({ ...doc, version: '4' }); }));
-    render(<BlogEditor initialDocument={doc} onSave={onSave} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onSave={onSave} />);
     await userEvent.click(screen.getByRole('button', { name: '임시 저장' }));
     const prose = document.querySelector('.ProseMirror') as HTMLElement;
     prose.focus();
@@ -146,7 +148,7 @@ describe('BlogEditor', () => {
 
   it('keeps input and reports failure when save rejects', async () => {
     const onSave = vi.fn(async (_input: EditorSaveInput) => { throw new Error('conflict detected'); });
-    render(<BlogEditor initialDocument={doc} onSave={onSave} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onSave={onSave} />);
     await userEvent.click(screen.getByRole('button', { name: '게시' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('처리하지 못했습니다'));
     expect(screen.getByRole('status').textContent).not.toContain('conflict detected');
@@ -156,7 +158,7 @@ describe('BlogEditor', () => {
 
   it('rolls back to the stored status when publish fails', async () => {
     const onSave = vi.fn(async (_input: EditorSaveInput) => { throw new Error('publish denied'); });
-    render(<BlogEditor initialDocument={doc} onSave={onSave} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onSave={onSave} />);
     await userEvent.click(screen.getByRole('button', { name: '게시' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('처리하지 못했습니다'));
     expect(document.querySelector('.be-status')?.textContent).toContain('초안');
@@ -165,7 +167,7 @@ describe('BlogEditor', () => {
 
   it('opens the server preview URL in a same-origin sandboxed frame', async () => {
     const onPreview = vi.fn(async (_input: EditorSaveInput) => '/preview/doc-1?nonce=x');
-    render(<BlogEditor initialDocument={doc} onPreview={onPreview} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onPreview={onPreview} />);
     await userEvent.click(screen.getByRole('button', { name: '미리보기' }));
     await waitFor(() => expect(document.querySelector('.be-preview-frame')).toBeTruthy());
     expect((document.querySelector('.be-preview-frame') as HTMLIFrameElement).src).toBe(window.location.origin + '/preview/doc-1?nonce=x');
@@ -174,7 +176,7 @@ describe('BlogEditor', () => {
 
   it('rejects a cross-origin or non-http preview URL', async () => {
     const onPreview = vi.fn(async (_input: EditorSaveInput) => 'https://evil.test/steal');
-    render(<BlogEditor initialDocument={doc} onPreview={onPreview} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onPreview={onPreview} />);
     await userEvent.click(screen.getByRole('button', { name: '미리보기' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('미리보기 주소를 확인할 수 없습니다'));
     expect(document.querySelector('.be-preview-frame')).toBeNull();
@@ -182,7 +184,7 @@ describe('BlogEditor', () => {
 
   it('inserts uploaded images into the document', async () => {
     const onUpload = vi.fn(async () => [asset]);
-    render(<BlogEditor initialDocument={doc} onUpload={onUpload} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onUpload={onUpload} />);
     const input = document.querySelector('input[type=file]:not([multiple])') as HTMLInputElement;
     await userEvent.upload(input, new File(['x'], 'a.webp', { type: 'image/webp' }));
     await waitFor(() => expect(onUpload).toHaveBeenCalledTimes(1));
@@ -192,7 +194,7 @@ describe('BlogEditor', () => {
 
   it('inserts multiple gallery uploads in order', async () => {
     const onUpload = vi.fn(async () => [asset, { ...asset, id: 10, url: mediaUrl(10) }]);
-    render(<BlogEditor initialDocument={doc} onUpload={onUpload} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onUpload={onUpload} />);
     const input = document.querySelector('input[type=file][multiple]') as HTMLInputElement;
     await userEvent.upload(input, [new File(['x'], 'a.webp', { type: 'image/webp' }), new File(['x'], 'b.webp', { type: 'image/webp' })]);
     await waitFor(() => expect(document.querySelectorAll('.ProseMirror img').length).toBe(2));
@@ -201,7 +203,7 @@ describe('BlogEditor', () => {
 
   it('sends the edited title and blocks category changes', async () => {
     const onSave = vi.fn(async (input: EditorSaveInput) => ({ ...doc, ...input, version: '4' }));
-    render(<BlogEditor initialDocument={doc} onSave={onSave} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onSave={onSave} />);
     await userEvent.clear(screen.getByLabelText('제목'));
     await userEvent.type(screen.getByLabelText('제목'), '새 제목');
     expect((screen.getByLabelText('분류') as HTMLSelectElement).disabled).toBe(true);
@@ -213,7 +215,7 @@ describe('BlogEditor', () => {
   });
 
   it('marks the document dirty after typing', async () => {
-    render(<BlogEditor initialDocument={doc} onSave={vi.fn(async () => doc)} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onSave={vi.fn(async () => doc)} />);
     await waitFor(() => expect(document.querySelector('.ProseMirror')).toBeTruthy());
     const prose = document.querySelector('.ProseMirror') as HTMLElement;
     prose.focus();
@@ -222,7 +224,7 @@ describe('BlogEditor', () => {
   });
 
   it('disables save buttons during IME composition', async () => {
-    render(<BlogEditor initialDocument={doc} onSave={vi.fn(async () => doc)} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onSave={vi.fn(async () => doc)} />);
     await waitFor(() => expect(document.querySelector('.ProseMirror')).toBeTruthy());
     const prose = document.querySelector('.ProseMirror') as HTMLElement;
     prose.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
@@ -232,14 +234,14 @@ describe('BlogEditor', () => {
   });
 
   it('keeps both toolbars inside one sticky wrapper', () => {
-    render(<BlogEditor initialDocument={doc} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} />);
     const sticky = document.querySelector('.be-sticky');
     expect(sticky).toBeTruthy();
     expect(sticky!.querySelectorAll('[role=toolbar]').length).toBe(2);
   });
 
   it('offers a media shelf when media are provided', async () => {
-    render(<BlogEditor initialDocument={doc} media={[asset]} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} media={[asset]} />);
     const shelf = screen.getByLabelText('미디어 보관함');
     expect(shelf).toBeTruthy();
     await userEvent.click(shelf.querySelector('button')!);
@@ -247,7 +249,7 @@ describe('BlogEditor', () => {
   });
   it('rejects a mixed unsafe gallery response before inserting any photo', async () => {
     const onUpload = vi.fn(async () => [asset, { ...asset, id: 10, url: 'https://tracker.example/private-token' }]);
-    render(<BlogEditor initialDocument={doc} onUpload={onUpload} />);
+    render(<BlogEditor allowPublish={true} initialDocument={doc} onUpload={onUpload} />);
     const input = document.querySelector('input[type=file][multiple]') as HTMLInputElement;
     await userEvent.upload(input, [new File(['x'], 'a.webp', { type: 'image/webp' })]);
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('입력은 그대로 유지'));

@@ -777,3 +777,49 @@
   WRITE_ENABLED=0/WRITE_SCOPE=disabled로 복구하고 ready 응답을 확인했다.
 - 발행/비공개/예약/휴지통·복원·실제 고객 쓰기·OS IME 최종 검수·orphan 재처리 및
   main/G4/G5 전환은 후속이다. 이번 초안 checkpoint로 관련 전체 이슈를 완료 표시하지 않는다.
+
+## CP65 — 활동글 게시·공개 수정·초안 전환 (2026-10-10)
+
+- #50/#53/#54/#57/#58, `feat/next-cms`. 본인 fixture 초안의 게시, 공개 상태 본문 저장,
+  명시적인 초안 전환을 기존 save 경로에 연결했다. 한국어 확인·취소·진행 spinner,
+  공개된 글 보기, 현재 응답의 권한 갱신과 실패 시 제목/본문/dirty 상태 보존을 제공한다.
+- 개인 view/edit와 온라인 세션 외에 게시/초안 전환은 명시적인 publish 정책을 확인한다.
+  최대1시간의 run/resource/action 서버 lifecycle grant를 잠금 전·후와 COMMIT 직전에
+  다시 검증한다. 공개 글 편집에는 별도 editPublished grant가 필요하며 다른 작성자의
+  fixture나 고객 글, 비공개·예약·휴지통은 열지 않는다.
+- draft publish는 서버에서 local/GMT 공개 시각을 한 번 정한다. 공개 save와 unpublish는
+  마지막 공개 날짜를 유지한다. 공개 글의 draft intent는422이며 같은 publish UUID replay는
+  추가 전환/리비전을 만들지 않는다. 과거 버전의 요청은409다.
+- native 상태/날짜·본문/대표사진·리비전·프로젝션·버전·receipt를 원자적으로 저장한다.
+  새 리비전에 부모 당시 상태/local/GMT 날짜를 기록하고 최초 lifecycle snapshot은 불변이다.
+  UUID·slug·작성자·암호·분류·원본 URL/날짜·creation origin과 원문 snapshot을 비교한다.
+  편집 가능한 공개 사진은 표시용 responsive HTML 대신 native 정본 바이트로 반환한다.
+- TDD RED→GREEN: 발행 UI/권한/전환 규칙·동시 replay·공개 원문 편집과 최종 프로젝션
+  불일치를 검증했다. 최초 stage67.586초는 native 초 단위 날짜와 SQL DATETIME(6)의
+  `.000000` 표현 차이로503이었다. 같은 시각의 두 정확한 표현만 허용하며 다른 날짜와
+  0이 아닌/부분 소수초·null을 거절하는 회귀를 추가했다.
+- 최종 Node24.21.0 전체44파일781 tests, production build/TypeScript GREEN.
+  pinned PHP8.2 lifecycle33/추가 lifecycle mutation25(기존42 포함67)/bridge46/저장입력43,
+  제목22/생성입력45/생성34/표53/사진31/갤러리20/library35/업로드입력166/업로드82/
+  공통매체22/native125/조회30 기존 회귀 및 lint GREEN. offline protocol2 tests GREEN.
+- 실제 stage 최종182.309초 PASS. own 초안1/counter11/canonical saves10, 게시3/초안 전환3,
+  리비전의 상태·날짜 메타를 검증했다. 같은 UUID 동시 게시2요청200은 한 번만 저장되며 공개 수정 시
+  날짜·사진 정본·대표사진·original metadata·프로젝션이 유지됐다.
+- 게시·초안 전환 각각 native write 후 별도 DB 연결의 정책403/토큰401/grant403 회수,
+  총6건에서 전체 저장과 warmed cache 롤백을 확인했다. 다른 actor403, grant 부재/만료/
+  action 거부, 개인 publish 거부, 미인증·stale409·암묵적 draft422도 검증했다.
+- 실제375/1440 browser의 게시 취소/수락→공개 저장→초안 전환 취소/수락→재열기,
+  오래된 표시 권한의403 이후 dirty 입력 보존·권한 복구 후 재시도와 composition 이벤트
+  동안 게시 잠금이 통과했다. 실제 OS 키보드 IME 합격을 대신하지 않는다.
+- 공개 페이지/목록/사진 GET·HEAD/검색은 게시 시 노출되고 초안 전환 후404·목록/검색
+  제외다. 공개 철회 뒤 owner 비공개 사진은200이며 S3 원본/파생본은 보존된다.
+  새 업로드1/객체5개만 사용하고 전체 전환 중 같은 객체 inventory를 유지했다.
+- 최초 실패와 최종 실행 cleanup6종은 모두0이다. 진단 harness8.714초 실패에서는 같은
+  날짜 assertion이 cleanup도 중단시켰고, 해당 테스트만 수정해 동일 owned run의 자료를
+  정리하여6종0을 확인했다. 후속 비공개 진단22.737초도6종0이다. 최종 own 검색 색인/
+  cron까지 정리했으며 raw SQL/본문/쿠키/토큰은 artifact에 저장하지 않았다.
+- CP64 후→CP65 전 및 CP65 전후 census는 generated_at 외 동일. ID/상태/매체 checksum/
+  DDL 부분 검증이며 전체 본문 백업은 아니다. WP WRITE_SCOPE=disabled와 Next
+  WRITE_ENABLED=0/WRITE_SCOPE=disabled로 복구하고 ready 응답을 확인했다.
+- 비공개·예약·휴지통·리비전 복원·실제 고객 쓰기·OS IME 최종 검수·orphan 재처리 및
+  main/G4/G5 전환은 후속이다. 이번 checkpoint로 관련 전체 이슈를 완료 표시하지 않는다.

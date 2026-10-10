@@ -16,7 +16,7 @@ final class CmsMutationInput
         'stories.notice' => 'notice',
         'stories.report' => 'report',
     ];
-    private const INTENTS = ['draft', 'save', 'publish'];
+    private const INTENTS = ['draft', 'save', 'publish', 'unpublish'];
     private const MAX_SAFE_INT = 9007199254740991;
     private const MAX_HTML_BYTES = 2097152;
     private const REQUIRED = ['id', 'resource', 'version', 'title', 'html', 'category', 'intent'];

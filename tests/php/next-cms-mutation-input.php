@@ -84,4 +84,5 @@ $featured=['resource'=>$base['resource'],'id'=>$base['id'],'attachment'=>3,'uuid
 check(is_array(Weact\CmsMutationInput::validate($base+['featuredMedia'=>$featured])),'exact featured identity accepted');
 check(array_key_exists('featuredMedia',Weact\CmsMutationInput::validate($base+['featuredMedia'=>null])),'explicit null clear preserved');
 foreach([array_replace($featured,['id'=>'wp:11']),array_replace($featured,['resource'=>'stories.press']),array_replace($featured,['variant'=>'card_320']),array_replace($featured,['attachment'=>'3']),array_replace($featured,['sha'=>str_repeat('A',64)]),$featured+['url'=>'private']]as$bad)reject($base+['featuredMedia'=>$bad],'invalid featured identity');
+check(is_array(Weact\CmsMutationInput::validate(array_replace($base,['intent'=>'unpublish']))),'explicit withdrawal intent accepted');
 echo 'Next CMS mutation input '.$checks." assertions passed\n";

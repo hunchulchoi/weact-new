@@ -2,16 +2,17 @@
 declare(strict_types=1);
 class WP_Error { public function __construct(public string $code,public string $message,public array $data=[]){} }
 class WP_User { public function __construct(public int $ID=7,public array $roles=['weact_operator'],public string $display_name='테스트 운영자'){} }
-class WP_Post { public int $ID=10; public string $post_type='weact_story',$post_name='',$post_status='publish',$post_password='',$post_title='구조 소식',$post_content='<p>원문</p>',$post_excerpt='',$post_date_gmt='2020-01-01 00:00:00',$post_modified_gmt='2026-01-01 00:00:00'; public int $post_author=7; }
+class WP_Post { public int $ID=10; public string $post_type='weact_story',$post_name='',$post_status='publish',$post_password='',$post_title='구조 소식',$post_content='<p>원문</p>',$post_excerpt='',$post_date='2020-01-01 09:00:00',$post_date_gmt='2020-01-01 00:00:00',$post_modified_gmt='2026-01-01 00:00:00'; public int $post_author=7; }
 define('LOGGED_IN_COOKIE','wordpress_logged_in_'.str_repeat('a',32));
-$actor=new WP_User();$meta=[];$userMeta=[];$valid=true;$caps=true;$nativeEdit=true;$readDenied=[];$posts=[];$now=time();
+$actor=new WP_User();$meta=[];$userMeta=[];$valid=true;$caps=true;$nativeEdit=true;$nativePublish=true;$readDenied=[];$posts=[];$now=time();
 $_COOKIE[LOGGED_IN_COOKIE]='signed-cookie';$_SERVER['REQUEST_METHOD']='GET';
 function wp_validate_auth_cookie($c,$s){return $GLOBALS['valid'] && $c==='signed-cookie' && $s==='logged_in'?7:false;}
 function wp_parse_auth_cookie($c,$s){return ['expiration'=>(string)($GLOBALS['now']+300)];}
 function wp_set_current_user($id){return $GLOBALS['actor'];}
 function get_userdata($id){return $id===7?$GLOBALS['actor']:false;}
 function get_user_meta($id,$key,$single){return $GLOBALS['userMeta'][$key]??'';}
-function user_can($u,$cap,...$args){return $GLOBALS['caps'] && ($cap!=='edit_weact_contents' || $GLOBALS['nativeEdit']) && !($cap==='read_post' && in_array($args[0],$GLOBALS['readDenied'],true));}
+function user_can($u,$cap,...$args){return $GLOBALS['caps'] && ($cap!=='edit_weact_contents' || $GLOBALS['nativeEdit']) && ($cap!=='publish_weact_contents' || $GLOBALS['nativePublish']) && !($cap==='read_post' && in_array($args[0],$GLOBALS['readDenied'],true));}
+function current_user_can($cap,...$args){return user_can($GLOBALS['actor'],$cap,...$args);}
 function wp_create_nonce($action){return 'abc1234567';}
 function wp_verify_nonce($n,$a){return $n==='abc1234567';}
 function get_current_user_id(){return 7;}
@@ -70,4 +71,16 @@ check(B::creationPermission('stories.intro')->data['status']===403,'no duplicate
 check(B::creationPermission('stories.press')->data['status']===403,'different category denied');
 foreach(['create','edit']as$operation){$userMeta['_weact_client_permissions']['resources']['stories.rescue'][$operation]=false;check(B::creationPermission('stories.rescue')->data['status']===403,'both creation and editing permission required');$userMeta['_weact_client_permissions']['resources']['stories.rescue'][$operation]=true;}
 $valid=false;check(B::creationPermission('stories.rescue')->data['status']===401,'creation has online cookie validation');$valid=true;
+$userMeta['_weact_client_permissions']['resources']['stories.rescue']['publish']=false;
+check(B::publicationPermission($p,'publish')->data['status']===403,'edit does not imply publication');
+$userMeta['_weact_client_permissions']['resources']['stories.rescue']['publish']=true;
+check(B::publicationPermission($p,'publish')===true,'explicit personal publish policy required');
+check(B::publicationPermission($p,'unpublish')===true,'withdrawal uses explicit publication permission');
+$userMeta['_weact_client_permissions']['resources']['stories.rescue']['publish']=false;
+check(B::publicationPermission($p,'editPublished')===true,'published editing uses edit authority separately');
+check(B::publicationPermission($p,'delete')->data['status']===403,'unknown lifecycle authority refused');
+$userMeta=[];$actor->roles=['weact_operator'];$nativeEdit=true;$nativePublish=false;
+check(B::publicationPermission($p,'publish')->data['status']===403,'native operator requires publish capability');
+$nativePublish=true;check(B::publicationPermission($p,'publish')===true,'native explicit publication capability');
+$valid=false;check(B::publicationPermission($p,'publish')->data['status']===401,'publication validates online cookie');$valid=true;
 echo "Next CMS bridge ".$checks." assertions passed\n";

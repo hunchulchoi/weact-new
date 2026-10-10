@@ -2,7 +2,7 @@ import 'server-only';
 import {featuredPhotoValue} from './featured-media-value';
 import { loadConfig } from './config';
 import { selectSourceCookie } from './source-session';
-import { actorValue, record, resourceId, workspaceValue, pageValue, summaryValue, STATUSES, SORTS } from './source-contract';
+import { actorValue, record, resourceId, workspaceValue, pageValue, summaryValue, lifecycleValue, STATUSES, SORTS } from './source-contract';
 import { prepareForEditor } from './content-compatibility';
 import { mutationInput } from './mutation-input';
 import { createInput } from './create-input';
@@ -117,7 +117,8 @@ export class WordPressSource {
       const raw = record(data).html; if (typeof raw !== 'string') throw new Error();
       const prepared = prepareForEditor(raw, { resource: summary.resource, id: summary.id });
       const editable = summary.operations.edit && prepared.compatibility.editable;
-      return { ...summary, ...(Object.hasOwn(record(data),'featuredPhoto')?{featuredPhoto:featuredPhotoValue(record(data).featuredPhoto,{resource:summary.resource,id:summary.id})}:{}), html: prepared.html, compatibility: { editable,
+      const lifecycle=lifecycleValue(record(data).lifecycle,summary.resource,summary.status,this.writesEnabled && editable);
+      return { ...summary, lifecycle, ...(Object.hasOwn(record(data),'featuredPhoto')?{featuredPhoto:featuredPhotoValue(record(data).featuredPhoto,{resource:summary.resource,id:summary.id})}:{}), html: prepared.html, compatibility: { editable,
         warnings: editable ? prepared.compatibility.warnings : [...prepared.compatibility.warnings, '기존 자료를 읽기 전용으로 확인하고 있습니다. 저장 연결을 준비 중입니다.'] } };
     } catch { throw new CmsSourceError('SOURCE_UNAVAILABLE', 503); }
   }
@@ -138,7 +139,10 @@ export class WordPressSource {
     let validated;
     try { validated = mutationInput(input); } catch { throw new CmsSourceError('INVALID_REQUEST',400); }
     const result = await this.request('weact/v1/next-cms/save',session!,undefined,validated);
-    return this.document(result, validated.resource, validated.id);
+    const document=this.document(result, validated.resource, validated.id);
+    const expected=validated.intent==='publish'?'publish':validated.intent==='save'?null:'draft';
+    if((expected!==null && document.status!==expected) || (expected===null && !['draft','publish'].includes(document.status)))throw new CmsSourceError('SOURCE_UNAVAILABLE',503);
+    return document;
   }
   async create(input:unknown,session?:ValidatedSourceSession|null):Promise<EditorDocument> {
     if(!this.writesEnabled)throw new CmsSourceError('WRITE_DISABLED',503);

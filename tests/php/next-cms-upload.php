@@ -3,7 +3,7 @@ declare(strict_types=1);
 namespace {
 class WP_Post {
     public int $ID=10,$post_author=7,$post_parent=0;
-    public string $post_type='weact_story',$post_status='draft',$post_content='<p>원문</p>',$post_title='원문';
+    public string $post_type='weact_story',$post_status='draft',$post_password='',$post_content='<p>원문</p>',$post_title='원문';
 }
 class WP_Error {function __construct(public string $code,public string $message,public array $data=[]) {}}
 function get_current_user_id(){return $GLOBALS['actor'];}

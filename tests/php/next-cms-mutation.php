@@ -5,6 +5,7 @@ class WP_Error {function __construct(public string $code,public string $message,
 function is_wp_error($e){return $e instanceof WP_Error;}
 $posts=[10=>new WP_Post()];$meta=[10=>['_thumbnail_id'=>99,'_weact_next_cms_fixture_run'=>'a1421946-9047-4c01-b648-994433365967']];$updates=0;$revisions=[];$actor=7;$allowed=true;$lateRevoke=false;$expired=false;$evicted=[];
 function wp_get_environment_type(){return 'staging';}function get_current_user_id(){return $GLOBALS['actor'];}
+function get_user_meta($id,$key,$single=true){return $GLOBALS['lifecycleGrant']??'';}
 function get_post_meta($id,$key,$single=true){return $GLOBALS['meta'][$id][$key]??'';}
 function update_post_meta($id,$key,$value){if(($GLOBALS['posts'][$id]->post_type??'')==='revision')$id=$GLOBALS['posts'][$id]->post_parent;return update_metadata('post',$id,$key,$value);}
 function update_metadata($type,$id,$key,$value){if($GLOBALS['wpdb']->failMeta)return false;$GLOBALS['meta'][$id][$key]=$value;return true;}
@@ -13,7 +14,7 @@ function clean_post_cache($id){}function wp_cache_delete($id,$group){$GLOBALS['e
 function get_post($id){return $GLOBALS['posts'][$id]??null;}
 function wp_slash($value){return$value;}function wp_kses($html,$allowed){return strip_tags(str_replace('<script>bad()</script>','',$html),implode('',array_map(fn($tag)=>'<'.$tag.'>',array_keys($allowed))));}
 function current_time($type,$gmt=false){return '2026-10-10 00:00:00';}function get_date_from_gmt($s){return$s;}
-function wp_update_post($data,$error=true,$hooks=true){$GLOBALS['updates']++;if($GLOBALS['wpdb']->failUpdate)return new WP_Error('db','private sql');foreach($data as$key=>$v)if($key!=='ID')$GLOBALS['posts'][$data['ID']]->$key=$v;if($GLOBALS['lateRevoke'])$GLOBALS['allowed']=false;return$data['ID'];}
+function wp_update_post($data,$error=true,$hooks=true){$GLOBALS['updates']++;if($GLOBALS['wpdb']->failUpdate)return new WP_Error('db','private sql');foreach($data as$key=>$v)if($key!=='ID')$GLOBALS['posts'][$data['ID']]->$key=$v;if($GLOBALS['lateRevoke'])$GLOBALS['allowed']=false;if(!empty($GLOBALS['lateGrantRevoke']))$GLOBALS['lifecycleGrant']['actions']=[];if(!empty($GLOBALS['tamperUuid']))$GLOBALS['meta'][$data['ID']]['_weact_public_id']='f2421946-9047-4c01-b648-994433365967';return$data['ID'];}
 function wp_save_post_revision($id){if(!empty($GLOBALS['failRevision']))return 0;$r=clone$GLOBALS['posts'][$id];$r->ID=100+count($GLOBALS['revisions']);$r->post_parent=$id;$r->post_type='revision';$GLOBALS['revisions'][$r->ID]=$r;$GLOBALS['posts'][$r->ID]=$r;return$r->ID;}
 function wp_get_post_revisions($id,$args=[]){return array_filter($GLOBALS['revisions'],fn($r)=>$r->post_parent===$id);}
 function parse_blocks($s){return [['blockName'=>null,'attrs'=>[],'innerBlocks'=>[]]];}
@@ -22,12 +23,13 @@ function get_option($key,$default=false){return$default;}
 class MutationDb {public string $prefix='weactnew_',$posts='weactnew_posts',$postmeta='weactnew_postmeta',$options='weactnew_options',$last_error='';public bool $failCommit=false,$failUpdate=false,$failMeta=false,$failProjection=false;public array $queries=[],$snapshot=[];
  function prepare($sql,...$args){foreach($args as$a)$sql=preg_replace('/%[ds]/',is_int($a)?(string)$a:"'".$a."'",$sql,1);return$sql;}
  function get_var($sql){$this->queries[]=$sql;if(str_contains($sql,'ENGINE'))return'InnoDB';if(str_contains($sql,'FOR UPDATE'))return 10;return null;}
+ function get_row($sql,$format=null){$p=$GLOBALS['posts'][10];return ['public_id'=>get_post_meta(10,'_weact_public_id',true),'title'=>$p->post_title,'body_html'=>$p->post_content,'publication_status'=>!empty($GLOBALS['wrongProjection'])?'draft':($p->post_status==='publish'?'published':'draft'),'source_published_at'=>$p->post_date_gmt.(!empty($GLOBALS['microProjection'])?'.000000':''),'author_ref'=>'wp:'.$p->post_author];}
  function query($sql){$this->queries[]=$sql;if($sql==='START TRANSACTION')$this->snapshot=unserialize(serialize([$GLOBALS['posts'],$GLOBALS['meta'],$GLOBALS['revisions']]));if($sql==='ROLLBACK')[$GLOBALS['posts'],$GLOBALS['meta'],$GLOBALS['revisions']]=$this->snapshot;if($sql==='COMMIT' && $this->failCommit)return false;return 1;}
 }
 $wpdb=new MutationDb();putenv('WEACT_NEXT_CMS_BRIDGE_ENABLED=1');putenv('WEACT_NEXT_CMS_WRITE_SCOPE=fixture');putenv('WEACT_DATA_SCOPE=weact-new');
 $checks=0;function check($v,$label){$GLOBALS['checks']++;if(!$v)throw new RuntimeException($label);}
 }
-namespace Weact { class CmsBridge {static function refreshSession(){return $GLOBALS['expired']?new \WP_Error('AUTH_REQUIRED','',['status'=>401]):['actor'=>['id'=>$GLOBALS['actor']]];}static function postFor($resource,$id,$op='view'){return $GLOBALS['allowed'] && $resource==='stories.rescue'?\get_post($id):new \WP_Error('FORBIDDEN','',['status'=>403]);}static function version($p){return 'sha256:'.hash('sha256',serialize([$p,\get_post_meta($p->ID,'_weact_next_cms_version',true),\get_post_meta($p->ID,'_thumbnail_id',true)]));}static function detail($q){$p=\get_post((int)$q['id']);return ['id'=>'wp:'.$p->ID,'version'=>self::version($p),'title'=>$p->post_title,'status'=>$p->post_status,'html'=>$p->post_content];}}
+namespace Weact { class CmsBridge {static function publicationPermission($post,$action){return $GLOBALS['publicationAllowed']??true?true:new \WP_Error('FORBIDDEN','',['status'=>403]);}static function refreshSession(){return $GLOBALS['expired']?new \WP_Error('AUTH_REQUIRED','',['status'=>401]):['actor'=>['id'=>$GLOBALS['actor']]];}static function postFor($resource,$id,$op='view'){return $GLOBALS['allowed'] && $resource==='stories.rescue'?\get_post($id):new \WP_Error('FORBIDDEN','',['status'=>403]);}static function version($p){return 'sha256:'.hash('sha256',serialize([$p,\get_post_meta($p->ID,'_weact_next_cms_version',true),\get_post_meta($p->ID,'_thumbnail_id',true)]));}static function detail($q){$p=\get_post((int)$q['id']);return ['id'=>'wp:'.$p->ID,'version'=>self::version($p),'title'=>$p->post_title,'status'=>$p->post_status,'html'=>$p->post_content];}}
 class Cms {const TYPES=['weact_story','weact_page'];static function syncPost($id,$p,$update){if($GLOBALS['wpdb']->failProjection)$GLOBALS['wpdb']->last_error='private SQL';}}
 class CmsSearch {static function service(){return new self();}function enqueue(...$a){}}
 }

@@ -13,7 +13,7 @@ export function mutationInput(value:unknown): EditorSaveInput & {mutationId:stri
     || typeof row.version!=='string' || !/^sha256:[a-f0-9]{64}$/.test(row.version)
     || typeof row.title!=='string' || !row.title.trim() || [...row.title.trim()].length>300 || Buffer.byteLength(row.title.trim())>1200
     || typeof row.html!=='string' || Buffer.byteLength(row.html)>2097152 || row.category!==category
-    || !['draft','save','publish'].includes(row.intent as string)
+    || !['draft','save','publish','unpublish'].includes(row.intent as string)
     || typeof row.mutationId!=='string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(row.mutationId))throw new Error();
   if(Object.hasOwn(row,'featuredMedia') && row.featuredMedia!==null)featuredIdentity(row.featuredMedia,{resource,id:row.id});
   // Do not forward actor, private credentials or editor-local change counters.

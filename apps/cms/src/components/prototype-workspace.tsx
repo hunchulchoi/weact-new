@@ -37,7 +37,7 @@ export function PrototypeWorkspace({ resources, documents }: { resources: CmsRes
     <WorkspaceShell resources={resources} selectedResourceId={resourceId} onSelect={select} actorLabel="화면 검토">
       {document ? <div className="prototype-editor">
         <button className="button" type="button" onClick={() => { if (leave()) setEditing(null); }}>목록으로</button>
-        <BlogEditor key={document.id} initialDocument={document} onSave={save} />
+        <BlogEditor key={document.id} initialDocument={document} allowPublish={true} onSave={save} />
       </div> : <WorkspacePanel resource={resource}>
         <ContentGrid resource={resource} result={filterDocuments(docs, resourceId, filters, page)} loading={false} error={null}
           filters={filters} onFiltersChange={f => { setFilters(f); setPage(1); }} onPageChange={setPage} onRetry={() => {}}

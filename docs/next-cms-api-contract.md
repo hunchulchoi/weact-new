@@ -166,6 +166,39 @@ Next: `POST /api/cms/create`, source: `POST /weact/v1/next-cms/create`.
 제목·본문·버전을 반환하며 새 글이나 리비전을 추가하지 않는다. 같은 UUID의 다른 입력,
 삭제되거나 origin과 일치하지 않는 기존 소유자는 409다. 새로운 글 작성을 의도하면 새 UUID를 쓴다.
 
+### CP65 `save` — 명시적 공개 수명주기
+
+기존 `POST /api/cms/save`/native save에 `intent:unpublish`를 추가한다.
+
+| 현재 상태 | intent | 결과 |
+| --- | --- | --- |
+| draft | draft / save | draft, native 날짜 보존 |
+| draft | publish | publish, 서버 GMT 현재 시각 및 사이트 시간대로 환산한 날짜 |
+| publish | save | publish, 마지막 공개 날짜 보존 |
+| publish | unpublish | draft, 마지막 공개 날짜 보존 |
+
+그 외 조합은 422다. 기존 UUID receipt replay는 상태 전환표 적용 전에 현재 결과 버전을
+검사하고 중복 쓰기 없이 반환한다. 이후 다른 저장/전환으로 버전이 달라진 과거 receipt는409다.
+`private/future/trash`와 실제 고객 자료는 이 쓰기 경로에 들어오지 않는다.
+
+별도 서버 usermeta `_weact_next_cms_fixture_lifecycle_grant`의 정확한 값은
+`{version:1,run:UUID4,resources:[known story resources],actions:[publish/unpublish/editPublished],expiresAt:int}`다.
+각 목록은 비어 있지 않고 중복/미지정 값이 없어야 하며 최대 한 시간이다. 현재 본인 소유,
+동일 run의 마커가 있는 `weact_story` draft/publish, 공개 UUID와 빈 암호만 허용한다.
+개인 view/edit 정책과 온라인 세션이 기본이며 publish/unpublish에는 명시적인 개인
+`publish:true` 또는 native 사용자의 `publish_weact_contents` capability가 추가로 필요하다.
+발행·초안 전환 grant에는 `editPublished`도 있어야 한다. grant/action은 브라우저가 지정할 수 없다.
+
+`EditorDocument.lifecycle`는 `{publish:boolean,unpublish:boolean}`이다. draft에서만 publish,
+publish에서만 unpublish를 제공한다. 빠진 필드는 두 값 false로 처리한다. Next는 자체 쓰기
+설정·편집 권한·본문 호환성과 일치한 상태로 이 값을 다시 제한한다. 화면에서는 공개 범위를
+설명한 확인 후 전환하며, 실패하면 입력·dirty·현재 상태를 보존한다.
+
+공개된 editable fixture detail은 원본 native block bytes를 반환한다. public responsive 사진
+markup은 편집 원문에 섞지 않는다. `publicUrl`은 성공한 공개 상태에서 기존 UUID URL로 구성한다.
+버전 지문에는 native local/GMT 날짜를 모두 포함한다. 실제 native 공개 목록·본문·미디어와
+검색의 공개 자격은 저장 상태 및 날짜를 기준으로 판단한다.
+
 ### 8.1 `workspace`
 
 Next: `GET /api/cms/workspace` (query 없음)

@@ -122,6 +122,16 @@ final class CmsBridge
         return isset(self::catalog()[$resource]) && self::catalog()[$resource]['type']==='stories'
             && self::allowed($resource,'create') && self::allowed($resource,'edit') ? true:self::error('FORBIDDEN',403);
     }
+    public static function publicationPermission(\WP_Post $post,string $action): true|\WP_Error
+    {
+        $resource=self::resource($post);
+        if($post->post_type!=='weact_story' || !$resource || !in_array($action,['publish','unpublish','editPublished'],true))return self::error('FORBIDDEN',403);
+        $owner=self::postFor($resource,$post->ID,'edit');if($owner instanceof \WP_Error)return$owner;
+        if($action==='editPublished')return true;
+        $user=get_userdata(get_current_user_id());$policy=get_user_meta($user->ID,'_weact_client_permissions',true);
+        $allowed=in_array('weact_client',(array)$user->roles,true) || $policy!=='' ? self::allowed($resource,'publish'):user_can($user,'publish_weact_contents');
+        return $allowed?true:self::error('FORBIDDEN',403);
+    }
     private static function ops(?\WP_Post $post=null,?string $resource=null): array {return ['view'=>true,'create'=>!$post && $resource!==null && class_exists(CmsCreate::class) && CmsCreate::canCreate($resource),'edit'=>$post && class_exists(CmsMutation::class) && CmsMutation::editable($post) && CmsMutation::supported($post->post_content,$post) && self::allowed((string)self::resource($post),'edit'),'delete'=>false];}
     public static function workspace()
     {
@@ -165,7 +175,7 @@ final class CmsBridge
     public static function version(\WP_Post $p): string
     {
         $meta=[];foreach(['_weact_public_id','_weact_board_tab','_weact_content_kind','_weact_source_url','_weact_cms_import_source_url','_weact_source_published_at','_weact_cms_imported','_weact_next_cms_version','_thumbnail_id']as$key)$meta[$key]=get_post_meta($p->ID,$key,true);
-        return 'sha256:'.hash('sha256',serialize([$p->ID,$p->post_type,$p->post_name,$p->post_title,$p->post_content,$p->post_excerpt,$p->post_status,$p->post_password,$p->post_author,$p->post_date_gmt,$p->post_modified_gmt,$meta]));
+        return 'sha256:'.hash('sha256',serialize([$p->ID,$p->post_type,$p->post_name,$p->post_title,$p->post_content,$p->post_excerpt,$p->post_status,$p->post_password,$p->post_author,$p->post_date,$p->post_date_gmt,$p->post_modified_gmt,$meta]));
     }
     public static function postFor(string $resource,int $id,string $operation='view'): \WP_Post|\WP_Error
     {
@@ -239,7 +249,9 @@ final class CmsBridge
         }
         // Rebind public saved image references to their actual CPT owner without rewriting canonical bytes.
         $html=$p->post_content;
-        if(class_exists(CmsMedia::class) && Cms::isPublicPost($p))$html=CmsMedia::renderBody($html,$p->ID,false);
-        return self::summary($p)+['html'=>$html,'featuredPhoto'=>$featured];
+        // Editable bridge documents retain native block bytes; public responsive markup is display-only.
+        if(class_exists(CmsMedia::class) && Cms::isPublicPost($p) && !(class_exists(CmsMutation::class) && CmsMutation::editable($p)))$html=CmsMedia::renderBody($html,$p->ID,false);
+        $lifecycle=class_exists(CmsLifecycle::class)?CmsLifecycle::flags($p):['publish'=>false,'unpublish'=>false];
+        return self::summary($p)+['html'=>$html,'featuredPhoto'=>$featured,'lifecycle'=>$lifecycle];
     }
 }

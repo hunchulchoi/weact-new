@@ -67,6 +67,15 @@ export function summaryValue(v: unknown, expectedResource: string, allowWrite = 
     createdAt: dateValue(row.createdAt), modifiedAt: dateValue(row.modifiedAt), publishedAt: dateValue(row.publishedAt),
     publicUrl, version: row.version, operations: operations(row.operations, allowWrite) };
 }
+/** Lifecycle grants are online source authority, additionally narrowed to this editor's state. */
+export function lifecycleValue(value:unknown,resource:string,status:CmsStatus,editable:boolean):{publish:boolean;unpublish:boolean} {
+  if(value===undefined)return {publish:false,unpublish:false};
+  const row=record(value),keys=Object.keys(row);
+  if(keys.length!==2 || keys.some(key=>!['publish','unpublish'].includes(key))
+    || typeof row.publish!=='boolean' || typeof row.unpublish!=='boolean')throw new Error('Invalid source lifecycle');
+  const enabled=editable && resource.startsWith('stories.') && resource!=='stories.intro';
+  return {publish:enabled && status==='draft' && row.publish,unpublish:enabled && status==='publish' && row.unpublish};
+}
 export function pageValue(v: unknown, resource: string, page: number, perPage: number, allowWrite = false): ContentPage {
   const row = record(v);
   if (!Array.isArray(row.items) || row.items.length > perPage || !Number.isSafeInteger(row.total) || (row.total as number) < 0

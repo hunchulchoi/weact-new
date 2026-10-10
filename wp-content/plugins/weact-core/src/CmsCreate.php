@@ -44,6 +44,10 @@ final class CmsCreate
             || $revision->post_content!==$post->post_content || $revision->post_excerpt!=='')throw new \RuntimeException('Creation revision changed');
         $wpdb->last_error='';update_metadata('post',$id,'_weact_next_cms_revision_featured',0);
         if($wpdb->last_error!=='' || (string)get_post_meta($id,'_weact_next_cms_revision_featured',true)!=='0')throw new \RuntimeException('Creation revision metadata failed');
+        if(class_exists(CmsLifecycle::class)){
+            $state=CmsLifecycle::state($post);$wpdb->last_error='';update_metadata('post',$id,'_weact_next_cms_revision_lifecycle',$state);
+            if($wpdb->last_error!=='' || get_post_meta($id,'_weact_next_cms_revision_lifecycle',true)!==$state)throw new \RuntimeException('Creation lifecycle metadata failed');
+        }
         return$id;
     }
     private static function owner(int $id,array $origin,string $publicId): ?\WP_Post
