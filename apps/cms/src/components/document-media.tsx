@@ -52,11 +52,20 @@ function OwnerDocumentMedia({resource,id,enabled=false,insertLabel,onInsert,onFe
   // Keep the exact saved assets in click order; never reconstruct identities or text.
   const gallery=enabled&&onInsertGallery&&currentResult?selected.map(attachment=>currentResult.items.find(item=>item.id===attachment)).filter((item):item is CmsMediaLibraryItem=>item!==undefined&&selectable(item,resource,id)):[];
   const canInsertGallery=Boolean(enabled&&onInsertGallery&&currentResult&&selected.length>=2&&selected.length<=20&&gallery.length===selected.length&&new Set(selected).size===selected.length);
+  const selectablePhotos=enabled&&onInsertGallery&&currentResult?currentResult.items.filter(item=>selectable(item,resource,id)):[];
+  const canSelectAll=selectablePhotos.some(item=>!selected.includes(item.id));
   const select=(item:CmsMediaLibraryItem,checked:boolean)=>{
     if(!enabled||!onInsertGallery||!currentResult||!selectable(item,resource,id))return;
     setSelected(rows=>checked?(rows.includes(item.id)||rows.length>=20?rows:[...rows,item.id]):rows.filter(attachment=>attachment!==item.id));
   };
   const insertGallery=()=>{if(canInsertGallery&&onInsertGallery)onInsertGallery(gallery,crypto.randomUUID());};
+  const selectAllGallery=()=>{
+    if(!enabled||!onInsertGallery||!currentResult||!canSelectAll||sectionRef.current?.closest('[inert]'))return;
+    const firstNew=selectablePhotos.find(item=>!selected.includes(item.id));
+    setSelected(rows=>{const additions=selectablePhotos.filter(item=>!rows.includes(item.id)).map(item=>item.id);return additions.length?[...rows,...additions].slice(0,20):rows;});
+    const firstChoice=sectionRef.current?.querySelector<HTMLInputElement>('[data-media-attachment="'+firstNew?.id+'"] input[type="checkbox"]');
+    if(firstChoice?.isConnected&&!firstChoice.disabled&&!firstChoice.closest('[inert]'))firstChoice.focus();
+  };
   const clearGallerySelection=()=>{
     if(!enabled||!onInsertGallery||!currentResult||!selected.length||sectionRef.current?.closest('[inert]'))return;
     const firstChoice=sectionRef.current?.querySelector<HTMLInputElement>('[data-media-attachment="'+selected[0]+'"] input[type="checkbox"]');
@@ -74,7 +83,7 @@ function OwnerDocumentMedia({resource,id,enabled=false,insertLabel,onInsert,onFe
       {busy && <p role="status"><span className="dm-spinner" aria-hidden="true"/>사진을 불러오고 있습니다.</p>}
       {error && <><p role="alert">{error}</p><button type="button" className="button" onClick={()=>setRetry(n=>n+1)}>다시 시도</button></>}
       {currentResult && <>{currentResult.items.length?<ul className="dm-grid">{currentResult.items.map(item=><SavedPhoto key={item.id} item={item} resource={resource} id={id} enabled={enabled} insertLabel={insertLabel} onInsert={onInsert} onFeatured={onFeatured} onInsertGallery={onInsertGallery} checked={selected.includes(item.id)} selectionOrder={selected.indexOf(item.id)+1} onCheck={checked=>select(item,checked)}/>)}</ul>:<div className="dm-empty"><p>{page===1?'저장된 사진이 없습니다.':'이 페이지에 저장된 사진이 없습니다.'}</p>{page>1&&<button type="button" className="button" onClick={recoverFirstPage}>첫 사진 페이지로</button>}</div>}
-      {enabled && onInsertGallery && <div className="dm-gallery-selection"><p className="dm-gallery-guide">현재 페이지에서 선택한 순서대로 갤러리에 넣습니다. (2~20장)</p><p role="status">현재 페이지에서 선택한 사진 {gallery.length}장</p><div className="dm-gallery-actions"><button type="button" className="button" disabled={!canInsertGallery} onClick={insertGallery}>선택한 사진을 갤러리로 넣기</button><button type="button" className="button" disabled={!selected.length} onClick={clearGallerySelection}>갤러리 선택 전체 해제</button></div></div>}
+      {enabled && onInsertGallery && <div className="dm-gallery-selection"><p className="dm-gallery-guide">현재 페이지에서 선택한 순서대로 갤러리에 넣습니다. (2~20장)</p><p className="dm-gallery-guide">모두 선택은 먼저 고른 순서를 유지하고 나머지 사진을 화면 순서대로 추가합니다.</p><p role="status">현재 페이지에서 선택한 사진 {gallery.length}장</p><div className="dm-gallery-actions"><button type="button" className="button" disabled={!canSelectAll} onClick={selectAllGallery}>현재 페이지 사진 모두 선택</button><button type="button" className="button" disabled={!canInsertGallery} onClick={insertGallery}>선택한 사진을 갤러리로 넣기</button><button type="button" className="button" disabled={!selected.length} onClick={clearGallerySelection}>갤러리 선택 전체 해제</button></div></div>}
       {currentResult.total>20 && <nav aria-label="사진 목록 페이지"><button type="button" className="button" disabled={page===1} onClick={()=>setPage(n=>n-1)}>이전 사진</button><span>{page} / {Math.ceil(currentResult.total/20)}</span><button type="button" className="button" disabled={!currentResult.hasMore} onClick={()=>setPage(n=>n+1)}>다음 사진</button></nav>}</>}
     </section>}
   </div>;

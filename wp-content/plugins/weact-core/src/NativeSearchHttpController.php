@@ -64,13 +64,30 @@ final class NativeSearchHttpController
         $message=$status===503?'검색을 잠시 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.':($status===405?'GET 요청이 필요합니다.':'120자 이내의 검색어를 입력해 주세요.');
         return['code'=>$code,'message'=>$message,'data'=>['status'=>$status]];
     }
-    public function handle($method,$rawQueryPairs):array
+    /** Pure request preflight: a canonical request or an already complete error
+     * response. This performs no source, analyzer, storage or environment read. */
+    public static function preflight($method,$rawQueryPairs):array
     {
         if($method!=='GET')return self::response(405,$method==='HEAD'?null:self::error(405),['Allow'=>'GET']);
-        try{[$query,$page,$mode]=self::query($rawQueryPairs);}
-        catch(\Throwable$error){return self::response(400,self::error(400));}
-        try{$receipt=self::receipt($this->service->search($query,$page,$mode),$query,$page,$mode);return self::response(200,$receipt);}
-        catch(\DomainException$error){return self::response(400,self::error(400));}
-        catch(\Throwable$error){return self::response(503,self::error(503));}
+        try{[$query,$page,$mode]=self::query($rawQueryPairs);return['query'=>$query,'page'=>$page,'mode'=>$mode];}
+        catch(\Throwable$error){return self::invalidResponse();}
+    }
+    public static function invalidResponse():array{return self::response(400,self::error(400));}
+    public static function unavailableResponse():array{return self::response(503,self::error(503));}
+    /** Trusted lifecycle ports can defer this final response until cleanup. */
+    public static function complete(array$value,array$request):array
+    {
+        if(!self::shape($request,['query','page','mode'])||!is_string($request['query'])||!is_int($request['page'])
+            ||$request['page']<1||$request['page']>1000||!in_array($request['mode'],['suggest','results'],true))self::unavailable();
+        try{if(SearchText::query($request['query'])!==$request['query'])self::unavailable();}
+        catch(\Throwable$error){self::unavailable();}
+        return self::response(200,self::receipt($value,$request['query'],$request['page'],$request['mode']));
+    }
+    public function handle($method,$rawQueryPairs):array
+    {
+        $request=self::preflight($method,$rawQueryPairs);if(isset($request['status']))return$request;
+        try{return self::complete($this->service->search($request['query'],$request['page'],$request['mode']),$request);}
+        catch(\DomainException$error){return self::invalidResponse();}
+        catch(\Throwable$error){return self::unavailableResponse();}
     }
 }

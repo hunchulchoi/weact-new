@@ -2,7 +2,7 @@
 declare(strict_types=1);
 if(!defined('WEACT_NATIVE_CONTENTS_SEARCH_DRY_RUN_LIBRARY_ONLY'))define('WEACT_NATIVE_CONTENTS_SEARCH_DRY_RUN_LIBRARY_ONLY',true);
 require_once __DIR__.'/native-contents-source-dry-run.php';
-$nativeDirectory=dirname(__DIR__,2).'/wp-content/plugins/weact-core/src/';
+$nativeDirectory=NativeSearchModuleLoader::directory();
 foreach(['NativePdoPagesSearchSource','NativeSearchTokenPlan','NativeNoriTransport','NativeSearchIndexRecord','NativeSearchIndexSnapshot','NativeSearchCandidateProjector']as$nativeClass)require_once $nativeDirectory.$nativeClass.'.php';
 unset($nativeDirectory,$nativeClass);
 

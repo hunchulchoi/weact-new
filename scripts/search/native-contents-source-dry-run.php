@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
-require_once dirname(__DIR__,2).'/wp-content/plugins/weact-core/src/NativePdoContentsSearchSource.php';
+require_once __DIR__.'/native-module-loader.php';
+require_once NativeSearchModuleLoader::directory().'NativePdoContentsSearchSource.php';
 
 /** Independent tool, deliberately no wp-load.php, index writes or customer DML. */
 final class NativeContentsSourceDryRun

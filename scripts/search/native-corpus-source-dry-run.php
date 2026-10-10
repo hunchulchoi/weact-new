@@ -3,7 +3,7 @@ declare(strict_types=1);
 // Reuse only the existing validated configuration; never run its CLI main.
 if(!defined('WEACT_NATIVE_CONTENTS_SEARCH_DRY_RUN_LIBRARY_ONLY'))define('WEACT_NATIVE_CONTENTS_SEARCH_DRY_RUN_LIBRARY_ONLY',true);
 require_once __DIR__.'/native-contents-source-dry-run.php';
-require_once dirname(__DIR__,2).'/wp-content/plugins/weact-core/src/NativePdoPagesSearchSource.php';
+require_once NativeSearchModuleLoader::directory().'NativePdoPagesSearchSource.php';
 
 /** Private SELECT-only full native corpus diagnostic, not an index writer. */
 final class NativeCorpusSourceDryRun
