@@ -22,6 +22,8 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const [result,setResult]=useState(initialPage);const [document,setDocument]=useState<EditorDocument|null>(null);
   const [loading,setLoading]=useState(false);const [error,setError]=useState<string|null>(null);
   const [photoToInsert,setPhotoToInsert]=useState<{token:string;asset:CmsMediaLibraryItem;version:string}|null>(null);
+  const [featuredToSelect,setFeaturedToSelect]=useState<{token:string;asset:CmsMediaLibraryItem|null;version:string}|null>(null);
+  const [galleryToInsert,setGalleryToInsert]=useState<{token:string;assets:CmsMediaLibraryItem[];version:string;sourceTokens?:string[]}|null>(null);
   const [insertedTokens,setInsertedTokens]=useState<string[]>([]);
   const [dirty,setDirty]=useState(false);const generation=useRef(0);
   const [history,setHistory]=useState<Array<{id:number;title:string;modifiedAt:string|null}>|null>(null);
@@ -42,7 +44,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   useEffect(()=>()=>active.current?.abort(),[]);
   const leave=()=>{
     if(dirty && !window.confirm('저장하지 않은 변경이 있습니다. 다른 화면으로 이동할까요?'))return false;
-    setPhotoToInsert(null);setInsertedTokens([]);generation.current++;active.current?.abort();pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);return true;
+    setPhotoToInsert(null);setFeaturedToSelect(null);setGalleryToInsert(null);setInsertedTokens([]);generation.current++;active.current?.abort();pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);return true;
   };
   const open=async(id:string)=>{
     if(!resourceId || !leave())return;active.current?.abort();const controller=new AbortController();active.current=controller;
@@ -52,7 +54,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     finally{if(!controller.signal.aborted)setLoading(false);}
   };
   const save=async(input:EditorSaveInput)=>{
-    const payload={id:input.id,resource:input.resource,version:input.version,title:input.title,html:input.html,category:input.category,intent:input.intent};
+    const payload={id:input.id,resource:input.resource,version:input.version,title:input.title,html:input.html,category:input.category,intent:input.intent,...(Object.hasOwn(input,'featuredMedia')?{featuredMedia:input.featuredMedia}:{})};
     const initiated=generation.current;const hash=JSON.stringify(payload);
     if(pending.current?.hash!==hash)pending.current={hash,id:crypto.randomUUID()};
     const mutationId=pending.current.id;
@@ -71,6 +73,9 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     catch(e){if(!controller.signal.aborted && initiated===generation.current)setHistoryError(e instanceof Error?e.message:'수정 이력을 불러올 수 없습니다.');}
     finally{if(!controller.signal.aborted && initiated===generation.current)setHistoryBusy(false);}
   };
+  const choosePhoto=(asset:CmsMediaLibraryItem,token:string)=>{if(document?.operations.edit && document.compatibility.editable)setPhotoToInsert({asset,token,version:document.version});};
+  const chooseFeatured=(asset:CmsMediaLibraryItem,token:string)=>{if(document?.operations.edit && document.compatibility.editable)setFeaturedToSelect({asset,token,version:document.version});};
+  const chooseGallery=(assets:CmsMediaLibraryItem[],token:string,sourceTokens?:string[])=>{if(document?.operations.edit && document.compatibility.editable)setGalleryToInsert({assets,token,sourceTokens,version:document.version});};
   return <><p className="prototype-note" role="status">메뉴를 선택해 자료를 확인하세요.</p>
     <WorkspaceShell resources={resources} selectedResourceId={resourceId} actorLabel={actorLabel}
       onSelect={id=>{if(!leave())return;setResourceId(id);setPage(1);setFilters({q:'',status:'all',sort:'modified_desc'});}}>
@@ -79,9 +84,9 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
         <button type="button" className="button" disabled={historyBusy} onClick={revisions}>{historyBusy?'이력 불러오는 중…':'수정 이력'}</button>
         {historyError && <p role="alert">{historyError}</p>}
         {history && <section aria-label="수정 이력 목록"><h2>수정 이력</h2>{history.length?<ol>{history.map(row=><li key={row.id}><strong>{row.title}</strong> · {row.modifiedAt?new Date(row.modifiedAt).toLocaleString('ko-KR'):'시간 정보 없음'}</li>)}</ol>:<p>저장된 수정 이력이 없습니다.</p>}</section>}
-        <DocumentMedia key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id}/>
-        {document.operations.edit && document.compatibility.editable && <PendingMediaUploads key={'upload:'+document.resource+':'+document.id} resource={document.resource} id={document.id} version={document.version} enabled={true} insertedTokens={insertedTokens} onInsert={(asset,token)=>setPhotoToInsert({asset,token,version:document.version})}/>}
-        <BlogEditor key={'editor:'+document.resource+':'+document.id} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} allowPublish={false} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable?save:undefined}/>
+        <DocumentMedia key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} enabled={document.operations.edit && document.compatibility.editable} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>
+        {document.operations.edit && document.compatibility.editable && <PendingMediaUploads key={'upload:'+document.resource+':'+document.id} resource={document.resource} id={document.id} version={document.version} enabled={true} insertedTokens={insertedTokens} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>}
+        <BlogEditor key={'editor:'+document.resource+':'+document.id} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} allowPublish={false} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable?save:undefined}/>
       </div>:<WorkspacePanel resource={resource}><ContentGrid resource={resource} result={result} loading={loading} error={error}
         filters={filters} onFiltersChange={f=>{if(!leave())return;setFilters(f);setPage(1);}} onPageChange={n=>{if(leave())setPage(n);}} onRetry={()=>{if(leave())setRetry(n=>n+1);}} onEdit={open}/></WorkspacePanel>}
     </WorkspaceShell></>;

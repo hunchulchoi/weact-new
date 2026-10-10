@@ -156,7 +156,7 @@ final class CmsBridge
     }
     public static function version(\WP_Post $p): string
     {
-        $meta=[];foreach(['_weact_public_id','_weact_board_tab','_weact_content_kind','_weact_source_url','_weact_cms_import_source_url','_weact_source_published_at','_weact_cms_imported','_weact_next_cms_version']as$key)$meta[$key]=get_post_meta($p->ID,$key,true);
+        $meta=[];foreach(['_weact_public_id','_weact_board_tab','_weact_content_kind','_weact_source_url','_weact_cms_import_source_url','_weact_source_published_at','_weact_cms_imported','_weact_next_cms_version','_thumbnail_id']as$key)$meta[$key]=get_post_meta($p->ID,$key,true);
         return 'sha256:'.hash('sha256',serialize([$p->ID,$p->post_type,$p->post_name,$p->post_title,$p->post_content,$p->post_excerpt,$p->post_status,$p->post_password,$p->post_author,$p->post_date_gmt,$p->post_modified_gmt,$meta]));
     }
     public static function postFor(string $resource,int $id,string $operation='view'): \WP_Post|\WP_Error
@@ -215,9 +215,23 @@ final class CmsBridge
         if(!is_string($resource) || !self::allowed($resource))return self::error('FORBIDDEN',403);
         if($id===false || $id<1)return self::error('INVALID_REQUEST',400);
         $p=get_post($id);if(!$p instanceof \WP_Post || !self::readable($p,$resource))return self::error('NOT_FOUND',404);
+        $featured=null;
+        if(class_exists(CmsMedia::class)){
+            $media=new CmsMedia();$version=self::version($p);
+            $featured=$media->featuredForBridge($p,$resource);
+            $session=self::refreshSession();if($session instanceof \WP_Error)return $session;
+            clean_post_cache($id);wp_cache_delete($id,'post_meta');
+            $p=self::postFor($resource,$id);if($p instanceof \WP_Error)return $p;
+            if(self::version($p)!==$version || $media->featuredForBridge($p,$resource)!==$featured)return self::error('NOT_FOUND',404);
+            // Close the actor/owner gate again after the second metadata scan.
+            $session=self::refreshSession();if($session instanceof \WP_Error)return $session;
+            clean_post_cache($id);wp_cache_delete($id,'post_meta');
+            $p=self::postFor($resource,$id);if($p instanceof \WP_Error)return $p;
+            if(self::version($p)!==$version)return self::error('NOT_FOUND',404);
+        }
         // Rebind public saved image references to their actual CPT owner without rewriting canonical bytes.
         $html=$p->post_content;
         if(class_exists(CmsMedia::class) && Cms::isPublicPost($p))$html=CmsMedia::renderBody($html,$p->ID,false);
-        return self::summary($p)+['html'=>$html];
+        return self::summary($p)+['html'=>$html,'featuredPhoto'=>$featured];
     }
 }

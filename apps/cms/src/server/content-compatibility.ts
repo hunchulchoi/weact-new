@@ -6,7 +6,7 @@ import type { ContentCompatibility } from '@/contracts/cms';
 import { normalizeCmsMediaUrl } from '@/lib/media-url';
 import { editorMediaUrl } from '@/lib/cms-editor-media-url';
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
-import { convertNativePhotos, isEditorPhoto } from './cms-photo-body';
+import { convertNativePhotos, isEditorPhoto, isEditorGallery } from './cms-photo-body';
 
 type Node = DefaultTreeAdapterMap['node'];
 const editableTags = new Set(['p', 'h2', 'h3', 'strong', 'b', 'em', 'i', 'u', 's', 'a', 'br', 'ul', 'ol', 'li', 'blockquote', 'hr', 'table', 'tbody', 'tr', 'td', 'th']);
@@ -37,7 +37,7 @@ export function prepareForEditor(raw: string, context?: { resource: string; id: 
   const candidate = convertNativePhotos(raw, context);
   let protectedSource = false;
   const walk = (node: Node): void => {
-    if (isEditorPhoto(node, context)) return;
+    if (isEditorPhoto(node, context) || isEditorGallery(node, context)) return;
     if (node.nodeName === '#comment' && 'data' in node && !supportedComment(node.data)) protectedSource = true;
     if ('tagName' in node) {
       if (!editableTags.has(node.tagName)) protectedSource = true;
@@ -54,7 +54,7 @@ export function prepareForEditor(raw: string, context?: { resource: string; id: 
   if (/\[(?:\/?[a-z][\w-]*)(?:\s|\])/i.test(raw)) protectedSource = true;
   const html = sanitizeHtml(candidate, {
     allowedTags: safeTags,
-    allowedAttributes: { a: ['href'], img: ['src', 'alt', 'width', 'height', 'class'], figure: ['class', 'data-weact-photo', 'data-attachment', 'data-uuid', 'data-version', 'data-sha'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'] },
+    allowedAttributes: { a: ['href'], img: ['src', 'alt', 'width', 'height', 'class'], figure: ['class', 'data-weact-photo', 'data-attachment', 'data-uuid', 'data-version', 'data-sha'], div: ['data-weact-gallery'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'] },
     allowedClasses: { img: [/^wp-image-\d+$/], figure: ['wp-block-gallery', 'wp-block-image'] },
     allowedSchemes: ['http', 'https'], allowProtocolRelative: false,
     transformTags: {

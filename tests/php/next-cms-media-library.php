@@ -56,4 +56,11 @@ foreach([['blockName'=>'core/cover','attrs'=>['id'=>3]],['blockName'=>'core/medi
 }
 $posts[10]->post_content=json_encode([['blockName'=>'core/gallery','attrs'=>['ids'=>range(1,1001)]]]);
 $capacity=false;try{$media->libraryForBridge($lq);}catch(RuntimeException $e){$capacity=true;}check($capacity,'over-capacity list fails closed before inventory enumeration');
+$meta[10]['_thumbnail_id']=3;
+$featured=$media->featuredForBridge($posts[10],'stories.rescue');
+check($featured['id']===3 && $featured['image']['id']==='wp:10','featured reads native thumbnail without traversing oversized body');
+$posts[10]->post_content='';
+check($featured['alt']===$media->libraryForBridge(array_merge($lq,['id'=>'10']))['items'][0]['alt'],'featured safe text matches library');
+$meta[3]['_weact_cms_media_fenced']='1';check($media->featuredForBridge($posts[10],'stories.rescue')===null,'fenced featured hidden');unset($meta[3]['_weact_cms_media_fenced']);
+$meta[10]['_thumbnail_id']='';check($media->featuredForBridge($posts[10],'stories.rescue')===null,'absent featured is explicit null');
 echo 'Next CMS library '.($checks-$start)." assertions passed\n";

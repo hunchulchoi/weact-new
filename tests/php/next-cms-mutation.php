@@ -3,17 +3,18 @@ declare(strict_types=1);
 namespace { class WP_Post {public int $ID=10,$post_author=7,$post_parent=0;public string $post_type='weact_story',$post_status='draft',$post_password='',$post_title='원문',$post_content='<p>원문</p>',$post_excerpt='',$post_date_gmt='0000-00-00 00:00:00',$post_date='2026-10-09 00:00:00',$post_modified_gmt='2026-10-09 00:00:00';}
 class WP_Error {function __construct(public string $code,public string $message,public array $data=[]){}}
 function is_wp_error($e){return $e instanceof WP_Error;}
-$posts=[10=>new WP_Post()];$meta=[10=>['_weact_next_cms_fixture_run'=>'a1421946-9047-4c01-b648-994433365967']];$updates=0;$revisions=[];$actor=7;$allowed=true;$lateRevoke=false;$expired=false;$evicted=[];
+$posts=[10=>new WP_Post()];$meta=[10=>['_thumbnail_id'=>99,'_weact_next_cms_fixture_run'=>'a1421946-9047-4c01-b648-994433365967']];$updates=0;$revisions=[];$actor=7;$allowed=true;$lateRevoke=false;$expired=false;$evicted=[];
 function wp_get_environment_type(){return 'staging';}function get_current_user_id(){return $GLOBALS['actor'];}
 function get_post_meta($id,$key,$single=true){return $GLOBALS['meta'][$id][$key]??'';}
-function update_post_meta($id,$key,$value){if($GLOBALS['wpdb']->failMeta)return false;$GLOBALS['meta'][$id][$key]=$value;return true;}
-function delete_post_meta($id,$key,$value=''){if(($GLOBALS['meta'][$id][$key]??null)===$value)unset($GLOBALS['meta'][$id][$key]);return true;}
+function update_post_meta($id,$key,$value){if(($GLOBALS['posts'][$id]->post_type??'')==='revision')$id=$GLOBALS['posts'][$id]->post_parent;return update_metadata('post',$id,$key,$value);}
+function update_metadata($type,$id,$key,$value){if($GLOBALS['wpdb']->failMeta)return false;$GLOBALS['meta'][$id][$key]=$value;return true;}
+function delete_post_meta($id,$key,$value=''){if($value==='' || ($GLOBALS['meta'][$id][$key]??null)===$value)unset($GLOBALS['meta'][$id][$key]);return true;}
 function clean_post_cache($id){}function wp_cache_delete($id,$group){$GLOBALS['evicted'][]=[$id,$group];}function wp_cache_flush(){}
 function get_post($id){return $GLOBALS['posts'][$id]??null;}
 function wp_slash($value){return$value;}function wp_kses($html,$allowed){return strip_tags(str_replace('<script>bad()</script>','',$html),implode('',array_map(fn($tag)=>'<'.$tag.'>',array_keys($allowed))));}
 function current_time($type,$gmt=false){return '2026-10-10 00:00:00';}function get_date_from_gmt($s){return$s;}
 function wp_update_post($data,$error=true,$hooks=true){$GLOBALS['updates']++;if($GLOBALS['wpdb']->failUpdate)return new WP_Error('db','private sql');foreach($data as$key=>$v)if($key!=='ID')$GLOBALS['posts'][$data['ID']]->$key=$v;if($GLOBALS['lateRevoke'])$GLOBALS['allowed']=false;return$data['ID'];}
-function wp_save_post_revision($id){$r=clone$GLOBALS['posts'][$id];$r->ID=100+count($GLOBALS['revisions']);$r->post_parent=$id;$r->post_type='revision';$GLOBALS['revisions'][$r->ID]=$r;$GLOBALS['posts'][$r->ID]=$r;return$r->ID;}
+function wp_save_post_revision($id){if(!empty($GLOBALS['failRevision']))return 0;$r=clone$GLOBALS['posts'][$id];$r->ID=100+count($GLOBALS['revisions']);$r->post_parent=$id;$r->post_type='revision';$GLOBALS['revisions'][$r->ID]=$r;$GLOBALS['posts'][$r->ID]=$r;return$r->ID;}
 function wp_get_post_revisions($id,$args=[]){return array_filter($GLOBALS['revisions'],fn($r)=>$r->post_parent===$id);}
 function parse_blocks($s){return [['blockName'=>null,'attrs'=>[],'innerBlocks'=>[]]];}
 function post_type_supports($t,$feature){return true;}function wp_revisions_enabled($p){return true;}
@@ -26,7 +27,7 @@ class MutationDb {public string $prefix='weactnew_',$posts='weactnew_posts',$pos
 $wpdb=new MutationDb();putenv('WEACT_NEXT_CMS_BRIDGE_ENABLED=1');putenv('WEACT_NEXT_CMS_WRITE_SCOPE=fixture');putenv('WEACT_DATA_SCOPE=weact-new');
 $checks=0;function check($v,$label){$GLOBALS['checks']++;if(!$v)throw new RuntimeException($label);}
 }
-namespace Weact { class CmsBridge {static function refreshSession(){return $GLOBALS['expired']?new \WP_Error('AUTH_REQUIRED','',['status'=>401]):['actor'=>['id'=>$GLOBALS['actor']]];}static function postFor($resource,$id,$op='view'){return $GLOBALS['allowed'] && $resource==='stories.rescue'?\get_post($id):new \WP_Error('FORBIDDEN','',['status'=>403]);}static function version($p){return 'sha256:'.hash('sha256',serialize([$p,\get_post_meta($p->ID,'_weact_next_cms_version',true)]));}static function detail($q){$p=\get_post((int)$q['id']);return ['id'=>'wp:'.$p->ID,'version'=>self::version($p),'title'=>$p->post_title,'status'=>$p->post_status,'html'=>$p->post_content];}}
+namespace Weact { class CmsBridge {static function refreshSession(){return $GLOBALS['expired']?new \WP_Error('AUTH_REQUIRED','',['status'=>401]):['actor'=>['id'=>$GLOBALS['actor']]];}static function postFor($resource,$id,$op='view'){return $GLOBALS['allowed'] && $resource==='stories.rescue'?\get_post($id):new \WP_Error('FORBIDDEN','',['status'=>403]);}static function version($p){return 'sha256:'.hash('sha256',serialize([$p,\get_post_meta($p->ID,'_weact_next_cms_version',true),\get_post_meta($p->ID,'_thumbnail_id',true)]));}static function detail($q){$p=\get_post((int)$q['id']);return ['id'=>'wp:'.$p->ID,'version'=>self::version($p),'title'=>$p->post_title,'status'=>$p->post_status,'html'=>$p->post_content];}}
 class Cms {const TYPES=['weact_story','weact_page'];static function syncPost($id,$p,$update){if($GLOBALS['wpdb']->failProjection)$GLOBALS['wpdb']->last_error='private SQL';}}
 class CmsSearch {static function service(){return new self();}function enqueue(...$a){}}
 }
@@ -54,6 +55,17 @@ $actor=9;check(M::save($next)->data['status']===403,'fixture author ownership');
 $bad=$next;$bad['html']='<script>bad()</script><p>안전</p>';check(M::save($bad)->data['status']===422,'unsafe HTML not silently rewritten');
 $posts[10]->post_content='<figure><figcaption>원래 캡션</figcaption></figure>';$protected=$next;$protected['version']=B::version($posts[10]);check(M::save($protected)->data['status']===422,'protected original cannot be flattened');$posts[10]->post_content=$input['html'];
 $posts[10]->post_status='publish';$published=$next;$published['version']=B::version($posts[10]);check(M::save($published)->data['status']===403,'draft intent cannot hide published content');$posts[10]->post_status='draft';
+check($meta[10]['_thumbnail_id']===99 && $meta[10]['_weact_next_cms_original_snapshot']['featuredId']===99,'absent featured input preserves native thumbnail and original snapshot');
+foreach($revisions as$r)check($meta[$r->ID]['_weact_next_cms_revision_featured']===99,'managed revision preserves featured identity');
+$clear=$next;$clear['title']=$posts[10]->post_title;$clear['html']=$posts[10]->post_content;$clear['featuredMedia']=null;$clear['mutationId']='e1421946-9047-4c01-b648-994433365967';$result=M::save($clear);check(!is_wp_error($result) && !isset($meta[10]['_thumbnail_id']),'explicit featured null clears native relationship');
+check(count($revisions)===$revisionCount+2,'same-body featured-only save creates distinct before and after revisions');
+$pair=array_slice(array_keys($revisions),-2);check($meta[$pair[0]]['_weact_next_cms_revision_featured']===99 && $meta[$pair[1]]['_weact_next_cms_revision_featured']===0,'same-body revisions keep their distinct featured values');
+check($meta[10]['_weact_next_cms_original_snapshot']['featuredId']===99,'clear never overwrites original featured snapshot');
+check((int)$meta[max(array_keys($revisions))]['_weact_next_cms_revision_featured']===0,'after clear revision records empty relationship');
+$next['version']=$result['version'];
+$unchanged=B::version($posts[10]);$revisionCount=count($revisions);$failedRevision=$next;$failedRevision['title']=$posts[10]->post_title;$failedRevision['html']=$posts[10]->post_content;$failedRevision['mutationId']='f1421946-9047-4c01-b648-994433365967';
+$failRevision=true;check(M::save($failedRevision)->data['status']===503,'missing new revision cannot reuse historical revision');$failRevision=false;
+check(B::version($posts[10])===$unchanged && count($revisions)===$revisionCount,'revision creation failure rolls back unchanged owner');
 putenv('WEACT_NEXT_CMS_WRITE_SCOPE=disabled');check(M::save($next)->data['status']===503,'writer disabled by default');putenv('WEACT_NEXT_CMS_WRITE_SCOPE=fixture');
 check(in_array('SET TRANSACTION ISOLATION LEVEL READ COMMITTED',$wpdb->queries,true),'late external revocation uses read committed');
 check(in_array('START TRANSACTION',$wpdb->queries,true) && in_array('COMMIT',$wpdb->queries,true) && in_array('ROLLBACK',$wpdb->queries,true),'transaction lifecycle');

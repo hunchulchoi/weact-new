@@ -662,3 +662,39 @@
   부분 검증이며 전체 원문 백업은 아니다. WP WRITE_SCOPE=disabled와 Next WRITE_ENABLED=0/
   WRITE_SCOPE=disabled로 복구했다. 대표 사진·갤러리·기존 사진 선택 삽입/고객 본문 및
   발행·삭제·승인·orphan 정리는 후속이며 #59 전체 완료나 main/G4/G5 전환을 주장하지 않는다.
+
+## CP62 — 대표사진·갤러리·기존 사진 선택 저장 (2026-10-10)
+
+- #59/#53/#54/#57/#58, `feat/next-cms`. 업로드 대기열과 현재 글의 saved 사진 보관함에서
+  본문 삽입·대표사진 선택·2~20장 갤러리 삽입을 연결했다. 갤러리 사진별 설명/alt/순서/삭제,
+  2→1 단일 사진 전환, 대표사진 해제와 IME·저장·버전 보호를 제공한다.
+- 선택적 `featuredMedia` 생략은 보존, null은 해제, 정확한 owner-bound detail_960 identity는
+  선택이다. native `_thumbnail_id`에 연결하고 정본 version 지문에 포함한다. source detail은
+  제한된 파생본 identity·크기·설명만 반환하고 메타 조회 뒤 세션/권한/버전을 재검사한다.
+- 정형 갤러리는 marker1의 native core/gallery와 CP61 core/image 자식으로 저장한다.
+  중첩·추가 속성·임의 레거시 갤러리는 원문 SHA와 읽기 전용을 유지한다.
+  본문·대표사진·리비전·프로젝션·pending 승격·버전·receipt가 한 트랜잭션이다.
+- 최초 snapshot version2에 대표사진 ID를 포함하고 기존 snapshot은 수정하지 않는다.
+  새 리비전 반환 ID의 부모/타입/본문을 검증하고 update_metadata로 리비전 자체에
+  당시 대표사진 ID를 기록한다. 같은 본문의 대표사진 변경도 별도 전/후 이력을 만든다.
+- TDD RED→GREEN: 갤러리/대표사진 UI·변환, JSON 필드 순서, revision-to-parent 메타 redirect,
+  리비전 생성0 결과의 과거 이력 재사용, quoted alt 속성의 literal </figure>/</div> 조기 종료.
+  실제 Tiptap serializer와 pinned WordPress KSES 왕복을 확인했다.
+- 최종 pinned Node24.21.0 전체33파일527 tests, production build/TypeScript GREEN.
+  pinned PHP8.2 사진31/갤러리20/저장42/저장입력42/bridge32/library35 및 기존
+  업로드입력166/업로드82/공통매체22/native125/조회30 회귀 GREEN. protocol4 tests GREEN.
+- 실제 stage 최종152.935초 PASS: API2+375 browser1=own attachments3/new S3객체15,
+  canonical saves7. 대표사진-only 승격·최신버전 추가 업로드, gallery2/재정렬/제거,
+  omitted 대표사진 보존·null 해제, literal entity/태그문자/따옴표/emoji 보존을 검증했다.
+  본문 제거 후 대표사진 참조 GET/HEAD와 보기 전용200, 마지막 참조 해제404/S3보존 통과.
+- native write 후 별도 DB 연결의 권한403/토큰401 철회에서 대표사진·본문·리비전·프로젝션·
+  pending 상태와 warmed cache 롤백을 확인했다. own 레거시 초안 전체 row/meta/revisions/
+  projection hash 불변·저장422, 실제 고객 문맥의 저장403을 확인했다.
+- 실제375 신규 사진·대표사진 저장/재열기,1440 기존 A/C 보관함 선택·갤러리 편집·2→1 전환·
+  재삽입·대표사진 해제/선택/저장/재열기 및 마지막375 갤러리 디코딩·가로폭 검증 통과.
+- 초기38.587초 시도는 revision 메타 redirect503, 다음127.728초 시도는 고객 거부 테스트의
+  잘못된 owner 문맥400으로 실패했다. 수정 후 최종 통과했으며 각 시도의 cleanup6종 모두0.
+- CP61 후→CP62 전, CP62 전후 census는 generated_at 외 동일. ID/상태/매체 checksum/DDL의
+  부분 보존 검증이며 전체 원문 백업은 아니다. WP WRITE_SCOPE=disabled와 Next WRITE_ENABLED=0/
+  WRITE_SCOPE=disabled로 복구했다. 표 편집·발행/삭제/승인·복원·고객 쓰기·OS IME 최종 검수·
+  orphan 재처리와 main/G4/G5 전환은 후속이며 #59 전체 완료로 표시하지 않는다.

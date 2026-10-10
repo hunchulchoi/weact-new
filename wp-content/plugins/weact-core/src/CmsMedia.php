@@ -467,23 +467,27 @@ final class CmsMedia
             }
         };
         $walk(parse_blocks($post->post_content));$rows=[];
+        foreach($ids as$id){$item=$this->libraryItem($post,$resource,$id);if($item!==null)$rows[]=$item;}
+        return $rows;
+    }
+    /** Native featured reference only; detail performs the final actor/owner recheck. */
+    public function featuredForBridge(\WP_Post $post,string $resource): ?array
+    {
+        $id=(int)get_post_thumbnail_id($post->ID);
+        return $id>0?$this->libraryItem($post,$resource,$id):null;
+    }
+    private function libraryItem(\WP_Post $post,string $resource,int $id): ?array
+    {
+        $this->fresh($id,0);$item=$this->bridgeAsset($post,$resource,$id);$attachment=get_post($id);
+        if(!$item || !$attachment)return null;
         $display=static function($text,int $limit):string {
             $text=preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/','',wp_strip_all_tags(is_string($text)?$text:''));
-            // JS contract limits count UTF-16 units, including emoji surrogate pairs.
             $utf16=mb_convert_encoding($text,'UTF-16LE','UTF-8');
             return mb_convert_encoding(mb_strcut($utf16,0,$limit*2,'UTF-16LE'),'UTF-8','UTF-16LE');
         };
-        foreach($ids as$id){
-            $this->fresh($id,0);$m=$this->manifest($id);$attachment=get_post($id);
-            if(!$m || !$attachment || $m['variants']['detail_960']['width']>960)continue;
-            $identity=static fn(string $variant)=>['resource'=>$resource,'id'=>'wp:'.$post->ID,'attachment'=>$id,
-                'uuid'=>$m['uuid'],'version'=>$m['version'],'sha'=>$m['variants'][$variant]['sha256'],'variant'=>$variant];
-            $image=$m['variants']['detail_960'];
-            $rows[]=['id'=>$id,'alt'=>$display(get_post_meta($id,'_wp_attachment_image_alt',true),2000),
-                'caption'=>$display($attachment->post_excerpt??'',4000),'width'=>$image['width'],'height'=>$image['height'],
-                'thumbnail'=>$identity('card_320'),'image'=>$identity('detail_960')];
-        }
-        return $rows;
+        $item['alt']=$display(get_post_meta($id,'_wp_attachment_image_alt',true),2000);
+        $item['caption']=$display($attachment->post_excerpt??'',4000);
+        return $item;
     }
     /** Read-only bridge: saved references and resource view permission, never native edit permission. */
     public function readForBridge(array $query)

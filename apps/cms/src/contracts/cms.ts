@@ -1,3 +1,4 @@
+import type { CmsMediaIdentity } from './media';
 import type { CmsMediaLibraryItem } from './media-library';
 /** Serializable CMS contracts; authentication and source credentials stay on the server. */
 export type StoryCategory = 'rescue' | 'animal_updates' | 'press' | 'notice' | 'report';
@@ -22,10 +23,10 @@ export type ContentPage = {
   items: ContentSummary[]; total: number; page: number; perPage: number; hasMore: boolean;
 };
 export type ContentCompatibility = { editable: boolean; warnings: string[] };
-export type EditorDocument = ContentSummary & { html: string; compatibility: ContentCompatibility };
+export type EditorDocument = ContentSummary & { html: string; compatibility: ContentCompatibility; featuredPhoto?:CmsMediaLibraryItem|null };
 export type EditorSaveInput = {
   id: string; resource: string; version: string; title: string; html: string;
-  category: StoryCategory | null; intent: 'draft' | 'save' | 'publish'; mutationId?: string;
+  category: StoryCategory | null; intent: 'draft' | 'save' | 'publish'; mutationId?: string; featuredMedia?:CmsMediaIdentity|null;
 };
 export type MediaAsset = {
   id: number; url: string; alt: string; caption: string; width: number; height: number;
@@ -40,6 +41,10 @@ export type BlogEditorProps = {
   media?: MediaAsset[];
   photoToInsert?: {token:string;asset:CmsMediaLibraryItem;version?:string}|null;
   onPhotoInserted?: (token:string)=>void;
+  featuredToSelect?: {token:string;asset:CmsMediaLibraryItem|null;version?:string}|null;
+  galleryToInsert?: {token:string;assets:CmsMediaLibraryItem[];version?:string}|null;
+  onFeaturedSelected?: (token:string)=>void;
+  onGalleryInserted?: (token:string)=>void;
 };
 export type ContentGridProps = {
   resource: CmsResource; result: ContentPage | null; loading: boolean; error: string | null;

@@ -73,6 +73,15 @@ export function isEditorPhoto(node:Node,context?:PhotoContext):boolean {
   return image.src === wireUrl({id,weactNextCms:1,uuid,version,sha},context);
 }
 
+/** Gallery grouping is editable only at the document root with 2–20 exact photo children. */
+export function isEditorGallery(node:Node,context?:PhotoContext):boolean {
+  if (!context || !element(node,'div') || node.parentNode?.nodeName !== '#document-fragment'
+    || (node.sourceCodeLocation && !node.sourceCodeLocation.endTag)) return false;
+  const attrs=exactAttrs(node,['data-weact-gallery']);
+  return attrs?.['data-weact-gallery'] === '1' && node.childNodes.length >= 2 && node.childNodes.length <= 20
+    && node.childNodes.every(child=>isEditorPhoto(child,context));
+}
+
 function blockAttrs(raw:string):PhotoIdentity | null {
   try {
     const value:unknown=JSON.parse(raw);
@@ -106,37 +115,67 @@ function newline(node:Node | undefined):boolean {
   return !!node && node.nodeName === '#text' && 'value' in node && node.value === '\n';
 }
 
-/** Convert only marked, canonical native image blocks. Unrecognized bytes stay untouched. */
+type Edit = {start:number;end:number;replacement:string};
+
+function photoEdit(raw:string,nodes:Node[],index:number,context:PhotoContext):Edit | null {
+  const open=nodes[index];
+  if (!open || open.nodeName !== '#comment' || !('data' in open)) return null;
+  const match=/^ wp:image (\{[\s\S]*\}) $/.exec(open.data);
+  if (!match) return null;
+  const photo=blockAttrs(match[1]!);
+  const figure=nodes[index+2],close=nodes[index+4];
+  if (!photo || !newline(nodes[index+1]) || !element(figure,'figure') || !newline(nodes[index+3])
+    || !close || close.nodeName !== '#comment' || !('data' in close) || close.data !== ' /wp:image ') return null;
+  const source=nativeUrl(photo,context),src=wireUrl(photo,context);
+  const location=figure.sourceCodeLocation;
+  if (!source || !src || !location?.endTag) return null;
+  const figureAttrs=exactAttrs(figure,['class']);
+  const [img,figcaption]=figure.childNodes;
+  if (figureAttrs?.class !== 'wp-block-image' || figure.childNodes.length !== 2 || !element(img,'img') || !element(figcaption,'figcaption')) return null;
+  const imageAttrs=exactAttrs(img,['src','alt','class']);
+  const text=caption(figcaption);
+  if (!imageAttrs || imageAttrs.src !== source || !plain(imageAttrs.alt,2000) || imageAttrs.class !== `wp-image-${photo.id}` || text === null) return null;
+  const complete:Photo={...photo,alt:imageAttrs.alt!,caption:text};
+  if (raw.slice(location.startOffset,location.endOffset) !== nativeFigure(complete,source)) return null;
+  if (!open.sourceCodeLocation || !close.sourceCodeLocation) return null;
+  return {start:open.sourceCodeLocation.startOffset,end:close.sourceCodeLocation.endOffset,replacement:wire(complete,src)};
+}
+
+function galleryEdit(raw:string,nodes:Node[],index:number,context:PhotoContext):Edit | null {
+  const open=nodes[index];
+  if (!open || open.nodeName !== '#comment' || !('data' in open) || open.data !== ' wp:gallery {"weactNextCms":1} ') return null;
+  const figure=nodes[index+2],close=nodes[index+4];
+  if (!newline(nodes[index+1]) || !element(figure,'figure') || !newline(nodes[index+3])
+    || !close || close.nodeName !== '#comment' || !('data' in close) || close.data !== ' /wp:gallery ') return null;
+  const attrs=exactAttrs(figure,['class']),location=figure.sourceCodeLocation;
+  if (attrs?.class !== 'wp-block-gallery has-nested-images' || !location?.startTag || !location.endTag
+    || raw.slice(location.startTag.startOffset,location.startTag.endOffset) !== '<figure class="wp-block-gallery has-nested-images">'
+    || raw.slice(location.endTag.startOffset,location.endTag.endOffset) !== '</figure>'
+    || figure.childNodes.length < 10 || figure.childNodes.length > 100 || figure.childNodes.length % 5 !== 0) return null;
+  const children:Edit[]=[];
+  let cursor=location.startTag.endOffset;
+  for(let i=0;i<figure.childNodes.length;i+=5) {
+    const child=photoEdit(raw,figure.childNodes,i,context);
+    if (!child || child.start !== cursor) return null;
+    children.push(child);cursor=child.end;
+  }
+  if (cursor !== location.endTag.startOffset || !open.sourceCodeLocation || !close.sourceCodeLocation) return null;
+  return {start:open.sourceCodeLocation.startOffset,end:close.sourceCodeLocation.endOffset,
+    replacement:'<div data-weact-gallery="1">'+children.map(child=>child.replacement).join('')+'</div>'};
+}
+
+/** Convert only marked canonical native image/gallery blocks. Unrecognized bytes stay untouched. */
 export function convertNativePhotos(raw:string,context?:PhotoContext):string {
   if (!context) return raw;
   let malformed=false;
   const document=parseFragment(raw,{sourceCodeLocationInfo:true,onParseError:()=>{malformed=true;}});
   if (malformed) return raw;
-  const edits:Array<{start:number;end:number;replacement:string}>=[];
+  const edits:Edit[]=[];
   const nodes=document.childNodes;
   for(let i=0;i<nodes.length;i++) {
-    const open=nodes[i];
-    if (!open || open.nodeName !== '#comment' || !('data' in open)) continue;
-    const match=/^ wp:image (\{[\s\S]*\}) $/.exec(open.data);
-    if (!match) continue;
-    const photo=blockAttrs(match[1]!);
-    const figure=nodes[i+2],close=nodes[i+4];
-    if (!photo || !newline(nodes[i+1]) || !element(figure,'figure') || !newline(nodes[i+3])
-      || !close || close.nodeName !== '#comment' || !('data' in close) || close.data !== ' /wp:image ') continue;
-    const source=nativeUrl(photo,context),src=wireUrl(photo,context);
-    const location=figure.sourceCodeLocation;
-    if (!source || !src || !location?.endTag) continue;
-    // HTML newline/attribute normalization must not alter the original identity or caption.
-    const figureAttrs=exactAttrs(figure,['class']);
-    const [img,figcaption]=figure.childNodes;
-    if (figureAttrs?.class !== 'wp-block-image' || figure.childNodes.length !== 2 || !element(img,'img') || !element(figcaption,'figcaption')) continue;
-    const imageAttrs=exactAttrs(img,['src','alt','class']);
-    const text=caption(figcaption);
-    if (!imageAttrs || imageAttrs.src !== source || !plain(imageAttrs.alt,2000) || imageAttrs.class !== `wp-image-${photo.id}` || text === null) continue;
-    const complete:Photo={...photo,alt:imageAttrs.alt!,caption:text};
-    if (raw.slice(location.startOffset,location.endOffset) !== nativeFigure(complete,source)) continue;
-    if (!open.sourceCodeLocation || !close.sourceCodeLocation) continue;
-    edits.push({start:open.sourceCodeLocation.startOffset,end:close.sourceCodeLocation.endOffset,replacement:wire(complete,src)});
+    const edit=galleryEdit(raw,nodes,i,context) ?? photoEdit(raw,nodes,i,context);
+    if (!edit) continue;
+    edits.push(edit);
     i+=4;
   }
   let output=raw;

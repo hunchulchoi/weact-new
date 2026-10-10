@@ -73,6 +73,7 @@ UUID를 path/id로 쓰지 않는다. `publicId`는 공개 링크 조립용.
 - `post_status`, `post_password`, `post_author`
 - `post_date_gmt`, `post_modified_gmt`
 - source 관련 meta: `_weact_public_id`, `_weact_board_tab`, `_weact_content_kind`, `_weact_source_url`, `_weact_cms_import_source_url`, `_weact_source_published_at`, `_weact_cms_imported`
+- CP56 이후 저장 카운터 `_weact_next_cms_version`, CP62 이후 native 대표사진 `_thumbnail_id`
 
 의미: 응답 시점 **읽기 지문**.
 **아님:** atomic 저장 완료, `expected_version` CAS, contents.version 커밋, 쓰기 허용.
@@ -107,6 +108,23 @@ Envelope: `{ "error": { "code": "<CODE>", "message": "<한국어>" } }`
 | `WRITE_DISABLED` | 503 | 저장·게시·삭제·업로드 |
 
 자격증명·HTML 본문·내부 예외는 message에 넣지 않는다.
+
+## CP62 fixture 사진 계약 확장
+
+위 G1 설명의 쓰기 차단은 고객 자료의 기본값이다. 검증용 stage fixture 쓰기에서는
+`EditorSaveInput.featuredMedia`를 선택적으로 받는다. 생략하면 기존 대표사진 보존,
+`null`이면 해제, identity면 선택이다. identity는 정확히
+`resource,id,attachment,uuid,version,sha,variant`이며 현재 owner의 `detail_960`만 허용한다.
+다른 글·리소스의 사진이나 유효하지 않은 pending 사진은 저장하지 않는다.
+
+detail/save 응답의 `featuredPhoto`는 `null` 또는 `CmsMediaLibraryItem`이다.
+카드/본문 파생본 identity와 제한된 alt·caption·크기만 반환하며 원본 경로·저장소 키를
+노출하지 않는다. 메타 조회 후 세션·리소스 권한·owner 버전을 재검사한다.
+구형 source 응답에서 필드가 없으면 기존 DTO 호환성을 유지한다.
+
+갤러리 wire는 `<div data-weact-gallery="1">` 안의 연속된 정형 사진 figure 2~20개다.
+갤러리 중첩·추가 속성·임의 HTML은 거절한다. 정본은 `weactNextCms:1`을 가진
+native `core/gallery`와 정형 `core/image` 자식으로 저장한다. 임의 레거시 갤러리는 읽기 전용이다.
 
 ## 8. 엔드포인트 계약
 

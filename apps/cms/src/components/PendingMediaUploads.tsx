@@ -6,7 +6,7 @@ import type { CmsMediaUploadQuery, CmsMediaUploadResult } from '@/contracts/medi
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import './document-media.css';
 
-type Props = {resource:string;id:string;version:string;enabled:boolean;onInsert?:(asset:CmsMediaLibraryItem,token:string)=>void;insertedTokens?:readonly string[]};
+type Props = {resource:string;id:string;version:string;enabled:boolean;onInsert?:(asset:CmsMediaLibraryItem,token:string)=>void;insertedTokens?:readonly string[];onFeatured?:(asset:CmsMediaLibraryItem,token:string)=>void;onInsertGallery?:(assets:CmsMediaLibraryItem[],token:string,sourceTokens?:string[])=>void};
 type State = 'pending' | 'uploading' | 'success' | 'failure' | 'canceled';
 type Job = {file:File;query:CmsMediaUploadQuery;state:State;valid:boolean;error:string|null;result:CmsMediaUploadResult|null};
 const RESOURCES = new Set(['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report']);
@@ -65,8 +65,9 @@ function UploadedPhoto({result}:{result:CmsMediaUploadResult}) {
     : <p>사진을 확인할 수 없습니다.</p>}<figcaption>{result.asset.caption || result.asset.alt || '설명 없는 사진'}</figcaption></figure>;
 }
 
-function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[]}:Props) {
+function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],onFeatured,onInsertGallery}:Props) {
   const [jobs,setJobs] = useState<Job[]>([]);
+  const [selected,setSelected] = useState<string[]>([]);
   const [notice,setNotice] = useState<string|null>(null);
   const input = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
@@ -131,6 +132,7 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[]}:P
     } catch {setNotice('사진 업로드 요청을 준비하지 못했습니다. 다시 시도해 주세요.');return;}
     setJobs(rows=>[...rows,...selected].slice(0,20));
   }
+  const galleryJobs=jobs.filter(job=>job.state==='success' && job.result && job.query.version===version && !insertedTokens.includes(job.query.mutationId) && selected.includes(job.query.mutationId));
   return <div className="dm"><section aria-label="임시 사진 업로드">
     <h2>사진 업로드</h2><p>사진은 저장 전 임시 보관됩니다.</p>
     <p>JPEG, PNG, WebP · 사진당 최대 20MiB · 최대 20장</p>
@@ -142,12 +144,21 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[]}:P
       <p style={{overflowWrap:'anywhere'}}><strong>{job.file.name}</strong></p>
       {job.state==='pending' && <p role="status">업로드 대기</p>}
       {job.state==='uploading' && <p role="status"><span className="dm-spinner" aria-hidden="true"/>업로드 중…</p>}
-      {job.state==='success' && <><p role="status">업로드 완료</p>{job.result && <><UploadedPhoto result={job.result}/>{onInsert && <button type="button" className="button" disabled={!canUpload || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onClick={()=>onInsert(job.result!.asset,job.query.mutationId)}>{insertedTokens.includes(job.query.mutationId)?'본문에 넣음':'본문에 넣기'}</button>}{onInsert && !insertedTokens.includes(job.query.mutationId) && job.query.version!==version && <p>글이 저장되어 이 임시 사진은 본문에 넣을 수 없습니다. 사진을 다시 선택해 주세요.</p>}</>}</>}
+      {job.state==='success' && job.result && <>
+        <p role="status">업로드 완료</p><UploadedPhoto result={job.result}/>
+        <div className="dm-choices">
+          {onInsert && <button type="button" className="button" disabled={!canUpload || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onClick={()=>onInsert(job.result!.asset,job.query.mutationId)}>{insertedTokens.includes(job.query.mutationId)?'본문에 넣음':'본문에 넣기'}</button>}
+          {onFeatured && <button type="button" className="button" disabled={!canUpload || (job.query.version!==version && !insertedTokens.includes(job.query.mutationId))} onClick={()=>onFeatured(job.result!.asset,crypto.randomUUID())}>대표 사진으로 선택</button>}
+          {onInsertGallery && <label><input type="checkbox" aria-label={job.file.name+' 갤러리 선택'} checked={selected.includes(job.query.mutationId)} disabled={!canUpload || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onChange={e=>setSelected(rows=>e.target.checked?[...rows,job.query.mutationId]:rows.filter(token=>token!==job.query.mutationId))}/>갤러리 선택</label>}
+        </div>
+        {(onInsert || onFeatured || onInsertGallery) && !insertedTokens.includes(job.query.mutationId) && job.query.version!==version && <p>글이 저장되어 이 임시 사진은 본문에 넣을 수 없습니다. 사진을 다시 선택해 주세요.</p>}
+      </>}
       {job.state==='failure' && job.error && <p role="alert">{job.error}</p>}
       {job.state==='canceled' && <><p role="status">취소됨</p><p>서버에서 완료됐을 수 있습니다. 다시 시도하면 같은 요청을 확인합니다.</p></>}
       {(job.state==='pending' || job.state==='uploading') && <button type="button" className="button" disabled={!canUpload} onClick={()=>cancel(job.query.mutationId)}>취소</button>}
       {(job.state==='failure' || job.state==='canceled') && <button type="button" className="button" disabled={!canUpload || !job.valid} onClick={()=>setJobs(rows=>rows.map(row=>row.query.mutationId===job.query.mutationId?{...row,state:'pending',error:null,result:null}:row))}>다시 시도</button>}
     </li>)}</ul>}
+    {onInsertGallery && <button type="button" className="button" disabled={!canUpload || galleryJobs.length<2 || galleryJobs.length>20} onClick={()=>onInsertGallery(galleryJobs.map(job=>job.result!.asset),crypto.randomUUID(),galleryJobs.map(job=>job.query.mutationId))}>선택한 사진을 갤러리로 넣기</button>}
   </section></div>;
 }
 /** Owner changes unmount the old queue, abort its request and discard its private local state. */

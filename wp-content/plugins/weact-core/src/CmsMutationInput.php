@@ -29,6 +29,7 @@ final class CmsMutationInput
         if (array_key_exists('mutationId', $input)) {
             $allowed[] = 'mutationId';
         }
+        if(array_key_exists('featuredMedia',$input))$allowed[]='featuredMedia';
         sort($allowed);
         if ($keys !== $allowed) {
             return self::invalid();
@@ -105,6 +106,18 @@ final class CmsMutationInput
             $out['mutationId'] = $mutationId;
         }
 
+        if(array_key_exists('featuredMedia',$input)){
+            $featured=$input['featuredMedia'];
+            if($featured!==null){
+                if(!is_array($featured) || count($featured)!==7 || array_diff(array_keys($featured),['resource','id','attachment','uuid','version','sha','variant'])
+                    || ($featured['resource']??null)!==$resource || ($featured['id']??null)!==$id || ($featured['variant']??null)!=='detail_960'
+                    || !is_int($featured['attachment']??null) || $featured['attachment']<1 || $featured['attachment']>self::MAX_SAFE_INT
+                    || !is_int($featured['version']??null) || $featured['version']<1 || $featured['version']>self::MAX_SAFE_INT
+                    || !is_string($featured['uuid']??null) || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D',$featured['uuid'])
+                    || !is_string($featured['sha']??null) || !preg_match('/^[a-f0-9]{64}$/D',$featured['sha']))return self::invalid();
+            }
+            $out['featuredMedia']=$featured;
+        }
         return $out;
     }
 

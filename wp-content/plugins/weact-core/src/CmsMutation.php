@@ -57,11 +57,17 @@ final class CmsMutation
         $wpdb->last_error='';
         $force=static fn()=>false;
         if(function_exists('add_filter'))add_filter('wp_save_post_revision_check_for_changes',$force,PHP_INT_MAX);
-        try{wp_save_post_revision($post->ID);}finally{if(function_exists('remove_filter'))remove_filter('wp_save_post_revision_check_for_changes',$force,PHP_INT_MAX);}
+        try{$id=wp_save_post_revision($post->ID);}finally{if(function_exists('remove_filter'))remove_filter('wp_save_post_revision_check_for_changes',$force,PHP_INT_MAX);}
         if($wpdb->last_error!=='')throw new \RuntimeException('Revision failed');
-        foreach(wp_get_post_revisions($post->ID)as$revision)
-            if($revision->post_title===$post->post_title && $revision->post_content===$post->post_content && $revision->post_excerpt===$post->post_excerpt)return (int)$revision->ID;
-        throw new \RuntimeException('Revision not preserved');
+        $revision=is_int($id) && $id>0?get_post($id):null;
+        if(!$revision instanceof \WP_Post || $revision->post_type!=='revision' || (int)$revision->post_parent!==$post->ID
+            || $revision->post_title!==$post->post_title || $revision->post_content!==$post->post_content || $revision->post_excerpt!==$post->post_excerpt)
+            throw new \RuntimeException('Revision not preserved');
+        // update_post_meta redirects revision IDs to their parent; bind directly to this new revision.
+        $featured=(int)get_post_meta($post->ID,'_thumbnail_id',true);$wpdb->last_error='';
+        update_metadata('post',$id,'_weact_next_cms_revision_featured',$featured);
+        if($wpdb->last_error!=='' || get_post_meta($id,'_weact_next_cms_revision_featured',true)!=$featured)throw new \RuntimeException('Revision metadata failed');
+        return $id;
     }
     public static function save(array $raw): array|\WP_Error
     {
@@ -110,18 +116,26 @@ final class CmsMutation
             // Draft editing is the first proven lifecycle. Publish/private/trash await their own gates.
             if($post->post_status!=='draft' || $input['intent']==='publish' || !self::supported($post->post_content,$post)
                 || strip_tags($input['title'])!==$input['title'])return self::rollback(self::error('UNSUPPORTED_CONTENT',422),$id);
-            $prepared=class_exists(CmsEditorBody::class)?CmsEditorBody::prepare($input['html'],$post,$input['resource']):
+            $prepared=class_exists(CmsEditorBody::class)?CmsEditorBody::prepare($input['html'],$post,$input['resource'],is_array($input['featuredMedia']??null)?$input['featuredMedia']:null):
                 (self::basicSupported($input['html'])?['html'=>$input['html'],'photos'=>[],'pendingIds'=>[]]:self::error('UNSUPPORTED_CONTENT',422));
             if($prepared instanceof \WP_Error)return self::rollback($prepared,$id);
-            $canonical=$prepared['html'];
+            $canonical=$prepared['html'];$featuredBefore=(int)get_post_meta($id,'_thumbnail_id',true);
+            $expectedFeatured=array_key_exists('featuredMedia',$input)?(int)($prepared['featuredId']??0):$featuredBefore;
             self::$writing=$id;
             if(class_exists(CmsEditorBody::class))CmsEditorBody::promote($prepared);
-            if(get_post_meta($id,'_weact_next_cms_original_snapshot',true)==='')self::meta($id,'_weact_next_cms_original_snapshot',['version'=>1,'title'=>$post->post_title,'html'=>$post->post_content,'excerpt'=>$post->post_excerpt]);
+            if(get_post_meta($id,'_weact_next_cms_original_snapshot',true)==='')self::meta($id,'_weact_next_cms_original_snapshot',['version'=>2,'title'=>$post->post_title,'html'=>$post->post_content,'excerpt'=>$post->post_excerpt,'featuredId'=>$featuredBefore]);
             if(function_exists('add_action')){
                 $revisionTracker=static function($revisionId,$revision)use($id,&$revisionIds){if($revision instanceof \WP_Post && $revision->post_type==='revision' && (int)$revision->post_parent===$id)$revisionIds[]=(int)$revisionId;};
                 add_action('wp_insert_post',$revisionTracker,PHP_INT_MAX,2);
             }
             self::snapshot($before);
+            if(array_key_exists('featuredMedia',$input)){
+                if($input['featuredMedia']===null){
+                    $wpdb->last_error='';delete_post_meta($id,'_thumbnail_id');
+                    if($wpdb->last_error!=='' || get_post_meta($id,'_thumbnail_id',true)!=='')throw new \RuntimeException('Thumbnail clear failed');
+                }elseif($expectedFeatured>0){self::meta($id,'_thumbnail_id',$expectedFeatured);}
+                else throw new \RuntimeException('Thumbnail proof unavailable');
+            }
             if(function_exists('remove_action')){remove_action('save_post',[Cms::class,'syncPost'],30);$hookRemoved=true;}
             $wpdb->last_error='';
             $updated=wp_update_post(wp_slash(['ID'=>$id,'post_title'=>$input['title'],'post_content'=>$canonical,'post_status'=>'draft']),true,false);
@@ -145,7 +159,7 @@ final class CmsMutation
             $fresh=CmsBridge::postFor($input['resource'],$id,'edit');
             if($fresh instanceof \WP_Error)return self::rollback($fresh,$id);
             if(get_current_user_id()!==$actor || !self::editable($fresh))return self::rollback(self::error('FORBIDDEN',403),$id);
-            if($fresh->post_content!==$canonical || $fresh->post_title!==$input['title'] || CmsBridge::version($fresh)!==$version
+            if((int)get_post_meta($id,'_thumbnail_id',true)!==$expectedFeatured || $fresh->post_content!==$canonical || $fresh->post_title!==$input['title'] || CmsBridge::version($fresh)!==$version
                 || (class_exists(CmsEditorBody::class) && !CmsEditorBody::verify($prepared,$fresh,$input['resource'])))throw new \RuntimeException('Final canonical proof changed');
             if($wpdb->query('COMMIT')===false)throw new \RuntimeException('Commit failed');$transaction=false;$committed=true;
             clean_post_cache($id);wp_cache_delete($id,'post_meta');

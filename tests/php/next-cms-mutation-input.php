@@ -80,4 +80,8 @@ reject(array_replace($base, ['intent' => ' ent']), 'intent enum rejected');
 reject(array_replace($base, ['mutationId' => 'not-a-uuid']), 'bad mutationId rejected');
 reject(array_merge($base, ['mutationId' => 'e1421946-9047-4c01-b648-994433365967', 'extra' => 1]), 'unknown key with mutationId rejected');
 
+$featured=['resource'=>$base['resource'],'id'=>$base['id'],'attachment'=>3,'uuid'=>'a1421946-9047-4c01-b648-994433365967','version'=>1,'sha'=>str_repeat('a',64),'variant'=>'detail_960'];
+check(is_array(Weact\CmsMutationInput::validate($base+['featuredMedia'=>$featured])),'exact featured identity accepted');
+check(array_key_exists('featuredMedia',Weact\CmsMutationInput::validate($base+['featuredMedia'=>null])),'explicit null clear preserved');
+foreach([array_replace($featured,['id'=>'wp:11']),array_replace($featured,['resource'=>'stories.press']),array_replace($featured,['variant'=>'card_320']),array_replace($featured,['attachment'=>'3']),array_replace($featured,['sha'=>str_repeat('A',64)]),$featured+['url'=>'private']]as$bad)reject($base+['featuredMedia'=>$bad],'invalid featured identity');
 echo 'Next CMS mutation input '.$checks." assertions passed\n";

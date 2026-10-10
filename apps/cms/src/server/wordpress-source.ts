@@ -1,4 +1,5 @@
 import 'server-only';
+import {featuredPhotoValue} from './featured-media-value';
 import { loadConfig } from './config';
 import { selectSourceCookie } from './source-session';
 import { actorValue, record, resourceId, workspaceValue, pageValue, summaryValue, STATUSES, SORTS } from './source-contract';
@@ -115,7 +116,7 @@ export class WordPressSource {
       const raw = record(data).html; if (typeof raw !== 'string') throw new Error();
       const prepared = prepareForEditor(raw, { resource: summary.resource, id: summary.id });
       const editable = summary.operations.edit && prepared.compatibility.editable;
-      return { ...summary, html: prepared.html, compatibility: { editable,
+      return { ...summary, ...(Object.hasOwn(record(data),'featuredPhoto')?{featuredPhoto:featuredPhotoValue(record(data).featuredPhoto,{resource:summary.resource,id:summary.id})}:{}), html: prepared.html, compatibility: { editable,
         warnings: editable ? prepared.compatibility.warnings : [...prepared.compatibility.warnings, '기존 자료를 읽기 전용으로 확인하고 있습니다. 저장 연결을 준비 중입니다.'] } };
     } catch { throw new CmsSourceError('SOURCE_UNAVAILABLE', 503); }
   }

@@ -60,4 +60,7 @@ check(B::items(['resource'=>'stories.rescue','sort'=>'post_password'])->data['st
 check(B::items(['resource'=>'stories.rescue','unexpected'=>'secret'])->data['status']===400,'unknown query rejected');
 $v=B::detail(['resource'=>'stories.rescue','id'=>10])['version'];$p->post_content='<p>変更</p>';
 check(B::detail(['resource'=>'stories.rescue','id'=>10])['version']!==$v,'version hashes canonical body');
+$v=B::version($p);$meta[10]['_thumbnail_id']=3;
+check(B::version($p)!==$v,'version hashes native featured reference');
+check(B::detail(['resource'=>'stories.rescue','id'=>10])['featuredPhoto']===null,'absent media provider produces explicit null');
 echo "Next CMS bridge ".$checks." assertions passed\n";

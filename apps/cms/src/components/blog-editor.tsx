@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { NodeSelection } from '@tiptap/pm/state';
 import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhotoAttrs } from '@/lib/editor/cms-photo';
+import { cmsGalleryFromAssets, moveGalleryPhoto, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
+import type { CmsMediaLibraryItem } from '@/contracts/media-library';
 import sanitizeHtml from 'sanitize-html';
 import type { BlogEditorProps, EditorSaveInput, StoryCategory } from '@/contracts/cms';
 import { buildExtensions } from '@/lib/editor/extensions';
@@ -60,7 +62,11 @@ export function BlogEditor(props: BlogEditorProps) {
   const busyRef = useRef(false);
   const changeRef = useRef(0);
   const inserted = useRef(new Set<string>());
-  const [selectedPhoto,setSelectedPhoto] = useState<{pos:number;attrs:CmsPhotoAttrs;index:number;count:number}|null>(null);
+  const featuredTokens = useRef(new Set<string>());
+  const galleryTokens = useRef(new Set<string>());
+  const featuredChanged = useRef(false);
+  const [featured,setFeatured] = useState<CmsMediaLibraryItem|null>(initialDocument.featuredPhoto??null);
+  const [selectedPhoto,setSelectedPhoto] = useState<{pos:number;attrs:CmsPhotoAttrs;index:number;count:number;gallery:boolean}|null>(null);
 
   useEffect(() => { props.onDirtyChange?.(dirty); }, [dirty, props.onDirtyChange]);
   const ops = initialDocument.operations;
@@ -81,8 +87,8 @@ export function BlogEditor(props: BlogEditorProps) {
     if (!editor) return;
     const sync=()=>{
       const {selection,doc}=editor.state;
-      if (selection instanceof NodeSelection && selection.node.type.name==='cmsPhoto' && selection.$from.depth===0) {
-        setSelectedPhoto({pos:selection.from,attrs:selection.node.attrs as CmsPhotoAttrs,index:selection.$from.index(),count:doc.childCount});
+      if (selection instanceof NodeSelection && selection.node.type.name==='cmsPhoto' && (selection.$from.depth===0 || selection.$from.parent.type.name==='cmsGallery')) {
+        setSelectedPhoto({pos:selection.from,attrs:selection.node.attrs as CmsPhotoAttrs,index:selection.$from.index(),count:selection.$from.parent.childCount,gallery:selection.$from.parent.type.name==='cmsGallery'});
       } else setSelectedPhoto(null);
     };
     editor.on('transaction',sync);sync();
@@ -108,6 +114,32 @@ export function BlogEditor(props: BlogEditorProps) {
       inserted.current.add(request.token);setError('');props.onPhotoInserted?.(request.token);
     } catch {setError('사진을 본문에 넣을 수 없습니다. 사진과 글을 다시 확인해 주세요.');}
   },[editor,editable,composing,busy,props.photoToInsert,props.onPhotoInserted,document.resource,document.id,document.version]);
+
+  useEffect(()=>{
+    const request=props.galleryToInsert;
+    if(!editor || !editable || composing || busy!==null || !request || galleryTokens.current.has(request.token))return;
+    if(request.version && request.version!==document.version){setError('글이 저장되어 이 임시 사진은 본문에 넣을 수 없습니다. 사진을 다시 선택해 주세요.');return;}
+    try {
+      const gallery=cmsGalleryFromAssets(request.assets,{resource:document.resource,id:document.id});
+      const {selection}=editor.state;
+      const pos=selection.$from.depth>0?selection.$from.after(1):selection.to;
+      if(!editor.commands.insertContentAt(pos,gallery))throw new Error();
+      const node=editor.state.doc.nodeAt(pos);
+      if(node?.type.name!=='cmsGallery')throw new Error();
+      editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc,pos+1)));
+      galleryTokens.current.add(request.token);setError('');props.onGalleryInserted?.(request.token);
+    }catch{setError('갤러리를 본문에 넣을 수 없습니다. 다른 사진 2~20장을 선택해 주세요.');}
+  },[editor,editable,composing,busy,props.galleryToInsert,props.onGalleryInserted,document.resource,document.id,document.version]);
+
+  useEffect(()=>{
+    const request=props.featuredToSelect;
+    if(!editable || composing || busy!==null || !request || featuredTokens.current.has(request.token))return;
+    if(request.version && request.version!==document.version){setError('글이 저장되어 이 임시 사진을 대표 사진으로 선택할 수 없습니다. 사진을 다시 선택해 주세요.');return;}
+    try {
+      if(request.asset!==null)cmsPhotoAttrsFromAsset(request.asset,{resource:document.resource,id:document.id});
+      setFeatured(request.asset);featuredChanged.current=true;bump();featuredTokens.current.add(request.token);setError('');props.onFeaturedSelected?.(request.token);
+    }catch{setError('대표 사진을 선택할 수 없습니다. 사진과 글을 다시 확인해 주세요.');}
+  },[editable,composing,busy,props.featuredToSelect,props.onFeaturedSelected,document.resource,document.id,document.version,bump]);
 
   const updatePhoto=(key:'alt'|'caption',value:string)=>{
     if (!editor || !selectedPhoto || !isCmsPhotoPlainText(value,key==='alt'?2000:4000)) return;
@@ -142,9 +174,10 @@ export function BlogEditor(props: BlogEditorProps) {
       html: editor ? editor.getHTML() : initialDocument.html,
       category,
       intent,
+      ...(featuredChanged.current?{featuredMedia:featured?.image??null}:{}),
       changeCount: changeRef.current,
     }),
-    [document, title, category, editor, initialDocument.html],
+    [document, title, category, editor, initialDocument.html,featured],
   );
 
   const guard = useCallback(
@@ -177,7 +210,7 @@ export function BlogEditor(props: BlogEditorProps) {
         setDocument(saved);
         setCategoryIfAllowed(saved.category);
         // Only clear the dirty flag when nothing was typed after the save snapshot.
-        if (changeRef.current === pending.changeCount) setDirty(false);
+        if (changeRef.current === pending.changeCount) {setDirty(false);featuredChanged.current=false;}
         setNotice(intent === 'publish' ? '게시했습니다.' : intent === 'draft' ? '임시 저장했습니다.' : '저장했습니다.');
       }),
     [guard, onSave, input],
@@ -262,6 +295,14 @@ export function BlogEditor(props: BlogEditorProps) {
 
   const saveDisabled = busy !== null || composing || !onSave;
   const draftable = document.status !== 'publish';
+  let featuredSrc:string|null=null;
+  if(featured){
+    try {
+      cmsPhotoAttrsFromAsset(featured,{resource:document.resource,id:document.id});
+      const thumb=featured.thumbnail;
+      featuredSrc=normalizeEditorMediaUrl('/api/cms/media?'+new URLSearchParams({resource:thumb.resource,id:thumb.id,attachment:String(featured.id),uuid:thumb.uuid,version:String(thumb.version),sha:thumb.sha,variant:'card_320'}));
+    }catch{/* Fail closed if a source ever returns a foreign or malformed identity. */}
+  }
 
   return (
     <section className="blog-editor" aria-label="블로그 편집기">
@@ -338,11 +379,17 @@ export function BlogEditor(props: BlogEditorProps) {
         <label>사진 대체 텍스트<input maxLength={2000} value={selectedPhoto.attrs.alt} onChange={e=>updatePhoto('alt',e.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
         <label>사진 설명<textarea maxLength={4000} value={selectedPhoto.attrs.caption} onChange={e=>updatePhoto('caption',e.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
         <div className="be-photo-actions">
-          <button type="button" disabled={selectedPhoto.index===0 || composing} onClick={()=>editor && moveCmsPhoto(editor,-1)}>사진 위로</button>
-          <button type="button" disabled={selectedPhoto.index===selectedPhoto.count-1 || composing} onClick={()=>editor && moveCmsPhoto(editor,1)}>사진 아래로</button>
-          <button type="button" disabled={composing} onClick={()=>editor?.commands.deleteSelection()}>사진 삭제</button>
+          <button type="button" disabled={selectedPhoto.index===0 || composing} onClick={()=>editor && (selectedPhoto.gallery?moveGalleryPhoto(editor,-1):moveCmsPhoto(editor,-1))}>사진 위로</button>
+          <button type="button" disabled={selectedPhoto.index===selectedPhoto.count-1 || composing} onClick={()=>editor && (selectedPhoto.gallery?moveGalleryPhoto(editor,1):moveCmsPhoto(editor,1))}>사진 아래로</button>
+          <button type="button" disabled={composing} onClick={()=>editor && removeSelectedCmsPhoto(editor)}>사진 삭제</button>
         </div>
       </aside>}
+
+      <section className="be-featured" aria-label="대표 사진">
+        <h3>대표 사진</h3>
+        {featured && featuredSrc?<><img src={featuredSrc} alt={featured.alt || '대표 사진'}/><p>{featured.caption || featured.alt || '설명 없는 사진'}</p></>:<p>{featured?'대표 사진을 확인할 수 없습니다.':'선택한 대표 사진이 없습니다.'}</p>}
+        <button type="button" hidden={!featured} disabled={!featured || composing || busy!==null} onClick={()=>{setFeatured(null);featuredChanged.current=true;bump();}}>대표 사진 해제</button>
+      </section>
 
       {media && media.length > 0 && canEdit && (
         <div className="be-media" aria-label="미디어 보관함">

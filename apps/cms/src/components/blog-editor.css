@@ -60,3 +60,11 @@
 .be-photo-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .be-photo-actions button { padding: .6rem .8rem; border: 1px solid #bbc8be; border-radius: .4rem; background: white; font: inherit; cursor: pointer; }
 .be-photo-actions button:disabled { opacity: .5; cursor: default; }
+.be-body [data-weact-gallery] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.25rem 0; padding: .75rem; border: 1px solid #dbe2dc; border-radius: .6rem; }
+.be-body [data-weact-gallery] figure[data-weact-photo] { min-width: 0; margin: 0; }
+.be-featured { display: grid; gap: .65rem; padding: 1rem; margin: 1rem 0; border: 1px solid #dbe2dc; border-radius: .75rem; }
+.be-featured h3, .be-featured p { margin: 0; overflow-wrap: anywhere; }
+.be-featured img { width: min(100%, 240px); height: 160px; object-fit: contain; background: #f4f6f3; }
+.be-featured button { justify-self: start; padding: .6rem .8rem; border: 1px solid #bbc8be; border-radius: .4rem; background: white; font: inherit; }
+.be-featured button:disabled { opacity: .5; }
+@media (max-width: 560px) { .be-body [data-weact-gallery] { grid-template-columns: minmax(0, 1fr); } }
