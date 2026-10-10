@@ -32,3 +32,5 @@ describe('server-authorized dashboard drilldowns',()=>{
  it('rejects resource tampering without requesting its detail or count',async()=>{render(await AdminPage({searchParams:Promise.resolve({resource:'stories.rescue',id:'wp:17'})}));expect(h.detail).not.toHaveBeenCalled();expect(h.items).not.toHaveBeenCalled();expect(screen.queryByTestId('content-props')).toBeNull();});
  it('rejects duplicate post identities without reading data',async()=>{render(await AdminPage({searchParams:Promise.resolve({resource:'stories.press',id:['wp:17','wp:18']})}));expect(h.detail).not.toHaveBeenCalled();expect(h.items).not.toHaveBeenCalled();});
 });
+
+vi.mock('../src/server/schedule-source',()=>({ScheduleSource:class{authenticate=()=>Promise.reject(new Error('Unavailable'));}}));

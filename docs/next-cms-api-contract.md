@@ -430,3 +430,13 @@ native 별도 grant·소유 fixture와 BFF 로컬 gate가 모두 허용한 상�
 - bootstrap `weact_popup_session`과 중앙 메뉴 policy, 별도 소유 fixture grant/marker/만료를 사용한다. 중단은 수정 권한이다. 고객 쓰기 gate는 disabled를 유지하며 저장 검증은 소유 테스트 collection에 한정한다.
 - BFF는 Origin/Sec-Fetch-Site·비공개 no-store/Vary:Cookie/nosniff, 메서드405/HEAD 빈 본문, 전송별 전체5초 제한, 응답1,638,400bytes 제한을 적용한다. 저장 후 현재 native 목록·작업 권한·전체 레코드를 다시 확인한다. 브라우저 작업은 전체45초/2MiB로 제한한다.
 - 현재 단계는 관리 화면·저장 계약 구현이다. 고객 팝업 정본 이관·공개 사이트 자동 노출 완료를 의미하지 않는다. [구현 계획과 남은 범위](next-cms-popup-plan.md)를 따른다.
+
+
+## CP89 일정 관리 API
+
+- `/admin/schedules`의 독립 일정 메뉴는 GET `/api/cms/schedules`와 POST `/api/cms/schedules/save`로 native `/wp-json/weact/v1/next-cms/schedules[/save]`에 연결한다. 쿼리는 없고 popup과 다른 `schedules` 중앙 policy/marker/grant/option collection을 사용한다.
+- 조회는 `{items,operations:{view,create,edit,stop},asOf}`, 최대100개. 시작 시각 오름차순·미정 마지막·동시각ID오름차순이다. 저장은 정확한 `{id,version,mutationId,title,description,startsAt,endsAt,location,detailsUrl,publication}` UTF-8 JSON32768bytes다.
+- title120/480bytes, description4000/16000bytes, 선택 location160/640bytes, 선택 detailsUrl ASCII HTTPS/사이트 상대2000bytes. 장소와 URL은 독립적이다. 시작/종료 둘 다 null이거나 canonical UTC seconds, 종료>시작이며 사용 상태는 둘 다 필요하다. 일정에는 팝업의366일 제한을 적용하지 않는다.
+- 생성id=mutationId/version1, 수정version+1, 결과는 필드 전체에 id/version/updatedAt을 포함한다. 동일 UUID 현재 결과 replay만 허용하고 stale409, fresh 읽기와 작업 권한/whole record 일치 후 반환한다.
+- 소유 ledger1MiB/receipt500개, 원천 응답6,356,992bytes, 브라우저8MiB/45초, BFF 원천 전송별5초를 제한한다. nonce/cookie/run/actor/원천 저장 키를 브라우저에 보내지 않는다.
+- 비공개 no-store/Vary Cookie/nosniff·Origin/Sec-Fetch-Site·methods405/HEAD0bytes를 적용한다. 고객 쓰기는 disabled이며 실제 운영 정본 이관·공개 캘린더/반복 일정 완료를 의미하지 않는다. [일정 관리 구현과 검증](next-cms-schedule-plan.md)을 따른다.

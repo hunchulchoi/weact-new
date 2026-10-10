@@ -1,0 +1,20 @@
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
+import {render,screen} from '@testing-library/react';
+import SchedulePage from '../src/app/admin/schedules/page';
+import {CmsSourceError} from '../src/server/wordpress-source';
+const h=vi.hoisted(()=>({headers:vi.fn(),authenticate:vi.fn(),list:vi.fn()}));
+vi.mock('next/headers',()=>({headers:h.headers}));
+vi.mock('../src/server/config',()=>({loadConfig:()=>({sourceOrigin:'https://weact-new.devfor.link',publicOrigin:'https://weact-new.devfor.link'})}));
+vi.mock('../src/server/schedule-source',()=>({ScheduleSource:class{authenticate=h.authenticate;list=h.list;}}));
+vi.mock('../src/components/ScheduleWorkspace',()=>({ScheduleWorkspace:(props:Record<string,unknown>)=><div data-testid="schedule-props">{JSON.stringify(props)}</div>}));
+const cookie='wordpress_logged_in_'+'a'.repeat(32)+'=schedule-private-cookie';
+const session={actorId:9,cookie,restNonce:'nonce12345',expiresAt:Date.now()+60000};
+const page={items:[],operations:{view:true,create:false,edit:false,stop:false},asOf:'2026-10-10T06:00:00Z'};
+beforeEach(()=>{h.headers.mockResolvedValue(new Headers({cookie}));h.authenticate.mockResolvedValue({session,actorLabel:'일정 담당자'});h.list.mockResolvedValue(page);});
+afterEach(()=>{vi.clearAllMocks();vi.restoreAllMocks();});
+describe('schedule management server entry',()=>{
+ it('authenticates before reading and passes only label and permitted records',async()=>{const tree=await SchedulePage();render(tree);expect(h.authenticate).toHaveBeenCalledWith(cookie);expect(h.list).toHaveBeenCalledWith(session);expect(JSON.parse(screen.getByTestId('schedule-props').textContent!)).toEqual({actorLabel:'일정 담당자',initialPage:page});expect(JSON.stringify(tree)).not.toContain('schedule-private-cookie');expect(JSON.stringify(tree)).not.toContain('nonce12345');});
+ it.each([['AUTH_REQUIRED',401,'로그인이 필요합니다.'],['FORBIDDEN',403,'일정 관리 권한이 없습니다.']] as const)('discards data after %s and offers logout for a present native cookie',async(code,status,message)=>{h.list.mockRejectedValueOnce(new CmsSourceError(code,status));render(await SchedulePage());expect(screen.getByRole('status').textContent).toBe(message);expect(screen.queryByTestId('schedule-props')).toBeNull();expect(screen.getByRole('button',{name:'로그아웃'})).toBeTruthy();});
+ it('does not offer logout to an anonymous visitor',async()=>{h.headers.mockResolvedValueOnce(new Headers());h.authenticate.mockRejectedValueOnce(new CmsSourceError('AUTH_REQUIRED',401));render(await SchedulePage());expect(screen.queryByRole('button',{name:'로그아웃'})).toBeNull();expect(h.list).not.toHaveBeenCalled();});
+ it('redacts unexpected upstream errors',async()=>{h.authenticate.mockRejectedValueOnce(new Error('secret schedule-private-cookie'));render(await SchedulePage());expect(screen.getByRole('status').textContent).toBe('일정 관리 연결을 확인해 주세요.');expect(document.body.innerHTML).not.toContain('secret');});
+});

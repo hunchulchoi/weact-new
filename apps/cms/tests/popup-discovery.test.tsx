@@ -15,3 +15,5 @@ describe('independent popup menu discovery',()=>{
  it('hides sibling menus when successful session authorities disagree',async()=>{h.cms.mockResolvedValueOnce({actorId:10});render(await AdminPage());expect(screen.queryByRole('link',{name:'팝업 관리'})).toBeNull();});
  it('does not probe anonymous popup authority',async()=>{h.headers.mockResolvedValueOnce(new Headers());render(await AdminPage());expect(h.popup).not.toHaveBeenCalled();expect(screen.queryByRole('link',{name:'팝업 관리'})).toBeNull();});
 });
+
+vi.mock('../src/server/schedule-source',()=>({ScheduleSource:class{authenticate=()=>Promise.reject(new Error('Unavailable'));}}));

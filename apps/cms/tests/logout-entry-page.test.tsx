@@ -15,3 +15,5 @@ describe('server entry logout availability',()=>{
  it.each([['FORBIDDEN',403],['AUTH_REQUIRED',401]] as const)('offers logout when native cookie is present and auth returns %s',async(code,status)=>{holder.authenticate.mockRejectedValue(new CmsSourceError(code,status));const tree=await AdminPage();render(tree);expect(screen.getByRole('button',{name:'로그아웃'})).toBeTruthy();expect(holder.headers).toHaveBeenCalledTimes(1);expect(JSON.stringify(tree)).not.toContain('signed-secret-cookie');expect(document.body.innerHTML).not.toContain('signed-secret-cookie');expect(screen.getByRole('link',{name:'관리자 계정으로 로그인'})).toBeTruthy();});
  it.each([null,'analytics=secret','wordpress_logged_in_bad=secret',cookie+'; '+cookie])('keeps anonymous/malformed cookie entry free of logout %s',async(raw)=>{holder.headers.mockResolvedValue(raw===null?new Headers():new Headers({cookie:raw}));render(await AdminPage());expect(screen.queryByRole('button',{name:'로그아웃'})).toBeNull();expect(holder.headers).toHaveBeenCalledTimes(1);});
 });
+
+vi.mock('../src/server/schedule-source',()=>({ScheduleSource:class{authenticate=()=>Promise.reject(new Error('Unavailable'));}}));

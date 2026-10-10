@@ -131,7 +131,7 @@ final class CmsBridge
     }
     public static function managementSession(string $resource): array|\WP_Error
     {
-        if($resource!=='popups')return self::error('FORBIDDEN',403);
+        if(!in_array($resource,['popups','schedules'],true))return self::error('FORBIDDEN',403);
         $actor=get_current_user_id();if($actor>0){clean_user_cache($actor);wp_cache_delete($actor,'user_meta');}wp_set_current_user(0);
         $session=CmsLogout::session();if($session instanceof \WP_Error)return$session;
         $actor=$session['actor']['id'];clean_user_cache($actor);wp_cache_delete($actor,'user_meta');wp_set_current_user(0);wp_set_current_user($actor);
@@ -140,7 +140,7 @@ final class CmsBridge
     }
     public static function managementPermission(string $resource,string $operation='view'): true|\WP_Error
     {
-        if($resource!=='popups' || !in_array($operation,['view','create','edit','stop'],true))return self::error('FORBIDDEN',403);
+        if(!in_array($resource,['popups','schedules'],true) || !in_array($operation,['view','create','edit','stop'],true))return self::error('FORBIDDEN',403);
         $session=self::managementSession($resource);if($session instanceof \WP_Error)return$session;
         return self::policyAllows($resource,$operation==='stop'?'edit':$operation)?true:self::error('FORBIDDEN',403);
     }

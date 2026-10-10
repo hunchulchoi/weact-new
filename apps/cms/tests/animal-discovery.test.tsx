@@ -16,3 +16,5 @@ describe('independent management navigation',()=>{
  it('shows authorized management beside the existing content workspace',async()=>{h.cms.mockResolvedValue({});h.workspace.mockResolvedValue({actor:{label:'운영자'},resources:[]});render(await AdminPage());expect(screen.getByRole('link',{name:'개체관리'})).toBeTruthy();expect(screen.getByText('콘텐츠 작업 화면')).toBeTruthy();});
  it('does not probe domain authentication for anonymous entry',async()=>{h.headers.mockResolvedValue(new Headers());render(await AdminPage());expect(h.animal).not.toHaveBeenCalled();expect(screen.queryByRole('link',{name:'개체관리'})).toBeNull();});
 });
+
+vi.mock('../src/server/schedule-source',()=>({ScheduleSource:class{authenticate=()=>Promise.reject(new Error('Unavailable'));}}));
