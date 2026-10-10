@@ -9,7 +9,7 @@ $source = new Weact\NativePdoContentsSearchSource($existingPdo, 'weactnew_');
 $batch = $source->batch($afterDomainId, $limit, $asOfUtc);
 ```
 
-final class의 공개 메서드는 생성자와 `batch(int $after = 0, int $limit = 100, ?DateTimeImmutable $asOf = null)`뿐입니다. 내부의 private `NativeContentsSearchSource`와 private reader closure가 SQL을 생성하고 실행합니다. 임의 SQL이나 reader callback을 공개 인자로 받지 않습니다. prefix는 기존 소스의 안전한 식별자 검증을 먼저 통과해야 합니다.
+final class의 공개 메서드는 생성자와 `batch(int $after = 0, int $limit = 100, ?DateTimeImmutable $asOf = null)`, `current(array $publicIds, ?DateTimeImmutable $asOf = null)`입니다. `current`는 소문자 공개 UUID 1~100개만 받아 기존 공개 조회와 원문 재조회 검증을 수행하고 요청 순서로 반환합니다. 내부의 private `NativeContentsSearchSource`와 private reader closure가 SQL을 생성하고 실행합니다. 임의 SQL이나 reader callback을 공개 인자로 받지 않습니다. prefix는 기존 소스의 안전한 식별자 검증을 먼저 통과해야 합니다.
 
 기존 `PdoContentsSearchReader`의 독립 SQL grammar를 넓히거나 우회용 공개 실행 메서드를 추가하지 않았습니다. native 소스의 MariaDB window/JSON 집계 SQL을 별도 private transport로 실행합니다. SQL·문서·cursor·메타데이터·현재 공개 조건의 계약은 기존 CP182 그대로입니다.
 
@@ -17,7 +17,7 @@ final class의 공개 메서드는 생성자와 `batch(int $after = 0, int $limi
 
 기존 연결은 `mysql` driver여야 합니다. exception 모드, native prepare, unbuffered query를 설정하고 readback을 확인합니다. pdo_mysql의 비활성 bool이 정수0으로 보고되는 경우만 함께 허용하며 문자열0, float0, null 또는 활성값은 거절합니다.
 
-모든 named parameter를 `bindValue`로 바인딩합니다. 실제 정수는 `PDO::PARAM_INT`, 문자열은 `PDO::PARAM_STR`이며 `execute()`에 별도 문자열 배열을 넘겨 타입을 약화하지 않습니다. 생성된 placeholder와 정확한 parameter 이름이 일치하고 중복 placeholder가 없는지 검사합니다. 기존 source 내부에서만 만드는 SELECT, SQL 최대64KiB, parameter 최대128개, 문자열 최대4096bytes·유효 UTF8·controls 거절과 안전 정수 범위를 확인합니다.
+모든 named parameter를 `bindValue`로 바인딩합니다. 실제 정수는 `PDO::PARAM_INT`, 문자열은 `PDO::PARAM_STR`이며 `execute()`에 별도 문자열 배열을 넘겨 타입을 약화하지 않습니다. 생성된 placeholder와 정확한 parameter 이름이 일치하고 중복 placeholder가 없는지 검사합니다. 기존 source 내부에서만 만드는 SELECT, SQL 최대64KiB, parameter 최대211개(현재 UUID 100개 조회의 일반/BINARY 각 바인딩 200개 + 고정 11개), 문자열 최대4096bytes·유효 UTF8·controls 거절과 안전 정수 범위를 확인합니다.
 
 `FETCH_ASSOC`로 한 행씩 읽고 요청 limit 및 절대 최대100행을 확인합니다. 행의 key는 문자열, 값은 문자열·정수·null만 허용합니다. 각 행의 JSON 직렬화 크기를 누적하여 조회 phase당 최대8MiB로 제한합니다. Unicode 이스케이프 확장도 계산하며 잘못된 UTF8나 JSON 실패, 초과 자료는 거절합니다. 기존 소스의 SQL CASE/window 전송 한도와 정확한33필드·메타데이터 검증도 계속 적용됩니다. unbuffered reader 자체가 한 행을 가져오기 전에 그 행을 선점해서 제한할 수 있는 것은 아니므로, 최초 전송 제한은 source가 생성하는 bounded SQL에 의존합니다.
 

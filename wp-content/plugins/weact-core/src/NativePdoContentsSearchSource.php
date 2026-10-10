@@ -39,7 +39,7 @@ final class NativePdoContentsSearchSource
     {
         $statement=null;$rows=[];$failed=false;$closed=true;$size=0;
         try{
-            if(strlen($sql)>65536||!str_starts_with($sql,'SELECT ')||count($params)>128
+            if(strlen($sql)>65536||!str_starts_with($sql,'SELECT ')||count($params)>211
                 ||!is_int($params['limit']??null)||$params['limit']<1||$params['limit']>100)throw new \RuntimeException();
             preg_match_all('/:([a-zA-Z_][a-zA-Z0-9_]*)/',$sql,$matches);
             $names=$matches[1];$keys=array_keys($params);sort($names);sort($keys);
@@ -76,4 +76,9 @@ final class NativePdoContentsSearchSource
     {
         return $this->source->batch($after,$limit,$asOf);
     }
+    public function current(array $publicIds,?\DateTimeImmutable $asOf=null):array
+    {
+        return $this->source->current($publicIds,$asOf);
+    }
+
 }

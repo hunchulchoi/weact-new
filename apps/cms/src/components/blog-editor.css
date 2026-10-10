@@ -128,3 +128,5 @@
 .be-inline-link-form button:disabled{opacity:.45;cursor:default}.be-inline-link-form :focus-visible{outline:2px solid #146d63;outline-offset:3px}
 .be-inline-link-form [role=alert]{margin:0;color:#8a2525;font-size:.9rem;overflow-wrap:anywhere}
 @media(max-width:500px){.be-inline-link-form{margin:.5rem;padding:.75rem}.be-inline-link-form div>*{flex:1 1 auto}}
+
+.be-history-controls{display:inline-flex;flex-shrink:0;gap:6px;align-items:center}

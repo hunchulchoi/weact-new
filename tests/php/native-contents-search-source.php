@@ -21,6 +21,9 @@ $x=$r;$x['native_body']=str_repeat('x',262144-strlen($d['title'].$d['summary']))
 foreach(['bad;DROP_','../','',str_repeat('a',50)]as$prefix)denied(fn()=>new S($prefix,fn()=>[]),DomainException::class);foreach([0,101,-1]as$limit)denied(fn()=>source([])->batch(0,$limit,$now),DomainException::class);denied(fn()=>source([])->batch(-1,1,$now),DomainException::class);
 foreach([null,false,'bad',[null],[$r,$r]]as$value){$s=new S('weactnew_',fn()=>$value);denied(fn()=>$s->batch(0,1,$now));}$s=new S('weactnew_',static function(){throw new RuntimeException('PRIVATE SQL ERROR');});try{$s->batch(0,2,$now);}catch(RuntimeException$e){ok($e->getMessage()==='Search source unavailable');}
 
+// Keep the existing c.id cursor and bounded window as the leading join.
+// Native-first sorting evaluated the owner/metadata subqueries before LIMIT.
+foreach($calls as[$sql,$params])ok(str_contains($sql,'SELECT STRAIGHT_JOIN c.id'));
 // Ordered domain cursor is transport state, not public/native owner identity.
 $x=row(2,metadata(['_weact_public_id'=>'22345678-1234-4234-8234-123456789abc','_weact_source_url'=>'https://weactkorea.org/base/board/act_read.php?com_board_basic=read_form&com_board_idx=1&com_board_id=16','_weact_source_published_at'=>'2021-01-01 00:00:00']));$x['public_id']='22345678-1234-4234-8234-123456789abc';$x['native_id']='13';
 $batch=source([$r,$x])->batch(0,2,$now);ok($batch['nextCursor']===2);ok(array_column($batch['documents'],'publicId')===[$r['public_id'],$x['public_id']]);ok($batch['documents'][0]['sourceIdentity']['idx']===70&&$batch['documents'][1]['sourceIdentity']['idx']===1);ok($batch['documents'][0]['publishedAt']===null&&$batch['documents'][1]['publishedAt']==='2021-01-01T00:00:00Z');
@@ -39,4 +42,20 @@ $bad=$r;$bad['metadata_json']=str_repeat('x',8388609);denied(fn()=>source([$bad]
 ok(source([])->batch(0,2,$now)===['documents'=>[],'nextCursor'=>null]);ok(!defined('ABSPATH')&&!class_exists('WP_Post')&&!function_exists('get_post'));
 // Indexed narrowing preserves exact byte identity while avoiding full metadata scans.
 foreach($calls as[$sql,$params]){foreach(['identity_count','owner_identity','identity']as$alias)ok(str_contains($sql,"$alias.meta_key='_weact_public_id' AND BINARY $alias.meta_key='_weact_public_id'"));}
+// CP199: controlled public UUID lookup, requested order distinct from batch order.
+$lookupCalls=[];$lookup=source([$r,$x],null,$lookupCalls)->current([$x['public_id'],$r['public_id']],$now);
+ok(array_column($lookup,'publicId')===[$x['public_id'],$r['public_id']]);ok($lookup[1]===$d);ok(count($lookupCalls)===2);
+foreach($lookupCalls as[$sql,$params]){ok(str_contains($sql,'ORDER BY c.id ASC'));preg_match_all('/:([a-zA-Z][a-zA-Z0-9]*)/',$sql,$m);$names=$m[1];$keys=array_keys($params);sort($names);sort($keys);ok($names===$keys&&count($names)===count(array_unique($names)));ok($params['limit']===2);}
+ok(str_contains($lookupCalls[0][0],'c.public_id IN (:publicId0,:publicId1) AND BINARY c.public_id IN (:exactPublicId0,:exactPublicId1)'));ok($lookupCalls[0][1]['publicId0']===$x['public_id']&&$lookupCalls[0][1]['exactPublicId0']===$x['public_id']);ok(!str_contains($lookupCalls[0][0],$x['public_id']));
+$missing='32345678-1234-4234-8234-123456789abc';$lookupCalls=[];ok(source([$r],null,$lookupCalls)->current([$missing,$r['public_id']],$now)===[$d]);ok(count($lookupCalls)===2&&$lookupCalls[1][1]['limit']===1);
+$lookupCalls=[];ok(source([],null,$lookupCalls)->current([$missing],$now)===[]&&count($lookupCalls)===1);
+foreach([[],[$r['public_id'],$r['public_id']],['UPPERCASE'],[strtoupper($r['public_id'])],[null],[1],['../'],[':publicId0'],array_fill(0,101,$r['public_id']),[1=>$r['public_id']]]as$ids){$lookupCalls=[];$s=source([],null,$lookupCalls);denied(fn()=>$s->current($ids,$now),DomainException::class);ok($lookupCalls===[]);}
+foreach(['publication_status'=>'hidden','deleted_at'=>'2026-10-09 00:00:00','native_status'=>'private','native_password'=>'secret','native_date'=>'2999-01-01 00:00:00']as$key=>$value){$hidden=$r;$hidden[$key]=$value;$lookupCalls=[];ok(source([$hidden],null,$lookupCalls)->current([$r['public_id']],$now)===[]&&count($lookupCalls)===1);}
+foreach(['native_body'=>'changed','native_status'=>'private','metadata_json'=>json_encode(metadata(['_weact_source_url'=>''])),'projection_version'=>'4','domain_body_sha'=>str_repeat('d',64),'owner_count'=>'2']as$key=>$value){$changed=$r;$changed[$key]=$value;denied(fn()=>source([$r],[$changed])->current([$r['public_id']],$now));}
+denied(fn()=>source([$r],[])->current([$r['public_id']],$now));denied(fn()=>source([$r,$r])->current([$r['public_id']],$now));$bad=$r;$bad['owner_count']='2';denied(fn()=>source([$bad])->current([$r['public_id']],$now));
+denied(fn()=>source([$r])->current([$missing],$now));denied(fn()=>source([$x,$r])->current([$x['public_id'],$r['public_id']],$now));
+foreach(['row_oversized'=>'1','batch_oversized'=>'1','metadata_count'=>'1001','metadata_json'=>str_repeat('x',8388609)]as$key=>$value){$bad=$r;$bad[$key]=$value;denied(fn()=>source([$bad])->current([$r['public_id']],$now));}
+$hundred=[];for($i=1;$i<=100;$i++){$uuid='12345678-1234-4234-8234-'.str_pad((string)$i,12,'0',STR_PAD_LEFT);$item=row($i,metadata(['_weact_public_id'=>$uuid]));$item['public_id']=$uuid;$item['native_id']=(string)($i+100);$hundred[]=$item;}
+$overIds=array_merge(array_column($hundred,'public_id'),[$missing]);$lookupCalls=[];$limited=source([],null,$lookupCalls);denied(fn()=>$limited->current($overIds,$now),DomainException::class);ok($lookupCalls===[]);
+$ids=array_reverse(array_column($hundred,'public_id'));$lookupCalls=[];$actual=source($hundred,null,$lookupCalls)->current($ids,$now);ok(array_column($actual,'publicId')===$ids);ok(count($lookupCalls[0][1])===211&&count($lookupCalls[1][1])===111);ok($lookupCalls[1][1]['owner99']===100);
 echo "native contents search source assertions passed: $checks\n";

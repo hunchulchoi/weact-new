@@ -37,7 +37,7 @@ final class NativeContentsSearchSource
      * Metadata byte/count maxima are measured before JSON aggregation. */
     private function sql(string $selection): string {
         $p=$this->prefix;$c=$p.'weact_contents';$posts=$p.'posts';$meta=$p.'postmeta';$categories=$p.'weact_content_categories';
-        $inner="SELECT c.id,c.public_id,c.version projection_version,c.kind,c.publication_status,c.deleted_at,c.author_ref,c.source_published_at,c.created_at,c.updated_at,category.code category_code,"
+        $inner="SELECT STRAIGHT_JOIN c.id,c.public_id,c.version projection_version,c.kind,c.publication_status,c.deleted_at,c.author_ref,c.source_published_at,c.created_at,c.updated_at,category.code category_code,"
             ."CASE WHEN OCTET_LENGTH(COALESCE(c.title,''))<=1200 THEN SHA2(CONCAT(IF(c.title IS NULL,'N','S'),COALESCE(c.title,'')),256) ELSE NULL END domain_title_sha,CASE WHEN OCTET_LENGTH(COALESCE(c.summary,''))<=65536 THEN SHA2(CONCAT(IF(c.summary IS NULL,'N','S'),COALESCE(c.summary,'')),256) ELSE NULL END domain_summary_sha,CASE WHEN OCTET_LENGTH(COALESCE(c.body_html,''))<=1048576 THEN SHA2(CONCAT(IF(c.body_html IS NULL,'N','S'),COALESCE(c.body_html,'')),256) ELSE NULL END domain_body_sha,"
             ."p.ID native_id,p.post_type native_type,p.post_status native_status,p.post_password native_password,p.post_author native_author,p.post_date_gmt native_date,p.post_modified_gmt native_modified,p.post_name native_slug,p.post_title native_title,p.post_excerpt native_excerpt,p.post_content native_body,"
             ."(SELECT COUNT(*) FROM $meta identity_count WHERE identity_count.post_id=p.ID AND identity_count.meta_key='_weact_public_id' AND BINARY identity_count.meta_key='_weact_public_id') identity_count,"
@@ -110,6 +110,11 @@ final class NativeContentsSearchSource
             'snapshotDigest'=>hash('sha256',json_encode($row,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES))];
         $doc['digest']=hash('sha256',json_encode($doc,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));return$doc;
     }
+    private function verify(array $eligible,array $params,\DateTimeImmutable $asOf): void {
+        if(!$eligible)return;$names=[];$bound=[];foreach(array_keys($eligible)as$i=>$id){$names[]=':owner'.$i;$bound['owner'.$i]=$id;}
+        $fresh=$this->read($this->sql('c.id IN ('.implode(',',$names).')'),$params+$bound+['limit'=>count($eligible)],count($eligible));if(count($fresh)!==count($eligible))self::fail('Search source changed');$last=0;
+        foreach($fresh as$row){$id=self::integer($row['id']);if($id<=$last||!isset($eligible[$id])||$row!==$eligible[$id][0]||!self::visible($row,self::metadata($row),$asOf))self::fail('Search source changed');$last=$id;}
+    }
     public function batch(int $after=0,int $limit=100,?\DateTimeImmutable $asOf=null): array {
         if($after<0||$after>9007199254740991||$limit<1||$limit>100)throw new \DomainException('Invalid native source batch');
         $asOf??=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));$date=$asOf->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
@@ -117,11 +122,22 @@ final class NativeContentsSearchSource
         $rows=$this->read($this->sql('c.id>:after'),$params+['after'=>$after,'limit'=>$limit],$limit);$last=$after;$eligible=[];$uuids=[];
         foreach($rows as$row){$id=self::integer($row['id']);if($id<=$last)self::fail();$last=$id;$map=self::metadata($row);if(!self::visible($row,$map,$asOf))continue;
             $doc=self::document($row,$map);if(isset($uuids[$doc['publicId']]))self::fail();$uuids[$doc['publicId']]=true;$eligible[$id]=[$row,$doc];}
-        if($eligible){$names=[];$bound=[];foreach(array_keys($eligible)as$i=>$id){$names[]=':owner'.$i;$bound['owner'.$i]=$id;}
-            $fresh=$this->read($this->sql('c.id IN ('.implode(',',$names).')'),$params+$bound+['limit'=>count($eligible)],count($eligible));if(count($fresh)!==count($eligible))self::fail('Search source changed');$last=0;
-            foreach($fresh as$row){$id=self::integer($row['id']);if($id<=$last||!isset($eligible[$id])||$row!==$eligible[$id][0]||!self::visible($row,self::metadata($row),$asOf))self::fail('Search source changed');$last=$id;}
-        }
+        $this->verify($eligible,$params,$asOf);
         $cursor=count($rows)===$limit?self::integer($rows[array_key_last($rows)]['id']):null;
         return['documents'=>array_values(array_map(static fn($entry)=>$entry[1],$eligible)),'nextCursor'=>$cursor];
+    }
+    /** Controlled public UUID lookup, preserving candidate order without changing
+     * domain cursor order or exposing a raw SQL/native-owner execution API. */
+    public function current(array $publicIds,?\DateTimeImmutable $asOf=null): array {
+        if(!array_is_list($publicIds)||count($publicIds)<1||count($publicIds)>100)throw new \DomainException('Invalid native source lookup');$requested=[];
+        foreach($publicIds as$uuid){if(!is_string($uuid)||!preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D',$uuid)||isset($requested[$uuid]))throw new \DomainException('Invalid native source lookup');$requested[$uuid]=true;}
+        $asOf??=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));$date=$asOf->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s.u');
+        $params=['published'=>'published','story'=>'story','notice'=>'notice','report'=>'report','wpPrefix'=>'wp:','domainAsOf'=>$date,'nativeType'=>'weact_story','nativeStatus'=>'publish','emptyPassword'=>'','nativeAsOf'=>$date];
+        $ordinary=[];$exact=[];$bound=[];foreach($publicIds as$i=>$uuid){$ordinary[]=':publicId'.$i;$exact[]=':exactPublicId'.$i;$bound['publicId'.$i]=$uuid;$bound['exactPublicId'.$i]=$uuid;}
+        $selection='c.public_id IN ('.implode(',',$ordinary).') AND BINARY c.public_id IN ('.implode(',',$exact).')';
+        $rows=$this->read($this->sql($selection),$params+$bound+['limit'=>count($publicIds)],count($publicIds));$last=0;$eligible=[];$documents=[];
+        foreach($rows as$row){$id=self::integer($row['id']);if($id<=$last||!is_string($row['public_id'])||!isset($requested[$row['public_id']]))self::fail();$last=$id;
+            $map=self::metadata($row);if(!self::visible($row,$map,$asOf))continue;$doc=self::document($row,$map);if(isset($documents[$doc['publicId']]))self::fail();$documents[$doc['publicId']]=$doc;$eligible[$id]=[$row,$doc];}
+        $this->verify($eligible,$params,$asOf);$result=[];foreach($publicIds as$uuid)if(isset($documents[$uuid]))$result[]=$documents[$uuid];return$result;
     }
 }

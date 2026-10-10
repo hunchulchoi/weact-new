@@ -27,6 +27,7 @@ import { editorErrorMessage } from '@/lib/editor/request-error';
 import { normalizeCmsMediaUrl } from '@/lib/media-url';
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import {ContentPreview} from './ContentPreview';
+import {EditorHistoryControls,resetEditorHistory} from './EditorHistoryControls';
 import './blog-editor.css';
 
 type BusyKind = 'draft' | 'save' | 'publish' | 'unpublish' | 'preview' | 'upload' | null;
@@ -86,9 +87,9 @@ function SelectedLinkCardTitle({title,url,disabled,onEdit,onTouch,onComposition}
 export function BlogEditor(props: BlogEditorProps) {
   const { initialDocument, onSave, onPreview, onUpload, media } = props;
   const [document, setDocument] = useState(initialDocument);
-  const lastSource=useRef(initialDocument);
+  const lastSource=useRef(initialDocument),lastHistoryScope=useRef(props.previewScopeToken);
   const [title, setTitle] = useState(initialDocument.title);
-  const [category] = useState<StoryCategory | null>(initialDocument.category);
+  const [category,setCategory] = useState<StoryCategory | null>(initialDocument.category);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<BusyKind>(null);
   const [error, setError] = useState('');
@@ -171,18 +172,26 @@ export function BlogEditor(props: BlogEditorProps) {
   },[editor,initialDocument,document.version,editable,busy,composing]);
 
   useEffect(()=>{
-    const previous=lastSource.current;
-    if(previous===initialDocument)return;
-    // Refresh authority separately from local input; a save response may arrive after more typing.
-    setDocument(initialDocument);
-    const wasEditable=previous.operations.view && previous.operations.edit && previous.compatibility.editable;
+    const previous=lastSource.current,scopeChanged=!Object.is(lastHistoryScope.current,props.previewScopeToken);
+    if(previous===initialDocument && !scopeChanged)return;
+    // Acknowledgments for this owner refresh authority without replacing unsaved input/history.
+    const ownerChanged=previous.id!==initialDocument.id || previous.resource!==initialDocument.resource || previous.source!==initialDocument.source;
+    const authorityChanged=previous.operations.view!==initialDocument.operations.view || previous.operations.edit!==initialDocument.operations.edit || previous.compatibility.editable!==initialDocument.compatibility.editable;
     const nowEditable=initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable;
-    if(!wasEditable && nowEditable){
+    if(ownerChanged || authorityChanged || scopeChanged){
       if(!editor)return;
-      editor.commands.setContent(initialDocument.html,{emitUpdate:false});
+      metadataAbortRef.current();discardInlineLink();setComposing(false);
+      setLinkCardForm(false);setLinkCardUrl('');setLinkCardTitle('');setLinkCardError('');setLinkCardMetadata(null);setLinkCardThumbnail(null);
+      formCurrent.current={open:false,url:'',title:'',titleSerial:0};linkCardSubmitted.current=false;
+      setSelectedPhoto(null);setSelectedLinkCard(null);setTableContext(null);
+      editor.commands.setContent(nowEditable?initialDocument.html:'',{emitUpdate:false});
+      resetEditorHistory(editor);
+      setTitle(initialDocument.title);setCategory(initialDocument.category);setFeatured(initialDocument.featuredPhoto??null);featuredChanged.current=false;
+      inserted.current.clear();featuredTokens.current.clear();galleryTokens.current.clear();
+      setDirty(false);setError('');setNotice('');changeRef.current++;
     }
-    lastSource.current=initialDocument;
-  },[initialDocument,editor]);
+    setDocument(initialDocument);lastSource.current=initialDocument;lastHistoryScope.current=props.previewScopeToken;
+  },[initialDocument,editor,props.previewScopeToken,discardInlineLink,setComposing]);
 
   useEffect(()=>{
     const current=inlineLinkRef.current;
@@ -711,6 +720,8 @@ export function BlogEditor(props: BlogEditorProps) {
 
       <div className="be-sticky">
       <div className="be-toolbar be-toolbar--actions" role="toolbar" aria-label="서식 도구">
+        <EditorHistoryControls editor={editor} disabled={composing || busy!==null || lastSource.current.id!==initialDocument.id || lastSource.current.resource!==initialDocument.resource || lastSource.current.source!==initialDocument.source || document.id!==initialDocument.id || document.resource!==initialDocument.resource || document.source!==initialDocument.source || !initialDocument.operations.view || !initialDocument.operations.edit || !initialDocument.compatibility.editable || !Object.is(lastHistoryScope.current,props.previewScopeToken)} canAct={()=>canEditInlineLink() && lastSource.current.id===initialDocument.id && lastSource.current.resource===initialDocument.resource && lastSource.current.source===initialDocument.source && document.id===initialDocument.id && document.resource===initialDocument.resource && document.source===initialDocument.source && Object.is(lastHistoryScope.current,props.previewScopeToken)}/>
+
         <button type="button" disabled={!editor} aria-pressed={editor?.isActive('bold')} onClick={() => editor?.chain().focus().toggleBold().run()}>굵게</button>
         <button type="button" disabled={!editor} aria-pressed={editor?.isActive('italic')} onClick={() => editor?.chain().focus().toggleItalic().run()}>기울임</button>
         <select
