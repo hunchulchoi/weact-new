@@ -121,6 +121,7 @@ final class CmsBridge
     /** Shared policy predicate. Management menus never enter the content catalog. */
     private static function policyAllows(string $resource,string $operation): bool
     {
+        if($operation==='view' && class_exists(CmsDemoScope::class) && !CmsDemoScope::allowsResource($resource))return false;
         $user=get_userdata(get_current_user_id());if(!$user instanceof \WP_User)return false;
         $raw=get_user_meta($user->ID,'_weact_client_permissions',true);
         if(in_array('weact_client',(array)$user->roles,true) || $raw!=='')
@@ -187,7 +188,8 @@ final class CmsBridge
         $id=get_current_user_id();$user=get_userdata($id);
         return ['actor'=>$id,'roles'=>$user instanceof \WP_User?(array)$user->roles:[],
             'caps'=>$user instanceof \WP_User?(array)($user->allcaps??[]):[],
-            'policy'=>get_user_meta($id,'_weact_client_permissions',true)];
+            'policy'=>get_user_meta($id,'_weact_client_permissions',true),
+            'demoScope'=>class_exists(CmsDemoScope::class)?CmsDemoScope::authority():null];
     }
     private static function workspaceResources(): array
     {
@@ -217,6 +219,7 @@ final class CmsBridge
     private static function readable(\WP_Post $p,string $resource): bool
     {
         return in_array($p->post_status,self::STATUSES,true) && self::resource($p)===$resource && self::allowed($resource)
+            && (!class_exists(CmsDemoScope::class) || CmsDemoScope::allowsPost($p,$resource))
             && (in_array('weact_client',(array)get_userdata(get_current_user_id())->roles,true)
                 || user_can(get_userdata(get_current_user_id()),'read_post',$p->ID));
     }
@@ -292,6 +295,7 @@ final class CmsBridge
         if(array_diff(array_keys($query),['resource','id']))return self::error('INVALID_REQUEST',400);
         $resource=$query['resource']??null;$id=filter_var($query['id']??null,FILTER_VALIDATE_INT);
         if(!is_string($resource) || $id===false || $id<1)return self::error('INVALID_REQUEST',400);
+        $scoped=class_exists(CmsDemoScope::class);$authority=$scoped?self::readAuthority():null;
         $post=self::postFor($resource,$id);if($post instanceof \WP_Error)return$post;
         $grant=class_exists(CmsRevision::class)?CmsRevision::authorize($post):null;$controlled=is_array($grant);$version=self::version($post);
         $rows=[];foreach(wp_get_post_revisions($id,['numberposts'=>20])as$revision){
@@ -302,6 +306,7 @@ final class CmsBridge
         // session and resource-view gate after the potentially slow revision read.
         $session=self::refreshSession();if($session instanceof \WP_Error)return $session;clean_post_cache($id);wp_cache_delete($id,'post_meta');
         $fresh=self::postFor($resource,$id,$controlled?'edit':'view');if($fresh instanceof \WP_Error)return $fresh;
+        if($scoped && self::readAuthority()!==$authority)return self::error('FORBIDDEN',403);
         if($controlled){
             $current=CmsRevision::authorize($fresh);if($current instanceof \WP_Error)return $current;
             if($current!==$grant || self::version($fresh)!==$version)return new \WP_Error('CONFLICT','다른 곳에서 수정된 글입니다.',['status'=>409]);
@@ -316,6 +321,7 @@ final class CmsBridge
         $resource=$query['resource']??null;$id=filter_var($query['id']??null,FILTER_VALIDATE_INT);
         if(!is_string($resource) || !self::allowed($resource))return self::error('FORBIDDEN',403);
         if($id===false || $id<1)return self::error('INVALID_REQUEST',400);
+        $scoped=class_exists(CmsDemoScope::class);$authority=$scoped?self::readAuthority():null;
         $p=get_post($id);if(!$p instanceof \WP_Post || !self::readable($p,$resource))return self::error('NOT_FOUND',404);
         $featured=null;
         if($p->post_status!=='trash' && class_exists(CmsMedia::class)){
@@ -337,9 +343,16 @@ final class CmsBridge
         // Editable bridge documents retain native block bytes; public responsive markup is display-only.
         if(class_exists(CmsMedia::class) && Cms::isPublicPost($p) && !(class_exists(CmsMutation::class) && CmsMutation::editable($p)))$html=CmsMedia::renderBody($html,$p->ID,false);
         $lifecycle=class_exists(CmsLifecycle::class)?CmsLifecycle::flags($p):['publish'=>false,'unpublish'=>false];
-        return self::summary($p)+['html'=>$html,'featuredPhoto'=>$featured,'lifecycle'=>$lifecycle,
+        $result=self::summary($p)+['html'=>$html,'featuredPhoto'=>$featured,'lifecycle'=>$lifecycle,
             'trash'=>class_exists(CmsTrash::class)?CmsTrash::flags($p):['trash'=>false,'untrash'=>false],
             'visibility'=>class_exists(CmsVisibility::class)?CmsVisibility::flags($p):['private'=>false,'draft'=>false,'schedule'=>false,'cancelSchedule'=>false],
             'scheduledAt'=>class_exists(CmsVisibility::class)?CmsVisibility::scheduledAt($p):null];
+        if($scoped){
+            $session=self::refreshSession();if($session instanceof \WP_Error)return $session;
+            clean_post_cache($id);wp_cache_delete($id,'post_meta');
+            $fresh=self::postFor($resource,$id);if($fresh instanceof \WP_Error)return $fresh;
+            if(self::readAuthority()!==$authority)return self::error('FORBIDDEN',403);
+        }
+        return $result;
     }
 }
