@@ -13,12 +13,115 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from tests.next_cms_http_helpers import encode_cookie, private_headers, safe_json
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MARKER = 'WEACT_NEXT_CMS_REVISIONS_JSON='
 BASE = os.environ.get('WEACT_NEXT_CMS_REVISIONS_TEST_URL')
 WP_BASE = os.environ.get('WEACT_NEXT_CMS_REVISIONS_WP_URL', 'http://localhost:18080')
-ENABLED = bool(BASE and os.environ.get('WEACT_STAGE_TEST_ALLOW') == '1' and os.environ.get('WEACT_NEXT_CMS_REVISIONS_TEST_ALLOW') == '1')
+ENABLED = bool(BASE and os.environ.get('WEACT_STAGE_TEST_ALLOW') == '1'
+               and os.environ.get('WEACT_NEXT_CMS_REVISIONS_TEST_ALLOW') == '1'
+               and os.environ.get('WEACT_NEXT_CMS_HTTP_TEST_ALLOW') == '1')
+
+
+def _revision_uuid(value):
+    parsed = uuid.UUID(value)
+    if parsed.version != 4 or str(parsed) != value:
+        raise ValueError()
+    return value
+
+
+def _revision_inspect(kind, name):
+    args = ['docker', 'network', 'inspect', name] if kind == 'network' else ['docker', 'inspect', '--type', 'container', name]
+    raw = subprocess.check_output(args, stderr=subprocess.DEVNULL, timeout=20)
+    rows = json.loads(raw)
+    if not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict):
+        raise ValueError()
+    return rows[0]
+
+
+def assert_owned_http_stack(base, run, inspector=None):
+    """Fail before any fixture setup unless exact root-owned CP77 HTTP stack."""
+    try:
+        if base != 'http://127.0.0.1:18082':
+            raise ValueError()
+        _revision_uuid(run)
+        inspect = inspector or _revision_inspect
+        names = {kind: 'weact-cp77-http-' + run + '-' + kind for kind in ('network', 'next', 'wordpress', 'nginx')}
+        required_labels = {'weact.fixture.owner': 'weact.next-cms.cp77.http-stack', 'weact.fixture.run': run}
+        network = inspect('network', names['network'])
+        if network.get('Name') != names['network'] or any(network.get('Labels', {}).get(key) != value for key, value in required_labels.items()):
+            raise ValueError()
+        gates = {
+            'next': {'WEACT_CMS_WRITE_SCOPE': 'fixture', 'WEACT_CMS_WRITE_ENABLED': '1', 'WEACT_CMS_PROTOTYPE_ENABLED': '0', 'WEACT_CMS_ALLOW_STAGE_HTTP': '1', 'WEACT_CMS_PUBLIC_ORIGIN': base, 'WEACT_API_BASE_URL': 'http://weact-new-nginx-1'},
+            'wordpress': {'WEACT_NEXT_CMS_WRITE_SCOPE': 'fixture', 'WEACT_NEXT_CMS_BRIDGE_ENABLED': '1', 'WEACT_WORKER_ENABLED': '0', 'WEACT_DATA_SCOPE': 'weact-new', 'WORDPRESS_TABLE_PREFIX': 'weactnew_', 'WP_ENVIRONMENT_TYPE': 'staging'},
+            'nginx': {},
+        }
+        for role in ('next', 'wordpress', 'nginx'):
+            row = inspect('container', names[role])
+            config = row.get('Config', {})
+            if row.get('Name') != '/' + names[role] or row.get('State', {}).get('Running') is not True or any(config.get('Labels', {}).get(key) != value for key, value in required_labels.items()):
+                raise ValueError()
+            env = {}
+            for pair in config.get('Env', []):
+                key, value = pair.split('=', 1)
+                if key in env:
+                    raise ValueError()
+                env[key] = value
+            if any(env.get(key) != value for key, value in gates[role].items()):
+                raise ValueError()
+            if role == 'wordpress' and env.get('WORDPRESS_DB_HOST', '').split(':')[0] != 'stage.devfor.link':
+                raise ValueError()
+            settings = row.get('NetworkSettings', {})
+            if set(settings.get('Networks', {})) != {names['network']}:
+                raise ValueError()
+            bindings = {key: value for key, value in settings.get('Ports', {}).items() if value}
+            if bindings != ({'3000/tcp': [{'HostIp': '127.0.0.1', 'HostPort': '18082'}]} if role == 'next' else {}):
+                raise ValueError()
+        return run
+    except Exception:
+        raise AssertionError('Owned revision HTTP stack rejected') from None
+
+
+def write_revision_http_proof(root, fixture_run, stack_run, *, metrics=None, residual=None, result='FAIL', cleanup_failed=False):
+    """Only allowlisted verdicts/counts/owned IDs; never serialize fixture payloads."""
+    try:
+        _revision_uuid(fixture_run); _revision_uuid(stack_run)
+        counts = {'browserViewports', 'nativeRestores', 'canonicalSaves', 'createdPosts', 'nativeRevisions', 'uploads', 'newS3Objects', 'lateCrossConnectionRollbacks', 'ownerRevocationFences'}
+        verdicts = {'historicalGalleryTableFeaturedRestored', 'publishedStateAndDatesPreserved', 'concurrentReplayNoExtraWrites', 'previewPhotosArePlaceholders', 'revisionTamperAndFencedMediaRefused', 'twoAccountHistoryPreviewFences'}
+        if result not in ('PASS', 'FAIL') or type(cleanup_failed) is not bool:
+            raise ValueError()
+        values = dict(metrics or {})
+        for key, value in values.items():
+            if key in counts:
+                if type(value) is not int or value < 0: raise ValueError()
+            elif key in verdicts:
+                if type(value) is not bool: raise ValueError()
+            else: raise ValueError()
+        if residual is not None:
+            if set(residual) != {'users', 'posts', 'media', 'projections', 'options', 's3Objects'} or any(type(value) is not int or value < 0 for value in residual.values()):
+                raise ValueError()
+        proof = {'checkpoint': 'cp79', 'fixtureRun': fixture_run, 'stackRun': stack_run, 'result': result, 'accounts': 2, 'actualBffHttp': True, 'passwordLoginFormVerified': False, 'customerWrites': 0, **values}
+        if residual is not None: proof['residual'] = residual
+        if cleanup_failed: proof['cleanupFailed'] = True
+        path = pathlib.Path(root) / 'artifacts' / 'next-cms-cp79-revisions-http-proof.json'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(proof, sort_keys=True, indent=2) + '\n')
+        return path
+    except Exception:
+        raise AssertionError('Owned revision HTTP proof rejected') from None
+
+
+def revision_response_guard(raw, cookies=()):
+    if not isinstance(raw, bytes) or len(raw) > 13 * 1024 * 1024:
+        raise AssertionError('Owned revision HTTP response exceeds limit')
+    for cookie in cookies:
+        if not isinstance(cookie, str) or '=' not in cookie:
+            raise AssertionError('Owned revision HTTP cookie rejected')
+        if cookie.encode() in raw or urllib.parse.unquote(cookie.split('=', 1)[1]).encode() in raw:
+            raise AssertionError('Owned revision HTTP credential disclosure')
+    if b'restNonce' in raw or b'_wpnonce' in raw:
+        raise AssertionError('Owned revision HTTP nonce disclosure')
 
 
 def synthetic_png():
@@ -31,9 +134,9 @@ def synthetic_png():
 def fixture_output(raw, run):
     try:
         lines = [line[len(MARKER):] for line in raw.splitlines() if line.startswith(MARKER)]
-        if len(lines) != 1 or str(uuid.UUID(run, version=4)) != run:
+        if len(lines) != 1 or _revision_uuid(run) != run:
             raise ValueError()
-        data = json.loads(lines[0])
+        data = safe_json(lines[0].encode('utf-8'))
         if not isinstance(data, dict) or data.get('run') != run:
             raise ValueError()
         return data
@@ -98,19 +201,21 @@ class NextCmsRevisionsStage(unittest.TestCase):
             raise AssertionError('Owned revision HTTP transport failed') from None
         with response:
             raw = response.read(13 * 1024 * 1024 + 1)
-            self.assertLessEqual(len(raw), 13 * 1024 * 1024)
+            revision_response_guard(raw, self.response_cookies())
             try:
-                body = json.loads(raw)
-                if not isinstance(body, dict):
-                    raise ValueError()
+                body = safe_json(raw)
             except Exception:
                 raise AssertionError('Owned revision HTTP JSON required') from None
             return response.status, response.headers, body
 
     def private(self, headers):
-        self.assertTrue({'private', 'no-store'} <= {x.strip().lower() for x in headers.get('Cache-Control', '').split(',')})
-        self.assertIn('cookie', ','.join(headers.get_all('Vary', [])).lower())
-        self.assertEqual(headers.get('X-Content-Type-Options'), 'nosniff')
+        private_headers(headers)
+
+    def response_cookies(self):
+        fixture = getattr(self, 'fixture', None)
+        if not fixture:
+            return ()
+        return tuple(encode_cookie(fixture['cookieName'], fixture[key]) for key in ('cookieValue', 'controlCookieValue'))
 
     def create_input(self, title, **changes):
         return {'resource': 'stories.rescue', 'title': self.fixture['titlePrefix'] + title, 'category': 'rescue', 'mutationId': str(uuid.uuid4()), **changes}
@@ -131,7 +236,7 @@ class NextCmsRevisionsStage(unittest.TestCase):
             raise AssertionError('Owned revision HTTP transport failed') from None
         with response:
             raw = response.read(13 * 1024 * 1024 + 1)
-            self.assertLessEqual(len(raw), 13 * 1024 * 1024)
+            revision_response_guard(raw, self.response_cookies())
             return response.status, response.headers, raw
 
     def detail(self):
@@ -211,13 +316,15 @@ class NextCmsRevisionsStage(unittest.TestCase):
         return inspected
 
     def test_historical_body_photo_featured_restore_and_owned_cleanup(self):
-        self.assertIn(BASE, ('http://localhost:18082', 'http://127.0.0.1:18082'))
+        stack_run = assert_owned_http_stack(BASE, os.environ.get('WEACT_NEXT_CMS_HTTP_RUN'))
         self.run = str(uuid.uuid4())
         proof = {}
+        complete = False
+        write_revision_http_proof(ROOT, self.run, stack_run)
         try:
             self.fixture = self.fixture_command('setup')
             self.assertFalse(self.fixture['nativeEditCap'] or self.fixture['nativeUploadCap'])
-            self.cookie = self.fixture['cookieName'] + '=' + urllib.parse.quote(self.fixture['cookieValue'], safe='')
+            self.cookie = encode_cookie(self.fixture['cookieName'], self.fixture['cookieValue'])
             status, _, doc = self.request('/api/cms/create', self.create_input('과거 본문 검증'))
             self.assertEqual(status, 200)
             self.doc_id = doc['id']
@@ -248,8 +355,25 @@ class NextCmsRevisionsStage(unittest.TestCase):
             payload = self.restore_input(doc, revision)
             before = self.inspect()['snapshotHash']
             self.assertEqual(self.request('/api/cms/restore', payload, anonymous=True)[0], 401)
-            control_cookie = self.fixture['cookieName'] + '=' + urllib.parse.quote(self.fixture['controlCookieValue'], safe='')
+            control_cookie = encode_cookie(self.fixture['cookieName'], self.fixture['controlCookieValue'])
             self.assertEqual(self.request('/api/cms/restore', payload, cookie=control_cookie)[0], 403)
+            preview_path = '/api/cms/revision?' + urllib.parse.urlencode({'resource': 'stories.rescue', 'id': doc['id'], 'revisionId': revision_id})
+            self.assertEqual(self.request(preview_path, anonymous=True)[0], 401)
+            self.assertEqual(self.request(preview_path, cookie=control_cookie)[0], 403)
+            history_path = '/api/cms/revisions?' + urllib.parse.urlencode({'resource': 'stories.rescue', 'id': doc['id']})
+            status, headers, control_history = self.request(history_path, cookie=control_cookie)
+            self.assertEqual(status, 200)
+            self.private(headers)
+            self.assertFalse(control_history['canRestore'])
+            self.assertEqual(self.inspect()['snapshotHash'], before)
+            for mode, expected in [('deny-edit', 403), ('disable', 401), ('revoke-token', 401)]:
+                try:
+                    self.fixture_command(mode)
+                    self.assertEqual(self.request('/api/cms/restore', payload)[0], expected)
+                    self.assertEqual(self.request(preview_path)[0], expected)
+                finally:
+                    self.fixture_command('restore')
+                self.assertEqual(self.inspect()['snapshotHash'], before)
             for mode in ('remove-restore', 'expire-restore', 'wrong-restore'):
                 try:
                     self.fixture_command(mode)
@@ -313,11 +437,20 @@ class NextCmsRevisionsStage(unittest.TestCase):
             proof = {'browserViewports': 2, 'nativeRestores': 4, 'canonicalSaves': 11, 'createdPosts': 2, 'nativeRevisions': 24,
                      'uploads': 2, 'newS3Objects': 10, 'lateCrossConnectionRollbacks': 3,
                      'historicalGalleryTableFeaturedRestored': True, 'publishedStateAndDatesPreserved': True,
-                     'concurrentReplayNoExtraWrites': True, 'previewPhotosArePlaceholders': True, 'revisionTamperAndFencedMediaRefused': True}
+                     'concurrentReplayNoExtraWrites': True, 'previewPhotosArePlaceholders': True, 'revisionTamperAndFencedMediaRefused': True,
+                     'twoAccountHistoryPreviewFences': True, 'ownerRevocationFences': 3}
+            complete = True
         finally:
-            result = self.fixture_command('cleanup')
-            self.assertEqual(result['residual'], dict(users=0, posts=0, media=0, projections=0, options=0, s3Objects=0))
-            print('WEACT_NEXT_CMS_REVISIONS_CLEANUP=' + json.dumps(result['residual'], sort_keys=True))
+            residual = None
+            try:
+                result = self.fixture_command('cleanup')
+                residual = result['residual']
+                self.assertTrue(residual == dict(users=0, posts=0, media=0, projections=0, options=0, s3Objects=0), 'Owned revision cleanup residual required')
+            except Exception:
+                write_revision_http_proof(ROOT, self.run, stack_run, metrics=proof, residual=residual, cleanup_failed=True)
+                raise AssertionError('Owned revision cleanup incomplete; preserve stack/state for recovery') from None
+            write_revision_http_proof(ROOT, self.run, stack_run, metrics=proof, residual=residual, result='PASS' if complete else 'FAIL')
+            print('WEACT_NEXT_CMS_REVISIONS_CLEANUP=' + json.dumps(residual, sort_keys=True))
         print('WEACT_NEXT_CMS_REVISIONS_PROOF=' + json.dumps(proof | {'residual': result['residual']}, sort_keys=True))
 
     def browser_restore(self, revision_id, historical_row):

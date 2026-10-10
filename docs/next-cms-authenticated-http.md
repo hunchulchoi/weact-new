@@ -73,6 +73,10 @@ stage HTTP 결과가 mid-read 회수 시점을 직접 주입한 증거는 아니
 ## 남은 범위
 
 실제 두 계정 BFF의 사진 업로드·저장 검증 공백은 이번에 확인했다. 고객 계정의 로그인
-폼/복구/패스키/관리자 위임, managed revision 내용 복원 HTTP, 실제 OG 썸네일 HTTP 업로드,
+폼/복구/패스키/관리자 위임, 실제 OG 썸네일 HTTP 업로드,
 고객 corpus 전수 왕복, 실제 OS IME, 공개 Next 및 단일 writer cutover는 남아 있다.
 Plane 정리·체크포인트 기록은 Devin에게 위임하며 이 증거만으로 broad issue를 Done 처리하지 않는다.
+
+CP77의 후속이던 managed revision 내용 복원 HTTP는 [CP79 검증](next-cms-revision-http.md)에서
+gallery/table/featured 및 draft/publish 범위로 통과했다. 고객 corpus 전체나 private/future 복원을
+완료했다는 의미는 아니다.

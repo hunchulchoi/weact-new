@@ -1,4 +1,4 @@
-# Next CMS 저장 경로 — CP56–77
+# Next CMS 저장 경로 — CP56–79
 
 기준: `feat/next-cms`, 2026-10-10. 관련 Plane: WK158999-53 / 54 / 57 / 58 / 62.
 
@@ -388,3 +388,9 @@ metadata-only 수정 이력의 조회 후 인증 누락을 고쳐 세션/view �
 목록 정렬 후와 메뉴 작업 권한 계산 후에도 온라인 세션·개인 정책을 재검사한다.
 두 계정의 실제 업로드·저장 회귀5 tests PASS와 fixture 잔여0, scoped census 일치를 확인했다.
 쓰기 gate는 disabled를 유지한다. [CP78 조회 철회 계약](next-cms-read-revocation.md)을 따른다.
+
+## CP79 managed 이력의 실제 HTTP 복원
+
+새 owner/control 계정으로 gallery·table·대표사진 이력 복원과 권한 철회, 동시 재시도를 검증했다.
+생성 뒤 정본 변경11(복원4 포함), 계정·파일 잔여0과 scoped census 일치를 확인했다.
+[CP79 HTTP 복원 계약](next-cms-revision-http.md)에 실제 BFF/fixture 경합/합성 입력의 범위를 기록했다.
