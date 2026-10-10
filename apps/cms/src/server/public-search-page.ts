@@ -21,7 +21,8 @@ export function parsePublicSearchPageQuery(value:Record<string,string|string[]|u
 export const loadPublicSearchPage=cache(async(q:string,page:number):Promise<PublicSearchPageResult>=>{
  let query:PublicSearchQuery;try{query=publicSearchQuery({q,page,mode:'results'});}catch{return {kind:'not-found'};}
  try{
-  const result=await new PublicSearchSource(loadConfig().sourceOrigin).search(query);
+  const config=loadConfig();
+  const result=await new PublicSearchSource(config.sourceOrigin,fetch,config.searchBackend).search(query);
   if(result.query!==query.q||result.mode!=='results'||result.page!==query.page)throw new Error('Invalid search receipt');
   result.items.forEach(item=>{item.titleSegments.forEach(Object.freeze);item.excerptSegments.forEach(Object.freeze);Object.freeze(item.titleSegments);Object.freeze(item.excerptSegments);Object.freeze(item);});Object.freeze(result.items);Object.freeze(result.terms);
   return {kind:'ready',page:Object.freeze(result)};

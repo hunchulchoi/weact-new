@@ -3,7 +3,7 @@ import 'server-only';
 export class ConfigError extends Error {
   constructor() { super('CMS 서버 설정을 확인해 주세요.'); this.name = 'ConfigError'; }
 }
-export type CmsConfig = { sourceOrigin: string; writesEnabled: boolean; prototypeEnabled: boolean; publicOrigin: string };
+export type CmsConfig = { sourceOrigin: string; writesEnabled: boolean; prototypeEnabled: boolean; publicOrigin: string; searchBackend?: 'wordpress' | 'native' };
 type Environment = Record<string, string | undefined>;
 function flag(value: string | undefined): boolean {
   if (value === undefined || value === '0') return false;
@@ -11,6 +11,8 @@ function flag(value: string | undefined): boolean {
   throw new ConfigError();
 }
 export function loadConfig(env: Environment = process.env): CmsConfig {
+  const searchBackend = env.WEACT_CMS_SEARCH_BACKEND;
+  if (searchBackend !== undefined && searchBackend !== 'wordpress' && searchBackend !== 'native') throw new ConfigError();
   const raw = env.WEACT_API_BASE_URL;
   if (!raw || raw.length > 300 || /[\\\u0000-\u0020\u007f]/.test(raw)) throw new ConfigError();
   let url: URL;
@@ -25,5 +27,5 @@ export function loadConfig(env: Environment = process.env): CmsConfig {
   const publicOrigin = env.WEACT_CMS_PUBLIC_ORIGIN ?? (loopback ? `http://${url.hostname}:18081` : 'https://weact-new.devfor.link');
   if (publicOrigin !== 'https://weact-new.devfor.link' && !((loopback || stage) && /^http:\/\/(?:localhost|127\.0\.0\.1):1808[12]$/.test(publicOrigin))) throw new ConfigError();
   if (writesEnabled && (env.WEACT_CMS_WRITE_SCOPE !== 'fixture' || !(loopback || stage) || publicOrigin === 'https://weact-new.devfor.link')) throw new ConfigError();
-  return { sourceOrigin: url.origin, publicOrigin, writesEnabled, prototypeEnabled: flag(env.WEACT_CMS_PROTOTYPE_ENABLED) };
+  return { sourceOrigin: url.origin, publicOrigin, writesEnabled, prototypeEnabled: flag(env.WEACT_CMS_PROTOTYPE_ENABLED), ...(searchBackend === undefined ? {} : {searchBackend}) };
 }

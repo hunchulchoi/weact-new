@@ -61,7 +61,7 @@ export function createPublicSearchHandler(deps:Dependencies={}){
    if(signal.aborted)throw unavailable();
    const canceled=new Promise<never>((_,reject)=>{abort=()=>reject(unavailable());signal.addEventListener('abort',abort,{once:true});timer=setTimeout(()=>controller.abort(),5000);});
    const operation=(async()=>{
-    const query=input(request),config=(deps.config??loadConfig)(),source=(deps.sourceFactory??(origin=>new PublicSearchSource(origin)))(config.sourceOrigin);
+    const query=input(request),config=(deps.config??loadConfig)(),source=(deps.sourceFactory??(origin=>new PublicSearchSource(origin,fetch,config.searchBackend)))(config.sourceOrigin);
     if(signal.aborted)throw unavailable();
     // The source has its own whole five-second stream deadline. This outer
     // guard also bounds custom/ignored-abort sources and discards late results.

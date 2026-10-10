@@ -20,7 +20,7 @@ import { validateLinkCardMetadata } from '@/lib/link-card-metadata';
 import type { CmsLinkCardAttrs } from '@/lib/editor/cms-link-card';
 import type { CmsMediaLibraryItem } from '@/contracts/media-library';
 import sanitizeHtml from 'sanitize-html';
-import type { BlogEditorProps, EditorSaveInput, StoryCategory } from '@/contracts/cms';
+import type { BlogEditorProps, EditorDocument, EditorSaveInput, StoryCategory } from '@/contracts/cms';
 import { buildExtensions } from '@/lib/editor/extensions';
 import { CATEGORIES, isStoryResource, statusLabel } from '@/lib/editor/document';
 import { editorErrorMessage } from '@/lib/editor/request-error';
@@ -33,7 +33,7 @@ import './blog-editor.css';
 type BusyKind = 'draft' | 'save' | 'publish' | 'unpublish' | 'preview' | 'upload' | null;
 type MetadataTarget={kind:'form';url:string;title:string;titleSerial:number}|{kind:'card';pos:number;node:ProseMirrorNode;url:string;title:string};
 type StoredLinkMetadata=NonNullable<ReturnType<typeof validateLinkCardMetadata>>;
-type MetadataDisplay={target:MetadataTarget;state:'loading'|'success'|'failure';message:string;proposedTitle?:string;proposedMetadata?:StoredLinkMetadata};
+type MetadataDisplay={target:MetadataTarget;state:'loading'|'success'|'failure'|'canceled';message:string;proposedTitle?:string;proposedMetadata?:StoredLinkMetadata};
 type ThumbnailDisplay={target:MetadataTarget;state:'loading'|'success'|'failure';message:string;proposed?:CmsPhotoAttrs};
 const metadataTimeLabel=(value:string)=>new Date(value).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',hour12:false});
 const TABLE_CONTROLS:Array<[CmsTableCommand,string]>=[
@@ -142,8 +142,9 @@ export function BlogEditor(props: BlogEditorProps) {
   const linkCardUrlRef=useRef<HTMLInputElement>(null);
   const linkCardSubmitted=useRef(false);
   const [metadataDisplay,setMetadataDisplay]=useState<MetadataDisplay|null>(null);
+  const metadataStatusRef=useRef<HTMLDivElement>(null);
   const metadataSequence=useRef(0),metadataMounted=useRef(false);
-  const metadataActive=useRef<{sequence:number;controller:AbortController;target:MetadataTarget}|null>(null);
+  const metadataActive=useRef<{sequence:number;controller:AbortController;target:MetadataTarget;source:EditorDocument;id:string;resource:string;version:string}|null>(null);
   const metadataPasteRef=useRef<(pos:number)=>void>(()=>{});
   const humanCardTitles=useRef(new WeakSet<ProseMirrorNode>());
   const automaticCardTitles=useRef(new WeakSet<ProseMirrorNode>());
@@ -303,13 +304,24 @@ export function BlogEditor(props: BlogEditorProps) {
 
   const canGetMetadata=()=>metadataMounted.current && !!editor && !editor.isDestroyed && editor.isEditable && metadataAuthority.current.editable && !!metadataAuthority.current.callback
     && !busyRef.current && !composingRef.current && !editor.view.composing && !editor.view.dom.closest('[inert]');
+  const stopMetadata=()=>{
+    const active=metadataActive.current,fresh=metadataAuthority.current;
+    if(!active || !editor || !canGetMetadata() || fresh.source!==active.source || fresh.document.id!==active.id || fresh.document.resource!==active.resource || fresh.document.version!==active.version)return;
+    const target=active.target;
+    if(target.kind==='form' ? !formCurrent.current.open || formCurrent.current.url!==target.url : editor.state.doc.nodeAt(target.pos)!==target.node)return;
+    // Explicit cancellation is local to this metadata request. Independent
+    // thumbnail work and already stored card/form metadata are preserved.
+    metadataSequence.current++;metadataActive.current=null;active.controller.abort();
+    setMetadataDisplay({target,state:'canceled',message:'링크 정보 조회를 취소했습니다. 주소와 제목은 그대로 유지됩니다.'});
+    metadataStatusRef.current?.focus();
+  };
   const getMetadata=async(target:MetadataTarget)=>{
     if(!editor || !canGetMetadata())return;
     const normalized=normalizeLinkCard(target.url,'링크');if(!normalized){setLinkCardError('공개 HTTPS 주소를 확인해 주세요.');return;}
     const same=metadataActive.current?.target;
     if(same && same.kind===target.kind && same.url===target.url && (same.kind==='form' || target.kind==='card' && same.node===target.node))return;
     cancelMetadata();const authority=metadataAuthority.current,controller=new AbortController(),sequence=++metadataSequence.current;
-    metadataActive.current={sequence,controller,target};setMetadataDisplay({target,state:'loading',message:'링크 정보를 가져오는 중…'});
+    metadataActive.current={sequence,controller,target,source:authority.source,id:authority.document.id,resource:authority.document.resource,version:authority.document.version};setMetadataDisplay({target,state:'loading',message:'링크 정보를 가져오는 중…'});
     const current=()=>{
       const fresh=metadataAuthority.current,active=metadataActive.current;
       return metadataMounted.current && active?.sequence===sequence && !controller.signal.aborted && canGetMetadata()
@@ -785,12 +797,13 @@ export function BlogEditor(props: BlogEditorProps) {
         {linkCardError && <p id="be-link-card-error" role="alert">{linkCardError}</p>}
         {linkCardMetadata?.fetchedAt && <aside className="be-link-metadata-preview" aria-label="조회한 링크 정보"><p>{linkCardMetadata.description??'제공된 설명이 없습니다.'}</p><small>정보 조회: {metadataTimeLabel(linkCardMetadata.fetchedAt)}</small></aside>}
         {linkCardThumbnail && <img className="be-thumbnail-preview" src={linkCardThumbnail.src} alt={linkCardThumbnail.alt}/>}
-        <div>{props.onLinkThumbnail && linkCardMetadata?.fetchedAt && <button type="button" disabled={composing || busy!==null || thumbnailDisplay?.state==='loading'} onClick={()=>void getThumbnail({kind:'form',url:formCurrent.current.url,title:formCurrent.current.title,titleSerial:formCurrent.current.titleSerial})}>{thumbnailDisplay?.state==='failure'?'썸네일 다시 가져오기':'썸네일 가져오기'}</button>}{props.onLinkMetadata && <button type="button" disabled={composing || busy!==null || !editor || metadataDisplay?.state==='loading' || !normalizeLinkCard(linkCardUrl,'링크')} onClick={getFormMetadata}>{metadataDisplay?.state==='failure'?'링크 정보 다시 가져오기':'링크 정보 가져오기'}</button>}<button type="submit" disabled={composing || busy!==null || !editor}>카드 넣기</button><button type="button" disabled={composing || busy!==null} onClick={()=>{cancelMetadata();setLinkCardForm(false);setLinkCardError('');}} aria-label="카드 삽입 취소">취소</button></div>
+        <div>{props.onLinkThumbnail && linkCardMetadata?.fetchedAt && <button type="button" disabled={composing || busy!==null || thumbnailDisplay?.state==='loading'} onClick={()=>void getThumbnail({kind:'form',url:formCurrent.current.url,title:formCurrent.current.title,titleSerial:formCurrent.current.titleSerial})}>{thumbnailDisplay?.state==='failure'?'썸네일 다시 가져오기':'썸네일 가져오기'}</button>}{props.onLinkMetadata && <button type="button" disabled={composing || busy!==null || !editor || metadataDisplay?.state==='loading' || !normalizeLinkCard(linkCardUrl,'링크')} onClick={getFormMetadata}>{metadataDisplay?.state==='failure' || metadataDisplay?.state==='canceled'?'링크 정보 다시 가져오기':'링크 정보 가져오기'}</button>}<button type="submit" disabled={composing || busy!==null || !editor}>카드 넣기</button><button type="button" disabled={composing || busy!==null} onClick={()=>{cancelMetadata();setLinkCardForm(false);setLinkCardError('');}} aria-label="카드 삽입 취소">취소</button></div>
       </form>}
 
-      {metadataDisplay && <div className="be-link-metadata-status" role="status" aria-live="polite" aria-busy={metadataDisplay.state==='loading'}>
+      {metadataDisplay && <div ref={metadataStatusRef} tabIndex={-1} className="be-link-metadata-status" role="status" aria-live="polite" aria-busy={metadataDisplay.state==='loading'}>
         {metadataDisplay.state==='loading' && <span className="be-link-metadata-spinner" aria-hidden="true"/>}<p>{metadataDisplay.message}</p>
-        {props.onLinkMetadata && metadataDisplay.state==='failure' && metadataDisplay.target.kind==='card' && !selectedLinkCard && <button type="button" disabled={composing || busy!==null} onClick={()=>{
+        {metadataDisplay.state==='loading' && <button type="button" disabled={composing || busy!==null || !editable} onClick={stopMetadata}>링크 조회 취소</button>}
+        {props.onLinkMetadata && (metadataDisplay.state==='failure' || metadataDisplay.state==='canceled') && metadataDisplay.target.kind==='card' && selectedLinkCard?.node!==metadataDisplay.target.node && <button type="button" disabled={composing || busy!==null} onClick={()=>{
           const target=metadataDisplay.target;
           if(!editor || target.kind!=='card')return;
           const positions:number[]=[];editor.state.doc.forEach((node,pos)=>{if(node===target.node)positions.push(pos);});
@@ -822,7 +835,7 @@ export function BlogEditor(props: BlogEditorProps) {
             && metadataAuthority.current.document.resource===document.resource && metadataAuthority.current.document.version===document.version}
           onRequest={props.onLinkMetadata} onComposition={setComposing} onUpdated={node=>{cancelMetadata();humanCardTitles.current.add(node);}}/>}
         {linkCardError && <p role="alert">{linkCardError}</p>}
-        <div>{props.onLinkMetadata && <button type="button" disabled={composing || busy!==null || metadataDisplay?.state==='loading'} onClick={getSelectedMetadata}>{metadataDisplay?.state==='failure'?'링크 정보 다시 가져오기':'링크 정보 가져오기'}</button>}
+        <div>{props.onLinkMetadata && <button type="button" disabled={composing || busy!==null || metadataDisplay?.state==='loading'} onClick={getSelectedMetadata}>{metadataDisplay?.state==='failure' || metadataDisplay?.state==='canceled'?'링크 정보 다시 가져오기':'링크 정보 가져오기'}</button>}
           {metadataDisplay?.state==='success' && metadataDisplay.proposedTitle && metadataDisplay.target.kind==='card' && editor?.state.doc.nodeAt(selectedLinkCard.pos)===metadataDisplay.target.node && <button type="button" disabled={composing || busy!==null} onClick={()=>applyLinkCardProposal('title')}>가져온 제목 적용</button>}
           {metadataDisplay?.state==='success' && metadataDisplay.proposedMetadata && metadataDisplay.target.kind==='card' && editor?.state.doc.nodeAt(selectedLinkCard.pos)===metadataDisplay.target.node && <button type="button" disabled={composing || busy!==null} onClick={()=>applyLinkCardProposal('metadata')}>가져온 설명 적용</button>}
           {props.onLinkThumbnail && selectedLinkCard.attrs.fetchedAt && <button type="button" disabled={composing || busy!==null || thumbnailDisplay?.state==='loading'} onClick={getSelectedThumbnail}>{thumbnailDisplay?.state==='failure'?'썸네일 다시 가져오기':'썸네일 가져오기'}</button>}

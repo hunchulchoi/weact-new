@@ -4,6 +4,7 @@ import type { CmsMediaIdentity } from '@/contracts/media';
 import type { CmsMediaLibraryItem } from '@/contracts/media-library';
 import type { CmsMediaUploadQuery, CmsMediaUploadResult } from '@/contracts/media-upload';
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
+import {PendingUploadTimeout,requestPendingMediaUpload} from '@/lib/pending-media-upload-request';
 import './document-media.css';
 
 type Props = {onBusyChange?:(busy:boolean)=>void;resource:string;id:string;version:string;enabled:boolean;onInsert?:(asset:CmsMediaLibraryItem,token:string)=>void;insertedTokens?:readonly string[];onFeatured?:(asset:CmsMediaLibraryItem,token:string)=>void;onInsertGallery?:(assets:CmsMediaLibraryItem[],token:string,sourceTokens?:string[])=>void};
@@ -109,19 +110,18 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
     const current=()=>mounted.current && active.current===running && !running.controller.signal.aborted;
     void (async()=>{
       try {
-        const response=await fetch('/api/cms/media-upload?'+new URLSearchParams(next.query),{
-          method:'POST',headers:{'Content-Type':next.file.type},body:next.file,cache:'no-store',credentials:'same-origin',redirect:'error',signal:running.controller.signal,
-        });
+        const response=await requestPendingMediaUpload(next.query,next.file,running.controller.signal);
         if (!current()) return;
         if (!response.ok) {
-          const data=await response.json().catch(()=>null);
-          const code=data?.error?.code;
+          const data=response.body;
+          const error=data && typeof data==='object' && 'error' in data ? data.error : null;
+          const code=error && typeof error==='object' && 'code' in error ? error.code : null;
           throw new SafeUploadError(typeof code==='string' && Object.hasOwn(ERRORS,code)?ERRORS[code]:GENERIC);
         }
-        const result=resultValue(await response.json(),next.query);
+        const result=resultValue(response.body,next.query);
         if (current()) setJobs(rows=>rows.map(job=>job.query.mutationId===running.id?{...job,state:'success',result,error:null}:job));
       } catch (error) {
-        if (current()) setJobs(rows=>rows.map(job=>job.query.mutationId===running.id?{...job,state:'failure',error:error instanceof SafeUploadError?error.message:GENERIC}:job));
+        if (current()) setJobs(rows=>rows.map(job=>job.query.mutationId===running.id?{...job,state:'failure',error:error instanceof SafeUploadError?error.message:error instanceof PendingUploadTimeout?'업로드 결과를 확인하지 못했습니다. 서버에서 완료됐을 수 있습니다. 같은 사진으로 다시 시도해 주세요.':GENERIC}:job));
       } finally {
         inFlight.current=Math.max(0,inFlight.current-1);if(mounted.current)busyListener.current?.(inFlight.current>0);
         if (active.current===running) {active.current=null;if(mounted.current)setJobs(rows=>[...rows]);}

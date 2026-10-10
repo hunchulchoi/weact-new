@@ -1,0 +1,59 @@
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {afterEach,beforeAll,expect,it,vi} from 'vitest';
+import type {Editor} from '@tiptap/core';
+import {NodeSelection} from '@tiptap/pm/state';
+import {BlogEditor} from '@/components/blog-editor';
+import type {EditorDocument,EditorSaveInput} from '@/contracts/cms';
+import type {LinkMetadataInput,LinkMetadataResult} from '@/contracts/link-metadata';
+import type {LinkThumbnailInput} from '@/contracts/link-thumbnail';
+
+const holder=vi.hoisted(()=>({editor:null as Editor|null}));
+vi.mock('@tiptap/react',async original=>{const real=await original<typeof import('@tiptap/react')>();return{...real,useEditor:(options:Parameters<typeof real.useEditor>[0])=>{const e=real.useEditor(options);holder.editor=e;return e;}};});
+const url='https://weact.org/news',version='sha256:'+'a'.repeat(64);
+const doc:EditorDocument={id:'wp:10',source:'wordpress',sourceId:10,publicId:null,resource:'stories.rescue',title:'글 제목',status:'draft',category:'rescue',author:null,createdAt:null,modifiedAt:null,publishedAt:null,publicUrl:null,version,operations:{view:true,edit:true,create:false,delete:false},compatibility:{editable:true,warnings:[]},html:'<p></p>'};
+const metadata:LinkMetadataResult={url,title:'가져온 제목',description:'가져온 설명',source:'weact.org',provider:'web',videoId:null,fetchedAt:'2026-10-10T06:00:00.000Z'};
+function deferred(){let resolve!:(value:LinkMetadataResult)=>void;const promise=new Promise<LinkMetadataResult>(done=>{resolve=done;});return{promise,resolve};}
+beforeAll(()=>{const r={x:0,y:0,top:0,left:0,right:0,bottom:0,width:0,height:0,toJSON:()=>({})} as DOMRect;window.Range.prototype.getBoundingClientRect=()=>r;window.Range.prototype.getClientRects=()=>({item:()=>null,length:0,[Symbol.iterator]:[][Symbol.iterator]}) as unknown as DOMRectList;document.elementFromPoint=()=>null;});
+afterEach(()=>{holder.editor=null;vi.restoreAllMocks();});
+async function editor(){await waitFor(()=>expect(holder.editor).toBeTruthy());return holder.editor!;}
+function paste(e:Editor){fireEvent.paste(e.view.dom,{clipboardData:{types:['text/plain'],files:[],items:[],getData:(type:string)=>type==='text/plain'?url:''}});}
+const cancel=()=>screen.getByRole('button',{name:'링크 조회 취소'});
+const canceled=()=>screen.getByText('링크 정보 조회를 취소했습니다. 주소와 제목은 그대로 유지됩니다.');
+
+it('retains keyboard focus at the status after cancel and Tab reaches retry without restarting at the page top',async()=>{
+ const pending=deferred(),lookup=vi.fn((_input:LinkMetadataInput,_signal:AbortSignal)=>pending.promise);render(<BlogEditor initialDocument={doc} onLinkMetadata={lookup}/>);const e=await editor();paste(e);const control=cancel(),status=control.closest('[role="status"]');control.focus();await userEvent.keyboard('{Enter}');canceled();expect(document.activeElement).toBe(status);await userEvent.tab();expect(document.activeElement).toBe(screen.getByRole('button',{name:'링크 정보 다시 가져오기'}));
+});
+
+it('cancels automatic lookup immediately, keeps exact card/body and saves without waiting for an ignored abort',async()=>{
+ const pending=deferred(),lookup=vi.fn((_input:LinkMetadataInput,_signal:AbortSignal)=>pending.promise),save=vi.fn(async(input:EditorSaveInput)=>({...doc,html:input.html}));render(<BlogEditor initialDocument={doc} onLinkMetadata={lookup} onSave={save}/>);const e=await editor();paste(e);const before=e.getHTML();const signal=lookup.mock.calls[0]![1];let aborts=0;signal.addEventListener('abort',()=>aborts++);const control=cancel();fireEvent.click(control);fireEvent.click(control);expect(signal.aborted).toBe(true);expect(aborts).toBe(1);canceled();expect(e.getHTML()).toBe(before);expect(screen.queryByText('링크 정보를 가져오는 중…')).toBeNull();await userEvent.click(screen.getByRole('button',{name:'임시 저장'}));await waitFor(()=>expect(save).toHaveBeenCalledTimes(1));expect(save.mock.calls[0]![0].html).toBe(before);await act(async()=>pending.resolve(metadata));expect(e.getHTML()).toBe(before);
+});
+it('retries the same retained card with a fresh request and rejects the canceled request response',async()=>{
+ let calls=0;const first=deferred(),second=deferred(),lookup=vi.fn((_input:LinkMetadataInput,_signal:AbortSignal)=>++calls===1?first.promise:second.promise);render(<BlogEditor initialDocument={doc} onLinkMetadata={lookup}/>);const e=await editor();paste(e);fireEvent.click(cancel());await userEvent.click(screen.getByRole('button',{name:'링크 정보 다시 가져오기'}));expect(lookup).toHaveBeenCalledTimes(2);expect(lookup.mock.calls[1]![0]).toEqual(lookup.mock.calls[0]![0]);expect(lookup.mock.calls[1]![1]).not.toBe(lookup.mock.calls[0]![1]);expect(lookup.mock.calls[1]![1].aborted).toBe(false);await act(async()=>first.resolve({...metadata,title:'취소된 옛 제목'}));expect(e.state.doc.nodeAt(0)?.attrs.title).toBe(url);await act(async()=>second.resolve(metadata));expect(e.state.doc.nodeAt(0)?.attrs.title).toBe(metadata.title);expect(e.state.doc.nodeAt(0)?.attrs.description).toBe(metadata.description);
+});
+it('keeps insertion form URL/manual title open after lookup cancel and allows requery or static insertion',async()=>{
+ const pending=deferred(),lookup=vi.fn((_input:LinkMetadataInput,_signal:AbortSignal)=>pending.promise);render(<BlogEditor initialDocument={doc} onLinkMetadata={lookup}/>);const e=await editor();await userEvent.click(screen.getByRole('button',{name:'링크 카드'}));fireEvent.change(screen.getByLabelText('링크 카드 URL'),{target:{value:url}});fireEvent.change(screen.getByLabelText('링크 카드 제목'),{target:{value:'내가 작성한 제목'}});await userEvent.click(screen.getByRole('button',{name:'링크 정보 가져오기'}));fireEvent.click(cancel());canceled();expect(screen.getByRole('dialog',{name:'링크 카드 삽입'})).toBeTruthy();expect(screen.getByLabelText('링크 카드 URL')).toHaveProperty('value',url);expect(screen.getByLabelText('링크 카드 제목')).toHaveProperty('value','내가 작성한 제목');expect(screen.getByRole('button',{name:'링크 정보 다시 가져오기'})).toHaveProperty('disabled',false);await userEvent.click(screen.getByRole('button',{name:'카드 넣기'}));expect(e.getHTML()).toContain('<strong>내가 작성한 제목</strong>');await act(async()=>pending.resolve(metadata));expect(e.getHTML()).toContain('<strong>내가 작성한 제목</strong>');expect(e.getHTML()).toContain('data-weact-link-card="1"');
+});
+it('keeps existing v2 title/description/time through selected refresh cancellation',async()=>{
+ const html='<aside data-weact-link-card="2" data-fetched-at="2026-10-10T05:00:00.000Z"><a href="'+url+'"><strong>기존 제목</strong><span>weact.org</span><p>기존 설명</p></a></aside><p></p>',pending=deferred(),lookup=vi.fn((_input:LinkMetadataInput,_signal:AbortSignal)=>pending.promise);render(<BlogEditor initialDocument={{...doc,html}} onLinkMetadata={lookup}/>);const e=await editor();act(()=>e.view.dispatch(e.state.tr.setSelection(NodeSelection.create(e.state.doc,0))));const before=e.getHTML();await userEvent.click(screen.getByRole('button',{name:'링크 정보 가져오기'}));fireEvent.click(cancel());canceled();expect(e.getHTML()).toBe(before);expect(screen.getByRole('button',{name:'링크 정보 다시 가져오기'})).toBeTruthy();await act(async()=>pending.resolve(metadata));expect(e.getHTML()).toBe(before);
+});
+it('retries the immutable target at its moved position and never updates another card',async()=>{
+ let calls=0;const pending=deferred(),lookup=vi.fn((_input:LinkMetadataInput,_signal:AbortSignal)=>++calls===1?pending.promise:Promise.resolve(metadata));render(<BlogEditor initialDocument={doc} onLinkMetadata={lookup}/>);const e=await editor();paste(e);const original=e.state.doc.nodeAt(0)!;fireEvent.click(cancel());act(()=>e.view.dispatch(e.state.tr.insert(0,e.schema.nodes.paragraph!.create(null,e.schema.text('새 앞 문단')))));const matches:number[]=[];e.state.doc.forEach((node,pos)=>{if(node===original)matches.push(pos);});expect(matches).toHaveLength(1);await userEvent.click(screen.getByRole('button',{name:'링크 정보 다시 가져오기'}));await waitFor(()=>expect(e.state.doc.nodeAt(matches[0]!)?.attrs.title).toBe(metadata.title));expect(e.state.doc.firstChild?.textContent).toBe('새 앞 문단');await act(async()=>pending.resolve({...metadata,title:'옛 제목'}));expect(e.state.doc.nodeAt(matches[0]!)?.attrs.title).toBe(metadata.title);
+});
+it('discards canceled target retry after that card is deleted without lookup or resurrection',async()=>{
+ const pending=deferred(),lookup=vi.fn((_input:LinkMetadataInput,_signal:AbortSignal)=>pending.promise);render(<BlogEditor initialDocument={doc} onLinkMetadata={lookup}/>);const e=await editor();paste(e);fireEvent.click(cancel());act(()=>e.view.dispatch(e.state.tr.delete(0,e.state.doc.firstChild!.nodeSize)));await userEvent.click(screen.getByRole('button',{name:'링크 정보 다시 가져오기'}));expect(lookup).toHaveBeenCalledTimes(1);expect(e.getHTML()).not.toContain('data-weact-link-card');await act(async()=>pending.resolve(metadata));expect(e.getHTML()).not.toContain('data-weact-link-card');
+});
+it('wipes canceled controls on owner/authority changes and ignores old queued request outcomes',async()=>{
+ const pending=deferred(),lookup=vi.fn((_input:LinkMetadataInput,_signal:AbortSignal)=>pending.promise);const view=render(<BlogEditor initialDocument={doc} onLinkMetadata={lookup}/>);const e=await editor();paste(e);fireEvent.click(cancel());view.rerender(<BlogEditor initialDocument={{...doc,id:'wp:11',sourceId:11,title:'다른 글',html:'<p>다른 본문</p>'}} onLinkMetadata={lookup}/>);expect(screen.queryByText(/링크 정보 조회를 취소했습니다/)).toBeNull();expect(screen.queryByRole('button',{name:'링크 정보 다시 가져오기'})).toBeNull();await act(async()=>pending.resolve(metadata));expect(holder.editor!.getHTML()).toBe('<p>다른 본문</p>');
+});
+it('does not cancel an independent thumbnail request when only metadata lookup is canceled',async()=>{
+ const html='<aside data-weact-link-card="2" data-fetched-at="2026-10-10T05:00:00.000Z"><a href="'+url+'"><strong>기존 제목</strong><span>weact.org</span><p>기존 설명</p></a></aside><p></p>',pending=deferred(),lookup=vi.fn((_input:LinkMetadataInput,_signal:AbortSignal)=>pending.promise);let finish!:(value:null)=>void;
+ const thumbnail=vi.fn((_input:LinkThumbnailInput,_signal:AbortSignal)=>new Promise<null>(done=>{finish=done;}));render(<BlogEditor initialDocument={{...doc,html}} onLinkMetadata={lookup} onLinkThumbnail={thumbnail}/>);const e=await editor();act(()=>e.view.dispatch(e.state.tr.setSelection(NodeSelection.create(e.state.doc,0))));await userEvent.click(screen.getByRole('button',{name:'링크 정보 가져오기'}));await userEvent.click(screen.getByRole('button',{name:'썸네일 가져오기'}));fireEvent.click(cancel());expect(lookup.mock.calls[0]![1].aborted).toBe(true);expect(thumbnail.mock.calls[0]![1].aborted).toBe(false);await act(async()=>finish(null));expect(screen.getByText('제공된 썸네일이 없습니다.')).toBeTruthy();canceled();await act(async()=>pending.resolve(metadata));expect(e.state.doc.nodeAt(0)?.attrs.title).toBe('기존 제목');
+});
+it.each(['IME','inert','edit','version'] as const)('invalidates current lookup controls on %s and does not append a canceled outcome afterward',async boundary=>{
+ const pending=deferred(),lookup=vi.fn((_input:LinkMetadataInput,_signal:AbortSignal)=>pending.promise),view=render(<BlogEditor initialDocument={doc} onLinkMetadata={lookup}/>);const e=await editor();paste(e);const stale=cancel(),signal=lookup.mock.calls[0]![1];
+ if(boundary==='IME')fireEvent.compositionStart(e.view.dom);
+ else if(boundary==='inert')await act(async()=>{view.container.setAttribute('inert','');await Promise.resolve();});
+ else view.rerender(<BlogEditor initialDocument={{...doc,...(boundary==='edit'?{operations:{...doc.operations,edit:false}}:{version:'sha256:'+'b'.repeat(64)})}} onLinkMetadata={lookup}/>);
+ expect(signal.aborted).toBe(true);fireEvent.click(stale);expect(screen.queryByText(/링크 정보 조회를 취소했습니다/)).toBeNull();await act(async()=>pending.resolve(metadata));expect(e.getHTML()).not.toContain('가져온 제목');
+});

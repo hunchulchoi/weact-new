@@ -1,6 +1,6 @@
 import 'server-only';
 import type {PublicSearchPage,PublicSearchQuery} from '@/contracts/public-search';
-import {loadConfig} from './config';
+import {loadConfig,ConfigError} from './config';
 import {publicSearchQuery,publicSearchJson,publicSearchValue} from './public-search-value';
 import {PublicContentSourceError} from './public-content-source';
 type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
@@ -10,10 +10,16 @@ const unavailable=()=>new PublicContentSourceError('SOURCE_UNAVAILABLE',503);
 /** Anonymous read-only source. Constructor origins pass the existing server allowlist. */
 export class PublicSearchSource{
  private readonly origin:string;
- constructor(origin:string,private readonly fetcher:Fetcher=fetch){this.origin=loadConfig({...process.env,WEACT_API_BASE_URL:origin}).sourceOrigin;}
+ private readonly path:string;
+ constructor(origin:string,private readonly fetcher:Fetcher=fetch,backend?:'wordpress'|'native'){
+  const config=loadConfig({...process.env,WEACT_API_BASE_URL:origin});this.origin=config.sourceOrigin;
+  const selected=backend??config.searchBackend??'wordpress';
+  if(selected!=='wordpress'&&selected!=='native')throw new ConfigError();
+  this.path=selected==='native'?'/native-search':'/wp-json/weact/v1/search';
+ }
  async search(input:PublicSearchQuery):Promise<PublicSearchPage>{
   let query:PublicSearchQuery;try{query=publicSearchQuery(input);}catch{throw new PublicContentSourceError('INVALID_REQUEST',400);}
-  const url=this.origin+'/wp-json/weact/v1/search?'+new URLSearchParams({q:query.q,page:String(query.page),mode:query.mode});
+  const url=this.origin+this.path+'?'+new URLSearchParams({q:query.q,page:String(query.page),mode:query.mode});
   const controller=new AbortController();let timer:ReturnType<typeof setTimeout>|undefined,reader:ReadableStreamDefaultReader<Uint8Array>|undefined,body:ReadableStream<Uint8Array>|null|undefined;
   const deadline=new Promise<never>((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(unavailable());},5000);});
   const dispose=()=>{if(reader){const current=reader;reader=undefined;try{void current.cancel().catch(()=>{});}catch{/* Cleanup cannot replace a safe response. */}try{current.releaseLock();}catch{/* A pending stream read cannot extend the caller deadline. */}}else if(body){const current=body;body=undefined;try{void current.cancel().catch(()=>{});}catch{/* Unacquired response cleanup must also remain nonblocking. */}}};
@@ -26,9 +32,12 @@ export class PublicSearchSource{
    if(response.status===409)throw new PublicContentSourceError('CONFLICT',409);
    if(response.status!==200||response.redirected||!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')??''))throw unavailable();
    const length=response.headers.get('Content-Length');if(length!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(length)||Number(length)>PUBLIC_SEARCH_RESPONSE_LIMIT))throw unavailable();
+   const encoding=response.headers.get('Content-Encoding')?.trim().toLowerCase();
+   if(encoding&& !['identity','gzip','br','deflate'].includes(encoding))throw unavailable();
+   const decodedLength=encoding&&encoding!=='identity'?null:length;
    reader=body?.getReader();if(!reader)throw unavailable();body=undefined;let size=0;const chunks:Uint8Array[]=[];
-   for(;;){const chunk=await reader.read();if(controller.signal.aborted)throw unavailable();if(chunk.done)break;if(!(chunk.value instanceof Uint8Array))throw unavailable();size+=chunk.value.byteLength;if(size>PUBLIC_SEARCH_RESPONSE_LIMIT||(length!==null&&size>Number(length)))throw unavailable();chunks.push(chunk.value.slice());}
-   if(length!==null&&size!==Number(length))throw unavailable();
+   for(;;){const chunk=await reader.read();if(controller.signal.aborted)throw unavailable();if(chunk.done)break;if(!(chunk.value instanceof Uint8Array))throw unavailable();size+=chunk.value.byteLength;if(size>PUBLIC_SEARCH_RESPONSE_LIMIT||(decodedLength!==null&&size>Number(decodedLength)))throw unavailable();chunks.push(chunk.value.slice());}
+   if(decodedLength!==null&&size!==Number(decodedLength))throw unavailable();
    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
    const value=publicSearchValue(publicSearchJson(bytes),query);dispose();return value;
   };
