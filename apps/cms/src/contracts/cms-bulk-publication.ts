@@ -1,0 +1,11 @@
+export type BulkPublicationTarget = {id:string;version:string;title:string;status:'draft'|'publish'};
+export type BulkPublicationIntent = 'publish'|'private';
+export type BulkPublicationState = 'pending'|'running'|'succeeded'|'failed'|'skipped'|'uncertain';
+export type BulkPublicationErrorCode = 'INVALID_REQUEST'|'AUTH_REQUIRED'|'FORBIDDEN'|'NOT_FOUND'|'CONFLICT'|'UNSUPPORTED_CONTENT'|'WRITE_DISABLED'|'SOURCE_UNAVAILABLE'|'ABORTED'|'TIMEOUT';
+export type BulkPublicationSummary = {id:string;version:string;title:string;status:'publish'|'private'};
+export type BulkPublicationProgress = {target:BulkPublicationTarget;state:BulkPublicationState;errorCode?:BulkPublicationErrorCode;summary?:BulkPublicationSummary};
+export type BulkPublicationResult = {rows:BulkPublicationProgress[];halted:boolean};
+export type BulkPublicationOptions = {resource:string;targets:readonly BulkPublicationTarget[];intent:BulkPublicationIntent;onProgress?:(result:BulkPublicationResult)=>void};
+export type BulkPublicationController = {run(signal:AbortSignal):Promise<BulkPublicationResult>;retry(id:string,signal:AbortSignal):Promise<BulkPublicationResult>;snapshot():BulkPublicationResult;dispose():void};
+export type BulkPublicationRow = BulkPublicationProgress;
+export type BulkPublicationSnapshot = BulkPublicationResult;

@@ -2,6 +2,7 @@
 
 import './workspace.css';
 import './grid-columns.css';
+import './grid-bulk-publication.css';
 import {
   flexRender,
   getCoreRowModel,
@@ -59,6 +60,10 @@ const OPTIONAL_COLUMNS = [
   { id: 'publicUrl', label: '공개 위치' },
 ] as const;
 const DEFAULT_COLUMNS: VisibilityState = { author: true, modifiedAt: true, publicUrl: true };
+const BULK_RESOURCES = new Set(['stories.rescue', 'stories.animal_updates', 'stories.press', 'stories.notice', 'stories.report']);
+type BulkIntent = Parameters<NonNullable<ContentGridProps['onBulkPublication']>>[0];
+type BulkTargets = Parameters<NonNullable<ContentGridProps['onBulkPublication']>>[1];
+type BulkConfirmation = { key: string; intent: BulkIntent; targets: BulkTargets };
 
 function formatDate(value: string | null): string {
   if (!value) return '—';
@@ -83,6 +88,8 @@ export function ContentGrid({
   onRetry,
   onEdit,
   onCreate,
+  onBulkPublication,
+  bulkBusy = false,
 }: ContentGridProps) {
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(DEFAULT_COLUMNS);
   const [columnsExpanded, setColumnsExpanded] = useState(false);
@@ -92,6 +99,70 @@ export function ContentGrid({
     setColumnVisibility(DEFAULT_COLUMNS);
     setColumnsExpanded(false);
   }, [resource.id]);
+  const showBulk = Boolean(onBulkPublication) && BULK_RESOURCES.has(resource.id);
+  const canBulk = showBulk && resource.operations.view && resource.operations.edit && !loading && !error;
+  const eligible = new Map<string, ContentSummary>();
+  if (canBulk && result && result.items.length <= 20 && new Set(result.items.map(row => row.id)).size === result.items.length) {
+    for (const row of result.items) {
+      if (row.resource === resource.id && row.operations.view && row.operations.edit && (row.status === 'draft' || row.status === 'publish') && !eligible.has(row.id)) eligible.set(row.id, row);
+    }
+  }
+  const selectionKey = JSON.stringify([resource.id, resource.operations.view, resource.operations.edit, showBulk, filters, result?.page, result?.perPage, result?.items.map(row => [row.id, row.version, row.title, row.status, row.resource, row.operations.view, row.operations.edit]), loading, error]);
+  const [selection, setSelection] = useState<{key:string;ids:string[]}>({key:selectionKey,ids:[]});
+  const [confirmation, setConfirmation] = useState<BulkConfirmation|null>(null);
+  const confirmRef = useRef<BulkConfirmation|null>(null);
+  const operationState = useRef({key:selectionKey,busy:bulkBusy});
+  operationState.current = {key:selectionKey,busy:bulkBusy};
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const confirmButton = useRef<HTMLButtonElement>(null);
+  const publicationTrigger = useRef<HTMLButtonElement|null>(null);
+  const restoreTriggerFocus = useRef(false);
+  const dialogTitleId = useId();
+  const selectedIds = selection.key === selectionKey ? selection.ids.filter(id => eligible.has(id)) : [];
+  const selectedTargets:BulkTargets = selectedIds.map(id => {
+    const row = eligible.get(id)!;
+    return {id:row.id,version:row.version,title:row.title,status:row.status as 'draft'|'publish'};
+  });
+  const activeConfirmation = confirmation?.key === selectionKey && !bulkBusy ? confirmation : null;
+  const locked = bulkBusy || Boolean(activeConfirmation);
+  const canPublish = selectedTargets.length > 0 && selectedTargets.every(row => row.status === 'draft');
+  const canHide = selectedTargets.length > 0 && selectedTargets.every(row => row.status === 'publish');
+  useEffect(() => {
+    setSelection({key:selectionKey,ids:[]});
+    setConfirmation(null);
+    confirmRef.current = null;
+  }, [selectionKey]);
+  useEffect(() => {
+    if (bulkBusy) { setConfirmation(null); confirmRef.current = null; }
+  }, [bulkBusy]);
+  useEffect(() => {
+    if (activeConfirmation) confirmButton.current?.focus();
+    else if (restoreTriggerFocus.current) {restoreTriggerFocus.current = false;publicationTrigger.current?.focus();}
+  }, [activeConfirmation]);
+  function choose(id:string,checked:boolean) {
+    if (locked || !eligible.has(id)) return;
+    setSelection({key:selectionKey,ids:checked ? Array.from(new Set([...selectedIds,id])) : selectedIds.filter(value => value !== id)});
+  }
+  function ask(intent:BulkIntent,trigger:HTMLButtonElement) {
+    if (locked || !canBulk || (intent === 'publish' ? !canPublish : !canHide)) return;
+    const value:BulkConfirmation = {key:selectionKey,intent,targets:selectedTargets.map(row => ({...row}))};
+    publicationTrigger.current = trigger;
+    confirmRef.current = value;
+    setConfirmation(value);
+  }
+  function cancel() {
+    confirmRef.current = null;
+    restoreTriggerFocus.current = true;
+    setConfirmation(null);
+  }
+  function execute() {
+    const value = confirmRef.current;
+    if (!value || operationState.current.busy || value.key !== operationState.current.key || !onBulkPublication) return;
+    confirmRef.current = null;
+    setConfirmation(null);
+    setSelection({key:selectionKey,ids:[]});
+    onBulkPublication(value.intent,value.targets.map(row => ({...row})));
+  }
   const canCreate = Boolean(onCreate) && resource.operations.create;
   const columns = useMemo<ColumnDef<ContentSummary>[]>(() => {
     const cols: ColumnDef<ContentSummary>[] = [
@@ -146,6 +217,7 @@ export function ContentGrid({
           <button
             type="button"
             className="weact-workspace__btn"
+            disabled={locked}
             onClick={() => onEdit(row.original.id)}
           >
             {row.original.operations.edit ? '수정' : '보기'}
@@ -153,7 +225,7 @@ export function ContentGrid({
         ) : null,
     });
     return cols;
-  }, [onEdit]);
+  }, [onEdit, locked]);
 
   const table = useReactTable({
     data: result?.items ?? [],
@@ -171,10 +243,12 @@ export function ContentGrid({
 
   return (
     <div className="weact-grid">
+      <div inert={Boolean(activeConfirmation)}>
       <div className="weact-grid__toolbar">
         <label className="weact-grid__field">
           제목 검색
           <input
+            disabled={locked}
             value={filters.q}
             onChange={(event) => onFiltersChange({ ...filters, q: event.target.value })}
           />
@@ -186,6 +260,7 @@ export function ContentGrid({
             className="weact-workspace__btn weact-grid__columns-toggle"
             aria-expanded={columnsExpanded}
             aria-controls={columnsId}
+            disabled={locked}
             onClick={() => setColumnsExpanded((expanded) => !expanded)}
           >
             표시할 열
@@ -194,6 +269,7 @@ export function ContentGrid({
             id={columnsId}
             className="weact-grid__columns-options"
             hidden={!columnsExpanded}
+            disabled={locked}
             onKeyDown={(event) => {
               if (event.key === 'Escape') {
                 event.preventDefault();
@@ -218,6 +294,7 @@ export function ContentGrid({
         <label className="weact-grid__field">
           상태
           <select
+            disabled={locked}
             value={filters.status}
             onChange={(event) =>
               onFiltersChange({ ...filters, status: event.target.value as CmsFilters['status'] })
@@ -233,6 +310,7 @@ export function ContentGrid({
         <label className="weact-grid__field">
           정렬
           <select
+            disabled={locked}
             value={filters.sort}
             onChange={(event) =>
               onFiltersChange({ ...filters, sort: event.target.value as CmsFilters['sort'] })
@@ -249,12 +327,21 @@ export function ContentGrid({
           <button
             type="button"
             className="weact-workspace__btn weact-workspace__btn--primary"
+            disabled={locked}
             onClick={onCreate}
           >
             새 글 작성
           </button>
         ) : null}
       </div>
+      {showBulk ? <section className="weact-grid__bulk" aria-label="현재 페이지 일괄 공개 설정">
+        <p aria-live="polite">선택한 {selectedTargets.length}개 · 현재 페이지에서만 선택합니다.</p>
+        <div className="weact-grid__bulk-actions">
+          <button type="button" className="weact-workspace__btn" disabled={locked || !canBulk || !canPublish} onClick={event => ask('publish',event.currentTarget)}>선택한 글 공개</button>
+          <button type="button" className="weact-workspace__btn" disabled={locked || !canBulk || !canHide} onClick={event => ask('private',event.currentTarget)}>선택한 글 숨김</button>
+        </div>
+        {selectedTargets.length > 0 && !canPublish && !canHide ? <p>같은 상태의 글을 선택해 주세요.</p> : null}
+      </section> : null}
 
       {loading ? (
         <p className="weact-grid__state" role="status">
@@ -265,7 +352,7 @@ export function ContentGrid({
       {!loading && error ? (
         <div className="weact-grid__state weact-grid__state--error" role="alert">
           <p>{error}</p>
-          <button type="button" className="weact-workspace__btn" onClick={onRetry}>
+          <button type="button" className="weact-workspace__btn" disabled={locked} onClick={onRetry}>
             다시 시도
           </button>
         </div>
@@ -282,6 +369,7 @@ export function ContentGrid({
               <thead>
                 {table.getHeaderGroups().map((headerGroup) => (
                   <tr key={headerGroup.id}>
+                    {showBulk ? <th scope="col" className="weact-grid__selection"><label><input type="checkbox" aria-label="현재 페이지 모두 선택" disabled={locked || eligible.size === 0} checked={eligible.size > 0 && selectedIds.length === eligible.size} ref={input => {if(input) input.indeterminate = selectedIds.length > 0 && selectedIds.length < eligible.size;}} onChange={event => {if(!locked) setSelection({key:selectionKey,ids:event.target.checked ? [...eligible.keys()] : []});}}/></label></th> : null}
                     {headerGroup.headers.map((header) => (
                       <th key={header.id} scope="col">
                         {flexRender(header.column.columnDef.header, header.getContext())}
@@ -293,6 +381,7 @@ export function ContentGrid({
               <tbody>
                 {table.getRowModel().rows.map((row) => (
                   <tr key={row.id}>
+                    {showBulk ? <td className="weact-grid__selection"><label><input type="checkbox" aria-label={row.original.title+' 선택'} disabled={locked || !eligible.has(row.original.id)} checked={selectedIds.includes(row.original.id)} onChange={event => choose(row.original.id,event.target.checked)}/></label></td> : null}
                     {row.getVisibleCells().map((cell) => (
                       <td key={cell.id}>
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -311,7 +400,7 @@ export function ContentGrid({
               <button
                 type="button"
                 className="weact-workspace__btn"
-                disabled={!hasPrev}
+                disabled={locked || !hasPrev}
                 onClick={() => onPageChange(page - 1)}
               >
                 이전 페이지
@@ -319,7 +408,7 @@ export function ContentGrid({
               <button
                 type="button"
                 className="weact-workspace__btn"
-                disabled={!hasNext}
+                disabled={locked || !hasNext}
                 onClick={() => onPageChange(page + 1)}
               >
                 다음 페이지
@@ -328,6 +417,20 @@ export function ContentGrid({
           </div>
         </>
       ) : null}
+      </div>
+      {activeConfirmation ? <div className="weact-grid__bulk-backdrop"><div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={dialogTitleId} className="weact-grid__bulk-dialog" onKeyDown={event => {
+        if(event.key === 'Escape') {event.preventDefault();cancel();}
+        if(event.key === 'Tab') {
+          const buttons = dialogRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+          if(buttons?.length) {const first = buttons[0],last = buttons[buttons.length-1];if(event.shiftKey && document.activeElement === first) {event.preventDefault();last?.focus();}else if(!event.shiftKey && document.activeElement === last) {event.preventDefault();first?.focus();}}
+        }
+      }}>
+        <h2 id={dialogTitleId}>{activeConfirmation.targets.length}개 {activeConfirmation.intent === 'publish' ? '공개' : '숨김'} 확인</h2>
+        <p>{activeConfirmation.intent === 'publish' ? '선택한 초안을 공개합니다. 각 글의 현재 권한을 확인한 뒤 순서대로 처리합니다.' : '선택한 공개 글을 비공개로 전환합니다. 공개 목록에서 숨겨지며, 글의 내용은 보존됩니다.'}</p>
+        <p>현재 페이지에서 선택한 글만 처리합니다. 일부 글은 권한이나 변경 사항에 따라 처리되지 않을 수 있습니다.</p>
+        <ul>{activeConfirmation.targets.map(row => <li key={row.id}><span>{row.title}</span><code>{row.id}</code></li>)}</ul>
+        <div className="weact-grid__bulk-actions"><button type="button" className="weact-workspace__btn" onClick={cancel}>취소</button><button ref={confirmButton} type="button" className="weact-workspace__btn weact-workspace__btn--primary" disabled={bulkBusy} onClick={execute}>확인하고 실행</button></div>
+      </div></div> : null}
     </div>
   );
 }

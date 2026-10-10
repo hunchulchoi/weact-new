@@ -4,6 +4,7 @@ import type {LinkMetadataInput,LinkMetadataResult} from './link-metadata';
 import type { CmsMediaIdentity } from './media';
 import type { CmsMediaLibraryItem } from './media-library';
 import type { VisibilityFlags } from './cms-visibility';
+import type {BulkPublicationIntent,BulkPublicationTarget} from './cms-bulk-publication';
 export type { EditorCreateInput } from './cms-create';
 export type { EditorTrashInput } from './cms-trash';
 export type {EditorVisibilityInput,VisibilityFlags} from './cms-visibility';
@@ -60,6 +61,8 @@ export type ContentGridProps = {
   filters: CmsFilters; onFiltersChange: (filters: CmsFilters) => void;
   onPageChange: (page: number) => void; onRetry: () => void;
   onEdit?: (id: string) => void; onCreate?: () => void;
+  onBulkPublication?: (intent:BulkPublicationIntent,targets:BulkPublicationTarget[])=>void;
+  bulkBusy?:boolean;
 };
 export type WorkspaceShellProps = {
   resources: CmsResource[]; selectedResourceId: string | null;
