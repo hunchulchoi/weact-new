@@ -130,3 +130,12 @@
 @media(max-width:500px){.be-inline-link-form{margin:.5rem;padding:.75rem}.be-inline-link-form div>*{flex:1 1 auto}}
 
 .be-history-controls{display:inline-flex;flex-shrink:0;gap:6px;align-items:center}
+
+/* Size selection is outside the sticky toolbar to leave the body visible. */
+.be-table-insert-form{display:grid;gap:.75rem;margin:.75rem 1rem;padding:1rem;border:1px solid #cbd9ce;border-radius:.6rem;background:#f6faf6;min-width:0}
+.be-table-insert-sizes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}.be-table-insert-sizes label{display:grid;gap:.35rem;min-width:0}
+.be-table-insert-sizes input{box-sizing:border-box;width:100%;min-width:0;padding:.65rem;border:1px solid #bbc8be;border-radius:.4rem;background:#fff;font:inherit}
+.be-table-insert-header{display:flex;align-items:center;gap:.5rem}.be-table-insert-header input{width:20px;height:20px;margin:0}
+.be-table-insert-actions{display:flex;flex-wrap:wrap;gap:.5rem}.be-table-insert-actions button{min-height:44px;padding:.55rem .8rem;border:1px solid #146d63;border-radius:.4rem;background:#fff;color:#146d63;font:inherit;cursor:pointer}
+.be-table-insert-form button:disabled{opacity:.45;cursor:default}.be-table-insert-form :focus-visible{outline:2px solid #146d63;outline-offset:3px}.be-table-insert-form [role=alert]{margin:0;color:#8a2525;overflow-wrap:anywhere}
+@media(max-width:500px){.be-table-insert-form{margin:.5rem;padding:.75rem}.be-table-insert-actions>*{flex:1 1 auto}}

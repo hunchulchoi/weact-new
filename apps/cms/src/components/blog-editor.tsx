@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
-import { NodeSelection, TextSelection, type Transaction } from '@tiptap/pm/state';
+import { NodeSelection, TextSelection, type Transaction, type SelectionBookmark } from '@tiptap/pm/state';
 import {getMarkRange} from '@tiptap/core';
 import {publicRichLinkHref} from '@/lib/public-rich-link';
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import type { Node as ProseMirrorNode, Mark } from '@tiptap/pm/model';
 import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhotoAttrs } from '@/lib/editor/cms-photo';
 import { cmsGalleryFromAssets, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
 import {SelectedGalleryOrder} from './SelectedGalleryOrder';
@@ -127,6 +127,12 @@ export function BlogEditor(props: BlogEditorProps) {
   const [selectedPhoto,setSelectedPhoto] = useState<{pos:number;node:ProseMirrorNode;attrs:CmsPhotoAttrs;index:number;count:number;gallery:boolean}|null>(null);
   const [tableContext,setTableContext] = useState<ReturnType<typeof activeCmsTable>>(null);
   const [selectedLinkCard,setSelectedLinkCard] = useState<{pos:number;node:ProseMirrorNode;attrs:CmsLinkCardAttrs}|null>(null);
+  const [tableInsert,setTableInsert]=useState<{bookmark:SelectionBookmark;marks:readonly Mark[]|null;doc:ProseMirrorNode;source:EditorDocument;version:string;epoch:number}|null>(null);
+  const tableInsertRef=useRef(tableInsert);tableInsertRef.current=tableInsert;
+  const [tableRows,setTableRows]=useState('3'),[tableCols,setTableCols]=useState('3'),[tableHeader,setTableHeader]=useState(true),[tableInsertError,setTableInsertError]=useState('');
+  const tableRowsInput=useRef<HTMLInputElement>(null),tableInsertForm=useRef<HTMLFormElement>(null),tableInsertComposing=useRef(false);
+  const discardTableInsert=useCallback(()=>{tableInsertRef.current=null;setTableInsert(null);setTableInsertError('');if(tableInsertComposing.current){tableInsertComposing.current=false;setComposing(false);}},[setComposing]);
+  useEffect(()=>{if(tableInsert)tableRowsInput.current?.focus();},[tableInsert]);
   const [inlineLink,setInlineLink]=useState<{from:number;to:number;linked:boolean;doc:ProseMirrorNode;source:typeof initialDocument;version:string}|null>(null);
   const inlineLinkRef=useRef(inlineLink);inlineLinkRef.current=inlineLink;
   const [inlineLinkUrl,setInlineLinkUrl]=useState(''),[inlineLinkError,setInlineLinkError]=useState('');
@@ -197,7 +203,7 @@ export function BlogEditor(props: BlogEditorProps) {
     if(ownerChanged || authorityChanged || scopeChanged){
       if(!editor)return;
       activeOperation.current=null;busyRef.current=false;setBusy(null);
-      metadataAbortRef.current();discardInlineLink();setComposing(false);
+      metadataAbortRef.current();discardInlineLink();discardTableInsert();setComposing(false);
       setLinkCardForm(false);setLinkCardUrl('');setLinkCardTitle('');setLinkCardError('');setLinkCardMetadata(null);setLinkCardThumbnail(null);
       formCurrent.current={open:false,url:'',title:'',titleSerial:0};linkCardSubmitted.current=false;
       setSelectedPhoto(null);setSelectedLinkCard(null);setTableContext(null);
@@ -208,7 +214,7 @@ export function BlogEditor(props: BlogEditorProps) {
       setDirty(false);setError('');setNotice('');setConflict(false);setConflictBaseline(null);changeRef.current++;
     }
     setDocument(initialDocument);lastSource.current=initialDocument;lastHistoryScope.current=props.previewScopeToken;
-  },[initialDocument,editor,props.previewScopeToken,discardInlineLink,setComposing]);
+  },[initialDocument,editor,props.previewScopeToken,discardInlineLink,discardTableInsert,setComposing]);
 
   useEffect(()=>{
     const current=inlineLinkRef.current;
@@ -224,6 +230,43 @@ export function BlogEditor(props: BlogEditorProps) {
   const canEditInlineLink=()=>!!editor && !editor.isDestroyed && editor.isEditable && editable
     && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable
     && !busyRef.current && !composingRef.current && !editor.view.composing && !editor.view.dom.closest('[inert]');
+  useEffect(()=>{
+    const current=tableInsertRef.current;
+    if(current && (current.source!==initialDocument || current.version!==document.version || current.epoch!==operationEpoch.current || !editable))discardTableInsert();
+  },[initialDocument,document.version,editable,props.previewScopeToken,discardTableInsert]);
+  useEffect(()=>{
+    if(!editor)return;
+    const invalidate=()=>{const current=tableInsertRef.current;if(current && editor.state.doc!==current.doc)discardTableInsert();};
+    editor.on('transaction',invalidate);return()=>{editor.off('transaction',invalidate);};
+  },[editor,discardTableInsert]);
+  const tableInsertAllowed=()=>canEditInlineLink() && !!editor && !editor.view.dom.closest('[aria-disabled="true"]')
+    && document.id===initialDocument.id && document.resource===initialDocument.resource && document.source===initialDocument.source
+    && lastSource.current.id===initialDocument.id && lastSource.current.resource===initialDocument.resource && lastSource.current.source===initialDocument.source
+    && Object.is(lastHistoryScope.current,props.previewScopeToken);
+  const openTableInsert=()=>{
+    if(!tableInsertAllowed() || !editor || activeCmsTable(editor))return;
+    discardInlineLink();
+    const current={bookmark:editor.state.selection.getBookmark(),marks:editor.state.storedMarks,doc:editor.state.doc,source:initialDocument,version:document.version,epoch:operationEpoch.current};
+    tableInsertRef.current=current;setTableInsert(current);setTableRows('3');setTableCols('3');setTableHeader(true);setTableInsertError('');
+  };
+  const closeTableInsert=()=>{
+    if(composingRef.current || editor?.view.composing)return;
+    const current=tableInsertRef.current;discardTableInsert();
+    if(current && tableInsertAllowed() && editor && current.doc===editor.state.doc && current.epoch===operationEpoch.current){
+      editor.view.dispatch(editor.state.tr.setSelection(current.bookmark.resolve(editor.state.doc)).setStoredMarks(current.marks));editor.view.focus();
+    }
+  };
+  const insertChosenTable=()=>{
+    const current=tableInsertRef.current;
+    if(!current || !tableInsertForm.current?.isConnected || tableInsertForm.current.closest('[inert],[aria-disabled="true"]') || !tableInsertAllowed() || !editor || current.doc!==editor.state.doc || current.source!==initialDocument || current.version!==document.version || current.epoch!==operationEpoch.current || activeCmsTable(editor))return;
+    const rows=/^[1-9][0-9]*$/.test(tableRows)?Number(tableRows):0,cols=/^[1-9][0-9]*$/.test(tableCols)?Number(tableCols):0;
+    if(!Number.isSafeInteger(rows) || rows<1 || rows>50 || !Number.isSafeInteger(cols) || cols<1 || cols>20 || rows*cols>1000){setTableInsertError('행 수는 1~50, 열 수는 1~20의 정수로 입력해 주세요.');return;}
+    // Restore the captured selection, not the form input's focus or a later editor selection.
+    editor.view.dispatch(editor.state.tr.setSelection(current.bookmark.resolve(editor.state.doc)));
+    tableInsertRef.current=null;
+    if(editor.commands.insertTable({rows,cols,withHeaderRow:tableHeader})){setTableInsert(null);setTableInsertError('');editor.view.focus();}
+    else {tableInsertRef.current=current;setTableInsertError('이 위치에는 표를 넣을 수 없습니다. 본문에서 위치를 다시 선택해 주세요.');}
+  };
   const openInlineLink=()=>{
     if(!canEditInlineLink() || !editor || activeCmsTable(editor) || !(editor.state.selection instanceof TextSelection))return;
     const {selection,doc}=editor.state,mark=editor.schema.marks.link;
@@ -788,7 +831,7 @@ export function BlogEditor(props: BlogEditorProps) {
         <span className="be-sep" aria-hidden="true" />
         <button type="button" disabled={!editor || !editable || busy!==null || composing || (!onUpload && !props.onRequestMediaUpload) || !!tableContext} title={onUpload || props.onRequestMediaUpload ? undefined : '사진 연결은 아직 준비되지 않았습니다'} onClick={()=>requestUploadPicker('photo')}>사진</button>
         <button type="button" disabled={!editor || !editable || busy!==null || composing || (!onUpload && !props.onRequestMediaUpload) || !!tableContext} title={onUpload || props.onRequestMediaUpload ? undefined : '갤러리 연결은 아직 준비되지 않았습니다'} onClick={()=>requestUploadPicker('gallery')}>갤러리</button>
-        <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>표</button>
+        <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} aria-expanded={!!tableInsert} onClick={openTableInsert}>표</button>
         <button type="button" disabled={!editor || !editor.schema.marks.link || !!tableContext || composing || busy!==null || editor.isActive('code') || editor.isActive('codeBlock')} onClick={openInlineLink}>링크</button>
         <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} onClick={()=>{if(!editor || composing || busyRef.current || editor.view.composing)return;cancelMetadata();linkCardSubmitted.current=false;setLinkCardForm(true);setLinkCardError('');}}>링크 카드</button>
       </div>
@@ -798,6 +841,15 @@ export function BlogEditor(props: BlogEditorProps) {
       </div>}
       </div>
 
+      {tableInsert && <form ref={tableInsertForm} className="be-table-insert-form" role="dialog" aria-label="표 만들기" noValidate onSubmit={event=>{event.preventDefault();insertChosenTable();}} onKeyDown={event=>{if(event.key==='Escape' && !composingRef.current && !editor?.view.composing){event.preventDefault();closeTableInsert();}}}>
+        <div className="be-table-insert-sizes">
+          <label>행 수<input ref={tableRowsInput} type="text" inputMode="numeric" value={tableRows} maxLength={16} aria-describedby={tableInsertError?'be-table-insert-error':undefined} onChange={event=>{setTableRows(event.target.value);setTableInsertError('');}} onCompositionStart={()=>{tableInsertComposing.current=true;setComposing(true);}} onCompositionEnd={()=>{tableInsertComposing.current=false;setComposing(false);}}/></label>
+          <label>열 수<input type="text" inputMode="numeric" value={tableCols} maxLength={16} aria-describedby={tableInsertError?'be-table-insert-error':undefined} onChange={event=>{setTableCols(event.target.value);setTableInsertError('');}} onCompositionStart={()=>{tableInsertComposing.current=true;setComposing(true);}} onCompositionEnd={()=>{tableInsertComposing.current=false;setComposing(false);}}/></label>
+        </div>
+        <label className="be-table-insert-header"><input type="checkbox" checked={tableHeader} onChange={event=>setTableHeader(event.target.checked)}/>첫 행을 제목으로</label>
+        {tableInsertError && <p id="be-table-insert-error" role="alert">{tableInsertError}</p>}
+        <div className="be-table-insert-actions"><button type="submit" disabled={composing || busy!==null}>표 넣기</button><button type="button" disabled={composing} aria-label="표 만들기 취소" onClick={closeTableInsert}>취소</button></div>
+      </form>}
       {inlineLink && <form className="be-inline-link-form" role="dialog" aria-label="링크 편집" noValidate onSubmit={event=>{event.preventDefault();applyInlineLink();}} onKeyDown={event=>{if(event.key==='Escape' && !composingRef.current && !editor?.view.composing){event.preventDefault();closeInlineLink();}}}>
         <label>링크 주소<input ref={inlineLinkInput} type="url" value={inlineLinkUrl} maxLength={2048} placeholder="https://" aria-describedby={inlineLinkError?'be-inline-link-error':undefined} onChange={event=>{setInlineLinkUrl(event.target.value);setInlineLinkError('');}} onCompositionStart={()=>{inlineLinkComposing.current=true;setComposing(true);}} onCompositionEnd={()=>{inlineLinkComposing.current=false;setComposing(false);}}/></label>
         {inlineLinkError && <p id="be-inline-link-error" role="alert">{inlineLinkError}</p>}

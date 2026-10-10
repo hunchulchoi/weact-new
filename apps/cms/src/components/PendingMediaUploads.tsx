@@ -17,6 +17,8 @@ const RESOURCES = new Set(['about','volunteer','donate','stories.intro','stories
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const GENERIC = '사진을 업로드하지 못했습니다. 같은 사진으로 다시 시도해 주세요.';
 const INVALID_FILE = 'JPEG, PNG, WebP 사진을 12바이트 이상 20MiB 이하로 선택해 주세요.';
+const EXPIRED = '임시 사진의 유효기간이 지났습니다. 사진을 다시 선택해 주세요.';
+function expired(job:Job):boolean {return job.state==='success' && !!job.result && job.result.expiresAt<=Date.now();}
 const ERRORS:Record<string,string> = {
   AUTH_REQUIRED:'로그인이 필요합니다.',FORBIDDEN:'사진을 업로드할 권한이 없습니다.',NOT_FOUND:'글을 찾을 수 없습니다.',
   CONFLICT:'글이 다른 곳에서 수정되었습니다. 새로 열어 다시 확인해 주세요.',
@@ -73,6 +75,8 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
   const [jobs,setJobs] = useState<Job[]>([]);
   const [selected,setSelected] = useState<string[]>([]);
   const [notice,setNotice] = useState<string|null>(null);
+  const [expiryClock,setExpiryClock] = useState(()=>Date.now());
+  const composing=useRef(false);
   const input = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLButtonElement>(null);
   const mounted = useRef(true);
@@ -91,6 +95,12 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
     mounted.current=true;busyListener.current?.(inFlight.current>0);
     return ()=>{mounted.current=false;active.current?.controller.abort();active.current=null;busyListener.current?.(false);};
   },[]);
+  useEffect(()=>{
+    const now=Date.now(),future=jobs.filter(job=>job.state==='success' && !!job.result && job.result.expiresAt>now).map(job=>job.result!.expiresAt);
+    if(!future.length)return;
+    const timer=setTimeout(()=>{if(mounted.current)setExpiryClock(Date.now());},Math.min(30*60000,Math.min(...future)-now));
+    return()=>clearTimeout(timer);
+  },[jobs,expiryClock]);
   function cancel(mutationId:string) {
     const running = active.current;
     if (running?.id === mutationId) {active.current=null;running.controller.abort();}
@@ -104,6 +114,14 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
     setSelected(rows=>rows.filter(token=>token!==mutationId));
     setNotice(null);
     picker.current?.focus();
+  }
+  function discardExpired(mutationId:string) {
+    const current=discardState.current,job=current.jobs.find(row=>row.query.mutationId===mutationId);
+    if(!mounted.current || !current.canUpload || inFlight.current>0 || composing.current || input.current?.closest('[inert], [aria-disabled="true"]') || !job || !expired(job))return;
+    // Forget only this completed local queue row; inserted editor nodes and server media are untouched.
+    setJobs(rows=>rows.filter(row=>row.query.mutationId!==mutationId));
+    setSelected(rows=>rows.filter(token=>token!==mutationId));
+    setNotice(null);picker.current?.focus();
   }
   useEffect(()=>{
     if (!canUpload) {
@@ -160,15 +178,16 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
   function selectionReceipt(job:Job):CmsMediaSelectionReceipt|undefined|null {
     const current=pickerOwner.current;
     if(!mounted.current || !current.canUpload || input.current?.closest('[inert], [aria-disabled="true"]') || job.state!=='success' || !job.result || job.query.id!==current.id || job.query.resource!==current.resource)return null;
+    if(expired(job)){setNotice(EXPIRED);return null;}
     // Previously inserted, now saved rows may use the canonical reference, never a new receipt.
     if(job.query.version!==current.version)return undefined;
-    try{return {query:{...job.query},result:resultValue(job.result,job.query)};}catch{setNotice('임시 사진의 유효기간이 지났습니다. 사진을 다시 선택해 주세요.');return null;}
+    try{return {query:{...job.query},result:resultValue(job.result,job.query)};}catch{setNotice(EXPIRED);return null;}
   }
   const galleryJobs=selected.map(token=>jobs.find(job=>job.query.mutationId===token))
-    .filter((job):job is Job & {result:CmsMediaUploadResult}=>!!job && job.state==='success' && !!job.result && job.query.version===version && !insertedTokens.includes(job.query.mutationId));
+    .filter((job):job is Job & {result:CmsMediaUploadResult}=>!!job && job.state==='success' && !!job.result && !expired(job) && job.query.version===version && !insertedTokens.includes(job.query.mutationId));
   const galleryOrder=new Map(galleryJobs.map((job,index)=>[job.query.mutationId,index+1]));
-  const canInsertGallery=canUpload && galleryJobs.length>=2 && galleryJobs.length<=20 && new Set(galleryJobs.map(job=>job.result.asset.id)).size===galleryJobs.length;
-  return <div className="dm"><section aria-label="임시 사진 업로드">
+  const canInsertGallery=canUpload && !selected.some(token=>jobs.some(job=>job.query.mutationId===token && expired(job))) && galleryJobs.length>=2 && galleryJobs.length<=20 && new Set(galleryJobs.map(job=>job.result.asset.id)).size===galleryJobs.length;
+  return <div className="dm" onCompositionStartCapture={()=>{composing.current=true;}} onCompositionEndCapture={()=>{composing.current=false;}}><section aria-label="임시 사진 업로드">
     <h2>사진 업로드</h2><p>사진은 저장 전 임시 보관됩니다.</p>
     <p>JPEG, PNG, WebP · 사진당 최대 20MiB · 최대 20장</p>
     <button ref={picker} type="button" className="button" disabled={!canUpload} onClick={()=>{pickerRequest.current=null;if(input.current){input.current.multiple=true;input.current.click();}}}>사진 선택</button>
@@ -180,16 +199,17 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
       {job.state==='pending' && <p role="status">업로드 대기</p>}
       {job.state==='uploading' && <p role="status"><span className="dm-spinner" aria-hidden="true"/>업로드 중…</p>}
       {job.state==='success' && job.result && <>
-        <p role="status">업로드 완료</p><UploadedPhoto result={job.result}/>
+        <p role="status">업로드 완료</p>{expired(job) && <p role="status">{EXPIRED}</p>}<UploadedPhoto result={job.result}/>
         <div className="dm-choices">
-          {onInsert && <button type="button" className="button" disabled={!canUpload || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onClick={()=>{const receipt=selectionReceipt(job);if(receipt && job.query.version===pickerOwner.current.version && !insertedTokens.includes(job.query.mutationId))onInsert(job.result!.asset,job.query.mutationId,receipt);}}>{insertedTokens.includes(job.query.mutationId)?'본문에 넣음':'본문에 넣기'}</button>}
-          {onFeatured && <button type="button" className="button" disabled={!canUpload || (job.query.version!==version && !insertedTokens.includes(job.query.mutationId))} onClick={()=>{const receipt=selectionReceipt(job);if(receipt!==null && (receipt!==undefined || insertedTokens.includes(job.query.mutationId))){const token=crypto.randomUUID();if(receipt===undefined)onFeatured(job.result!.asset,token);else onFeatured(job.result!.asset,token,receipt);}}}>대표 사진으로 선택</button>}
-          {onInsertGallery && <label><input type="checkbox" aria-label={job.file.name+' 갤러리 선택'} aria-describedby={galleryOrder.has(job.query.mutationId)?'upload-gallery-order-'+job.query.mutationId:undefined} checked={selected.includes(job.query.mutationId)} disabled={!canUpload || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onChange={e=>{
-            if(!canUpload || job.query.version!==version || insertedTokens.includes(job.query.mutationId) || e.currentTarget.closest('[inert]'))return;
+          {onInsert && <button type="button" className="button" disabled={!canUpload || expired(job) || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onClick={()=>{const receipt=selectionReceipt(job);if(receipt && job.query.version===pickerOwner.current.version && !insertedTokens.includes(job.query.mutationId))onInsert(job.result!.asset,job.query.mutationId,receipt);}}>{insertedTokens.includes(job.query.mutationId)?'본문에 넣음':'본문에 넣기'}</button>}
+          {onFeatured && <button type="button" className="button" disabled={!canUpload || expired(job) || (job.query.version!==version && !insertedTokens.includes(job.query.mutationId))} onClick={()=>{const receipt=selectionReceipt(job);if(receipt!==null && (receipt!==undefined || insertedTokens.includes(job.query.mutationId))){const token=crypto.randomUUID();if(receipt===undefined)onFeatured(job.result!.asset,token);else onFeatured(job.result!.asset,token,receipt);}}}>대표 사진으로 선택</button>}
+          {onInsertGallery && <label><input type="checkbox" aria-label={job.file.name+' 갤러리 선택'} aria-describedby={galleryOrder.has(job.query.mutationId)?'upload-gallery-order-'+job.query.mutationId:undefined} checked={selected.includes(job.query.mutationId)} disabled={!canUpload || expired(job) || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onChange={e=>{
+            if(!canUpload || expired(job) || job.query.version!==version || insertedTokens.includes(job.query.mutationId) || e.currentTarget.closest('[inert]'))return;
             const checked=e.target.checked;
             setSelected(rows=>checked?rows.includes(job.query.mutationId)?rows:[...rows,job.query.mutationId]:rows.filter(token=>token!==job.query.mutationId));
           }}/><span>갤러리 선택</span>{galleryOrder.has(job.query.mutationId) && <span className="dm-selection-order" id={'upload-gallery-order-'+job.query.mutationId}>선택 순서 {galleryOrder.get(job.query.mutationId)}번</span>}</label>}
         </div>
+        {expired(job) && <button type="button" className="button" disabled={!canUpload || inFlight.current>0} onClick={()=>discardExpired(job.query.mutationId)}>업로드 목록에서 제거</button>}
         {(onInsert || onFeatured || onInsertGallery) && !insertedTokens.includes(job.query.mutationId) && job.query.version!==version && <p>글이 저장되어 이 임시 사진은 본문에 넣을 수 없습니다. 사진을 다시 선택해 주세요.</p>}
       </>}
       {job.state==='failure' && job.error && <p role="alert">{job.error}</p>}

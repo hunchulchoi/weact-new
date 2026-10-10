@@ -33,15 +33,17 @@ function photosValue(value:unknown,id:string,version:number):DomainAnimalPhotos{
 class PhotoReadError extends Error{constructor(readonly status:number){super(message(status));}}
 function imagePath(id:string,version:number,photo:DomainAnimalPhoto,variant:AnimalPhotoVariant){return '/api/cms/animals/'+id+'/photos/'+photo.assetId+'?'+new URLSearchParams({version:String(version),assetVersion:String(photo.assetVersion),variant,sha:photo.variants![variant].sha});}
 async function imageBytes(path:string,expected:DomainAnimalPhotoManifest,signal:AbortSignal):Promise<Uint8Array>{
- const controller=new AbortController();let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
+ const controller=new AbortController();let reader:ReadableStreamDefaultReader<Uint8Array>|undefined,response:Response|undefined;
+ let bodyCancelled=false;
+ const cancelUnread=()=>{if(bodyCancelled || !response?.body || response.body.locked)return;bodyCancelled=true;try{void response.body.cancel().catch(()=>{});}catch{/* Untrusted cleanup must not delay the settled request. */}};
  const abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
  let rejectAbort!:(error:PhotoReadError)=>void;
  const aborted=new Promise<never>((_,reject)=>{rejectAbort=reject;});
  const onAbort=()=>rejectAbort(new PhotoReadError(503));controller.signal.addEventListener('abort',onAbort,{once:true});if(controller.signal.aborted)onAbort();
  const timer=setTimeout(abort,15000);
  const operation=(async()=>{
-  const response=await fetch(path,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});
-  if(controller.signal.aborted)throw new PhotoReadError(503);
+  response=await fetch(path,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});
+  if(controller.signal.aborted){cancelUnread();throw new PhotoReadError(503);}
   if(response.status!==200)throw new PhotoReadError(response.status);
   if(response.redirected || !/^image\/webp(?:\s*;|$)/i.test(response.headers.get('content-type')??''))throw new PhotoReadError(503);
   const length=response.headers.get('content-length');if(length!==null && (!/^(?:0|[1-9][0-9]*)$/.test(length) || Number(length)!==expected.byteSize || Number(length)>MAX_BYTES))throw new PhotoReadError(503);
@@ -53,7 +55,7 @@ async function imageBytes(path:string,expected:DomainAnimalPhotoManifest,signal:
   if(bytes[0]!==82 || bytes[1]!==73 || bytes[2]!==70 || bytes[3]!==70 || bytes[8]!==87 || bytes[9]!==69 || bytes[10]!==66 || bytes[11]!==80 || new DataView(bytes.buffer).getUint32(4,true)+8!==size)throw new PhotoReadError(503);
   return bytes;
  })();
- try{return await Promise.race([operation,aborted]);}finally{clearTimeout(timer);signal.removeEventListener('abort',abort);controller.signal.removeEventListener('abort',onAbort);controller.abort();if(reader){void reader.cancel().catch(()=>{});try{reader.releaseLock();}catch{/* Cancellation settles any pending read. */}}}
+ try{return await Promise.race([operation,aborted]);}finally{clearTimeout(timer);signal.removeEventListener('abort',abort);controller.signal.removeEventListener('abort',onAbort);controller.abort();if(reader){void reader.cancel().catch(()=>{});try{reader.releaseLock();}catch{/* Cancellation settles any pending read. */}}else cancelUnread();}
 }
 type PreviewPool={run:(task:()=>Promise<Uint8Array>,signal:AbortSignal)=>Promise<Uint8Array>};
 function previewPool():PreviewPool{
