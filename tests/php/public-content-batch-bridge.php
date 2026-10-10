@@ -5,8 +5,8 @@ class WP_Error {function __construct(public string $code,public string $message,
 if(is_file('/usr/src/wordpress/wp-includes/class-wpdb.php'))require_once '/usr/src/wordpress/wp-includes/class-wpdb.php';if(!defined('ARRAY_A'))define('ARRAY_A','ARRAY_A');
 function wp_cache_set($id,$value,$group){if($GLOBALS['cacheFail'])return false;$GLOBALS['cache'][$id]=$value;return true;}
 function wp_cache_delete($id,$group){unset($GLOBALS['cache'][$id]);}
-function get_post_meta($id,$key,$single=true){if($GLOBALS['metaHook'])($GLOBALS['metaHook'])($id,$key);$values=$GLOBALS['cache'][$id][$key]??[];return$single?($values[0]??''):$values;}
-function apply_filters($name,$value,...$args){return$value;}
+function get_post_meta($id,$key,$single=true){if($GLOBALS['metaHook'])($GLOBALS['metaHook'])($id,$key);$filter=$GLOBALS['filters']['get_post_metadata']??null;if($filter){$v=$filter(null,$id,$key,$single);if($v!==null)return $single&&is_array($v)?$v[0]:$v;}$values=$GLOBALS['cache'][$id][$key]??[];return$single?($values[0]??''):$values;}
+function maybe_unserialize($value){return$value;}function apply_filters($name,$value,...$args){return$value;}
 function add_filter($name,$callback,...$args){$GLOBALS['filters'][$name]=$callback;}function remove_filter($name,$callback,...$args){unset($GLOBALS['filters'][$name]);}function get_option($name,$default=[]){$callback=$GLOBALS['filters']['pre_option_'.$name]??null;return$callback?$callback(false):$default;}function wp_json_encode($value){return json_encode($value);}
 require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsCategory.php';
 require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsBridge.php';

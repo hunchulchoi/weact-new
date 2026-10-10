@@ -40,7 +40,25 @@ final class PublicContentBridge
             $size+=strlen($key)+strlen($value);if($size>6291456)self::failed();$cache[$key][]=$value;
         }
         // WP get_post_meta normally primes ALL metadata. Prime only this bounded complete receipt instead.
-        clean_post_cache($id);wp_cache_delete($id,'post_meta');if(!wp_cache_set($id,$cache,'post_meta'))self::failed();return$rows;
+        wp_cache_delete($id,'posts');wp_cache_delete($id,'post_meta');if(!wp_cache_set($id,$cache,'post_meta'))self::failed();return$rows;
+    }
+    /** @internal Resolve only a validated complete raw metadata snapshot. Native
+     * subtype defaults are preserved without get_post_type loading SELECT *.
+     * The caller must install and remove this owner-scoped filter in finally.
+     */
+    public static function metadataFilter(int $id,array $rows): \Closure {
+        if($id<1)self::failed();$cache=[];
+        foreach($rows as$row){if(!is_array($row)||!is_string($row['meta_key']??null)||!is_string($row['meta_value']??null))self::failed();$cache[$row['meta_key']][]=$row['meta_value'];}
+        global $wp_meta_keys;$defaults=[];
+        foreach(($wp_meta_keys['post']['weact_story']??[]) as$key=>$args)if(is_array($args)&&array_key_exists('default',$args))$defaults[$key]=$args['default'];
+        foreach(($wp_meta_keys['post']['']??[]) as$key=>$args)if(is_array($args)&&array_key_exists('default',$args))$defaults[$key]=$args['default'];
+        return static function($prior,$owner,$key,$single)use($id,$cache,$defaults){
+            if($owner!==$id)return$prior;
+            if($key==='')return$single?[$cache]:$cache;
+            if(isset($cache[$key]))return array_map('maybe_unserialize',$cache[$key]);
+            if(array_key_exists($key,$defaults))return[$defaults[$key]];
+            return$single?['']:[];
+        };
     }
     private static function snapshot(string $uuid): array|\WP_Error {
         global $wpdb;if(!preg_match('/^[a-zA-Z0-9_]+$/D',$wpdb->prefix))self::failed();$p=$wpdb->prefix;$contents=$p.'weact_contents';$posts=$p.'posts';$meta=$p.'postmeta';
@@ -64,8 +82,9 @@ final class PublicContentBridge
             self::bounds($native);
             if(($native['post_date_gmt']??null)==='0000-00-00 00:00:00')return self::error('NOT_FOUND',404);$date=self::iso($native['post_date_gmt']??null);if(!$date||$date>gmdate('Y-m-d\TH:i:s\Z'))return self::error('NOT_FOUND',404);
             $id=self::integer($native['ID']??null);$owner=self::integer($native['post_author']??null);if($author!=='wp:'.$owner)return self::error('CONFLICT',409);
-            try{
+            $filter=null;try{
                 $metadata=self::metadata($meta,$id);$post=new \WP_Post((object)array_replace($native,['ID'=>$id]));
+                $filter=self::metadataFilter($id,$metadata);add_filter('get_post_metadata',$filter,PHP_INT_MAX,4);
                 if(get_post_meta($id,'_weact_public_id',false)!==[$uuid])self::failed();$category=CmsCategory::category($post);if(CmsCategory::kind($category)!==$row['kind'])return self::error('CONFLICT',409);
                 $version=CmsBridge::version($post);if(!preg_match('/^sha256:[a-f0-9]{64}$/D',$version))self::failed();
                 $published=get_post_meta($id,'_weact_cms_imported',true)?(get_post_meta($id,'_weact_source_published_at',true)?:null):$native['post_date_gmt'];
@@ -75,7 +94,7 @@ final class PublicContentBridge
                 if(($fresh['post_type']??null)!=='weact_story'||($fresh['post_status']??null)!=='publish'||($fresh['post_password']??null)!==''||($fresh['post_date_gmt']??null)==='0000-00-00 00:00:00')return self::error('NOT_FOUND',404);
                 self::bounds($fresh);$freshDate=self::iso($fresh['post_date_gmt']??null);if(!$freshDate||$freshDate>gmdate('Y-m-d\TH:i:s\Z'))return self::error('NOT_FOUND',404);
                 if(serialize($native)!==serialize($fresh))return self::error('CONFLICT',409);
-            }finally{wp_cache_delete($id,'post_meta');}
+            }finally{if($filter!==null)remove_filter('get_post_metadata',$filter,PHP_INT_MAX);wp_cache_delete($id,'post_meta');}
         }else{
             if(!is_string($category)||!isset(CmsCategory::TABS[$category])||CmsCategory::kind($category)!==$row['kind'])$category=$row['kind']==='story'?'rescue':$row['kind'];
         }
