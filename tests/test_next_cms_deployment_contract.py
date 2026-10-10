@@ -80,7 +80,7 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
     def test_next_router_is_tls_scoped_and_preserves_existing_wordpress_router(self):
         labels = self.config()['services']['next-cms']['labels']
         rule = labels['traefik.http.routers.weact-new-next-cms.rule']
-        self.assertEqual(rule, 'Host(`weact-new.devfor.link`) && (PathPrefix(`/admin`) || PathPrefix(`/api/cms`) || PathPrefix(`/_next`) || PathPrefix(`/brand`) || Path(`/favicon.ico`))')
+        self.assertEqual(rule, 'Host(`weact-new.devfor.link`) && (PathPrefix(`/admin`) || PathPrefix(`/api/cms`) || PathPrefix(`/_next`) || PathPrefix(`/brand`) || Path(`/favicon.ico`) || PathPrefix(`/public/content/`) || PathPrefix(`/public/photos/`) || Path(`/public/stories`) || Path(`/public/stories/`))')
         self.assertNotIn('/wp-login', rule)
         self.assertNotIn('/wp-admin', rule)
         self.assertNotIn('/wp-json', rule)
@@ -96,6 +96,16 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
         wp_labels = self.config()['services']['nginx']['labels']
         self.assertEqual(wp_labels['traefik.http.routers.weact-new.rule'], 'Host(`weact-new.devfor.link`)')
         self.assertEqual(wp_labels['traefik.http.services.weact-new.loadbalancer.server.port'], '80')
+
+    def test_public_pilot_is_scoped_without_routing_the_existing_public_root(self):
+        rule = self.config()['services']['next-cms']['labels']['traefik.http.routers.weact-new-next-cms.rule']
+        self.assertIn('PathPrefix(`/public/content/`)', rule)
+        self.assertIn('PathPrefix(`/public/photos/`)', rule)
+        self.assertIn('Path(`/public/stories`)', rule)
+        self.assertIn('Path(`/public/stories/`)', rule)
+        self.assertNotIn('PathPrefix(`/public`)', rule)
+        self.assertNotIn('PathPrefix(`/`)', rule)
+        self.assertNotIn('Path(`/`)', rule)
 
     def test_root_favicon_uses_the_original_weact_binary(self):
         self.assertEqual((ROOT / 'apps/cms/public/favicon.ico').read_bytes(),

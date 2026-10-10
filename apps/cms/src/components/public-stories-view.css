@@ -26,14 +26,14 @@
 .weact-public-stories__tabs a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 9px 16px; border: 1px solid var(--stories-line); border-radius: 999px; color: var(--stories-muted); font-size: 14px; font-weight: 600; }
 .weact-public-stories__tabs a[aria-current="page"] { background: var(--stories-green); color: white; border-color: var(--stories-green); }
 .weact-public-stories__gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-.weact-public-stories__card { padding: 24px; border: 1px solid var(--stories-line); border-radius: 14px; background: white; }
+.weact-public-stories__card { display: grid; gap: 20px; align-content: start; padding: 24px; border: 1px solid var(--stories-line); border-radius: 14px; background: white; }
 .weact-public-stories__card h2 { margin: 0; font-size: 21px; line-height: 1.5; font-weight: 650; letter-spacing: -.025em; }
 .weact-public-stories__card h2 a { color: var(--stories-ink); }
 .weact-public-stories__meta { display: flex; gap: 8px 16px; flex-wrap: wrap; margin: 0 0 14px; color: var(--stories-muted); font-size: 12px; }
 .weact-public-stories__meta > span:first-child { color: var(--stories-green); font-weight: 600; }
 .weact-public-stories__summary { white-space: pre-wrap; margin: 16px 0 0; color: var(--stories-muted); font-size: 15px; }
 .weact-public-stories__feed { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
-.weact-public-stories__feed .weact-public-stories__card { padding: 28px 0; border: 0; border-radius: 0; border-bottom: 1px solid var(--stories-line); background: transparent; }
+.weact-public-stories__feed .weact-public-stories__card { grid-template-columns: 160px minmax(0, 1fr); gap: 24px; align-items: start; padding: 28px 0; border: 0; border-radius: 0; border-bottom: 1px solid var(--stories-line); background: transparent; }
 .weact-public-stories__feed .weact-public-stories__card:first-child { padding-top: 0; }
 .weact-public-stories__feed .weact-public-stories__summary { max-width: 80ch; }
 .weact-public-stories__board { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
@@ -57,9 +57,9 @@
  .weact-public-stories__tabs { gap: 8px; margin-bottom: 24px; }
  .weact-public-stories__tabs a { padding-inline: 12px; font-size: 13px; }
  .weact-public-stories__gallery { grid-template-columns: minmax(0, 1fr); gap: 16px; }
- .weact-public-stories__card { padding: 20px; }
+ .weact-public-stories__card { display: grid; gap: 20px; align-content: start; padding: 20px; }
  .weact-public-stories__card h2 { font-size: 19px; }
- .weact-public-stories__feed .weact-public-stories__card { padding-block: 24px; }
+ .weact-public-stories__feed .weact-public-stories__card { grid-template-columns: minmax(0, 1fr); gap: 16px; padding-block: 24px; }
  .weact-public-stories__number { width: 30px; }
  .weact-public-stories__category { width: 63px; }
  .weact-public-stories__date { width: 78px; }

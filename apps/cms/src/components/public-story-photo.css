@@ -1,0 +1,21 @@
+.weact-public-story-photo {
+ position: relative;
+ width: 100%;
+ max-width: 320px;
+ aspect-ratio: 1 / 1;
+ min-width: 0;
+ overflow: hidden;
+ border-radius: 12px;
+ background: #edf4f0;
+ color: #146d63;
+ box-sizing: border-box;
+}
+.weact-public-story-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.weact-public-story-photo--card_640 { max-width: 640px; }
+.weact-public-story-photo--loading img { visibility: hidden; }
+.weact-public-story-photo__loading, .weact-public-story-photo__fallback { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 12px; font-size: 13px; text-align: center; overflow-wrap: anywhere; line-height: 1.6; }
+@media (max-width: 500px) {
+ .weact-public-story-photo { max-width: 160px; border-radius: 8px; }
+ .weact-public-story-photo--card_640 { max-width: 100%; }
+ .weact-public-story-photo__loading, .weact-public-story-photo__fallback { font-size: 12px; padding: 8px; }
+}

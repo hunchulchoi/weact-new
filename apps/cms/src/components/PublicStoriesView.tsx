@@ -1,6 +1,7 @@
 import {useId} from 'react';
 import type {PublicStoriesPage,PublicStoriesItem,PublicStoriesCategory} from '@/contracts/public-stories';
 import './public-stories-view.css';
+import {PublicStoryPhoto} from './PublicStoryPhoto';
 const LABELS={rescue:'구조 소식',animal_updates:'구조 동물 소식',press:'언론 보도',notice:'공지사항',report:'활동 보고'} as const;
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const koreanDate=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -20,11 +21,13 @@ function valid(page:PublicStoriesPage):boolean{
  });
 }
 function PublishedDate({value}:{value:string|null}){return value===null?<span>날짜 미상</span>:<time dateTime={value}>{koreanDate.format(new Date(value))}</time>;}
-function StoryCard({item}:{item:PublicStoriesItem}){
+function StoryCard({item,layout}:{item:PublicStoriesItem;layout:'gallery'|'feed'}){
  const heading=useId();return <article aria-labelledby={heading} className="weact-public-stories__card">
-  <p className="weact-public-stories__meta"><span>{LABELS[item.category]}</span><PublishedDate value={item.publishedAt}/></p>
+  <PublicStoryPhoto publicId={item.publicId} documentVersion={item.version} variant={layout==='gallery'?'card_640':'card_320'} alt=""/>
+  <div className="weact-public-stories__text"><p className="weact-public-stories__meta"><span>{LABELS[item.category]}</span><PublishedDate value={item.publishedAt}/></p>
   <h2 id={heading}><a href={'/?content='+item.publicId}>{item.title}</a></h2>
   {item.summary!==''&&<p className="weact-public-stories__summary">{item.summary}</p>}
+  </div>
  </article>;
 }
 export type PublicStoriesViewProps={page:PublicStoriesPage};
@@ -40,7 +43,7 @@ export function PublicStoriesView({page}:PublicStoriesViewProps){
     <thead><tr><th scope="col">번호</th><th scope="col">제목</th><th scope="col">분류</th><th scope="col">게시일</th></tr></thead><tbody>{page.items.map((item,index)=><tr key={item.publicId}>
      <td>{(page.page-1)*24+index+1}</td><td><a href={'/?content='+item.publicId}>{item.title}</a></td><td>{LABELS[item.category]}</td><td><PublishedDate value={item.publishedAt}/></td>
     </tr>)}</tbody>
-   </table>:<div className={'weact-public-stories__'+page.layout}>{page.items.map(item=><StoryCard item={item} key={item.publicId}/>)}</div>}
+   </table>:<div className={'weact-public-stories__'+page.layout}>{page.items.map(item=><StoryCard item={item} layout={page.layout==='gallery'?'gallery':'feed'} key={item.publicId}/>)}</div>}
   <nav className="weact-public-stories__pagination" aria-label="소식 페이지">
    {previous?<a href={pilotUrl(page.category,page.page-1)} aria-label="이전 페이지">이전 페이지</a>:<span aria-disabled="true">이전 페이지</span>}
    <span aria-current="page">{page.page} 페이지</span>
