@@ -26,3 +26,5 @@ describe('WEACT public site header',()=>{
 });
 
 it('keeps search accessible independently of the closed mobile menu and respects its Escape handler',()=>{media();render(<PublicSiteHeader/>);const search=screen.getByRole('combobox',{name:'소식과 활동 검색'});expect(screen.getByRole('search')).toBeTruthy();fireEvent.click(screen.getByRole('button',{name:'메뉴 열기'}));search.focus();fireEvent.keyDown(search,{key:'Escape'});expect(screen.getByRole('navigation',{name:'주 메뉴'})).toBeTruthy();expect(document.activeElement).toBe(search);});
+
+it('connects pilot navigation and search only when explicitly enabled',()=>{media(false);render(<PublicSiteHeader pilotNavigation/>);expect(screen.getByRole('link',{name:'입양하기'}).getAttribute('href')).toBe('/public/animals');expect(screen.getByRole('link',{name:'위액트 소개'}).getAttribute('href')).toBe('/public/pages/about');expect(screen.getByRole('link',{name:'우리의 활동'}).getAttribute('href')).toBe('/public/stories');expect(screen.getByRole('search').getAttribute('action')).toBe('/public/search');});

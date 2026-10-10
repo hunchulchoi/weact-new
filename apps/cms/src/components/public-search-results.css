@@ -1,0 +1,17 @@
+.weact-public-search-results { width: min(100%, 1000px); margin: 0 auto; padding: clamp(24px, 5vw, 64px) clamp(16px, 4vw, 40px); box-sizing: border-box; color: #213b34; min-width: 0; overflow-wrap: anywhere; }
+.weact-public-search-results h1 { font-size: clamp(28px, 5vw, 42px); margin: 8px 0 20px; line-height: 1.3; }
+.weact-public-search-results .public-search-eyebrow, .weact-public-search-results .public-search-label { color: #146d63; font-weight: 700; }
+.weact-public-search-results .public-search-query { line-height: 1.7; }
+.weact-public-search-results .public-search-list { list-style: none; padding: 0; margin: 32px 0; border-top: 2px solid #146d63; }
+.weact-public-search-results .public-search-list li { padding: 24px 0; border-bottom: 1px solid #dce6df; min-width: 0; }
+.weact-public-search-results .public-search-list h2 { margin: 4px 0 10px; font-size: 22px; line-height: 1.6; }
+.weact-public-search-results .public-search-list h2 a { display: inline-block; min-height: 44px; color: #213b34; text-decoration: none; }
+.weact-public-search-results .public-search-list h2 a:hover { text-decoration: underline; }
+.weact-public-search-results .public-search-label { margin: 0; font-size: 14px; }
+.weact-public-search-results .public-search-excerpt { line-height: 1.8; margin: 0; white-space: pre-wrap; }
+.weact-public-search-results mark { background: #e4efd5; color: inherit; padding: 0 2px; }
+.weact-public-search-results .public-search-empty { padding: 32px 0; line-height: 1.8; border-block: 1px solid #dce6df; }
+.weact-public-search-results .public-search-pagination { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; margin-top: 32px; }
+.weact-public-search-results .public-search-pagination a { display: inline-flex; min-height: 44px; align-items: center; padding: 0 14px; border: 1px solid #146d63; border-radius: 6px; color: #146d63; }
+.weact-public-search-results a:focus-visible { outline: 3px solid #146d63; outline-offset: 4px; }
+@media (max-width: 500px) { .weact-public-search-results { padding: 28px 16px; } .weact-public-search-results .public-search-list h2 { font-size: 19px; } .weact-public-search-results .public-search-list li { padding: 20px 0; } .weact-public-search-results .public-search-pagination { gap: 8px; } }

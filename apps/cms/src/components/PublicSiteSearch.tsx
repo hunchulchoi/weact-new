@@ -2,6 +2,7 @@
 
 import {useEffect, useId, useRef, useState} from 'react';
 import type {PublicSearchItem, PublicSearchPage, PublicSearchSegment} from '@/contracts/public-search';
+import {publicPilotLink} from '@/lib/public-pilot-link';
 import './public-site-search.css';
 
 const LIMIT = 512 * 1024;
@@ -139,7 +140,9 @@ async function suggestions(raw: string, query: string, controller: AbortControll
 }
 
 type Status = 'idle' | 'loading' | 'ready' | 'empty' | 'error' | 'invalid';
-export function PublicSiteSearch() {
+export function PublicSiteSearch({resultsPath='/',pilotLinks=false}:{resultsPath?:'/'|'/public/search';pilotLinks?:boolean}={}) {
+  const action=resultsPath==='/public/search'?'/public/search':'/';
+  const allUrl=(raw:string)=>action==='/'?'/?view=search&q='+encodeURIComponent(raw):'/public/search?'+new URLSearchParams({q:raw});
   const id = useId();
   const [raw, setRaw] = useState('');
   const [status, setStatus] = useState<Status>('idle');
@@ -178,8 +181,8 @@ export function PublicSiteSearch() {
     }, 250);
   };
   const message = status === 'loading' ? '검색 중…' : status === 'empty' ? '검색 결과가 없습니다.' : status === 'error' ? UNAVAILABLE : status === 'invalid' ? '검색어를 확인해 주세요. 120자 이내로 입력해 주세요.' : '';
-  return <form className="weact-public-search" role="search" action="/" method="get" onSubmit={event => { if (composing.current || canonical(raw) === null) event.preventDefault(); }}>
-    <input type="hidden" name="view" value="search"/>
+  return <form className="weact-public-search" role="search" action={action} method="get" onSubmit={event => { if (composing.current || canonical(raw) === null) event.preventDefault(); }}>
+    {action==='/'&&<input type="hidden" name="view" value="search"/>}
     <label htmlFor={id + '-input'}>소식과 활동 검색</label>
     <div className="weact-public-search__field">
       <input id={id + '-input'} type="search" name="q" value={raw} maxLength={240} autoComplete="off" placeholder="검색어를 입력해 주세요" role="combobox" aria-autocomplete="list" aria-controls={id + '-results'} aria-expanded={expanded} aria-busy={status === 'loading'} aria-activedescendant={expanded && active >= 0 ? id + '-option-' + active : undefined}
@@ -199,13 +202,13 @@ export function PublicSiteSearch() {
     <div className="weact-public-search__status" role="status" aria-live="polite">{message}</div>
     <div className="weact-public-search__panel" hidden={!expanded}>
       <div role="listbox" id={id + '-results'} aria-label="검색 제안">
-        {items.map((item, index) => <a key={index} ref={node => { options.current[index] = node; }} id={id + '-option-' + index} role="option" aria-selected={active === index} tabIndex={-1} href={item.url} onMouseDown={event => event.preventDefault()}>
+        {items.map((item, index) => <a key={index} ref={node => { options.current[index] = node; }} id={id + '-option-' + index} role="option" aria-selected={active === index} tabIndex={-1} href={pilotLinks?publicPilotLink(item.url):item.url} onMouseDown={event => event.preventDefault()}>
           <span className="weact-public-search__label">{item.label}</span>
           <strong>{item.titleSegments.map((part, key) => part.highlight ? <mark key={key}>{part.text}</mark> : <span key={key}>{part.text}</span>)}</strong>
           <span className="weact-public-search__excerpt">{item.excerptSegments.map((part, key) => part.highlight ? <mark key={key}>{part.text}</mark> : <span key={key}>{part.text}</span>)}</span>
         </a>)}
       </div>
-      {canonical(raw) !== null && <a className="weact-public-search__all" href={'/?view=search&q=' + encodeURIComponent(raw)}>검색 결과 모두 보기 →</a>}
+      {canonical(raw) !== null && <a className="weact-public-search__all" href={allUrl(raw)}>검색 결과 모두 보기 →</a>}
     </div>
   </form>;
 }
