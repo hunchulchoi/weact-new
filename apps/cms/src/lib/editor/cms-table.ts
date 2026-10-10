@@ -59,15 +59,18 @@ export function activeCmsTable(editor:Editor):({pos:number;node:PmNode}&CmsTable
 const commands={addRowBefore,addRowAfter,deleteRow,addColumnBefore,addColumnAfter,deleteColumn,deleteTable,mergeCells,splitCell,
   toggleHeaderRow:toggleHeader('row'),toggleHeaderColumn:toggleHeader('column'),toggleHeaderCell};
 export type CmsTableCommand=keyof typeof commands;
+function tableInteractionAllowed(editor:Editor):boolean {
+  return !editor.isDestroyed && editor.isEditable && !editor.view.composing && !editor.view.dom.closest('[inert]');
+}
 function candidate(editor:Editor,command:CmsTableCommand):Transaction|null {
-  if(!activeCmsTable(editor) || editor.view.composing)return null;
+  if(!tableInteractionAllowed(editor) || !activeCmsTable(editor))return null;
   let transaction:Transaction|null=null;
   const performed=(commands[command] as Command)(editor.state,tr=>{transaction=tr;});
   return performed && transaction && validTables((transaction as Transaction).doc)?transaction:null;
 }
 export function cmsTableCan(editor:Editor,command:CmsTableCommand):boolean{return candidate(editor,command)!==null;}
 export function runCmsTableCommand(editor:Editor,command:CmsTableCommand):boolean {
-  const tr=candidate(editor,command);if(!tr)return false;editor.view.dispatch(tr);return true;
+  const tr=candidate(editor,command);if(!tr)return false;editor.view.dispatch(tr);if(tableInteractionAllowed(editor))editor.view.focus();return true;
 }
 function exact(element:Element,names:string[]):boolean{return element.attributes.length===names.length && names.every(name=>element.hasAttribute(name));}
 function inline(element:Element,depth=0):boolean {

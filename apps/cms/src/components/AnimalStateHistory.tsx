@@ -25,6 +25,22 @@ function historyValue(value:unknown,id:string,version:number):DomainAnimalHistor
  return value as DomainAnimalHistory;
 }
 function message(status:number){return status===401?'로그인이 필요합니다.':status===403?'개체 자료를 열람할 권한이 없습니다.':status===404?'개체 자료를 찾을 수 없습니다.':status===409?'개체 자료가 변경되었습니다. 목록에서 개체 상세를 다시 열어 주세요.':readFailure;}
+const HISTORY_RESPONSE_BYTES=512*1024;
+async function readHistory(id:string,version:number,signal:AbortSignal,onStatus:(status:number)=>void):Promise<DomainAnimalHistory>{
+ const response=await fetch('/api/cms/animals/'+id+'/history?version='+version,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',signal});
+ if(signal.aborted){void response.body?.cancel().catch(()=>{});throw new Error();}
+ onStatus(response.status);
+ if(response.status!==200 || response.headers.get('content-type')?.split(';')[0]?.trim()!=='application/json' || !response.body){void response.body?.cancel().catch(()=>{});throw new Error();}
+ const reader=response.body.getReader(),chunks:Uint8Array[]=[];let size=0;
+ const cancel=()=>{void reader.cancel().catch(()=>{});try{reader.releaseLock();}catch{}};
+ signal.addEventListener('abort',cancel,{once:true});
+ try{
+  for(;;){if(signal.aborted)throw new Error();const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>HISTORY_RESPONSE_BYTES)throw new Error();chunks.push(value);}
+ }finally{signal.removeEventListener('abort',cancel);cancel();}
+ if(signal.aborted)throw new Error();
+ const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+ return historyValue(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),id,version);
+}
 const localTime=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 type ReadState={owner:string;loading:boolean;history:DomainAnimalHistory|null;error:string|null;status:number|null};
 export function AnimalStateHistory({id,version,onAuthorityDenied}:{id:string;version:number;onAuthorityDenied?:(status:401|403)=>void}){
@@ -39,20 +55,22 @@ export function AnimalStateHistory({id,version,onAuthorityDenied}:{id:string;ver
   const requestOwner=owner,requestGeneration=++generation.current,requestController=new AbortController();
   controller.current?.abort();controller.current=requestController;pending.current=true;setState({owner,loading:true,history:null,error:null,status:null});
   let responseStatus=503;
-  const active=()=>!requestController.signal.aborted && currentOwner.current===requestOwner && generation.current===requestGeneration;
+  const current=()=>currentOwner.current===requestOwner && generation.current===requestGeneration;
+  const active=()=>!requestController.signal.aborted && current();
+  let timedOut=false,rejectAbort!:(error:Error)=>void;
+  const aborted=new Promise<never>((_resolve,reject)=>{rejectAbort=reject;});
+  const onAbort=()=>rejectAbort(new Error());requestController.signal.addEventListener('abort',onAbort,{once:true});
+  const timer=setTimeout(()=>{timedOut=true;requestController.abort();},15000);
   try{
-   const response=await fetch('/api/cms/animals/'+id+'/history?version='+version,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',signal:requestController.signal});
-   responseStatus=response.status;
-   if(response.status!==200)throw new Error();
-   const history=historyValue(await response.json(),id,version);
+   const history=await Promise.race([readHistory(id,version,requestController.signal,status=>{responseStatus=status;}),aborted]);
    if(active())setState({owner:requestOwner,loading:false,history,error:null,status:null});
   }catch{
-   if(active()){
-    const status=responseStatus===200?503:responseStatus;
+   if(current() && (timedOut || !requestController.signal.aborted)){
+    const status=timedOut || responseStatus===200?503:responseStatus;
     setState({owner:requestOwner,loading:false,history:null,error:message(status),status});
     if(status===401 || status===403)deniedCallback.current?.(status);
    }
-  }finally{if(active())pending.current=false;}
+  }finally{clearTimeout(timer);requestController.signal.removeEventListener('abort',onAbort);if(current())pending.current=false;}
  }
  const canReload=visible.status!==401 && visible.status!==403 && visible.status!==409;
  return <section className="animal-workspace__history" aria-label="상태 변경 이력"><h3>상태 변경 이력</h3><p className="animal-workspace__help">최근 상태 변경 이력을 최대 50건까지 확인합니다. 시간은 한국 표준시(KST, UTC+09:00)로 표시합니다.</p>
