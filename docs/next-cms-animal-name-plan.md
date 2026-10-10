@@ -1,5 +1,7 @@
 # Next 개체관리 이름 수정 계획 — CP83 이후
 
+CP85에서 이 계획의 이름 입력·native CAS/receipt·Next API/편집 화면을 구현했다. [현재 구현과 native CLI 검증](next-cms-animal-name.md)을 따른다. 아래 내용은 CP84 시점의 제안 설계를 보존한 기록이다.
+
 이 문서는 [CP81 개체 조회](next-cms-animals.md), [CP82 상태 이력](next-cms-animal-history.md), [CP83 사진 조회](next-cms-animal-photos.md) 다음의 **제안 설계**다. 이름 수정 API/UI의 구현 완료, 실제 저장 검증, 고객 쓰기 활성화 또는 Plane 이슈 완료를 뜻하지 않는다. CP84에서 진행하는 Repository SQL 실패 처리 보완은 이 계획의 선행 기반이며, 그 검증 결과는 해당 체크포인트 기록으로 확인한다.
 
 첫 쓰기는 정확한 UUID 소유 합성 개체의 이름 한 필드로 제한한다. 개체 정본은 기존 도메인 서비스가 관리하고 Next는 인증된 어댑터를 호출한다. WordPress 글의 `wp:N`, 첨부 ID, 사진 자산 UUID를 개체 UUID로 변환하지 않는다.

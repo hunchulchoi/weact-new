@@ -70,6 +70,6 @@ export class AnimalSource{
  async detail(session:ValidatedSourceSession|null,id:string):Promise<DomainAnimalDetail>{
   this.requireSession(session);if(!animalId(id))throw new CmsSourceError('INVALID_REQUEST',400);
   const dto=await this.request('/wp-json/weact/v1/next-cms/animals/'+id,session.cookie,session.restNonce);
-  try{return animalDetailValue(dto,id);}catch{throw unavailable();}
+  try{const detail=animalDetailValue(dto,id),config=loadConfig({...process.env,WEACT_API_BASE_URL:this.origin});return {...detail,canEdit:detail.canEdit&&config.writesEnabled};}catch{throw unavailable();}
  }
 }

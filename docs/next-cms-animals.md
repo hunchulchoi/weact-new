@@ -81,7 +81,7 @@ scoped census는 baseline과 일치한다. 소유 임시 컨테이너3/네트워
 상태 이력은 [CP82 읽기 확장](next-cms-animal-history.md)에 연결했다.
 개체 사진은 [CP83 인증된 연결 사진 읽기](next-cms-animal-photos.md)에 연결했다.
 [CP84 저장 전 SQL 실패 보완](next-cms-repository-query-failures.md)을 완료했고
-[개체 이름 수정](next-cms-animal-name-plan.md)은 후속 설계다.
-새 편집 API/권한/replay와 atomic write 검증, 홈/후원 관리 어댑터,
+[CP85 개체 이름 수정](next-cms-animal-name.md)의 API·편집 UI·native 소유 fixture CAS/replay를 연결했다.
+실제 이름 저장 HTTP/브라우저와 연결 손실 주입, 상태 편집, 홈/후원 관리 어댑터,
 native 비밀번호 로그인·복구·패스키·위임, 고객 corpus 전수 및 단일 writer 전환이 남아 있다.
 Plane 체크포인트 기록과 issue 정리는 Devin에게 위임한다. broad issue를 자동 Done 처리하지 않는다.

@@ -5,6 +5,7 @@ import type {DomainAnimalDetail,DomainAnimalFilters,DomainAnimalPage,DomainAnima
 import {EntryLogout} from './EntryLogout';
 import {AnimalStateHistory} from './AnimalStateHistory';
 import {AnimalPhotos} from './AnimalPhotos';
+import {AnimalNameEditor} from './AnimalNameEditor';
 import './animal-workspace.css';
 const UUID=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const labels={protection:{in_care:'보호 중',deceased:'사망'},adoption:{available:'입양 가능',adopted:'입양 완료'},application:{open:'접수 중',under_review:'심사 중',closed:'마감'},publication:{draft:'초안',published:'공개',hidden:'비공개',archived:'보관'},publicTab:{available:'가족을 기다려요',preparing:'입양 준비 중',adopted:'입양 완료',honorary:'명예의 전당'}};
@@ -19,7 +20,8 @@ function pageValue(value:unknown,offset:number):DomainAnimalPage{
  if(!Array.isArray(page.items) || page.items.length>24 || !page.items.every(summary) || new Set(page.items.map(row=>row.id)).size!==page.items.length || page.offset!==offset || page.limit!==24 || !Number.isSafeInteger(page.total) || page.total<0 || typeof page.hasMore!=='boolean' || page.hasMore!==(offset+24<page.total))throw new Error();return page;
 }
 function detailValue(value:unknown,id:string):DomainAnimalDetail{
- if(!summary(value) || value.id!==id)throw new Error();const detail=value as DomainAnimalDetail;
+ if(!value || typeof value!=='object' || !summary({...value,canEdit:false}))throw new Error();const detail=value as DomainAnimalDetail;
+ if(detail.id!==id || typeof detail.canEdit!=='boolean')throw new Error();
  if(!['male','female','unknown'].includes(detail.sex) || !detail.notes || typeof detail.notes!=='object' || !ANIMAL_NOTE_KEYS.every(key=>detail.notes[key]===null || typeof detail.notes[key]==='string'))throw new Error();return detail;
 }
 function species(value:string){return ({dog:'개',cat:'고양이',other:'기타'} as Record<string,string>)[value]??value;}
@@ -32,9 +34,9 @@ function failure(error:unknown){return error instanceof Error && ['로그인이 
 export function AnimalWorkspace({actorLabel,initialPage}:{actorLabel:string;initialPage:DomainAnimalPage}){
  const [filters,setFilters]=useState<DomainAnimalFilters>({...EMPTY_ANIMAL_FILTERS}),[query,setQuery]=useState(''),[page,setPage]=useState<DomainAnimalPage|null>(initialPage),[retry,setRetry]=useState(0);
  const [loading,setLoading]=useState(false),[error,setError]=useState<string|null>(null),[selected,setSelected]=useState<string|null>(null),[detail,setDetail]=useState<DomainAnimalDetail|null>(null),[detailLoading,setDetailLoading]=useState(false),[detailError,setDetailError]=useState<string|null>(null);
- const first=useRef(true),listGeneration=useRef(0),detailGeneration=useRef(0),listController=useRef<AbortController|null>(null),detailController=useRef<AbortController|null>(null);
+ const first=useRef(true),listGeneration=useRef(0),detailGeneration=useRef(0),listController=useRef<AbortController|null>(null),detailController=useRef<AbortController|null>(null),listStale=useRef(false);
  useEffect(()=>{if(first.current){first.current=false;return;}const generation=++listGeneration.current,controller=new AbortController();listController.current?.abort();listController.current=controller;detailController.current?.abort();detailGeneration.current++;setSelected(null);setDetail(null);setDetailError(null);setPage(null);setLoading(true);setError(null);
-  request('/api/cms/animals?'+new URLSearchParams({...filters,offset:String(filters.offset)}),controller.signal).then(value=>{if(!controller.signal.aborted && generation===listGeneration.current)setPage(pageValue(value,filters.offset));}).catch(error=>{if(!controller.signal.aborted && generation===listGeneration.current)setError(failure(error));}).finally(()=>{if(!controller.signal.aborted && generation===listGeneration.current)setLoading(false);});return()=>controller.abort();
+  request('/api/cms/animals?'+new URLSearchParams({...filters,offset:String(filters.offset)}),controller.signal).then(value=>{if(!controller.signal.aborted && generation===listGeneration.current){setPage(pageValue(value,filters.offset));listStale.current=false;}}).catch(error=>{if(!controller.signal.aborted && generation===listGeneration.current)setError(failure(error));}).finally(()=>{if(!controller.signal.aborted && generation===listGeneration.current)setLoading(false);});return()=>controller.abort();
  },[filters,retry]);
  useEffect(()=>()=>{listController.current?.abort();detailController.current?.abort();listGeneration.current++;detailGeneration.current++;},[]);
  async function open(id:string){
@@ -43,15 +45,16 @@ export function AnimalWorkspace({actorLabel,initialPage}:{actorLabel:string;init
   catch(error){if(!controller.signal.aborted && generation===detailGeneration.current){const message=failure(error);setDetailError(message);if(message==='로그인이 필요합니다.' || message==='개체 자료를 열람할 권한이 없습니다.'){setPage(null);setError(message);}}}
   finally{if(!controller.signal.aborted && generation===detailGeneration.current)setDetailLoading(false);}
  }
- const back=()=>{detailController.current?.abort();detailGeneration.current++;setSelected(null);setDetail(null);setDetailError(null);setDetailLoading(false);};
+ const back=()=>{detailController.current?.abort();detailGeneration.current++;setSelected(null);setDetail(null);setDetailError(null);setDetailLoading(false);if(listStale.current){setPage(null);setRetry(value=>value+1);}};
+ const nameSaved=(saved:DomainAnimalDetail)=>{if(!detail || selected!==saved.id || detail.id!==saved.id || saved.version!==detail.version+1)return;detailController.current?.abort();detailGeneration.current++;setDetail(saved);setDetailError(null);listStale.current=true;};
  const denyHistory=(status:401|403)=>{detailController.current?.abort();listController.current?.abort();detailGeneration.current++;listGeneration.current++;setSelected(null);setDetail(null);setDetailError(null);setDetailLoading(false);setPage(null);setLoading(false);setError(status===401?'로그인이 필요합니다.':'개체 자료를 열람할 권한이 없습니다.');};
  return <div className="animal-workspace">
   <header className="animal-workspace__header"><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a><nav aria-label="관리 화면"><a href="/admin/animals" aria-current="page">개체관리</a><a href="/admin">콘텐츠 관리</a></nav><div className="animal-workspace__actor"><span>{actorLabel}</span><EntryLogout/></div></header>
-  <main id="main" className="animal-workspace__main"><h1>개체관리</h1><p className="animal-workspace__help">등록된 개체 자료를 읽기 전용으로 확인합니다. 보호·입양·입양 신청·공개 상태는 각각 구분합니다.</p>
+  <main id="main" className="animal-workspace__main"><h1>개체관리</h1><p className="animal-workspace__help">등록된 개체 자료를 확인합니다. 이름 수정은 현재 권한이 있을 때 제공되며 보호·입양·입양 신청·공개 상태는 각각 구분합니다.</p>
    {selected?<section aria-label="개체 상세"><button type="button" className="button" onClick={back}>목록으로</button>
     {detailLoading && <p role="status" aria-label="개체 상세 상태">개체 자료를 불러오는 중…</p>}
     {detailError && <div><p role="alert">{detailError}</p><button type="button" className="button" onClick={()=>void open(selected)}>다시 불러오기</button></div>}
-    {detail && <><h2>{detail.name}</h2><dl className="animal-workspace__detail">
+    {detail && <><h2>{detail.name}</h2><AnimalNameEditor detail={detail} onSaved={nameSaved} onAuthorityDenied={denyHistory}/><dl className="animal-workspace__detail">
       <dt>개체 번호</dt><dd>{detail.id}</dd><dt>기록 버전</dt><dd>{detail.version}</dd><dt>종</dt><dd>{species(detail.species)}</dd><dt>성별</dt><dd>{{male:'수컷',female:'암컷',unknown:'미상'}[detail.sex]}</dd>
       {(['protection','adoption','application','publication'] as const).map(key=><div className="animal-workspace__pair" key={key}><dt>{filterLabels[key]}</dt><dd>{(labels[key] as Record<string,string>)[detail[key]]}</dd></div>)}
       {ANIMAL_NOTE_KEYS.map(key=><div className="animal-workspace__pair" key={key}><dt>{noteLabels[key]}</dt><dd className="animal-workspace__note">{detail.notes[key]??'등록된 내용이 없습니다.'}</dd></div>)}

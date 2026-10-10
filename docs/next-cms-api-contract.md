@@ -306,7 +306,7 @@ PHP: `.../detail?resource=stories.rescue&id=10`
 
 ## 11. 잔여 결함 (문서 밖 Root 후속)
 
-1. `home` / 공개 `adopt` 페이지 설정 어댑터 미구현. 개체관리 읽기는 CP81 전용 경로로 연결했으며 사진·이력·편집은 후속.
+1. `home` / 공개 `adopt` 페이지 설정 어댑터 미구현. 개체 조회·이력·사진과 이름 수정 API/UI/native fixture CAS는 CP81–85로 연결했으며 이름 저장의 실제 HTTP/브라우저와 다른 필드 편집은 후속.
 2. 실제 고객 자료의 쓰기는 readonly. 소유 fixture의 edit/create·게시/초안 전환·managed 이력 복원·휴지통/초안 되돌리기·비공개/예약을 연결했으며 고객 권한·전체 상태 전환은 후속.
 3. items 상한 5000건 초과 시 bridge 예외 → 503 경로; 대량 데이터 페이지 전략 후속.
 4. `cms.ts` 주석/타입이 “UUID를 id로”처럼 읽히면 구현과 어긋남 — 코드 주석 정리는 Root.
@@ -397,3 +397,15 @@ CP81 native 개체 세션과 양의 safe integer version 하나를 사용한다.
 - 전체 byte 무결성 검사와 최종 권한/연결 검사를 마친 뒤 반환하며 사진 업로드·권리 편집은 제공하지 않는다.
 
 [CP83 상세 계약과 검증](next-cms-animal-photos.md)을 따른다.
+
+## CP85 개체 이름 수정 API
+
+`POST /api/cms/animals/{UUID}/name` → native `POST /wp-json/weact/v1/next-cms/animals/{UUID}/name`.
+query 없는 exact `{version,name,mutationId}` UTF-8 JSON4096bytes다. version은1..9007199254740990 정수,
+mutationId는 소문자 UUID4, name은 ASCII controls/DEL 거부·ASCII space만 trim·1..120 Unicode scalar/480bytes다.
+성공은 DomainAnimalDetail이며 name/version+1/updatedAt 외 모든 필드와 관계를 보존한다.
+동일 UUID 재시도는 현재 전체 결과와 receipt가 일치할 때 DML 없이 성공하며 stale/다른 입력은409다.
+native 별도 grant·소유 fixture와 BFF 로컬 gate가 모두 허용한 상세만 canEdit:true이고 목록은false다.
+마지막 fresh native 상세와 전체 DTO가 같아야 성공을 반환한다. private/no-store/Vary:Cookie/nosniff,
+서버 전용 nonce/cookie, Origin·Sec-Fetch-Site 검사와 안전한400/401/403/404/409/503 오류를 적용한다.
+실제 고객 쓰기는 disabled다. [구현과 검증의 범위](next-cms-animal-name.md)를 따른다.

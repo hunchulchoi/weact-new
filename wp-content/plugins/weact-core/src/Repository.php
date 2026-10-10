@@ -19,6 +19,7 @@ final class Repository
         if ($lock && ($this->queryFailed() || ($row!==null && (!is_array($row) || $row===[])))) {
             throw new \RuntimeException('Locked animal query failed');
         }
+        if ($lock && class_exists(DomainAnimalMutation::class)) { DomainAnimalMutation::guard(strtolower($uuid)); }
         if (!$row) { return null; }
         foreach (['id','species_id','version','age_observed_months'] as $key) {
             if ($row[$key]!==null) { $row[$key]=(int)$row[$key]; }
@@ -46,18 +47,31 @@ final class Repository
         foreach($rows as$row){if(!is_array($row))throw new \RuntimeException('Animal photo query failed');}
         return $rows;
     }
-    /** The optional trusted PHP receipt writer must use this connection's DML only;
-     * it must not own a transaction, perform DDL, or write external side effects. */
-    public function save(array $input,string $role,string $actor,?int $expectedVersion,string $reason='',?callable $beforeCommit=null): array
+    /** Trusted hooks share this connection and cannot own a transaction or external effects.
+     * beforeWrite may return only the exact locked owner for a no-write replay.
+     * transactionGuard must verify an active transaction; never called after COMMIT. */
+    public function save(array $input,string $role,string $actor,?int $expectedVersion,string $reason='',?callable $beforeCommit=null,?callable $beforeWrite=null,?callable $transactionGuard=null): array
     {
         if (!in_array($role,['operator','admin'],true)) { throw new \DomainException('Mutation forbidden'); }
         $videos=array_key_exists('videos',$input)?ExternalVideo::normalizeEntries($input['videos']):null;
         $now=new \DateTimeImmutable('now',new \DateTimeZone('UTC'));
+        $guard=static function()use($transactionGuard): void {if($transactionGuard!==null)$transactionGuard();};
         $this->check($this->db->query('START TRANSACTION'));
         try {
+            $guard();
             $uuid=$input['public_id']??wp_generate_uuid4();
             if (!is_string($uuid) || !preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/Di',$uuid)) { throw new \DomainException('Invalid public ID'); }
             $old=$this->get($uuid,true);
+            $guard();
+            if($beforeWrite!==null){
+                $guard();$replay=$beforeWrite($old);$guard();
+                if($replay!==null){
+                    if($old===null || $replay!==$old)throw new \RuntimeException('Invalid trusted animal replay');
+                    $this->check($this->db->query('ROLLBACK'));
+                    if($this->queryFailed())throw new \RuntimeException('Replay rollback failed');
+                    return$old;
+                }
+            }
             $events=[];
             if ($old) {
                 if (!Policy::canRead($role,$old)) { throw new \DomainException('Record access forbidden'); }
@@ -100,23 +114,31 @@ final class Repository
                 if ($stored[$key]===null) { $stored[$key]=$now->format('Y-m-d H:i:s.u'); }
             }
             $stored['updated_at']=$now->format('Y-m-d H:i:s.u');
-            if ($old) { $this->check($this->db->update($this->prefix.'animals',$stored,['id'=>$old['id']])); $id=$old['id']; }
-            else { $this->check($this->db->insert($this->prefix.'animals',$stored)); $id=(int)$this->db->insert_id; }
+            $guard();
+            if ($old) { $guard();$this->check($this->db->update($this->prefix.'animals',$stored,['id'=>$old['id']]));$guard();$id=$old['id']; }
+            else { $guard();$this->check($this->db->insert($this->prefix.'animals',$stored));$guard();$id=(int)$this->db->insert_id; }
             if($videos!==null){
-                $this->check($this->db->delete($this->prefix.'external_links',['animal_id'=>$id,'kind'=>'video']));
-                foreach($videos as$position=>$video)$this->check($this->db->insert($this->prefix.'external_links',['animal_id'=>$id,'kind'=>'video','url'=>$video['url'],'label'=>$video['label'],'position'=>$position]));
+                $guard();$this->check($this->db->delete($this->prefix.'external_links',['animal_id'=>$id,'kind'=>'video']));$guard();
+                foreach($videos as$position=>$video){$guard();$this->check($this->db->insert($this->prefix.'external_links',['animal_id'=>$id,'kind'=>'video','url'=>$video['url'],'label'=>$video['label'],'position'=>$position]));$guard();}
             }
-            foreach ($events as $event) { $this->check($this->db->insert($this->prefix.'animal_state_events',array_replace($event,['animal_id'=>$id,'actor_ref'=>$actor]))); }
+            foreach ($events as $event) { $guard();$this->check($this->db->insert($this->prefix.'animal_state_events',array_replace($event,['animal_id'=>$id,'actor_ref'=>$actor])));$guard(); }
+            $guard();
             $result=$this->get($uuid);
             if($result===null || $this->queryFailed()){throw new \RuntimeException('Saved record query failed');}
+            $guard();
             if($beforeCommit!==null){$beforeCommit($result);}
+            $guard();
             $this->check($this->db->query('COMMIT'));
             return $result;
-        } catch (\Throwable $e) { $this->db->query('ROLLBACK'); throw $e; }
+        } catch (\Throwable $e) {
+            $this->check($this->db->query('ROLLBACK'));
+            if($this->queryFailed())throw new \RuntimeException('Animal rollback failed');
+            throw $e;
+        }
     }
     private function check($result): void
     {
-        if ($result===false) { throw new \RuntimeException('Database operation failed'); }
+        if ($result===false || $this->queryFailed()) { throw new \RuntimeException('Database operation failed'); }
     }
     private function queryFailed(): bool
     {

@@ -75,9 +75,16 @@ final class DomainAnimalBridge
     public static function detail(string $id): array|\WP_Error
     {
         try{$session=self::session();if($session instanceof \WP_Error)return$session;$before=self::authority($session);if(!self::uuid($id))return self::error('INVALID_REQUEST',400);
-            global $wpdb;$row=(new Repository($wpdb))->get($id);$fence=self::fence($before);if($fence instanceof \WP_Error)return$fence;
+            global $wpdb;$repo=new Repository($wpdb);$row=$repo->get($id);if(($wpdb->last_error??'')!=='')throw new \RuntimeException();
+            $fence=self::fence($before);if($fence instanceof \WP_Error)return$fence;
             if(!$row || !Policy::canRead($before['role'],$row))return self::error('NOT_FOUND',404);$out=self::summary($row);if($out['id']!==$id || !in_array($row['sex']??null,['male','female','unknown'],true))throw new \RuntimeException();
-            $notes=[];foreach(self::NOTES as$key=>$column){$value=$row[$column]??null;$notes[$key]=$value===null?null:self::text($value);}return$out+['sex'=>$row['sex'],'notes'=>$notes];
+            $notes=[];foreach(self::NOTES as$key=>$column){$value=$row[$column]??null;$notes[$key]=$value===null?null:self::text($value);}
+            $out['canEdit']=class_exists(DomainAnimalMutation::class) && DomainAnimalMutation::editable($row);
+            $current=$repo->get($id);if(($wpdb->last_error??'')!=='')throw new \RuntimeException();
+            $fence=self::fence($before);if($fence instanceof \WP_Error)return$fence;
+            if(!$current || !Policy::canRead($before['role'],$current))return self::error('NOT_FOUND',404);
+            if($current!==$row)return self::error('CONFLICT',409);
+            return$out+['sex'=>$row['sex'],'notes'=>$notes];
         }catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
     }
     /** Version-bound state history; internal event IDs and actor references remain native. */

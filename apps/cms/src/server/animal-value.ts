@@ -46,11 +46,12 @@ export function animalPageValue(value:unknown,offset:number):DomainAnimalPage{
 }
 export function animalDetailValue(value:unknown,id:string):DomainAnimalDetail{
  const v=animalRecord(value,[...SUMMARY,'sex','notes']);
- const summary=animalSummaryValue(Object.fromEntries(SUMMARY.map(k=>[k,v[k]])));
+ if(typeof v.canEdit!=='boolean')throw new Error('Invalid animal detail');
+ const summary=animalSummaryValue(Object.fromEntries(SUMMARY.map(k=>[k,k==='canEdit'?false:v[k]])));
  if(summary.id!==id||!member(v.sex,['male','female','unknown']))throw new Error('Invalid animal detail');
  const notes=animalRecord(v.notes,ANIMAL_NOTE_KEYS);
  for(const k of ANIMAL_NOTE_KEYS)if(notes[k]!==null&&!animalText(notes[k],65535,65535,true))throw new Error('Invalid animal notes');
- return {...summary,sex:v.sex as DomainAnimalDetail['sex'],notes:{...notes} as DomainAnimalDetail['notes']};
+ return {...summary,canEdit:v.canEdit,sex:v.sex as DomainAnimalDetail['sex'],notes:{...notes} as DomainAnimalDetail['notes']};
 }
 
 /** A caller supplied version is an integer, never a WordPress post identity/hash. */
