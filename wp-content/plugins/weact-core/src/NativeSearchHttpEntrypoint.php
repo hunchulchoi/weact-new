@@ -37,6 +37,7 @@ final class NativeSearchHttpEntrypoint
         // Fully encode before changing status/headers. The controller bounds
         // the ready receipt; errors use fixed small bodies.
         $body=$response['body']===null?'':json_encode($response['body'],JSON_THROW_ON_ERROR);
+        if($response['body']===null){ini_set('default_mimetype','');header_remove('Content-Type');header_remove('Content-Length');}
         header_remove('X-Powered-By');http_response_code($response['status']);
         foreach($response['headers']as$key=>$value)header($key.': '.$value,true);
         if($response['body']!==null)echo$body;

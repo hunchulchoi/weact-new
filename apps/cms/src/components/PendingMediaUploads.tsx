@@ -145,7 +145,10 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
     } catch {setNotice('사진 업로드 요청을 준비하지 못했습니다. 다시 시도해 주세요.');return;}
     setJobs(rows=>[...rows,...selected].slice(0,20));
   }
-  const galleryJobs=jobs.filter(job=>job.state==='success' && job.result && job.query.version===version && !insertedTokens.includes(job.query.mutationId) && selected.includes(job.query.mutationId));
+  const galleryJobs=selected.map(token=>jobs.find(job=>job.query.mutationId===token))
+    .filter((job):job is Job & {result:CmsMediaUploadResult}=>!!job && job.state==='success' && !!job.result && job.query.version===version && !insertedTokens.includes(job.query.mutationId));
+  const galleryOrder=new Map(galleryJobs.map((job,index)=>[job.query.mutationId,index+1]));
+  const canInsertGallery=canUpload && galleryJobs.length>=2 && galleryJobs.length<=20 && new Set(galleryJobs.map(job=>job.result.asset.id)).size===galleryJobs.length;
   return <div className="dm"><section aria-label="임시 사진 업로드">
     <h2>사진 업로드</h2><p>사진은 저장 전 임시 보관됩니다.</p>
     <p>JPEG, PNG, WebP · 사진당 최대 20MiB · 최대 20장</p>
@@ -162,7 +165,11 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
         <div className="dm-choices">
           {onInsert && <button type="button" className="button" disabled={!canUpload || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onClick={()=>onInsert(job.result!.asset,job.query.mutationId)}>{insertedTokens.includes(job.query.mutationId)?'본문에 넣음':'본문에 넣기'}</button>}
           {onFeatured && <button type="button" className="button" disabled={!canUpload || (job.query.version!==version && !insertedTokens.includes(job.query.mutationId))} onClick={()=>onFeatured(job.result!.asset,crypto.randomUUID())}>대표 사진으로 선택</button>}
-          {onInsertGallery && <label><input type="checkbox" aria-label={job.file.name+' 갤러리 선택'} checked={selected.includes(job.query.mutationId)} disabled={!canUpload || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onChange={e=>setSelected(rows=>e.target.checked?[...rows,job.query.mutationId]:rows.filter(token=>token!==job.query.mutationId))}/>갤러리 선택</label>}
+          {onInsertGallery && <label><input type="checkbox" aria-label={job.file.name+' 갤러리 선택'} aria-describedby={galleryOrder.has(job.query.mutationId)?'upload-gallery-order-'+job.query.mutationId:undefined} checked={selected.includes(job.query.mutationId)} disabled={!canUpload || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onChange={e=>{
+            if(!canUpload || job.query.version!==version || insertedTokens.includes(job.query.mutationId) || e.currentTarget.closest('[inert]'))return;
+            const checked=e.target.checked;
+            setSelected(rows=>checked?rows.includes(job.query.mutationId)?rows:[...rows,job.query.mutationId]:rows.filter(token=>token!==job.query.mutationId));
+          }}/><span>갤러리 선택</span>{galleryOrder.has(job.query.mutationId) && <span className="dm-selection-order" id={'upload-gallery-order-'+job.query.mutationId}>선택 순서 {galleryOrder.get(job.query.mutationId)}번</span>}</label>}
         </div>
         {(onInsert || onFeatured || onInsertGallery) && !insertedTokens.includes(job.query.mutationId) && job.query.version!==version && <p>글이 저장되어 이 임시 사진은 본문에 넣을 수 없습니다. 사진을 다시 선택해 주세요.</p>}
       </>}
@@ -172,7 +179,10 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
       {(job.state==='failure' || job.state==='canceled') && <button type="button" className="button" disabled={!canUpload || !job.valid} onClick={()=>setJobs(rows=>rows.map(row=>row.query.mutationId===job.query.mutationId?{...row,state:'pending',error:null,result:null}:row))}>다시 시도</button>}
       {(job.state==='failure' || job.state==='canceled') && <button type="button" className="button" disabled={!canUpload} onClick={()=>discard(job.query.mutationId)}>목록에서 제거</button>}
     </li>)}</ul>}
-    {onInsertGallery && <button type="button" className="button" disabled={!canUpload || galleryJobs.length<2 || galleryJobs.length>20} onClick={()=>onInsertGallery(galleryJobs.map(job=>job.result!.asset),crypto.randomUUID(),galleryJobs.map(job=>job.query.mutationId))}>선택한 사진을 갤러리로 넣기</button>}
+    {onInsertGallery && <div className="dm-gallery-selection"><p>업로드가 완료된 사진을 선택한 순서대로 갤러리에 넣습니다. (2~20장)</p><p role="status">선택한 임시 사진 {galleryJobs.length}장</p><button type="button" className="button" disabled={!canInsertGallery} onClick={event=>{
+      if(!canInsertGallery || event.currentTarget.closest('[inert]'))return;
+      onInsertGallery(galleryJobs.map(job=>job.result.asset),crypto.randomUUID(),galleryJobs.map(job=>job.query.mutationId));
+    }}>선택한 사진을 갤러리로 넣기</button></div>}
   </section></div>;
 }
 /** Owner changes unmount the old queue, abort its request and discard its private local state. */

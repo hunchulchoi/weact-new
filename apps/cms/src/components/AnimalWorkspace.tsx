@@ -43,6 +43,7 @@ export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANI
  useEffect(()=>{setVisibleColumns({species:true,modified:true});setColumnsExpanded(false);},[actorLabel]);
  const [filters,setFilters]=useState<DomainAnimalFilters>({...initialFilters}),[query,setQuery]=useState(initialFilters.q),[page,setPage]=useState<DomainAnimalPage|null>(initialPage),[retry,setRetry]=useState(0);
  const [loading,setLoading]=useState(false),[error,setError]=useState<string|null>(null),[selected,setSelected]=useState<string|null>(initialDetail?.id??null),[detail,setDetail]=useState<DomainAnimalDetail|null>(initialDetail),[detailLoading,setDetailLoading]=useState(false),[detailError,setDetailError]=useState<string|null>(null);
+ const focusIntent=useRef<{target:'detail'|'list';id:string;origin:Element|null}|null>(null),detailHeading=useRef<HTMLHeadingElement>(null),listRegion=useRef<HTMLElement>(null),rowButtons=useRef(new Map<string,HTMLButtonElement>());
  const first=useRef(true),listGeneration=useRef(0),detailGeneration=useRef(0),listController=useRef<AbortController|null>(null),detailController=useRef<AbortController|null>(null);
  const [scopeEpoch,setScopeEpoch]=useState(0),[nameSaving,setNameSaving]=useState(false),[composing,setComposing]=useState(false),[logoutBusy,setLogoutBusy]=useState(false);
  const nameBusy=useRef(false),nameDirty=useRef(false),composition=useRef(false),loggingOut=useRef(false);
@@ -60,6 +61,7 @@ export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANI
   return !nameDirty.current||window.confirm(logout?'저장하지 않은 이름 변경이 있습니다. 저장하지 않고 로그아웃할까요?':'저장하지 않은 이름 변경이 있습니다. 다른 화면으로 이동할까요?');
  };
  const invalidateDetail=()=>{
+  focusIntent.current=null;
   detailController.current?.abort();detailGeneration.current++;nameBusy.current=false;nameDirty.current=false;composition.current=false;setNameSaving(false);setComposing(false);
   setSelected(null);setDetail(null);setDetailError(null);setDetailLoading(false);
  };
@@ -76,6 +78,20 @@ export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANI
   }
   scope.current={actorLabel,initialPage,initialFilters,initialDetail};position.current=0;knownPositions.current.clear();historyRestoring.current=null;replaceCurrent();
  },[actorLabel,initialPage,initialFilters,initialDetail]);
+ // Focus belongs to an explicit transition, never an initial receipt or a refresh.
+ useLayoutEffect(()=>{
+  const intent=focusIntent.current;
+  if(!intent)return;
+  if(loggingOut.current||composition.current||nameBusy.current){focusIntent.current=null;return;}
+  const ready=intent.target==='detail'?detail?.id===intent.id&&!detailLoading:!selected&&Boolean(page)&&!loading;
+  if(!ready)return;
+  focusIntent.current=null;
+  const active=document.activeElement;
+  // A user may start another interaction while the current authoritative read is pending.
+  if(active&&active!==document.body&&active!==intent.origin)return;
+  const target=intent.target==='detail'&&navigation.current.id===intent.id?detailHeading.current:intent.target==='list'&&navigation.current.id===null?(rowButtons.current.get(intent.id)??listRegion.current):null;
+  if(target?.isConnected&&!target.closest('[inert], [aria-disabled="true"]')&&!target.matches(':disabled'))target.focus();
+ },[detail,detailLoading,page,loading,selected,logoutBusy]);
  useEffect(()=>{const listener=(event:PopStateEvent)=>popHandler.current(event);window.addEventListener('popstate',listener);return()=>window.removeEventListener('popstate',listener);},[]);
  useEffect(()=>{
   if(first.current){first.current=false;return;}
@@ -90,20 +106,20 @@ export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANI
    .finally(()=>{if(current()){setLoading(false);setDetailLoading(false);}});
   return()=>controller.abort();
  },[filters,retry]);
- useEffect(()=>()=>{listController.current?.abort();detailController.current?.abort();listGeneration.current++;detailGeneration.current++;},[]);
+ useEffect(()=>()=>{focusIntent.current=null;rowButtons.current.clear();listController.current?.abort();detailController.current?.abort();listGeneration.current++;detailGeneration.current++;},[]);
  const navigateList=(next:DomainAnimalFilters)=>{
   if(!canLeave())return;
   try{animalGridUrl({filters:next,id:null});}catch{setError('검색어와 필터를 확인해 주세요. 검색어는 120자까지 입력할 수 있습니다.');return;}
   invalidateDetail();listController.current?.abort();listGeneration.current++;writeNavigation({filters:{...next},id:null});setFilters({...next});setQuery(next.q);setPage(null);setRetry(value=>value+1);
  };
  async function open(id:string){
-  if(!UUID.test(id)||!canLeave())return;invalidateDetail();listController.current?.abort();listGeneration.current++;
+  if(!UUID.test(id)||!canLeave())return;const origin=document.activeElement;invalidateDetail();listController.current?.abort();listGeneration.current++;
   const generation=++detailGeneration.current,controller=new AbortController();detailController.current=controller;setSelected(id);setDetailLoading(true);
-  try{const value=await request('/api/cms/animals/'+id,controller.signal);if(!controller.signal.aborted&&generation===detailGeneration.current){const fresh=detailValue(value,id);writeNavigation({...navigation.current,id});setDetail(fresh);}}
+  try{const value=await request('/api/cms/animals/'+id,controller.signal);if(!controller.signal.aborted&&generation===detailGeneration.current){const fresh=detailValue(value,id);writeNavigation({...navigation.current,id});focusIntent.current={target:'detail',id,origin};setDetail(fresh);}}
   catch(error){if(!controller.signal.aborted&&generation===detailGeneration.current){const message=failure(error);setDetailError(message);if(message==='로그인이 필요합니다.'||message==='개체 자료를 열람할 권한이 없습니다.'){setPage(null);setError(message);}}}
   finally{if(!controller.signal.aborted&&generation===detailGeneration.current)setDetailLoading(false);}
  }
- const back=()=>{if(!canLeave())return;invalidateDetail();writeNavigation({...navigation.current,id:null});setQuery(navigation.current.filters.q);setPage(null);setRetry(value=>value+1);};
+ const back=()=>{if(!canLeave())return;const id=selected,origin=document.activeElement;invalidateDetail();if(id)focusIntent.current={target:'list',id,origin};writeNavigation({...navigation.current,id:null});setQuery(navigation.current.filters.q);setPage(null);setRetry(value=>value+1);};
  const gateEpoch=detailGeneration.current;
  const nameSaved=(saved:DomainAnimalDetail)=>{if(gateEpoch!==detailGeneration.current||!detail||selected!==saved.id||detail.id!==saved.id||saved.version!==detail.version+1)return;detailController.current?.abort();detailGeneration.current++;nameBusy.current=false;nameDirty.current=false;setNameSaving(false);setDetail(saved);setDetailError(null);};
  const denyHistory=(status:401|403)=>{invalidateDetail();listController.current?.abort();listGeneration.current++;setPage(null);setLoading(false);setError(status===401?'로그인이 필요합니다.':'개체 자료를 열람할 권한이 없습니다.');};
@@ -121,18 +137,18 @@ export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANI
  };
  const guardLink=(event:React.MouseEvent)=>{if((event.target as Element).closest('a')&&!canLeave())event.preventDefault();};
  return <div className="animal-workspace">
-  <header className="animal-workspace__header" onClickCapture={guardLink}><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a><nav aria-label="관리 화면"><a href="/admin/dashboard">대시보드</a><a href="/admin/animals" aria-current="page">개체관리</a><a href="/admin">콘텐츠 관리</a></nav><div className="animal-workspace__actor"><span>{actorLabel}</span><EntryLogout key={scopeEpoch} blocked={nameSaving||composing} onBeforeLogout={()=>canLeave(true)} onBusyChange={busy=>{loggingOut.current=busy;setLogoutBusy(busy);}}/></div></header>
+  <header className="animal-workspace__header" onClickCapture={guardLink}><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a><nav aria-label="관리 화면"><a href="/admin/dashboard">대시보드</a><a href="/admin/animals" aria-current="page">개체관리</a><a href="/admin">콘텐츠 관리</a></nav><div className="animal-workspace__actor"><span>{actorLabel}</span><EntryLogout key={scopeEpoch} blocked={nameSaving||composing} onBeforeLogout={()=>canLeave(true)} onBusyChange={busy=>{if(busy)focusIntent.current=null;loggingOut.current=busy;setLogoutBusy(busy);}}/></div></header>
   <main id="main" className="animal-workspace__main" inert={logoutBusy} onClickCapture={guardLink} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={()=>{composition.current=false;setComposing(false);}}><h1>개체관리</h1><p className="animal-workspace__help">등록된 개체 자료를 확인합니다. 이름 수정은 현재 권한이 있을 때 제공되며 보호·입양·입양 신청·공개 상태는 각각 구분합니다.</p>
    {selected?<section aria-label="개체 상세"><button type="button" className="button" onClick={back}>목록으로</button>
     {detailLoading && <p role="status" aria-label="개체 상세 상태">개체 자료를 불러오는 중…</p>}
     {detailError && <div><p role="alert">{detailError}</p><button type="button" className="button" onClick={()=>void open(selected)}>다시 불러오기</button></div>}
-    {detail && <><h2>{detail.name}</h2><AnimalNameEditor key={scopeEpoch+':'+detail.id} detail={detail} blocked={logoutBusy} onSaved={nameSaved} onAuthorityDenied={denyHistory} onBusyChange={busy=>{if(gateEpoch===detailGeneration.current){nameBusy.current=busy;setNameSaving(busy);}}} onDirtyChange={dirty=>{if(gateEpoch===detailGeneration.current)nameDirty.current=dirty;}} onCompositionChange={active=>{if(gateEpoch===detailGeneration.current){composition.current=active;setComposing(active);}}}/><dl className="animal-workspace__detail">
+    {detail && <><h2 ref={detailHeading} tabIndex={-1}>{detail.name}</h2><AnimalNameEditor key={scopeEpoch+':'+detail.id} detail={detail} blocked={logoutBusy} onSaved={nameSaved} onAuthorityDenied={denyHistory} onBusyChange={busy=>{if(gateEpoch===detailGeneration.current){nameBusy.current=busy;setNameSaving(busy);}}} onDirtyChange={dirty=>{if(gateEpoch===detailGeneration.current)nameDirty.current=dirty;}} onCompositionChange={active=>{if(gateEpoch===detailGeneration.current){composition.current=active;setComposing(active);}}}/><dl className="animal-workspace__detail">
       <dt>개체 번호</dt><dd>{detail.id}</dd><dt>기록 버전</dt><dd>{detail.version}</dd><dt>종</dt><dd>{species(detail.species)}</dd><dt>성별</dt><dd>{{male:'수컷',female:'암컷',unknown:'미상'}[detail.sex]}</dd>
       {(['protection','adoption','application','publication'] as const).map(key=><div className="animal-workspace__pair" key={key}><dt>{filterLabels[key]}</dt><dd>{(labels[key] as Record<string,string>)[detail[key]]}</dd></div>)}
       <dt>공개 위치</dt><dd><AnimalPublicLocation animal={detail}/></dd>
       {ANIMAL_NOTE_KEYS.map(key=><div className="animal-workspace__pair" key={key}><dt>{noteLabels[key]}</dt><dd className="animal-workspace__note">{detail.notes[key]??'등록된 내용이 없습니다.'}</dd></div>)}
     </dl><AnimalStateHistory key={detail.id+':'+detail.version} id={detail.id} version={detail.version} onAuthorityDenied={denyHistory}/><AnimalPhotos key={'photos:'+detail.id+':'+detail.version} id={detail.id} version={detail.version} onAuthorityDenied={denyHistory}/></>}
-   </section>:<section aria-label="개체 목록">
+   </section>:<section ref={listRegion} tabIndex={-1} aria-label="개체 목록">
     <p className="animal-workspace__help">개체관리에는 초안·비공개 개체도 포함됩니다. 공개 위치는 홈페이지 입양 목록의 분류입니다.</p>
     <form aria-label="개체 이름 검색" className="animal-workspace__search" onSubmit={event=>{event.preventDefault();navigateList({...filters,q:query,offset:0});}}><label htmlFor="animal-name-search">이름 검색</label><input id="animal-name-search" type="search" maxLength={240} value={query} onChange={event=>setQuery(event.target.value)}/><button type="submit" className="button">검색</button></form>
     <div className="animal-workspace__filters">{(['protection','adoption','application','publication','publicTab'] as const).map(key=><label key={key}>{filterLabels[key]}<select value={filters[key]} onChange={event=>navigateList({...filters,[key]:event.target.value,offset:0})}><option value="">전체</option>{Object.entries(labels[key]).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>)}</div>
@@ -142,7 +158,7 @@ export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANI
     {filters.publicTab && <p className="animal-workspace__help">선택한 공개 목록에 속하는 개체를 이름순으로 확인합니다.</p>}
     {loading && <p role="status" aria-label="개체 목록 상태">개체 자료를 불러오는 중…</p>}
     {error && <div><p role="alert">{error}</p><button type="button" className="button" onClick={()=>{if(canLeave())setRetry(value=>value+1);}}>다시 불러오기</button></div>}
-    {page && <><p className="animal-workspace__count">총 {page.total}마리 · {Math.floor(page.offset/24)+1}페이지</p>{page.items.length===0?<p role="status">조건에 맞는 개체가 없습니다.</p>:<AnimalGridPhotos owners={page.items.map(({id,version})=>({id,version}))} scopeKey={scopeEpoch+':'+listGeneration.current} onAuthorityDenied={denyHistory}><table className="animal-workspace__table" aria-label="개체 목록"><thead><tr>{['이름','사진',...(visibleColumns.species?['종']:[]),'보호 상태','입양 상태','입양 신청 상태','공개 상태','공개 위치',...(visibleColumns.modified?['수정일']:[]),'상세'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{page.items.map(row=><tr key={row.id}><td data-label="이름">{row.name}</td><td data-label="사진" className="animal-grid-photo-cell"><AnimalGridPhotoCell id={row.id} version={row.version} name={row.name}/></td>{visibleColumns.species && <td data-label="종">{species(row.species)}</td>}<td data-label="보호 상태">{labels.protection[row.protection]}</td><td data-label="입양 상태">{labels.adoption[row.adoption]}</td><td data-label="입양 신청 상태">{labels.application[row.application]}</td><td data-label="공개 상태">{labels.publication[row.publication]}</td><td data-label="공개 위치"><AnimalPublicLocation animal={row} name={row.name}/></td>{visibleColumns.modified && <td data-label="수정일">{modified(row.updatedAt)}</td>}<td><button type="button" className="button" aria-label={row.name+' 상세 보기'} onClick={()=>void open(row.id)}>상세 보기</button></td></tr>)}</tbody></table></AnimalGridPhotos>}
+    {page && <><p className="animal-workspace__count">총 {page.total}마리 · {Math.floor(page.offset/24)+1}페이지</p>{page.items.length===0?<p role="status">조건에 맞는 개체가 없습니다.</p>:<AnimalGridPhotos owners={page.items.map(({id,version})=>({id,version}))} scopeKey={scopeEpoch+':'+listGeneration.current} onAuthorityDenied={denyHistory}><table className="animal-workspace__table" aria-label="개체 목록"><thead><tr>{['이름','사진',...(visibleColumns.species?['종']:[]),'보호 상태','입양 상태','입양 신청 상태','공개 상태','공개 위치',...(visibleColumns.modified?['수정일']:[]),'상세'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{page.items.map(row=><tr key={row.id}><td data-label="이름">{row.name}</td><td data-label="사진" className="animal-grid-photo-cell"><AnimalGridPhotoCell id={row.id} version={row.version} name={row.name}/></td>{visibleColumns.species && <td data-label="종">{species(row.species)}</td>}<td data-label="보호 상태">{labels.protection[row.protection]}</td><td data-label="입양 상태">{labels.adoption[row.adoption]}</td><td data-label="입양 신청 상태">{labels.application[row.application]}</td><td data-label="공개 상태">{labels.publication[row.publication]}</td><td data-label="공개 위치"><AnimalPublicLocation animal={row} name={row.name}/></td>{visibleColumns.modified && <td data-label="수정일">{modified(row.updatedAt)}</td>}<td><button type="button" className="button" ref={node=>{if(node)rowButtons.current.set(row.id,node);else rowButtons.current.delete(row.id);}} aria-label={row.name+' 상세 보기'} onClick={()=>void open(row.id)}>상세 보기</button></td></tr>)}</tbody></table></AnimalGridPhotos>}
       <nav className="animal-workspace__pagination" aria-label="개체 목록 페이지"><button type="button" className="button" disabled={page.offset===0} onClick={()=>navigateList({...filters,offset:Math.max(0,page.offset-24)})}>이전 페이지</button><button type="button" className="button" disabled={!page.hasMore} onClick={()=>navigateList({...filters,offset:page.offset+24})}>다음 페이지</button></nav>
     </>}
    </section>}

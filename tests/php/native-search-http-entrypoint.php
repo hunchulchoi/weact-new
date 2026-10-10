@@ -40,7 +40,7 @@ function httpRequest(int$port,string$method,string$target):array {
 }
 function httpResponse(array$r,int$status,bool$head=false):void {
     ok($r['status']===$status&&$r['headers']['cache-control']==='private, no-store'&&$r['headers']['x-content-type-options']==='nosniff'&&$r['headers']['x-robots-tag']==='noindex, nofollow, noarchive');
-    if($head){ok($r['body']===''&&!isset($r['headers']['content-length'],$r['headers']['content-type']));return;}
+    if($head){ok($r['body']===''&&!isset($r['headers']['content-length'])&&!isset($r['headers']['content-type']));return;}
     ok($r['headers']['content-type']==='application/json; charset=utf-8'&&$r['headers']['content-length']===(string)strlen($r['body']));$body=json_decode($r['body'],true,512,JSON_THROW_ON_ERROR);
     if($status!==200)ok($body['data']['status']===$status&&!preg_match('/PRIVATE|mysql:|synthetic_db|opensearch|password|generation|snapshot/', $r['body']));
 }
