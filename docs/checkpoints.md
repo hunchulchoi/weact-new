@@ -698,3 +698,44 @@
   부분 보존 검증이며 전체 원문 백업은 아니다. WP WRITE_SCOPE=disabled와 Next WRITE_ENABLED=0/
   WRITE_SCOPE=disabled로 복구했다. 표 편집·발행/삭제/승인·복원·고객 쓰기·OS IME 최종 검수·
   orphan 재처리와 main/G4/G5 전환은 후속이며 #59 전체 완료로 표시하지 않는다.
+
+## CP63 — 표 편집·네이티브 저장 왕복 (2026-10-10)
+
+- #50/#53/#54/#57/#58, `feat/next-cms`. 고정된 한국어 편집 도구에 행·열 추가/삭제,
+  셀 병합/분할, 머리글 행·열·셀 전환과 표 삭제를 연결했다. IME·저장 중 구조 변경을
+  잠그고 실제 명령의 결과를 미리 검사해 크기·span 한도를 넘는 작업을 비활성화한다.
+- 표는 루트의 정확한 `data-weact-table="1"`, tbody/tr, 명시적 colspan/rowspan,
+  한 개 이상 문단과 기본 인라인 서식으로 제한한다. 1~50행·1~20논리열·최대1,000셀,
+  span1~20의 완전한 직사각형을 검사한다. 이전 rowspan이 전부 덮은 빈 행은 허용한다.
+- 겹침·빈 공간·중첩·추가 속성·링크·미디어·목록·정렬·shortcode 및 파서의 자동 복구를
+  거절한다. 브라우저/libxml의 엔티티 해석 차이를 숫자 Unicode 범위와 제한된 완전한
+  named entity 검증으로 차단하고 literal entity·태그문자·따옴표·emoji를 보존한다.
+- 정본은 정확한 marker1 속성의 native core/table과 wp-block-table figure다. 역변환은
+  정본 바이트를 재생성해 일치하는 블록만 허용한다. 기존 표는 원문 SHA를 보존하는
+  읽기 전용이며 삭제하거나 변환해서 저장하지 않는다. 표는 사진·갤러리와 공존한다.
+- 기존 atomic 저장에서 본문·리비전·프로젝션·버전·receipt를 함께 기록한다.
+  표는 첨부나 S3 객체를 만들지 않는다. 기존 대표사진·미디어 트랜잭션 경계를 유지한다.
+- TDD RED→GREEN: 표 변환/편집 기능 부재, HTML 구조 자동 복구, 엔티티 차이,
+  IME 중 inherited Delete 명령, 다시 열 때 연속 공백·탭·LF가 축약되는 문제를 재현했다.
+  td/th 파싱에만 preserveWhitespace:full을 적용하고 실제 BlogEditor 저장·재열기와
+  serialize→reopen→serialize에서 LF 텍스트와 명시적 br을 각각 보존하는 것을 확인했다.
+- 최종 Node24.21.0 전체36파일618 tests, production build/TypeScript GREEN.
+  pinned PHP8.2 표53/사진31/갤러리20/저장42/저장입력42/bridge32/library35 및 기존
+  업로드입력166/업로드82/공통매체22/native125/조회30 회귀 GREEN. protocol3 tests GREEN.
+- 실제 stage 최종116.880초 PASS. API2+375/1440 browser각 표 저장·삭제 저장2로
+  canonical saves6. 실제 마우스 CellSelection의 병합/분할·행열·머리글 전환과
+  native 구조·내용·서식·span·리비전·프로젝션·최초 원문 snapshot 일치를 확인했다.
+  API로 저장한 공백/tab/LF의 browser 재열기와 직접 입력한 literal entity·태그문자·
+  따옴표·emoji·NBSP·공백/tab/줄바꿈 구조 저장 왕복 및 computed pre-wrap을 검증했다.
+- 잘못된 표22종(엔티티8종 포함)422, stale409 선검사, 저장 UUID replay의 중복 쓰기 없음,
+  실제 고객 문맥 저장403, own 레거시 표의 row/meta/revisions/projection hash 불변 통과.
+  native write 뒤 독립 DB 연결의 정책403/토큰401 철회에서 전체 저장 롤백과 warmed
+  revision 캐시 제거를 확인했다. 실제 OS IME 합격은 별도 #58 검수다.
+- 최초123.697초 실행은 PASS. 공백 보존 추가 검증 중84.303초 실행은 테스트 local 변수의
+  초기화 누락으로 실패했으며, 수정하고 최종 CSS 포함 빌드에서 위116.880초로 통과했다.
+  각 실행의 users/posts/media/projections/options/S3Objects cleanup6종 모두0,
+  uploads/S3Writes0. CP62 후→CP63 전, CP63 전후 census는 generated_at 외 동일.
+  census는 ID/상태/매체 checksum/DDL의 부분 검증이며 전체 본문 백업은 아니다.
+- WP WRITE_SCOPE=disabled, Next WRITE_ENABLED=0/WRITE_SCOPE=disabled로 복구했다.
+  신규 글·발행/삭제/승인·복원·고객 쓰기·OS IME 최종 검수·orphan 재처리와 main/G4/G5
+  전환은 후속이며 이번 표 checkpoint로 전체 이슈를 완료 표시하지 않는다.

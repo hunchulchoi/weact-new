@@ -7,13 +7,14 @@ import { normalizeCmsMediaUrl } from '@/lib/media-url';
 import { editorMediaUrl } from '@/lib/cms-editor-media-url';
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import { convertNativePhotos, isEditorPhoto, isEditorGallery } from './cms-photo-body';
+import { convertNativeTables, isEditorTable } from './cms-table-body';
 
 type Node = DefaultTreeAdapterMap['node'];
-const editableTags = new Set(['p', 'h2', 'h3', 'strong', 'b', 'em', 'i', 'u', 's', 'a', 'br', 'ul', 'ol', 'li', 'blockquote', 'hr', 'table', 'tbody', 'tr', 'td', 'th']);
-const safeTags = [...editableTags, 'thead', 'tfoot', 'h1', 'h4', 'h5', 'h6', 'figure', 'figcaption', 'caption', 'img', 'div', 'span', 'pre', 'code'];
+const editableTags = new Set(['p', 'h2', 'h3', 'strong', 'b', 'em', 'i', 'u', 's', 'a', 'br', 'ul', 'ol', 'li', 'blockquote', 'hr']);
+const safeTags = [...editableTags, 'table', 'tbody', 'tr', 'td', 'th', 'thead', 'tfoot', 'h1', 'h4', 'h5', 'h6', 'figure', 'figcaption', 'caption', 'img', 'div', 'span', 'pre', 'code'];
 function supportedComment(data: string): boolean {
   const match = data.match(/^\s*(\/?)wp:([a-z0-9/-]+)(?:\s+([\s\S]*?))?\s*$/i);
-  if (!match || !['paragraph', 'heading', 'list', 'list-item', 'quote', 'table'].includes(match[2]!)) return false;
+  if (!match || !['paragraph', 'heading', 'list', 'list-item', 'quote'].includes(match[2]!)) return false;
   const rawAttrs = match[3]?.trim();
   if (!rawAttrs) return true;
   if (match[1]) return false;
@@ -34,10 +35,10 @@ function safeLinkUrl(raw: string): boolean {
 /** Never return an editable document when Tiptap could silently discard source structure. */
 export function prepareForEditor(raw: string, context?: { resource: string; id: string }): { html: string; compatibility: ContentCompatibility; sourceSha256: string } {
   if (typeof raw !== 'string' || Buffer.byteLength(raw, 'utf8') > 2 * 1024 * 1024) throw new Error('본문 형식을 확인해 주세요.');
-  const candidate = convertNativePhotos(raw, context);
+  const candidate = convertNativeTables(convertNativePhotos(raw, context));
   let protectedSource = false;
   const walk = (node: Node): void => {
-    if (isEditorPhoto(node, context) || isEditorGallery(node, context)) return;
+    if (isEditorPhoto(node, context) || isEditorGallery(node, context) || isEditorTable(node,candidate)) return;
     if (node.nodeName === '#comment' && 'data' in node && !supportedComment(node.data)) protectedSource = true;
     if ('tagName' in node) {
       if (!editableTags.has(node.tagName)) protectedSource = true;
@@ -54,7 +55,7 @@ export function prepareForEditor(raw: string, context?: { resource: string; id: 
   if (/\[(?:\/?[a-z][\w-]*)(?:\s|\])/i.test(raw)) protectedSource = true;
   const html = sanitizeHtml(candidate, {
     allowedTags: safeTags,
-    allowedAttributes: { a: ['href'], img: ['src', 'alt', 'width', 'height', 'class'], figure: ['class', 'data-weact-photo', 'data-attachment', 'data-uuid', 'data-version', 'data-sha'], div: ['data-weact-gallery'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'] },
+    allowedAttributes: { a: ['href'], img: ['src', 'alt', 'width', 'height', 'class'], figure: ['class', 'data-weact-photo', 'data-attachment', 'data-uuid', 'data-version', 'data-sha'], div: ['data-weact-gallery'], table: ['data-weact-table'], td: ['colspan', 'rowspan'], th: ['colspan', 'rowspan'] },
     allowedClasses: { img: [/^wp-image-\d+$/], figure: ['wp-block-gallery', 'wp-block-image'] },
     allowedSchemes: ['http', 'https'], allowProtocolRelative: false,
     transformTags: {

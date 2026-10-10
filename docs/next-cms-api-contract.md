@@ -126,6 +126,23 @@ detail/save 응답의 `featuredPhoto`는 `null` 또는 `CmsMediaLibraryItem`이�
 갤러리 중첩·추가 속성·임의 HTML은 거절한다. 정본은 `weactNextCms:1`을 가진
 native `core/gallery`와 정형 `core/image` 자식으로 저장한다. 임의 레거시 갤러리는 읽기 전용이다.
 
+## CP63 fixture 표 계약 확장
+
+새 표 wire는 루트의 `<table data-weact-table="1"><tbody>…</tbody></table>`이다.
+각 셀은 `td`/`th`, 명시적 `colspan="1" rowspan="1"` 순서의 속성과 하나 이상의
+문단을 가진다. 빈 문단을 허용하고 셀 본문은 텍스트·굵게·기울임·밑줄·취소선·줄바꿈만
+허용한다. 링크·사진·중첩 표·스타일·정렬·목록은 허용하지 않는다.
+
+1~50행, 논리 열 1~20개, 실제 셀 최대 1,000개이며 각 span은 1~20이다.
+겹침·빈 공간·경계 초과를 거절한다. 이전 행의 rowspan이 전부 덮은 빈 `tr`은 허용한다.
+HTML 파서가 자동 복구한 구조나 브라우저와 libxml 해석이 다른 엔티티를 저장하지 않는다.
+엔티티는 완전한 세미콜론을 가진 amp/lt/gt/quot/apos/nbsp 및 유효 Unicode 숫자 표기만 허용한다.
+
+정본은 정확한 `weactNextCms:1` 속성의 native `core/table`과
+`<figure class="wp-block-table">` 내부의 표로 기록한다. 다시 열 때 동일한 정형 블록만
+편집용 wire로 변환한다. 표 저장도 기존 본문·리비전·프로젝션·버전·receipt 트랜잭션에
+포함하며 미디어나 S3 객체를 만들지 않는다. 마커 없는 기존 표는 원문을 보존해 읽기 전용이다.
+
 ## 8. 엔드포인트 계약
 
 ### 8.1 `workspace`

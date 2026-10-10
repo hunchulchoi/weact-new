@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
-import { NodeSelection } from '@tiptap/pm/state';
+import { NodeSelection, type Transaction } from '@tiptap/pm/state';
 import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhotoAttrs } from '@/lib/editor/cms-photo';
 import { cmsGalleryFromAssets, moveGalleryPhoto, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
+import { activeCmsTable, cmsTableCan, runCmsTableCommand, type CmsTableCommand } from '@/lib/editor/cms-table';
 import type { CmsMediaLibraryItem } from '@/contracts/media-library';
 import sanitizeHtml from 'sanitize-html';
 import type { BlogEditorProps, EditorSaveInput, StoryCategory } from '@/contracts/cms';
@@ -16,6 +17,11 @@ import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import './blog-editor.css';
 
 type BusyKind = 'draft' | 'save' | 'publish' | 'preview' | 'upload' | null;
+const TABLE_CONTROLS:Array<[CmsTableCommand,string]>=[
+  ['addRowBefore','행 위에 추가'],['addRowAfter','행 아래에 추가'],['deleteRow','행 삭제'],
+  ['addColumnBefore','열 왼쪽에 추가'],['addColumnAfter','열 오른쪽에 추가'],['deleteColumn','열 삭제'],
+  ['mergeCells','셀 병합'],['splitCell','셀 분할'],['toggleHeaderRow','머리글 행'],['toggleHeaderColumn','머리글 열'],['toggleHeaderCell','머리글 셀'],['deleteTable','표 삭제'],
+];
 
 const LEGACY_TAGS = [
   'p','h1','h2','h3','h4','h5','h6','blockquote','ul','ol','li','a','img','figure','figcaption','caption',
@@ -67,6 +73,7 @@ export function BlogEditor(props: BlogEditorProps) {
   const featuredChanged = useRef(false);
   const [featured,setFeatured] = useState<CmsMediaLibraryItem|null>(initialDocument.featuredPhoto??null);
   const [selectedPhoto,setSelectedPhoto] = useState<{pos:number;attrs:CmsPhotoAttrs;index:number;count:number;gallery:boolean}|null>(null);
+  const [tableContext,setTableContext] = useState<ReturnType<typeof activeCmsTable>>(null);
 
   useEffect(() => { props.onDirtyChange?.(dirty); }, [dirty, props.onDirtyChange]);
   const ops = initialDocument.operations;
@@ -85,8 +92,10 @@ export function BlogEditor(props: BlogEditorProps) {
 
   useEffect(()=>{
     if (!editor) return;
-    const sync=()=>{
+    const sync=(payload?:{transaction:Transaction})=>{
+      if(payload?.transaction.getMeta('weact-table-rejection'))setError('표의 형식이나 셀 내용을 확인해 주세요. 기본 글자 서식만 사용할 수 있습니다.');
       const {selection,doc}=editor.state;
+      setTableContext(activeCmsTable(editor));
       if (selection instanceof NodeSelection && selection.node.type.name==='cmsPhoto' && (selection.$from.depth===0 || selection.$from.parent.type.name==='cmsGallery')) {
         setSelectedPhoto({pos:selection.from,attrs:selection.node.attrs as CmsPhotoAttrs,index:selection.$from.index(),count:selection.$from.parent.childCount,gallery:selection.$from.parent.type.name==='cmsGallery'});
       } else setSelectedPhoto(null);
@@ -328,7 +337,7 @@ export function BlogEditor(props: BlogEditorProps) {
         <button type="button" disabled={!editor} aria-pressed={editor?.isActive('italic')} onClick={() => editor?.chain().focus().toggleItalic().run()}>기울임</button>
         <select
           aria-label="글자 크기"
-          disabled={!editor}
+          disabled={!editor || !!tableContext}
           value={editor?.isActive('heading', { level: 2 }) ? 'h2' : editor?.isActive('heading', { level: 3 }) ? 'h3' : 'p'}
           onChange={(e) => {
             const v = e.target.value;
@@ -341,19 +350,19 @@ export function BlogEditor(props: BlogEditorProps) {
           <option value="h3">중간 제목</option>
         </select>
         <span className="be-sep" aria-hidden="true" />
-        <button type="button" disabled={!editor} aria-pressed={editor?.isActive({ textAlign: 'left' })} onClick={() => editor?.chain().focus().setTextAlign('left').run()}>왼쪽</button>
-        <button type="button" disabled={!editor} aria-pressed={editor?.isActive({ textAlign: 'center' })} onClick={() => editor?.chain().focus().setTextAlign('center').run()}>가운데</button>
-        <button type="button" disabled={!editor} aria-pressed={editor?.isActive({ textAlign: 'right' })} onClick={() => editor?.chain().focus().setTextAlign('right').run()}>오른쪽</button>
+        <button type="button" disabled={!editor || !!tableContext} aria-pressed={editor?.isActive({ textAlign: 'left' })} onClick={() => editor?.chain().focus().setTextAlign('left').run()}>왼쪽</button>
+        <button type="button" disabled={!editor || !!tableContext} aria-pressed={editor?.isActive({ textAlign: 'center' })} onClick={() => editor?.chain().focus().setTextAlign('center').run()}>가운데</button>
+        <button type="button" disabled={!editor || !!tableContext} aria-pressed={editor?.isActive({ textAlign: 'right' })} onClick={() => editor?.chain().focus().setTextAlign('right').run()}>오른쪽</button>
         <span className="be-sep" aria-hidden="true" />
-        <button type="button" disabled={!editor} aria-pressed={editor?.isActive('bulletList')} onClick={() => editor?.chain().focus().toggleBulletList().run()}>· 목록</button>
-        <button type="button" disabled={!editor} aria-pressed={editor?.isActive('orderedList')} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1. 목록</button>
+        <button type="button" disabled={!editor || !!tableContext} aria-pressed={editor?.isActive('bulletList')} onClick={() => editor?.chain().focus().toggleBulletList().run()}>· 목록</button>
+        <button type="button" disabled={!editor || !!tableContext} aria-pressed={editor?.isActive('orderedList')} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1. 목록</button>
         <span className="be-sep" aria-hidden="true" />
-        <button type="button" disabled={!editor || !onUpload} title={onUpload ? undefined : '사진 연결은 아직 준비되지 않았습니다'} onClick={() => fileRef.current?.click()}>사진</button>
-        <button type="button" disabled={!editor || !onUpload} title={onUpload ? undefined : '갤러리 연결은 아직 준비되지 않았습니다'} onClick={() => galleryRef.current?.click()}>갤러리</button>
-        <button type="button" disabled={!editor} onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>표</button>
+        <button type="button" disabled={!editor || !onUpload || !!tableContext} title={onUpload ? undefined : '사진 연결은 아직 준비되지 않았습니다'} onClick={() => fileRef.current?.click()}>사진</button>
+        <button type="button" disabled={!editor || !onUpload || !!tableContext} title={onUpload ? undefined : '갤러리 연결은 아직 준비되지 않았습니다'} onClick={() => galleryRef.current?.click()}>갤러리</button>
+        <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()}>표</button>
         <button
           type="button"
-          disabled={!editor || !editor.schema.marks.link}
+          disabled={!editor || !editor.schema.marks.link || !!tableContext}
           onClick={() => {
             if (!editor) return;
             const current = editor.getAttributes('link').href as string | undefined;
@@ -370,6 +379,10 @@ export function BlogEditor(props: BlogEditorProps) {
           링크
         </button>
       </div>
+      {tableContext && <div className="be-table-tools" role="group" aria-label="표 편집">
+        <span>{tableContext.rows}행 · {tableContext.cols}열</span>
+        {TABLE_CONTROLS.map(([command,label])=><button key={command} type="button" disabled={!editor || composing || busy!==null || !cmsTableCan(editor,command)} onClick={()=>{if(editor && !runCmsTableCommand(editor,command))setError('표 형식이나 크기를 확인해 주세요.');}}>{label}</button>)}
+      </div>}
       </div>
 
       <EditorContent editor={editor} className="be-body" aria-label="본문" />

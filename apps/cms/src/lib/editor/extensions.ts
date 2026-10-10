@@ -3,7 +3,7 @@ import { CmsPhoto } from './cms-photo';
 import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
 import Image from '@tiptap/extension-image';
-import { Table, TableRow, TableHeader, TableCell } from '@tiptap/extension-table';
+import { CmsTable, CmsTableRow, CmsTableHeader, CmsTableCell } from './cms-table';
 import { TextStyle } from '@tiptap/extension-text-style';
 import type { AnyExtension } from '@tiptap/react';
 
@@ -19,9 +19,9 @@ export function buildExtensions(): AnyExtension[] {
     CmsPhoto,
     CmsGallery,
     Image.extend({parseHTML(){return [{tag:'img[src]',getAttrs:element=>(element as HTMLElement).closest('figure[data-weact-photo]')?false:null}];}}).configure({ inline: false }),
-    Table.configure({ resizable: false }),
-    TableRow,
-    TableHeader,
-    TableCell,
+    CmsTable,
+    CmsTableRow,
+    CmsTableHeader,
+    CmsTableCell,
   ];
 }

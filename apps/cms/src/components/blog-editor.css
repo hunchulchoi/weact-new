@@ -68,3 +68,12 @@
 .be-featured button { justify-self: start; padding: .6rem .8rem; border: 1px solid #bbc8be; border-radius: .4rem; background: white; font: inherit; }
 .be-featured button:disabled { opacity: .5; }
 @media (max-width: 560px) { .be-body [data-weact-gallery] { grid-template-columns: minmax(0, 1fr); } }
+.be-table-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .65rem 1rem; border-top: 1px solid #dbe2dc; background: #f6faf6; }
+.be-table-tools span { font-size: .85rem; color: #45624b; }
+.be-table-tools button { padding: .45rem .6rem; border: 1px solid #bbc8be; border-radius: .4rem; background: white; font: inherit; font-size: .85rem; }
+.be-table-tools button:disabled { opacity: .45; cursor: default; }
+.be-body table[data-weact-table] { table-layout: fixed; border-collapse: collapse; width: 100%; max-width: 100%; margin: 1rem 0; }
+.be-body table[data-weact-table] th, .be-body table[data-weact-table] td { min-width: 0; border: 1px solid #bfcfc2; padding: .5rem; vertical-align: top; overflow-wrap: anywhere; position: relative; }
+.be-body table[data-weact-table] th { background: #edf4ee; font-weight: 600; }
+.be-body table[data-weact-table] .selectedCell:after { content: ''; position: absolute; inset: 0; background: rgb(54 124 80 / 15%); pointer-events: none; }
+.be-body table[data-weact-table] p { white-space: pre-wrap; }

@@ -89,10 +89,13 @@ final class CmsEditorBody
     {
         try {
             if(CmsMutation::basicSupported($html))return true;
-            $rebuilt='';$prose='';$count=0;
+            $rebuilt='';$prose='';$count=0;$structured=false;
             foreach(parse_blocks($html)as$block){
                 if(($block['blockName']??null)===null){$part=$block['innerHTML']??'';$rebuilt.=$part;$prose.=$part;continue;}
-                if(($block['blockName']??null)==='core/gallery'){
+                if(($block['blockName']??null)==='core/table'){
+                    if(!class_exists(CmsEditorTable::class) || !CmsEditorTable::supportedBlock($block))return false;
+                    $canonical=serialize_block($block);
+                }elseif(($block['blockName']??null)==='core/gallery'){
                     $children=$block['innerBlocks']??[];
                     if(($block['attrs']??null)!==['weactNextCms'=>1] || count($children)<2 || count($children)>20)return false;
                     $photos=[];foreach($children as$child){$photo=self::nativePhoto($child,(int)$owner->ID);if(!$photo)return false;$photos[]=$photo;}
@@ -101,9 +104,9 @@ final class CmsEditorBody
                     $photo=self::nativePhoto($block,(int)$owner->ID);if(!$photo)return false;
                     $canonical=serialize_block(self::imageBlock($photo,(int)$owner->ID));$count++;
                 }
-                if($count>1000 || serialize_block($block)!==$canonical)return false;$rebuilt.=$canonical;
+                if($count>1000 || serialize_block($block)!==$canonical)return false;$rebuilt.=$canonical;$structured=true;
             }
-            return $count>0 && $rebuilt===$html && CmsMutation::basicSupported($prose);
+            return $structured && $rebuilt===$html && CmsMutation::basicSupported($prose);
         }catch(\Throwable $e){return false;}
     }
     private static function wirePhoto(string $raw,\WP_Post $owner,string $resource): ?array
@@ -122,11 +125,14 @@ final class CmsEditorBody
     {
         $invalid=static fn()=>CmsMutation::error('UNSUPPORTED_CONTENT',422);
         if(!mb_check_encoding($html,'UTF-8') || strlen($html)>2097152)return$invalid();
-        preg_match_all('~<div data-weact-gallery="1">(?:'.self::FIGURE.')*</div>|'.self::FIGURE.'~s',$html,$matches,PREG_OFFSET_CAPTURE);
+        preg_match_all('~<table\b[^>]*>.*?</table>|<div data-weact-gallery="1">(?:'.self::FIGURE.')*</div>|'.self::FIGURE.'~s',$html,$matches,PREG_OFFSET_CAPTURE);
         $parts=[];$photos=[];$prose='';$last=0;
         foreach($matches[0]as[$raw,$offset]){
             $part=substr($html,$last,$offset-$last);$parts[]=$part;$prose.=$part;$last=$offset+strlen($raw);
-            if(str_starts_with($raw,'<div')){
+            if(str_starts_with($raw,'<table')){
+                $table=class_exists(CmsEditorTable::class)?CmsEditorTable::fromWire($raw):null;if($table===null)return$invalid();
+                $parts[]=['table'=>$table];
+            }elseif(str_starts_with($raw,'<div')){
                 if(!preg_match('~^<div data-weact-gallery="1">(.*)</div>$~Ds',$raw,$gallery))return$invalid();
                 preg_match_all('~'.self::FIGURE.'~s',$gallery[1],$figures);
                 if(count($figures[0])<2 || count($figures[0])>20 || implode('',$figures[0])!==$gallery[1])return$invalid();
@@ -157,6 +163,7 @@ final class CmsEditorBody
         $native='';foreach($parts as$part){
             if(is_string($part))$native.=$part;
             elseif(is_int($part))$native.=serialize_block(self::imageBlock($photos[$part]['photo'],(int)$owner->ID));
+            elseif(isset($part['table']))$native.=serialize_block($part['table']);
             else $native.=serialize_block(self::galleryBlock(array_map(static fn($index)=>$photos[$index]['photo'],$part['gallery']),(int)$owner->ID));
         }
         if(strlen($native)>2097152)return$invalid();
