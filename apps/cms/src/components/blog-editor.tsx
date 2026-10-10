@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { NodeSelection, type Transaction } from '@tiptap/pm/state';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhotoAttrs } from '@/lib/editor/cms-photo';
 import { cmsGalleryFromAssets, moveGalleryPhoto, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
 import { activeCmsTable, cmsTableCan, runCmsTableCommand, type CmsTableCommand } from '@/lib/editor/cms-table';
@@ -19,6 +20,8 @@ import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import './blog-editor.css';
 
 type BusyKind = 'draft' | 'save' | 'publish' | 'unpublish' | 'preview' | 'upload' | null;
+type MetadataTarget={kind:'form';url:string;title:string;titleSerial:number}|{kind:'card';pos:number;node:ProseMirrorNode;url:string;title:string};
+type MetadataDisplay={target:MetadataTarget;state:'loading'|'success'|'failure';message:string;proposedTitle?:string};
 const TABLE_CONTROLS:Array<[CmsTableCommand,string]>=[
   ['addRowBefore','행 위에 추가'],['addRowAfter','행 아래에 추가'],['deleteRow','행 삭제'],
   ['addColumnBefore','열 왼쪽에 추가'],['addColumnAfter','열 오른쪽에 추가'],['deleteColumn','열 삭제'],
@@ -54,6 +57,19 @@ export function sanitizeLegacy(html: string): string {
   });
 }
 
+/** Keep an unfinished title/IME draft separate from the valid, saved card title. */
+function SelectedLinkCardTitle({title,url,disabled,onEdit,onTouch,onComposition}:{title:string;url:string;disabled:boolean;onEdit:(value:string)=>void;onTouch:()=>void;onComposition:(value:boolean)=>void}){
+  const [draft,setDraft]=useState(title),ownTitle=useRef<string|null>(null),composing=useRef(false);
+  // Suppress only the acknowledgment of our own edit; later undo/redo must refresh the draft.
+  useEffect(()=>{if(ownTitle.current!==title)setDraft(title);ownTitle.current=null;},[title]);
+  const commit=(value:string)=>{ownTitle.current=normalizeLinkCard(url,value)?.title??null;onEdit(value);};
+  return <label>선택한 카드 제목<input value={draft} maxLength={300} disabled={disabled}
+    onChange={event=>{const value=event.target.value;onTouch();setDraft(value);if(!composing.current)commit(value);}}
+    onCompositionStart={()=>{composing.current=true;onComposition(true);}}
+    onCompositionEnd={event=>{composing.current=false;onComposition(false);commit(event.currentTarget.value);}}
+    onBlur={()=>{if(!composing.current)commit(draft);}}/></label>;
+}
+
 export function BlogEditor(props: BlogEditorProps) {
   const { initialDocument, onSave, onPreview, onUpload, media } = props;
   const [document, setDocument] = useState(initialDocument);
@@ -67,7 +83,8 @@ export function BlogEditor(props: BlogEditorProps) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [composing, setComposingState] = useState(false);
   const composingRef=useRef(false);
-  const setComposing=useCallback((value:boolean)=>{composingRef.current=value;setComposingState(value);},[]);
+  const metadataAbortRef=useRef<()=>void>(()=>{});
+  const setComposing=useCallback((value:boolean)=>{composingRef.current=value;if(value)metadataAbortRef.current();setComposingState(value);},[]);
   const fileRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const busyRef = useRef(false);
@@ -87,6 +104,14 @@ export function BlogEditor(props: BlogEditorProps) {
   const [linkCardError,setLinkCardError] = useState('');
   const linkCardUrlRef=useRef<HTMLInputElement>(null);
   const linkCardSubmitted=useRef(false);
+  const [metadataDisplay,setMetadataDisplay]=useState<MetadataDisplay|null>(null);
+  const metadataSequence=useRef(0),metadataMounted=useRef(false);
+  const metadataActive=useRef<{sequence:number;controller:AbortController;target:MetadataTarget}|null>(null);
+  const metadataPasteRef=useRef<(pos:number)=>void>(()=>{});
+  const humanCardTitles=useRef(new WeakSet<ProseMirrorNode>());
+  const automaticCardTitles=useRef(new WeakSet<ProseMirrorNode>());
+  const formCurrent=useRef({open:linkCardForm,url:linkCardUrl,title:linkCardTitle,titleSerial:0});
+  formCurrent.current={...formCurrent.current,open:linkCardForm,url:linkCardUrl,title:linkCardTitle};
   useEffect(()=>{if(linkCardForm)linkCardUrlRef.current?.focus();},[linkCardForm]);
 
   useEffect(() => { props.onDirtyChange?.(dirty); }, [dirty, props.onDirtyChange]);
@@ -97,13 +122,15 @@ export function BlogEditor(props: BlogEditorProps) {
   const canEdit = ops.edit;
   const editable = canView && canEdit && document.compatibility.editable;
   pasteEditableRef.current=editable;
+  const metadataAuthority=useRef({document,source:initialDocument,callback:props.onLinkMetadata,editable});
+  metadataAuthority.current={document,source:initialDocument,callback:props.onLinkMetadata,editable};
   const canPublish=editable && document.status==='draft' && (document.lifecycle?document.lifecycle.publish===true:!lifecycleRequired.current && props.allowPublish===true);
   const canUnpublish=editable && document.status==='publish' && document.lifecycle?.unpublish===true;
 
   const bump = useCallback(() => { changeRef.current += 1; setDirty(true); }, []);
 
   const editor = useEditor({
-    extensions: buildExtensions({canPasteLinkCard:()=>!busyRef.current && !composingRef.current && pasteEditableRef.current}),
+    extensions: buildExtensions({canPasteLinkCard:()=>!busyRef.current && !composingRef.current && pasteEditableRef.current,onPastedLinkCard:pos=>metadataPasteRef.current(pos)}),
     content: editable ? initialDocument.html : '',
     immediatelyRender: false,
     onUpdate: bump,
@@ -126,6 +153,12 @@ export function BlogEditor(props: BlogEditorProps) {
   useEffect(()=>{
     if (!editor) return;
     const sync=(payload?:{transaction:Transaction})=>{
+      const active=metadataActive.current;
+      if(active?.target.kind==='card' && payload){
+        const mapped=payload.transaction.mapping.mapResult(active.target.pos,1);
+        if(mapped.deleted || payload.transaction.doc.nodeAt(mapped.pos)!==active.target.node)metadataAbortRef.current();
+        else active.target.pos=mapped.pos;
+      }
       if(payload?.transaction.getMeta('weact-table-rejection'))setError('표의 형식이나 셀 내용을 확인해 주세요. 기본 글자 서식만 사용할 수 있습니다.');
       const {selection,doc}=editor.state;
       setTableContext(activeCmsTable(editor));
@@ -137,6 +170,89 @@ export function BlogEditor(props: BlogEditorProps) {
     editor.on('transaction',sync);sync();
     return ()=>{editor.off('transaction',sync);};
   },[editor]);
+
+  const cancelMetadata=useCallback(()=>{
+    metadataSequence.current++;metadataActive.current?.controller.abort();metadataActive.current=null;
+    if(metadataMounted.current)setMetadataDisplay(null);
+  },[]);
+  metadataAbortRef.current=cancelMetadata;
+  useEffect(()=>{metadataMounted.current=true;return()=>{metadataMounted.current=false;cancelMetadata();};},[cancelMetadata]);
+  useEffect(()=>{cancelMetadata();},[initialDocument,document.id,document.resource,document.version,editable,!!props.onLinkMetadata,cancelMetadata]);
+  useEffect(()=>{
+    if(!editor)return;
+    // An outside mutation can make the workspace inert without changing editor props.
+    const observer=new MutationObserver(records=>{
+      if(records.some(record=>record.target instanceof Element && record.target.contains(editor.view.dom) && record.oldValue===null))cancelMetadata();
+    });
+    observer.observe(window.document.body,{subtree:true,attributes:true,attributeFilter:['inert'],attributeOldValue:true});
+    return()=>observer.disconnect();
+  },[editor,cancelMetadata]);
+
+  const canGetMetadata=()=>metadataMounted.current && !!editor && !editor.isDestroyed && editor.isEditable && metadataAuthority.current.editable && !!metadataAuthority.current.callback
+    && !busyRef.current && !composingRef.current && !editor.view.composing && !editor.view.dom.closest('[inert]');
+  const getMetadata=async(target:MetadataTarget)=>{
+    if(!editor || !canGetMetadata())return;
+    const normalized=normalizeLinkCard(target.url,'링크');if(!normalized){setLinkCardError('공개 HTTPS 주소를 확인해 주세요.');return;}
+    const same=metadataActive.current?.target;
+    if(same && same.kind===target.kind && same.url===target.url && (same.kind==='form' || target.kind==='card' && same.node===target.node))return;
+    cancelMetadata();const authority=metadataAuthority.current,controller=new AbortController(),sequence=++metadataSequence.current;
+    metadataActive.current={sequence,controller,target};setMetadataDisplay({target,state:'loading',message:'링크 정보를 가져오는 중…'});
+    const current=()=>{
+      const fresh=metadataAuthority.current,active=metadataActive.current;
+      return metadataMounted.current && active?.sequence===sequence && !controller.signal.aborted && canGetMetadata()
+        && fresh.source===authority.source && fresh.document.id===authority.document.id && fresh.document.resource===authority.document.resource && fresh.document.version===authority.document.version
+        && (target.kind==='form'?formCurrent.current.open && formCurrent.current.url===target.url:editor.state.doc.nodeAt(target.pos)===target.node);
+    };
+    try{
+      const result=await authority.callback!({resource:authority.document.resource,id:authority.document.id,version:authority.document.version,url:normalized.url},controller.signal);
+      if(!current())return;
+      const title=result.title,card=title===null?null:normalizeLinkCard(target.url,title);
+      if(title!==null && (!card || card.title!==title || /\p{Bidi_Control}/u.test(title)))throw new Error('Invalid metadata');
+      let message='제목 정보가 없습니다. 직접 제목을 입력해 주세요.',proposedTitle:string|undefined;
+      if(card){
+        const placeholder=target.kind==='form'?(target.title==='' || target.title===normalized.url && target.titleSerial===0):target.title===normalized.url && automaticCardTitles.current.has(target.node) && !humanCardTitles.current.has(target.node);
+        if(target.kind==='form'){
+          if(placeholder && formCurrent.current.titleSerial===target.titleSerial){formCurrent.current.title=card.title;setLinkCardTitle(card.title);message='링크 제목을 가져왔습니다.';}
+          else message='입력한 제목을 유지했습니다.';
+        }else if(placeholder){
+          // Mark complete before dispatch: the intentional title replacement changes the node identity.
+          metadataActive.current=null;
+          const transaction=editor.state.tr.setNodeMarkup(target.pos,undefined,{...target.node.attrs,title:card.title});
+          transaction.setStoredMarks(editor.state.storedMarks);transaction.setMeta('addToHistory',false);
+          editor.view.dispatch(transaction);message='링크 제목을 가져왔습니다.';
+        }else{message='입력한 제목을 유지했습니다.';if(card.title!==target.title)proposedTitle=card.title;}
+      }
+      setMetadataDisplay({target,state:'success',message,proposedTitle});
+    }catch{
+      if(current())setMetadataDisplay({target,state:'failure',message:'링크 정보를 가져오지 못했습니다. 주소와 제목은 그대로 유지됩니다.'});
+    }finally{
+      if(metadataActive.current?.sequence===sequence)metadataActive.current=null;
+      if(metadataMounted.current && metadataSequence.current===sequence && !canGetMetadata())setMetadataDisplay(null);
+    }
+  };
+  metadataPasteRef.current=pos=>{
+    const node=editor?.state.doc.nodeAt(pos);
+    if(node?.type.name==='cmsLinkCard'){automaticCardTitles.current.add(node);void getMetadata({kind:'card',pos,node,url:node.attrs.url,title:node.attrs.title});}
+  };
+  const getFormMetadata=()=>void getMetadata({kind:'form',url:formCurrent.current.url,title:formCurrent.current.title,titleSerial:formCurrent.current.titleSerial});
+  const getSelectedMetadata=()=>{
+    if(!editor || !selectedLinkCard)return;
+    const node=editor.state.doc.nodeAt(selectedLinkCard.pos);
+    if(node?.type.name==='cmsLinkCard')void getMetadata({kind:'card',pos:selectedLinkCard.pos,node,url:node.attrs.url,title:node.attrs.title});
+  };
+  const updateLinkCardTitle=(value:string)=>{
+    if(!editor || !selectedLinkCard || !editable || busyRef.current || composingRef.current || editor.view.composing || editor.view.dom.closest('[inert]'))return;
+    const card=normalizeLinkCard(selectedLinkCard.attrs.url,value);
+    if(!card){setLinkCardError('카드 제목은 300자 이하의 일반 텍스트로 입력해 주세요.');return;}
+    const node=editor.state.doc.nodeAt(selectedLinkCard.pos);
+    if(node?.type.name!=='cmsLinkCard' || node.attrs.url!==selectedLinkCard.attrs.url)return;
+    cancelMetadata();setLinkCardError('');humanCardTitles.current.add(node);
+    if(node.attrs.title!==card.title){
+      const transaction=editor.state.tr.setNodeMarkup(selectedLinkCard.pos,undefined,{...node.attrs,title:card.title});
+      const updated=transaction.doc.nodeAt(selectedLinkCard.pos);if(updated)humanCardTitles.current.add(updated);
+      editor.view.dispatch(transaction);
+    }
+  };
 
   useEffect(()=>{
     const request=props.photoToInsert;
@@ -193,12 +309,13 @@ export function BlogEditor(props: BlogEditorProps) {
     if(!editor || !editable || composing || busyRef.current || editor.view.composing || tableContext || linkCardSubmitted.current)return;
     const card=normalizeLinkCard(linkCardUrl,linkCardTitle);
     if(!card){setLinkCardError('주소와 제목을 확인해 주세요. 공개 HTTPS 주소와 300자 이하의 일반 제목을 입력할 수 있습니다.');return;}
-    const {selection}=editor.state;
+    cancelMetadata();const {selection}=editor.state;
     const pos=selection.$from.depth>0?selection.$from.after(1):selection.to;
     if(!editor.commands.insertContentAt(pos,{type:'cmsLinkCard',attrs:{url:card.url,title:card.title}})){setLinkCardError('카드를 본문에 넣을 수 없습니다.');return;}
     if(editor.state.doc.nodeAt(pos)?.type.name!=='cmsLinkCard'){setLinkCardError('카드를 본문에 넣을 수 없습니다.');return;}
     editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc,pos)));
-    linkCardSubmitted.current=true;
+    if(formCurrent.current.titleSerial>0){const insertedCard=editor.state.doc.nodeAt(pos);if(insertedCard)humanCardTitles.current.add(insertedCard);}
+    linkCardSubmitted.current=true;formCurrent.current.titleSerial=0;
     setLinkCardForm(false);setLinkCardUrl('');setLinkCardTitle('');setLinkCardError('');
   };
   const changeLinkCard=(convert:boolean)=>{
@@ -206,7 +323,7 @@ export function BlogEditor(props: BlogEditorProps) {
     const {pos,attrs}=selectedLinkCard;
     const node=editor.state.doc.nodeAt(pos),card=normalizeLinkCard(attrs.url,attrs.title);
     if(node?.type.name!=='cmsLinkCard' || !card)return;
-    const transaction=editor.state.tr;
+    cancelMetadata();const transaction=editor.state.tr;
     if(convert){
       const link=editor.schema.marks.link;
       if(!link)return;
@@ -253,6 +370,7 @@ export function BlogEditor(props: BlogEditorProps) {
   const guard = useCallback(
     async <T,>(kind: Exclude<BusyKind, null>, run: () => Promise<T>): Promise<T | undefined> => {
       if (busyRef.current) return undefined;
+      metadataAbortRef.current();
       busyRef.current = true;
       setBusy(kind);
       setError('');
@@ -444,7 +562,7 @@ export function BlogEditor(props: BlogEditorProps) {
         >
           링크
         </button>
-        <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} onClick={()=>{if(!editor || composing || busyRef.current || editor.view.composing)return;linkCardSubmitted.current=false;setLinkCardForm(true);setLinkCardError('');}}>링크 카드</button>
+        <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} onClick={()=>{if(!editor || composing || busyRef.current || editor.view.composing)return;cancelMetadata();linkCardSubmitted.current=false;setLinkCardForm(true);setLinkCardError('');}}>링크 카드</button>
       </div>
       {tableContext && <div className="be-table-tools" role="group" aria-label="표 편집">
         <span>{tableContext.rows}행 · {tableContext.cols}열</span>
@@ -452,19 +570,33 @@ export function BlogEditor(props: BlogEditorProps) {
       </div>}
       </div>
 
-      {linkCardForm && <form className="be-link-card-form" role="dialog" aria-label="링크 카드 삽입" onKeyDown={event=>{if(event.key==='Escape' && !composing && busy===null && !editor?.view.composing){event.preventDefault();setLinkCardForm(false);setLinkCardError('');}}} onSubmit={event=>{event.preventDefault();insertLinkCard();}}>
+      {linkCardForm && <form className="be-link-card-form" role="dialog" aria-label="링크 카드 삽입" onKeyDown={event=>{if(event.key==='Escape' && !composing && busy===null && !editor?.view.composing){event.preventDefault();cancelMetadata();setLinkCardForm(false);setLinkCardError('');}}} onSubmit={event=>{event.preventDefault();insertLinkCard();}}>
         <p>주소와 제목만 표시하는 카드입니다. 외부 사진이나 영상을 불러오지 않습니다.</p>
-        <label>링크 카드 URL<input ref={linkCardUrlRef} type="url" value={linkCardUrl} maxLength={2048} placeholder="https://" required aria-describedby={linkCardError?'be-link-card-error':undefined} onChange={event=>setLinkCardUrl(event.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
-        <label>링크 카드 제목<input value={linkCardTitle} maxLength={300} required aria-describedby={linkCardError?'be-link-card-error':undefined} onChange={event=>setLinkCardTitle(event.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
+        <label>링크 카드 URL<input ref={linkCardUrlRef} type="url" value={linkCardUrl} maxLength={2048} placeholder="https://" required aria-describedby={linkCardError?'be-link-card-error':undefined} onChange={event=>{cancelMetadata();formCurrent.current.url=event.target.value;setLinkCardUrl(event.target.value);}} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
+        <label>링크 카드 제목<input value={linkCardTitle} maxLength={300} required aria-describedby={linkCardError?'be-link-card-error':undefined} onChange={event=>{formCurrent.current.titleSerial++;formCurrent.current.title=event.target.value;setLinkCardTitle(event.target.value);}} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
         {linkCardError && <p id="be-link-card-error" role="alert">{linkCardError}</p>}
-        <div><button type="submit" disabled={composing || busy!==null || !editor}>카드 넣기</button><button type="button" disabled={composing || busy!==null} onClick={()=>{setLinkCardForm(false);setLinkCardError('');}} aria-label="카드 삽입 취소">취소</button></div>
+        <div>{props.onLinkMetadata && <button type="button" disabled={composing || busy!==null || !editor || metadataDisplay?.state==='loading' || !normalizeLinkCard(linkCardUrl,'링크')} onClick={getFormMetadata}>{metadataDisplay?.state==='failure'?'링크 정보 다시 가져오기':'링크 정보 가져오기'}</button>}<button type="submit" disabled={composing || busy!==null || !editor}>카드 넣기</button><button type="button" disabled={composing || busy!==null} onClick={()=>{cancelMetadata();setLinkCardForm(false);setLinkCardError('');}} aria-label="카드 삽입 취소">취소</button></div>
       </form>}
+
+      {metadataDisplay && <div className="be-link-metadata-status" role="status" aria-live="polite" aria-busy={metadataDisplay.state==='loading'}>
+        {metadataDisplay.state==='loading' && <span className="be-link-metadata-spinner" aria-hidden="true"/>}<p>{metadataDisplay.message}</p>
+        {props.onLinkMetadata && metadataDisplay.state==='failure' && metadataDisplay.target.kind==='card' && !selectedLinkCard && <button type="button" disabled={composing || busy!==null} onClick={()=>{
+          const target=metadataDisplay.target;
+          if(!editor || target.kind!=='card')return;
+          const positions:number[]=[];editor.state.doc.forEach((node,pos)=>{if(node===target.node)positions.push(pos);});
+          if(positions.length===1)void getMetadata({...target,pos:positions[0]!});else cancelMetadata();
+        }}>링크 정보 다시 가져오기</button>}
+      </div>}
 
       <EditorContent editor={editor} className="be-body" aria-label="본문" />
 
       {selectedLinkCard && <aside className="be-link-card-controls" aria-label="링크 카드 편집">
         <strong>선택한 링크 카드</strong><p>{selectedLinkCard.attrs.title}</p>
-        <div><button type="button" disabled={composing || busy!==null} onClick={()=>changeLinkCard(true)}>일반 링크로 바꾸기</button><button type="button" disabled={composing || busy!==null} onClick={()=>changeLinkCard(false)}>카드 삭제</button></div>
+        <SelectedLinkCardTitle key={selectedLinkCard.pos+':'+selectedLinkCard.attrs.url} title={selectedLinkCard.attrs.title} url={selectedLinkCard.attrs.url} disabled={busy!==null} onEdit={updateLinkCardTitle} onTouch={()=>{cancelMetadata();const node=editor?.state.doc.nodeAt(selectedLinkCard.pos);if(node)humanCardTitles.current.add(node);}} onComposition={setComposing}/>
+        {linkCardError && <p role="alert">{linkCardError}</p>}
+        <div>{props.onLinkMetadata && <button type="button" disabled={composing || busy!==null || metadataDisplay?.state==='loading'} onClick={getSelectedMetadata}>{metadataDisplay?.state==='failure'?'링크 정보 다시 가져오기':'링크 정보 가져오기'}</button>}
+          {metadataDisplay?.state==='success' && metadataDisplay.proposedTitle && metadataDisplay.target.kind==='card' && editor?.state.doc.nodeAt(selectedLinkCard.pos)===metadataDisplay.target.node && <button type="button" disabled={composing || busy!==null} onClick={()=>updateLinkCardTitle(metadataDisplay.proposedTitle!)}>가져온 제목 적용</button>}
+          <button type="button" disabled={composing || busy!==null} onClick={()=>changeLinkCard(true)}>일반 링크로 바꾸기</button><button type="button" disabled={composing || busy!==null} onClick={()=>changeLinkCard(false)}>카드 삭제</button></div>
       </aside>}
 
       {selectedPhoto && <aside className="be-photo-controls" aria-label="사진 편집">

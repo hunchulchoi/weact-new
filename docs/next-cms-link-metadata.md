@@ -1,7 +1,45 @@
-# Next CMS 링크 메타 조회 — CP72
+# Next CMS 링크 메타 조회 — CP72/CP73
 
 Plane #47/M10, `feat/next-cms`의 서버 기반 체크포인트다. CP70/CP71 카드의 wire/native
-계약은 그대로다. 에디터에서 조회하거나 응답을 자동 적용하는 UI는 아직 연결하지 않았다.
+계약은 그대로다. CP73에 아래 에디터 조회 UI를 연결했다. 런타임 gate는 닫혀 있다.
+
+## 에디터 조회·제목 적용 — CP73
+
+- 현재 편집 가능한 WordPress 문서에만 callback을 연결한다. 단독 URL 붙여넣기는 정적 URL
+  카드를 먼저 만든 뒤 조회한다. 삽입 form/선택한 카드에는 **링크 정보 가져오기**가 있으며
+  실패 뒤 **링크 정보 다시 가져오기**를 제공한다. 조회 중에는 spinner와 live status를 표시한다.
+- 같은 대상의 중복 요청은 시작하지 않는다. 다른 조회를 시작하면 이전 대기를 취소한다.
+  한 에디터에 활성 조회는 하나이며 취소된 카드/본문은 유지한다. 조회가 저장을 잠그지 않는다.
+- form의 비어 있는 제목 또는 아직 직접 입력하지 않은 URL 제목만 자동으로 채운다.
+  입력 전/조회 도중 직접 쓴 제목을 덮어쓰지 않는다. 새로 붙인 원래 카드의 URL 기본 제목은
+  현재 세션의 자동 생성 provenance를 확인한 경우에만 자동으로 바꾼다.
+- 기존/재접속 카드의 작성 의도를 URL 제목만으로 추측하지 않는다. 직접 쓴 제목과 출처 불명의
+  기존 제목은 유지하고 **가져온 제목 적용**으로 사용자가 조회한 제목을 명시적으로 선택한다.
+  선택 당시의 정확한 카드 node가 여전히 같은 경우에만 적용한다.
+- 선택한 카드 제목은 직접 편집할 수 있다. 빈/미지원 제목과 조합 중 문자열은 별도 입력 초안에
+  남기고, 유효한 제목만 기존 atom에 적용한다. compositionend 이후 적용하며 Undo/redo 때
+  입력 초안도 다시 동기화한다. 빈 제목은 기존 저장된 카드 제목을 지우지 않는다.
+- 원래 URL·출처를 유지하고 조회한 **title만** 기존 wire/native 계약으로 저장한다. 최종 redirect
+  URL로 카드를 이동하지 않는다. 설명·조회시각·provider 메타·이미지는 이번 저장 계약에 없다.
+  사용자 선택 전 외부 이미지/iframe/플레이어 요청도 없다.
+- PM transaction mapping과 원래 immutable node의 reference를 함께 검사한다. 주변 입력과
+  카드 이동은 추적하며 삭제·재생성·Undo/redo로 원래 요청을 재사용하지 않는다. 자동 제목 적용은
+  현재 selection/storedMarks를 보존하고 별도 자동 변경 Undo 단계를 추가하지 않는다.
+- document/source/version·현재 권한·busy·조합·바깥 inert·unmount를 확인해 stale 응답을
+  적용하지 않는다. workspace의 동기적인 owner ref 및 화면 generation도 전/후 검증한다.
+  같은 owner/version으로 재열어도 과거 callback은 유효해지지 않는다. StrictMode cleanup도 검사했다.
+
+### 브라우저 client 계약
+
+fixed same-origin POST 경로에 exact 4문자열 input만 보내며 credentials same-origin,
+cache no-store, redirect error와 caller 취소+20초 deadline을 사용한다. fetch/body 대기를
+취소 신호와 race하며 body 8KiB/fatal UTF-8 제한과 JSON 중복 키 검사를 적용한다.
+응답의 정확한 7필드, canonical HTTPS identity/source/provider/videoId, canonical timestamp,
+nullable plain NFC title/description 경계를 검증한다. 최종 redirect URL도 URL 정책에 맞아야 한다.
+HTML·추가 필드·모호한 키·비정상 문자열을 UI에 전달하지 않으며 서버 오류의 원시 message는 버린다.
+
+prototype에는 callback을 연결하지 않았다. 이 경우 조회 메뉴는 숨기고 정적 카드·직접 제목 편집만
+제공한다. 실제 고객의 metadata 성공 조회나 공개 운영 전환은 이번 검증에 포함하지 않는다.
 
 ## 인증된 조회 계약
 
@@ -77,6 +115,7 @@ query string, 잘못된 리소스/ID/SHA/URL, 8KiB 초과 및 비정상 UTF-8 �
   검증 harness의 헤더 대소문자와 WP gate 환경변수 이름을 바로잡고 다시 확인했다.
 - Next write 0/scope disabled, WP scope disabled를 유지했다. loopback preview만 교체했다.
   새 DB/S3 쓰기·stage 인증 fixture 쓰기·census는 수행하지 않았다.
-- #47은 In Progress다. 메타 조회/수동 재시도 UI, stale 응답/사용자 제목 보존,
-  썸네일 transport/cache, oEmbed/선택 재생은 후속이다. 공개 Next·고객 쓰기·독립 source
+- CP72 당시 후속이던 조회/재시도 UI와 stale 응답/제목 보존은 CP73에서 구현했다.
+- #47은 In Progress다. 설명/조회시각 등의 구조화 저장·썸네일 transport/cache,
+  oEmbed/선택 재생은 후속이다. 공개 Next·고객 쓰기·독립 source
   adapter 및 G4/G5/main 전환은 완료되지 않았다.

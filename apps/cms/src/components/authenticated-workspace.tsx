@@ -13,6 +13,8 @@ import type { EditorRestoreInput, RevisionPage } from '@/contracts/cms-revisions
 import { DraftCreateForm } from './DraftCreateForm';
 import type { EditorCreateInput } from '@/contracts/cms-create';
 import { EditorRequestError } from '@/lib/editor/request-error';
+import {requestLinkMetadata} from '@/lib/link-metadata-client';
+import type {LinkMetadataInput} from '@/contracts/link-metadata';
 import { TrashActions } from './TrashActions';
 import type { EditorTrashInput } from '@/contracts/cms-trash';
 import { VisibilityActions } from './VisibilityActions';
@@ -36,7 +38,12 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const [creating,setCreating]=useState<string|null>(null);
   const [filters,setFilters]=useState<CmsFilters>({q:'',status:'all',sort:'modified_desc'});
   const [page,setPage]=useState(1);const [retry,setRetry]=useState(0);
-  const [result,setResult]=useState(initialPage);const [document,setDocument]=useState<EditorDocument|null>(null);
+  const documentRef=useRef<EditorDocument|null>(null),metadataMounted=useRef(false);
+  const metadataRequests=useRef(new Set<AbortController>());
+  const abortMetadata=()=>{for(const controller of metadataRequests.current)controller.abort();metadataRequests.current.clear();};
+  const [result,setResult]=useState(initialPage);const [document,setDocumentState]=useState<EditorDocument|null>(null);
+  const setDocument=(value:EditorDocument|null)=>{abortMetadata();documentRef.current=value;setDocumentState(value);};
+  documentRef.current=document;
   const [loading,setLoading]=useState(false);const [error,setError]=useState<string|null>(null);
   const [photoToInsert,setPhotoToInsert]=useState<{token:string;asset:CmsMediaLibraryItem;version:string}|null>(null);
   const [featuredToSelect,setFeaturedToSelect]=useState<{token:string;asset:CmsMediaLibraryItem|null;version:string}|null>(null);
@@ -65,8 +72,10 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     return()=>controller.abort();
   },[resourceId,filters,page,retry]);
   useEffect(()=>()=>active.current?.abort(),[]);
+  useEffect(()=>{metadataMounted.current=true;return()=>{metadataMounted.current=false;for(const controller of metadataRequests.current)controller.abort();metadataRequests.current.clear();};},[]);
   const leave=()=>{
     if(dirty && !window.confirm('저장하지 않은 변경이 있습니다. 다른 화면으로 이동할까요?'))return false;
+    abortMetadata();documentRef.current=null;
     setRestoreNotice(null);setTrashNotice(null);setVisibilityNotice(null);saving.current=false;restoring.current=false;trashing.current=false;changingVisibility.current=false;uploading.current=false;composition.current=false;setSaveBusy(false);setRestoreBusy(false);setTrashBusy(false);setVisibilityBusy(false);setUploadBusy(false);setComposing(false);setCreating(null);setPhotoToInsert(null);setFeaturedToSelect(null);setGalleryToInsert(null);setInsertedTokens([]);generation.current++;active.current?.abort();pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);return true;
   };
   const open=async(id:string)=>{
@@ -160,6 +169,24 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     catch(e){if(!controller.signal.aborted && initiated===generation.current)setHistoryError(e instanceof Error?e.message:'수정 이력을 불러올 수 없습니다.');}
     finally{if(!controller.signal.aborted && initiated===generation.current)setHistoryBusy(false);}
   };
+  const metadataAllowed=(input:LinkMetadataInput)=>{
+    const current=documentRef.current;
+    return metadataMounted.current && !!current && current.source==='wordpress' && current.status!=='trash' && current.id===input.id && current.resource===input.resource && current.resource===resourceId && current.version===input.version && current.operations.view===true && current.operations.edit===true && current.compatibility.editable===true && !saving.current && !restoring.current && !trashing.current && !changingVisibility.current && !uploading.current && !composition.current;
+  };
+  const metadataGeneration=generation.current;
+  const linkMetadata=async(input:LinkMetadataInput,signal:AbortSignal)=>{
+    if(metadataGeneration!==generation.current || !metadataAllowed(input))throw new EditorRequestError('FORBIDDEN');
+    if(signal.aborted)throw new EditorRequestError('SOURCE_UNAVAILABLE');
+    const initiated=generation.current,controller=new AbortController();metadataRequests.current.add(controller);
+    const combined=AbortSignal.any([signal,controller.signal]);
+    try{
+      const result=await requestLinkMetadata(input,combined);
+      if(combined.aborted)throw new EditorRequestError('SOURCE_UNAVAILABLE');
+      if(initiated!==generation.current || !metadataAllowed(input))throw new EditorRequestError('FORBIDDEN');
+      return result;
+    }finally{metadataRequests.current.delete(controller);}
+  };
+  const metadataEnabled=!!document && document.resource===resourceId && document.status!=='trash' && document.source==='wordpress' && document.operations.view && document.operations.edit && document.compatibility.editable && !saveBusy && !restoreBusy && !trashBusy && !visibilityBusy && !uploadBusy && !composing;
   const choosePhoto=(asset:CmsMediaLibraryItem,token:string)=>{if(document?.operations.edit && document.compatibility.editable)setPhotoToInsert({asset,token,version:document.version});};
   const chooseFeatured=(asset:CmsMediaLibraryItem,token:string)=>{if(document?.operations.edit && document.compatibility.editable)setFeaturedToSelect({asset,token,version:document.version});};
   const chooseGallery=(assets:CmsMediaLibraryItem[],token:string,sourceTokens?:string[])=>{if(document?.operations.edit && document.compatibility.editable)setGalleryToInsert({assets,token,sourceTokens,version:document.version});};
@@ -179,7 +206,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
         {history && <RevisionHistory key={'history:'+document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} version={document.version} page={history} enabled={['draft','publish'].includes(document.status) && document.operations.edit && document.compatibility.editable} blocked={saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onRestore={restore}/>}
         <DocumentMedia key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} enabled={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>
         {document.operations.edit && document.compatibility.editable && <PendingMediaUploads key={'upload:'+document.resource+':'+document.id+':'+editorEpoch} resource={document.resource} id={document.id} version={document.version} enabled={!restoreBusy && !trashBusy && !visibilityBusy} onBusyChange={busy=>{uploading.current=busy;setUploadBusy(busy);}} insertedTokens={insertedTokens} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>}
-        <div data-revision-editor-lock inert={restoreBusy || trashBusy || visibilityBusy} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={()=>{composition.current=false;setComposing(false);}}><BlogEditor key={'editor:'+document.resource+':'+document.id+':'+editorEpoch} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} allowPublish={document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy?save:undefined}/></div>
+        <div data-revision-editor-lock inert={restoreBusy || trashBusy || visibilityBusy} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={()=>{composition.current=false;setComposing(false);}}><BlogEditor key={'editor:'+document.resource+':'+document.id+':'+editorEpoch} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} onLinkMetadata={metadataEnabled?linkMetadata:undefined} allowPublish={document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy?save:undefined}/></div>
         </>}
       </div>:<WorkspacePanel resource={resource}><ContentGrid resource={resource} result={result} loading={loading} error={error}
         filters={filters} onFiltersChange={f=>{if(!leave())return;setFilters(f);setPage(1);}} onPageChange={n=>{if(leave())setPage(n);}} onRetry={()=>{if(leave())setRetry(n=>n+1);}} onEdit={open} onCreate={category?startCreate:undefined}/></WorkspacePanel>}

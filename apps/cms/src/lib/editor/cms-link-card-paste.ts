@@ -3,7 +3,7 @@ import type {EditorView} from '@tiptap/pm/view';
 import {normalizeLinkCard} from '../link-card';
 // Weak event identities prevent duplicate dispatch; no clipboard values or editor authority are retained.
 const handledEvents=new WeakSet<ClipboardEvent>();
-export function handleCmsLinkCardPaste(view:EditorView,event:ClipboardEvent,canPaste=true):boolean {
+export function handleCmsLinkCardPaste(view:EditorView,event:ClipboardEvent,canPaste=true,onPasted?:(pos:number)=>void):boolean {
   if(handledEvents.has(event))return true;
   if(!canPaste || !view.editable || view.composing || view.dom.closest('[inert]'))return false;
   const clipboard=event.clipboardData;
@@ -26,5 +26,8 @@ export function handleCmsLinkCardPaste(view:EditorView,event:ClipboardEvent,canP
   const transaction=view.state.tr.replaceWith(pos,pos+paragraph.nodeSize,[node,paragraph]);
   transaction.setSelection(TextSelection.create(transaction.doc,pos+node.nodeSize+1));
   transaction.setStoredMarks(view.state.storedMarks);
-  handledEvents.add(event);view.dispatch(transaction);event.preventDefault();return true;
+  handledEvents.add(event);view.dispatch(transaction);event.preventDefault();
+  // Metadata is optional: a callback failure must never turn a completed paste into a second paste.
+  try{onPasted?.(pos);}catch{/* The URL card is already safely inserted. */}
+  return true;
 }

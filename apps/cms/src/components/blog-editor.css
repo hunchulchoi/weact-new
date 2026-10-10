@@ -94,3 +94,10 @@
 .be-body aside[data-weact-link-card] strong{font-size:1rem;font-weight:650}.be-body aside[data-weact-link-card] span{font-size:.8rem;color:#596b66}
 .be-body aside[data-weact-link-card].ProseMirror-selectednode{outline:2px solid #367c50;outline-offset:3px}
 @media(max-width:500px){.be-link-card-form{margin:.5rem}.be-link-card-controls{margin:.75rem}}
+.be-link-card-controls label{display:grid;gap:.3rem;min-width:0;font-size:.9rem}
+.be-link-card-controls input{box-sizing:border-box;width:100%;min-width:0;padding:.6rem;border:1px solid #bbc8be;border-radius:.4rem;background:white;font:inherit}
+.be-link-metadata-status{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;margin:.75rem 1rem;color:#245733;font-size:.9rem;overflow-wrap:anywhere}
+.be-link-metadata-status p{margin:0;min-width:0}.be-link-metadata-status button{padding:.55rem .7rem;border:1px solid #bbc8be;border-radius:.4rem;background:white;font:inherit;cursor:pointer}
+.be-link-metadata-spinner{width:.9rem;height:.9rem;flex-shrink:0;border:2px solid #cbd9ce;border-top-color:#367c50;border-radius:50%;animation:be-link-metadata-spin .8s linear infinite}
+@keyframes be-link-metadata-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.be-link-metadata-spinner{animation:none}}

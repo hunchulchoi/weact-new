@@ -301,3 +301,15 @@ body/시간 한도·head 텍스트 파서·프로세스별 quota/cache를 사용
 
 조회만 수행하며 정본/리비전/읽기 모델/S3나 카드 wire/native 계약을 변경하지 않는다.
 에디터 자동 적용·썸네일은 후속이고, 기존 disabled gate에서 API도 503으로 닫혀 있다.
+
+## CP73 메타 조회 client·에디터 제목 적용
+
+현재 WordPress owner/version/editability와 화면 generation을 검사하는 callback을 연결했다.
+단독 URL 붙여넣기 자동 조회와 form/선택 카드의 명시적 조회·재시도·spinner를 제공한다.
+client는 same-origin fixed POST, exact input/result, 중복 JSON 키/UTF-8/body/시간 한도를 검사한다.
+
+새로 붙인 카드의 기본 URL 제목만 provenance를 확인해 자동으로 채우고, 직접 입력한 제목이나
+출처 불명의 기존 제목은 유지한다. **가져온 제목 적용**은 사용자가 정확한 원래 카드를 선택한
+경우에만 가능하다. PM mapping/node identity·동기적인 권한/버전/busy/IME/inert·unmount 보호와
+Undo/redo 입력 동기화를 적용했다. title만 기존 wire/native에 저장하며 원래 URL은 유지한다.
+description/fetchedAt/썸네일을 저장하는 계약과 공개 런타임 gate는 변경하지 않았다.

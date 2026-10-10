@@ -9,7 +9,7 @@ import { TextStyle } from '@tiptap/extension-text-style';
 import type { AnyExtension } from '@tiptap/react';
 
 /** Korean blog editor extensions; deterministic order keeps schema stable. */
-export function buildExtensions(options:{canPasteLinkCard?:()=>boolean}={}): AnyExtension[] {
+export function buildExtensions(options:{canPasteLinkCard?:()=>boolean;onPastedLinkCard?:(pos:number)=>void}={}): AnyExtension[] {
   return [
     StarterKit.configure({
       heading: { levels: [2, 3] },
@@ -19,7 +19,7 @@ export function buildExtensions(options:{canPasteLinkCard?:()=>boolean}={}): Any
     TextAlign.configure({ types: ['heading', 'paragraph'] }),
     CmsPhoto,
     CmsGallery,
-    CmsLinkCard.configure({canPaste:options.canPasteLinkCard??(()=>true)}),
+    CmsLinkCard.configure({canPaste:options.canPasteLinkCard??(()=>true),onPasted:options.onPastedLinkCard}),
     Image.extend({parseHTML(){return [{tag:'img[src]',getAttrs:element=>(element as HTMLElement).closest('figure[data-weact-photo]')?false:null}];}}).configure({ inline: false }),
     CmsTable,
     CmsTableRow,

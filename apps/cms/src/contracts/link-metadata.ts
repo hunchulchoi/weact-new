@@ -8,3 +8,5 @@ export interface LinkMetadataResult {
   videoId:string|null;
   fetchedAt:string;
 }
+/** Current canonical document identity. Credentials and metadata overrides are never client fields. */
+export interface LinkMetadataInput {resource:string;id:string;version:string;url:string}

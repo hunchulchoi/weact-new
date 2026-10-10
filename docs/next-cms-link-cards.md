@@ -1,4 +1,4 @@
-# Next CMS 링크 카드 — CP70/CP71/CP72
+# Next CMS 링크 카드 — CP70/CP71/CP72/CP73
 
 Plane #47/M10의 정적 카드와 단독 URL 붙여넣기 체크포인트다. 고정 편집 도구의 **링크 카드**에서 URL과 제목을
 직접 입력한다. 출처 도메인을 함께 표시하고, 선택한 카드를 삭제하거나 일반 링크로 바꾼다.
@@ -15,8 +15,9 @@ Plane #47/M10의 정적 카드와 단독 URL 붙여넣기 체크포인트다. �
   잘 구성된 Unicode와 공백 정리를 적용한다. 제어 문자·태그 괄호·shortcode는 허용하지 않는다.
 - 카드 본문은 최대 100개다. 지원하지 않는 구조·레거시 HTML·임의 iframe/이미지·추가 속성은
   기존 읽기 전용 보호를 유지한다. 문단/목록 내부 카드와 파서가 자동 복구한 구조를 거부한다.
-- 에디터의 카드 조회, 썸네일 요청, 플레이어는 연결하지 않았다. 실패한 메타를
-  만들어 넣지 않는다. provider/video ID는 검증된 URL에서 유도하며 조회 시각은 생성하지 않는다.
+- CP73의 편집 가능한 WordPress 문서에는 제목 조회·재시도 UI가 있다. prototype은 callback이
+  없어 조회 메뉴를 숨긴다. 실패한 메타를 만들어 넣지 않는다. 썸네일/플레이어는 후속이다.
+  provider/video ID·조회시각은 기존 카드 저장 계약에 추가하지 않았다.
 
 ## 저장 계약
 
@@ -77,12 +78,18 @@ plain text에 일반 링크를 자동으로 붙이던 Tiptap paste rule도 끄�
 같은 clipboard event는 한 번만 삽입하며 지연 삽입을 예약하지 않는다. Undo/redo와 주변 본문을
 보존한다. 검증의 clipboard·composition은 synthetic이며 OS 클립보드/한글 IME 합격은 아니다.
 
+CP73에서 callback이 연결된 경우 붙여 넣은 정적 카드를 즉시 유지한 채 제목을 자동 조회한다.
+원래 카드의 위치·node identity를 추적하며 본문 입력을 잠그지 않는다. 직접 입력한 제목,
+삭제·재생성·Undo/redo·권한/버전/조합 변경 뒤의 응답은 덮어쓰지 않는다. 기존 카드의 제목은
+유지하고 조회한 제목을 명시적으로 적용할 수 있다. [메타 UI 계약](next-cms-link-metadata.md)을 따른다.
+
 ## 다음 체크포인트
 
 CP72에 인증·CSRF·객체 권한/version 재검사, DNS/IP/실접속 pinning/redirect 검증,
 요청 한도·TTL cache가 있는 [서버 메타 조회 기반](next-cms-link-metadata.md)을 추가했다.
+CP73에 조회/재시도·spinner·사용자 제목/늦은 응답 보호를 연결했다.
 기존 wire/native 계약은 그대로며 현재 런타임 조회 gate는 닫혀 있다.
 
-#47은 In Progress로 유지한다. 조회/수동 재시도 UI, stale 응답/사용자 제목 보존,
+#47은 In Progress로 유지한다. 설명/조회시각 등의 구조화 저장,
 이미지 SSRF 방어·썸네일·oEmbed 및 명시적 선택 재생은 후속이다.
 고객 쓰기·공개 Next 전환·G4/G5/main 전환은 이 체크포인트에 없다.

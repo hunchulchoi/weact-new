@@ -16,10 +16,10 @@ export function parseCmsLinkCard(element:HTMLElement):CmsLinkCardAttrs|false {
   if(!card || card.url!==url || card.title!==title || card.source!==span.textContent)return false;
   return {url,title};
 }
-export const CmsLinkCard=Node.create<{canPaste:()=>boolean}>({
+export const CmsLinkCard=Node.create<{canPaste:()=>boolean;onPasted?: (pos:number)=>void}>({
   name:'cmsLinkCard',group:'block',atom:true,selectable:true,draggable:true,
   addOptions(){return {canPaste:()=>true};},
-  addProseMirrorPlugins(){return [new Plugin({props:{handlePaste:(view,event)=>handleCmsLinkCardPaste(view,event,this.editor.isEditable && this.options.canPaste())}})];},
+  addProseMirrorPlugins(){return [new Plugin({props:{handlePaste:(view,event)=>handleCmsLinkCardPaste(view,event,this.editor.isEditable && this.options.canPaste(),this.options.onPasted)}})];},
   addAttributes(){return {url:{default:null,rendered:false},title:{default:null,rendered:false}};},
   parseHTML(){return [{tag:'aside[data-weact-link-card]',getAttrs:element=>parseCmsLinkCard(element as HTMLElement)}];},
   renderHTML({node}):DOMOutputSpec {

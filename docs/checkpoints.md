@@ -1134,3 +1134,40 @@
   정본/DB schema/S3 쓰기·새 stage 인증 쓰기 fixture/census는 수행하지 않았다.
 - #47 In Progress 유지. 조회/수동 재시도 UI·stale 응답/사용자 제목 보존·썸네일 transport/cache·
   선택 재생은 후속이다. 독립 source adapter·고객 쓰기·공개 Next 및 G4/G5/main 전환은 후속이다.
+
+## CP73 — 에디터 링크 정보 조회·재시도·제목 보존 (2026-10-10)
+
+- #47/#43/#44/#50/#53, M10 `feat/next-cms`. [메타 UI 계약](next-cms-link-metadata.md)에 따라
+  현재 편집 가능한 WordPress 문서에 조회 callback을 연결했다. 단독 URL 붙여넣기는 원래 정적
+  카드를 먼저 만든 뒤 자동 조회한다. form/선택 카드의 명시적 조회·재시도·spinner/live status와
+  직접 제목 편집을 제공한다. 한 에디터에 활성 조회1개, 같은 대상 중복 요청은 시작하지 않는다.
+- 빈 form 제목과 현재 paste provenance가 있는 URL 기본 제목만 자동으로 채운다. 조회 전/중
+  직접 입력한 제목과 작성 의도가 불명확한 기존/재접속 제목은 유지한다. 조회 제목을 명시적으로
+  적용하는 버튼은 정확한 원래 선택 node에만 작동한다. 원래 URL/출처를 유지하고 title만 기존
+  wire/native에 저장한다. description/fetchedAt/provider 메타·썸네일은 저장 계약에 추가하지 않았다.
+- PM transaction mapping+immutable node reference로 이동/주변 본문 입력을 추적하고 삭제·재생성·
+  Undo/redo의 늦은 응답을 거부한다. source/document/version/권한/busy/IME/바깥 inert/unmount도
+  확인한다. 자동 제목 transaction은 selection/storedMarks를 보존하고 별도 Undo 단계를 만들지 않는다.
+- workspace 동기 owner ref/화면 generation/전후 권한·잠금을 검사한다. 같은 owner/version으로
+  재열어도 과거 callback은 유효하지 않다. StrictMode setup/cleanup과 leave/unmount 취소를 검증했다.
+  조회 실패는 입력/카드/저장을 잠그지 않는다. 저장을 시작하면 pending 조회 대기를 취소한다.
+- client는 fixed same-origin POST/no-store/credentials same-origin/redirect error, exact4 input/
+  exact7 result·중복 JSON 키·canonical URL/메타/시각·8KiB/fatal UTF8/20초와 취소 race를 검사한다.
+  원시 서버 message는 버린다. prototype에는 callback을 연결하지 않아 조회 메뉴/요청이 없다.
+- missing client/미구현 UI RED→GREEN, duplicate JSON 수용 및 같은 owner 재열기 callback RED→GREEN.
+  직접 쓴 URL 제목과 기존 URL 제목 덮어쓰기, 선택 제목의 빈/IME 입력 손실, manual edit Undo→redo
+  후 stale input/blur가 redo를 되돌리는 실제 RED를 수정했다. 새 UI27+client/workspace27+독립
+  security103 =157 tests다. 독립 final 읽기 리뷰에 새 blocker가 없다.
+- 기본 병렬 전체 실행2회는 서로 다른 기존 trash-workspace UI 대기1건씩 실패했다. 전용11 tests는
+  통과했다. timeout/assertion/제품 기준을 바꾸지 않고 maxWorkers=4로 실행한 최종 Node24.21.0
+  전체80파일1,818 tests/14.30초 PASS(실제 example.com DNS/TLS opt-in 포함), TypeScript/build PASS.
+  기본 최대 병렬 설정에서의 안정성을 보장하는 결과는 아니다. 실패 로그와 최종 로그를 보존했다.
+- 새 loopback production build의375/1440 metadata-optional/붙여넣기/카드/표/sticky browser
+  8 tests/13.806초 PASS. prototype에서 lookup 메뉴 숨김/metadata 요청0/외부 요청0/오류0/
+  overflow0·직접 카드 제목 편집과 원래 href 보존을 확인했다. 메모리/synthetic clipboard/IME
+  검사이며 실제 authenticated metadata HTTP 성공·OS clipboard/IME 검수는 아니다.
+- ready200/write false, 실제 GET/HEAD405/anonymous POST401/형식만 맞는 가짜 쿠키 POST
+  WRITE_DISABLED503을 확인했다. own loopback preview만 교체하고 Next write0 scope disabled /
+  WP scope disabled를 유지했다. 정본/DB schema/S3 변경·stage 인증 쓰기 fixture/census는 없다.
+- #47 In Progress 유지. 설명/조회시각 등의 구조화 저장·썸네일 transport/cache·oEmbed/선택
+  재생·실제 고객 검수는 후속이다. 독립 source adapter·공개 Next·고객 쓰기·G4/G5/main은 후속이다.

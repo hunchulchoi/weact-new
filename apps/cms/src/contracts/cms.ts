@@ -1,3 +1,4 @@
+import type {LinkMetadataInput,LinkMetadataResult} from './link-metadata';
 import type { CmsMediaIdentity } from './media';
 import type { CmsMediaLibraryItem } from './media-library';
 import type { VisibilityFlags } from './cms-visibility';
@@ -40,6 +41,7 @@ export type BlogEditorProps = {
   allowPublish?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
   onSave?: (input: EditorSaveInput) => Promise<EditorDocument>;
+  onLinkMetadata?: (input:LinkMetadataInput,signal:AbortSignal)=>Promise<LinkMetadataResult>;
   onPreview?: (input: EditorSaveInput) => Promise<string>;
   onUpload?: (files: File[]) => Promise<MediaAsset[]>;
   media?: MediaAsset[];
