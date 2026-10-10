@@ -11,22 +11,24 @@ final class PublicStoriesBridge
     private static function rows(string $sql): array {global $wpdb;$wpdb->last_error='';$rows=$wpdb->get_results($sql,ARRAY_A);if(!is_array($rows)||$wpdb->last_error!=='')self::failed();return $rows;}
     private static function integer($value): int {if((!is_int($value)&&!is_string($value))||!preg_match('/^[1-9][0-9]*$/D',(string)$value)||strlen((string)$value)>16||strlen((string)$value)===16&&strcmp((string)$value,'9007199254740991')>0)self::failed();return (int)$value;}
     /** Match CmsCategory::category's first native metadata value without collecting every matching ID. */
-    private static function category(string $posts,string $meta): string {
-        global $wpdb;
-        $value=static fn(string $key)=>"(SELECT cat.meta_value FROM $meta cat WHERE cat.post_id=$posts.ID AND BINARY cat.meta_key='$key' ORDER BY cat.meta_id LIMIT 1)";
-        $board=$value('_weact_board_tab');$import=$value('_weact_cms_import_source_url');$source=$value('_weact_source_url');$kind=$value('_weact_content_kind');
+    private static function category(string $posts,string $meta): array {
+        global $wpdb;$keys=['board'=>'_weact_board_tab','import'=>'_weact_cms_import_source_url','source'=>'_weact_source_url','kind'=>'_weact_content_kind'];$columns=[];$joins='';
+        foreach($keys as$alias=>$key){$columns[]="MIN(CASE WHEN BINARY meta_key='$key' THEN meta_id END) {$alias}_id";$joins.=" LEFT JOIN $meta category_$alias ON category_$alias.meta_id=weact_cms_category_first.{$alias}_id";}
+        $quoted=implode(',',array_map(static fn($key)=>"'$key'",array_values($keys)));
+        $joins=" LEFT JOIN (SELECT post_id,".implode(',',$columns)." FROM $meta WHERE meta_key IN ($quoted) GROUP BY post_id) weact_cms_category_first ON weact_cms_category_first.post_id=$posts.ID".$joins;
+        $board='category_board.meta_value';$import='category_import.meta_value';$source='category_source.meta_value';$kind='category_kind.meta_value';
         $url="CASE WHEN $import IS NULL OR OCTET_LENGTH($import)=0 OR BINARY $import='0' THEN COALESCE($source,'') ELSE $import END";
         $inferred='CASE';foreach(CmsCategory::sourcePatterns()as$tab=>$pattern)$inferred.=$wpdb->prepare(" WHEN BINARY ($url) REGEXP %s THEN %s",$pattern,$tab);
         $inferred.=" ELSE CASE WHEN BINARY $kind IN ('notice','report') THEN $kind ELSE 'rescue' END END";
-        return "CASE WHEN BINARY $board IN ('rescue','animal_updates','press','notice','report') THEN $board ELSE $inferred END";
+        return ['join'=>$joins,'membership'=>"CASE WHEN BINARY $board IN ('rescue','animal_updates','press','notice','report') THEN $board ELSE $inferred END"];
     }
     /** Transfers only 25 owner identities, never a post body or an unbounded matchingIds array. */
     private static function candidates(string $category,int $page): array {
         global $wpdb;$p=$wpdb->prefix;if(!preg_match('/^[a-zA-Z0-9_]+$/D',$p))self::failed();$posts=$p.'posts';$meta=$p.'postmeta';$contents=$p.'weact_contents';
         $query=new class {public function get(string $key){return ['weact_cms_public_order'=>'source-v1','post_type'=>'weact_story'][$key]??null;}};
         $clauses=CmsOrder::clauses(['join'=>'','orderby'=>''],$query);if(!is_string($clauses['join'])||!is_string($clauses['orderby'])||$clauses['orderby']==='')self::failed();
-        $membership=self::category($posts,$meta);$filter=$wpdb->prepare("BINARY ($membership)=%s AND c.kind=%s",$category,CmsCategory::kind($category));$offset=($page-1)*24;
-        $sql="SELECT $posts.ID,identity.meta_value public_id FROM $posts JOIN $meta identity ON identity.post_id=$posts.ID AND identity.meta_key='_weact_public_id' AND BINARY identity.meta_key='_weact_public_id' JOIN $contents c ON c.public_id=identity.meta_value AND BINARY c.public_id=BINARY identity.meta_value AND BINARY c.author_ref=BINARY CONCAT('wp:',$posts.post_author) {$clauses['join']} WHERE $posts.post_type='weact_story' AND $posts.post_status='publish' AND $posts.post_password='' AND $posts.post_author>0 AND $posts.post_date_gmt>'0000-00-00 00:00:00' AND $posts.post_date_gmt<=UTC_TIMESTAMP() AND c.publication_status='published' AND c.deleted_at IS NULL AND c.kind IN ('story','notice','report') AND COALESCE(c.source_published_at,c.created_at)<=UTC_TIMESTAMP(6) AND $filter ORDER BY {$clauses['orderby']} LIMIT 25 OFFSET $offset";
+        $categoryClauses=self::category($posts,$meta);$membership=$categoryClauses['membership'];$filter=$wpdb->prepare("BINARY ($membership)=%s AND c.kind=%s",$category,CmsCategory::kind($category));$offset=($page-1)*24;
+        $sql="SELECT $posts.ID,identity.meta_value public_id FROM $posts JOIN $meta identity ON identity.post_id=$posts.ID AND identity.meta_key='_weact_public_id' AND BINARY identity.meta_key='_weact_public_id' JOIN $contents c ON c.public_id=identity.meta_value AND BINARY c.public_id=BINARY identity.meta_value AND BINARY c.author_ref=BINARY CONCAT('wp:',$posts.post_author) {$clauses['join']} {$categoryClauses['join']} WHERE $posts.post_type='weact_story' AND $posts.post_status='publish' AND $posts.post_password='' AND $posts.post_author>0 AND $posts.post_date_gmt>'0000-00-00 00:00:00' AND $posts.post_date_gmt<=UTC_TIMESTAMP() AND c.publication_status='published' AND c.deleted_at IS NULL AND c.kind IN ('story','notice','report') AND COALESCE(c.source_published_at,c.created_at)<=UTC_TIMESTAMP(6) AND $filter ORDER BY {$clauses['orderby']} LIMIT 25 OFFSET $offset";
         $rows=self::rows($sql);if(count($rows)>25)self::failed();$seenIds=[];$seenUuids=[];
         foreach($rows as$row){if(array_diff(array_keys($row),['ID','public_id'])||count($row)!==2)self::failed();$id=self::integer($row['ID']??null);$uuid=$row['public_id']??null;
             if(!is_string($uuid)||!preg_match(self::UUID,$uuid)||isset($seenIds[$id])||isset($seenUuids[$uuid]))self::failed();$seenIds[$id]=true;$seenUuids[$uuid]=true;
@@ -42,12 +44,6 @@ final class PublicStoriesBridge
         try{$layout=CmsBoard::layout($category);if(!in_array($layout,CmsBoard::LAYOUTS,true))self::failed();return ['layout'=>$layout,'raw'=>$raw];}
         finally{remove_filter($hook,$filter,PHP_INT_MAX);}
     }
-    private static function receipt(string $uuid,string $category): array|\WP_Error {
-        $receipt=PublicContentBridge::get($uuid);if($receipt instanceof \WP_Error){$status=$receipt->get_error_data()['status']??503;return self::error(in_array($status,[404,409],true)?($status===404?'NOT_FOUND':'CONFLICT'):'SOURCE_UNAVAILABLE',in_array($status,[404,409],true)?$status:503);}
-        if(!is_array($receipt)||count($receipt)!==10||array_diff(array_keys($receipt),['publicId','version','kind','category','title','summary','bodyText','publishedAt','modifiedAt','publication']))self::failed();
-        if($receipt['publicId']!==$uuid||$receipt['category']!==$category||$receipt['kind']!==CmsCategory::kind($category)||$receipt['publication']!=='published')return self::error('CONFLICT',409);
-        return $receipt;
-    }
     private static function rawQuery(string $raw,array $query): bool {
         if(strlen($raw)>1024||preg_match('/%(?![a-fA-F0-9]{2})/',$raw))return false;$pairs=explode('&',$raw);if(count($pairs)!==2)return false;$decoded=[];
         foreach($pairs as$pair){if(substr_count($pair,'=')!==1)return false;[$key,$value]=array_map('urldecode',explode('=',$pair,2));if(!preg_match('//u',$key)||!preg_match('//u',$value)||!in_array($key,['category','page'],true)||array_key_exists($key,$decoded))return false;$decoded[$key]=$value;}
@@ -59,13 +55,15 @@ final class PublicStoriesBridge
         $category=$query['category'];$page=(int)$query['page'];
         try{
             $before=self::candidates($category,$page);$layout=self::layout($category);$items=[];$hashes=[];
-            foreach($before as$row){$receipt=self::receipt($row['public_id'],$category);if($receipt instanceof \WP_Error)return $receipt;$hashes[]=hash('sha256',serialize($receipt));unset($receipt['bodyText']);
+            $batch=PublicContentBatchBridge::read($before,$category);if($batch instanceof \WP_Error)return $batch;$hashes=$batch['hashes'];
+            foreach($batch['items'] as$receipt){unset($receipt['bodyText']);
                 if(!is_string($receipt['summary'])||!preg_match('//u',$receipt['summary']))self::failed();preg_match('/^.{0,300}/us',$receipt['summary'],$teaser);$receipt['summary']=$teaser[0];$items[]=$receipt;
             }
+            unset($batch);
             $freshLayout=self::layout($category);$freshCandidates=self::candidates($category,$page);
             if(serialize($before)!==serialize($freshCandidates)||serialize($layout)!==serialize($freshLayout))return self::error('CONFLICT',409);
             // Full receipt comparison includes hidden sentinel/body changes that do not change page membership.
-            foreach($before as$n=>$row){$receipt=self::receipt($row['public_id'],$category);if($receipt instanceof \WP_Error)return $receipt;if(!hash_equals($hashes[$n],hash('sha256',serialize($receipt))))return self::error('CONFLICT',409);}
+            $batch=PublicContentBatchBridge::read($before,$category);if($batch instanceof \WP_Error)return $batch;if($hashes!==$batch['hashes'])return self::error('CONFLICT',409);
             $freshLayout=self::layout($category);$freshCandidates=self::candidates($category,$page);
             if(serialize($before)!==serialize($freshCandidates)||serialize($layout)!==serialize($freshLayout))return self::error('CONFLICT',409);
             $result=['category'=>$category,'layout'=>$layout['layout'],'page'=>$page,'perPage'=>24,'hasMore'=>count($before)>24,'items'=>array_slice($items,0,24)];
