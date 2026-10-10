@@ -70,10 +70,12 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
   const [selected,setSelected] = useState<string[]>([]);
   const [notice,setNotice] = useState<string|null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const picker = useRef<HTMLButtonElement>(null);
   const mounted = useRef(true);
   const inFlight=useRef(0),busyListener=useRef(onBusyChange);busyListener.current=onBusyChange;
   const active = useRef<{id:string;controller:AbortController}|null>(null);
   const canUpload = enabled === true && validOwner(resource,id,version);
+  const discardState=useRef({canUpload,jobs});discardState.current={canUpload,jobs};
   useEffect(()=>{
     mounted.current=true;busyListener.current?.(inFlight.current>0);
     return ()=>{mounted.current=false;active.current?.controller.abort();active.current=null;busyListener.current?.(false);};
@@ -82,6 +84,15 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
     const running = active.current;
     if (running?.id === mutationId) {active.current=null;running.controller.abort();}
     setJobs(rows=>rows.map(job=>job.query.mutationId === mutationId ? {...job,state:'canceled',error:null}:job));
+  }
+  function discard(mutationId:string) {
+    const current=discardState.current,job=current.jobs.find(row=>row.query.mutationId===mutationId);
+    if(!mounted.current || !current.canUpload || active.current?.id===mutationId || !job || (job.state!=='failure' && job.state!=='canceled'))return;
+    // Only forget the local failed/canceled job. No remote deletion or new receipt is created.
+    setJobs(rows=>rows.filter(row=>row.query.mutationId!==mutationId));
+    setSelected(rows=>rows.filter(token=>token!==mutationId));
+    setNotice(null);
+    picker.current?.focus();
   }
   useEffect(()=>{
     if (!canUpload) {
@@ -138,7 +149,7 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
   return <div className="dm"><section aria-label="임시 사진 업로드">
     <h2>사진 업로드</h2><p>사진은 저장 전 임시 보관됩니다.</p>
     <p>JPEG, PNG, WebP · 사진당 최대 20MiB · 최대 20장</p>
-    <button type="button" className="button" disabled={!canUpload} onClick={()=>input.current?.click()}>사진 선택</button>
+    <button ref={picker} type="button" className="button" disabled={!canUpload} onClick={()=>input.current?.click()}>사진 선택</button>
     <input ref={input} type="file" aria-label="사진 파일 선택" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={!canUpload} onChange={event=>select(event.currentTarget)}/>
     {!canUpload && <p>이 글에서 사진을 업로드할 수 없습니다.</p>}
     {notice && <p role="alert">{notice}</p>}
@@ -159,6 +170,7 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
       {job.state==='canceled' && <><p role="status">취소됨</p><p>서버에서 완료됐을 수 있습니다. 다시 시도하면 같은 요청을 확인합니다.</p></>}
       {(job.state==='pending' || job.state==='uploading') && <button type="button" className="button" disabled={!canUpload} onClick={()=>cancel(job.query.mutationId)}>취소</button>}
       {(job.state==='failure' || job.state==='canceled') && <button type="button" className="button" disabled={!canUpload || !job.valid} onClick={()=>setJobs(rows=>rows.map(row=>row.query.mutationId===job.query.mutationId?{...row,state:'pending',error:null,result:null}:row))}>다시 시도</button>}
+      {(job.state==='failure' || job.state==='canceled') && <button type="button" className="button" disabled={!canUpload} onClick={()=>discard(job.query.mutationId)}>목록에서 제거</button>}
     </li>)}</ul>}
     {onInsertGallery && <button type="button" className="button" disabled={!canUpload || galleryJobs.length<2 || galleryJobs.length>20} onClick={()=>onInsertGallery(galleryJobs.map(job=>job.result!.asset),crypto.randomUUID(),galleryJobs.map(job=>job.query.mutationId))}>선택한 사진을 갤러리로 넣기</button>}
   </section></div>;

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace Weact;
 require_once __DIR__.'/NativeSearchQueryPlan.php';
+require_once __DIR__.'/NativeNoriTransport.php';
 /** Nori prepares Korean stems; Relevanssi stores and ranks native public CMS text. */
 final class CmsSearch
 {
@@ -41,7 +42,16 @@ final class CmsSearch
             'relevanssi_throttle'=>'on','relevanssi_throttle_limit'=>1000,'relevanssi_log_queries'=>'off',
             'relevanssi_excerpts'=>'off','relevanssi_hilite_title'=>'off'];
     }
-    private function analyzer(): Nori{return $this->nori??=new Nori(getenv('WEACT_SEARCH_ENDPOINT')?:'');}
+    private function analyzer(): Nori
+    {
+        if($this->nori!==null)return $this->nori;
+        $endpoint=getenv('WEACT_SEARCH_ENDPOINT')?:'';$origin=$endpoint;
+        // Preserve the existing normal HTTPS root '/' configuration while
+        // retaining the transport's canonical origin and exact HTTP allowlist.
+        if(str_starts_with($endpoint,'https://') && str_ends_with($endpoint,'/') && parse_url($endpoint,PHP_URL_PATH)==='/')$origin=substr($endpoint,0,-1);
+        $stageHttp=function_exists('wp_get_environment_type') && wp_get_environment_type()==='staging' && getenv('WEACT_ALLOW_STAGE_HTTP')==='1';
+        return $this->nori=new Nori($endpoint,new NativeNoriTransport($origin,null,$stageHttp));
+    }
     public static function label(\WP_Post $p): string
     {
         return $p->post_type==='weact_page'?'위액트 안내':(CmsCategory::TABS[CmsCategory::category($p)]??'활동 소식');

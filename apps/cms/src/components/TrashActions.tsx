@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useRef,useState} from 'react';
+import {useLayoutEffect,useRef,useState} from 'react';
 import type {EditorDocument} from '@/contracts/cms';
 import type {EditorTrashInput} from '@/contracts/cms-trash';
 import {EditorRequestError} from '@/lib/editor/request-error';
@@ -9,7 +9,7 @@ const ERRORS:Record<string,string>={AUTH_REQUIRED:'세션이 만료되었습니�
 export function TrashActions({document,blocked,dirty,onAction}:Props){
  const [busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null);
  const inFlight=useRef(false),active=useRef<AbortController|null>(null),sequence=useRef(0),mounted=useRef(true),pending=useRef<{hash:string;mutationId:string}|null>(null);
- useEffect(()=>{mounted.current=true;sequence.current++;active.current?.abort();inFlight.current=false;setBusy(false);setError(null);pending.current=null;return()=>{mounted.current=false;sequence.current++;active.current?.abort();};},[document.id,document.resource,document.version]);
+ useLayoutEffect(()=>{mounted.current=true;sequence.current++;active.current?.abort();inFlight.current=false;setBusy(false);setError(null);pending.current=null;return()=>{mounted.current=false;sequence.current++;active.current?.abort();};},[document.id,document.resource,document.version]);
  const inTrash=document.status==='trash';
  const permitted=document.operations.view===true && (inTrash?document.trash?.untrash===true:['draft','publish'].includes(document.status) && document.trash?.trash===true);
  async function change(){
