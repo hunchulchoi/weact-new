@@ -7,7 +7,6 @@ vi.mock('next/headers',()=>({headers:h.headers}));
 vi.mock('@/server/config',()=>({loadConfig:()=>({sourceOrigin:'https://weact-new.devfor.link',publicOrigin:'https://weact-new.devfor.link'})}));
 vi.mock('@/server/wordpress-source',async original=>({...await original<typeof import('@/server/wordpress-source')>(),WordPressSource:class{authenticate=h.authenticate;workspace=h.workspace;}}));
 vi.mock('@/server/animal-source',()=>({AnimalSource:class{authenticate=()=>Promise.reject(null);}}));
-vi.mock('@/server/popup-source',()=>({PopupSource:class{authenticate=()=>Promise.reject(null);}}));
 vi.mock('@/server/schedule-source',()=>({ScheduleSource:class{authenticate=()=>Promise.reject(null);}}));
 vi.mock('@/server/client-accounts-source',()=>({ClientAccountsSource:class{load=h.accounts;}}));
 vi.mock('@/server/client-permissions-source',()=>({ClientPermissionsSource:class{load=h.permissions;}}));

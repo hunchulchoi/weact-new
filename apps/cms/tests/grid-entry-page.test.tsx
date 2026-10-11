@@ -7,7 +7,6 @@ vi.mock('next/headers',()=>({headers:h.headers}));
 vi.mock('../src/server/config',()=>({loadConfig:()=>({sourceOrigin:'https://weact-new.devfor.link',publicOrigin:'https://weact-new.devfor.link'})}));
 vi.mock('../src/server/wordpress-source',async original=>({...await original<typeof import('../src/server/wordpress-source')>(),WordPressSource:class{authenticate=h.authenticate;workspace=h.workspace;items=h.items;detail=h.detail;}}));
 vi.mock('../src/server/animal-source',()=>({AnimalSource:class{authenticate=()=>Promise.reject(new Error('Unavailable'));}}));
-vi.mock('../src/server/popup-source',()=>({PopupSource:class{authenticate=()=>Promise.reject(new Error('Unavailable'));}}));
 vi.mock('../src/server/schedule-source',()=>({ScheduleSource:class{authenticate=()=>Promise.reject(new Error('Unavailable'));}}));
 vi.mock('../src/components/authenticated-workspace',()=>({AuthenticatedWorkspace:(props:Record<string,unknown>)=><div data-testid="grid-props">{JSON.stringify(props)}</div>}));
 const cookie='wordpress_logged_in_'+'a'.repeat(32)+'=grid-private-cookie';
