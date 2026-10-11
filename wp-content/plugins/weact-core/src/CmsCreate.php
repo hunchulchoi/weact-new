@@ -14,7 +14,9 @@ final class CmsCreate
     {
         if(!CmsMutation::enabled())return CmsMutation::error('WRITE_DISABLED',503);
         $permission=CmsBridge::creationPermission($resource);if($permission instanceof \WP_Error)return$permission;
-        $actor=get_current_user_id();$grant=get_user_meta($actor,self::GRANT,true);
+        $actor=get_current_user_id();$rows=get_user_meta($actor,self::GRANT,false);
+        if(!is_array($rows) || !array_is_list($rows) || count($rows)!==1)return CmsMutation::error('FORBIDDEN',403);
+        $grant=$rows[0];
         if($actor<1 || !isset(CmsCreateInput::RESOURCES[$resource]) || !is_array($grant) || count($grant)!==4
             || array_diff(array_keys($grant),['version','run','resources','expiresAt']) || ($grant['version']??null)!==1
             || !is_string($grant['run']??null) || !preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$grant['run'])

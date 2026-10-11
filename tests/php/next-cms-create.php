@@ -5,9 +5,10 @@ class WP_Error {function __construct(public string $code,public string $message,
 class WP_Post {public int $ID=0,$post_author=0,$post_parent=0;public string $post_type='weact_story',$post_status='draft',$post_title='',$post_content='',$post_excerpt='',$post_name='',$post_password='',$post_date='',$post_date_gmt='';}
 function is_wp_error($v){return$v instanceof WP_Error;}
 $actor=7;$allowed=true;$expired=false;$lateRevoke=false;$grantExpired=false;$posts=[];$meta=[];$options=[];$revisions=[];$evicted=[];$nextId=100;$effectCalls=[];
+$grantRowsOverride=false;$grantRows=[];$grantDuplicateLate=false;
 $grant=['version'=>1,'run'=>'a1421946-9047-4c01-b648-994433365967','resources'=>['stories.rescue'],'expiresAt'=>time()+1800];
 function get_current_user_id(){return$GLOBALS['actor'];}function wp_get_environment_type(){return'staging';}
-function get_user_meta($id,$key,$single){return$key==='_weact_next_cms_fixture_create_grant'?$GLOBALS['grant']:'';}
+function get_user_meta($id,$key,$single){if($key!=='_weact_next_cms_fixture_create_grant')return$single?'':[];$rows=$GLOBALS['grantRowsOverride']?$GLOBALS['grantRows']:[$GLOBALS['grant']];return$single?(is_array($rows)?($rows[array_key_first($rows)]??''):''):$rows;}
 function get_post_meta($id,$key,$single=true){return$GLOBALS['meta'][$id][$key]??'';}
 function update_post_meta($id,$key,$value){$GLOBALS['meta'][$id][$key]=$value;return true;}
 function update_metadata($type,$id,$key,$value){return update_post_meta($id,$key,$value);}
@@ -18,7 +19,7 @@ function wp_cache_delete($key,$group){$GLOBALS['evicted'][]=[$key,$group];}funct
 function wp_set_current_user($id){}function wp_slash($v){return$v;}
 function wp_generate_uuid4(){return sprintf('c1421946-9047-4c01-b648-%012d',$GLOBALS['nextId']);}
 function current_time($type,$gmt=false){return'2026-10-10 00:00:00';}
-function wp_insert_post($data,$errors=true,$hooks=true){if($GLOBALS['wpdb']->failInsert)return new WP_Error('db','private SQL');$id=$GLOBALS['nextId']++;$p=new WP_Post();$p->ID=$id;foreach($data as$k=>$v)if($k!=='meta_input')$p->$k=$v;$GLOBALS['posts'][$id]=$p;$GLOBALS['meta'][$id]=$data['meta_input'];if($GLOBALS['lateRevoke'])$GLOBALS['allowed']=false;if($GLOBALS['grantExpired'])$GLOBALS['grant']['expiresAt']=time()-1;return$id;}
+function wp_insert_post($data,$errors=true,$hooks=true){if($GLOBALS['wpdb']->failInsert)return new WP_Error('db','private SQL');$id=$GLOBALS['nextId']++;$p=new WP_Post();$p->ID=$id;foreach($data as$k=>$v)if($k!=='meta_input')$p->$k=$v;$GLOBALS['posts'][$id]=$p;$GLOBALS['meta'][$id]=$data['meta_input'];if($GLOBALS['lateRevoke'])$GLOBALS['allowed']=false;if($GLOBALS['grantExpired'])$GLOBALS['grant']['expiresAt']=time()-1;if($GLOBALS['grantDuplicateLate']){$GLOBALS['grantRowsOverride']=true;$GLOBALS['grantRows']=[$GLOBALS['grant'],$GLOBALS['grant']];}return$id;}
 function wp_save_post_revision($id){if($GLOBALS['wpdb']->failRevision)return 0;$r=clone$GLOBALS['posts'][$id];$r->ID=$GLOBALS['nextId']++;$r->post_type='revision';$r->post_parent=$id;$GLOBALS['posts'][$r->ID]=$r;$GLOBALS['revisions'][$r->ID]=$r;return$r->ID;}
 class CreateDb {public string $prefix='weactnew_',$users='weactnew_users',$usermeta='weactnew_usermeta',$posts='weactnew_posts',$postmeta='weactnew_postmeta',$options='weactnew_options',$last_error='';public array $queries=[],$snapshot=[],$projections=[];public bool $failInsert=false,$failRevision=false,$failReceipt=false,$failCommit=false,$failProjection=false;
 function prepare($s,...$a){foreach($a as$v)$s=preg_replace('/%[ds]/',is_int($v)?(string)$v:"'".$v."'",$s,1);return$s;}
@@ -40,6 +41,9 @@ require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsCreate.php';
 use Weact\CmsCreate as C;
 $input=['resource'=>'stories.rescue','title'=>'새 소식 🐶','category'=>'rescue','mutationId'=>'b1421946-9047-4c01-b648-994433365967'];
 check(C::canCreate('stories.rescue'),'scoped creation grant');check(!C::canCreate('about'),'page cannot be duplicated');
+$invalidRows=[[$grant,$grant],[$grant,[]],[[],$grant],[],[1=>$grant],['row'=>$grant],false,null,$grant];
+foreach($invalidRows as$rows){$grantRowsOverride=true;$grantRows=$rows;$before=serialize([$posts,$meta,$options,$revisions,$wpdb->projections]);$queries=count($wpdb->queries);check(!C::canCreate('stories.rescue'),'ambiguous grant rows deny creation availability');$denied=C::create($input);check($denied instanceof WP_Error && $denied->data['status']===403,'ambiguous grant rows deny creation');check(count($wpdb->queries)===$queries && serialize([$posts,$meta,$options,$revisions,$wpdb->projections])===$before,'invalid grant rows have no allocation or transaction effects');}
+$grantRowsOverride=false;check(C::canCreate('stories.rescue'),'one native grant row remains usable');
 $result=C::create($input);check(is_array($result) && $result['html']==='<p></p>' && $result['status']==='draft','native blank draft allocated');
 $id=(int)substr($result['id'],3);check($posts[$id]->post_author===7 && $meta[$id]['_weact_board_tab']==='rescue','owner/category assigned on server');
 check($meta[$id]['_weact_next_cms_effect_pending']===Weact\CmsBridge::version($posts[$id]),'creation keeps committed outbox when scheduler throws');
@@ -55,6 +59,7 @@ foreach(['failInsert','failRevision','failProjection','failReceipt','failCommit'
 $lateRevoke=true;check(C::create($next)->data['status']===403,'late policy denies commit');$lateRevoke=false;$allowed=true;check(count($posts)===$count,'late policy rolls back new owner');
 $expired=true;check(C::create($next)->data['status']===401,'session expiration rejected');$expired=false;
 $grantExpired=true;check(C::create($next)->data['status']===403,'grant expires before commit');$grantExpired=false;$grant['expiresAt']=time()+1800;check(count($posts)===$count,'expired grant rolls back new owner');
+$before=serialize([$posts,$meta,$options,$revisions,$wpdb->projections]);$grantDuplicateLate=true;$denied=C::create($next);check($denied instanceof WP_Error && $denied->data['status']===403,'duplicate grant introduced before commit denied');check(serialize([$posts,$meta,$options,$revisions,$wpdb->projections])===$before && end($wpdb->queries)==='ROLLBACK','late duplicate grant rolls back complete allocation');$grantDuplicateLate=false;$grantRowsOverride=false;
 $original=$grant;foreach([[],array_replace($grant,['expiresAt'=>time()-1]),array_replace($grant,['expiresAt'=>time()+7200]),array_replace($grant,['resources'=>['stories.press']]),array_replace($grant,['resources'=>['stories.rescue','stories.rescue']]),array_replace($grant,['actor'=>7])]as$bad){$grant=$bad;check(C::create($next)->data['status']===403,'invalid or missing grant denied');}$grant=$original;
 $allowed=false;check(C::create($input)->data['status']===403,'permission still required on replay');$allowed=true;
 putenv('WEACT_NEXT_CMS_WRITE_SCOPE=disabled');check(C::create($next)->data['status']===503 && !C::canCreate('stories.rescue'),'disabled writer closed');putenv('WEACT_NEXT_CMS_WRITE_SCOPE=fixture');
