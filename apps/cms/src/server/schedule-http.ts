@@ -3,7 +3,7 @@ import {CmsSessionError} from '../application/cms-session-resolver';
 import {scheduleInputValue,scheduleJson} from './schedule-input';
 import {ownedCmsScheduleRuntime} from './owned-cms-schedule-runtime';
 import {readOwnedCmsSessionToken} from './owned-cms-session-http';
-import {loadConfig} from './config';
+import {loadNativeCmsConfig} from './native-cms-config';
 
 const HEADERS={'Cache-Control':'private, no-store','Pragma':'no-cache','Vary':'Cookie','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff'};
 const error=(status:number,code:string,extra:HeadersInit={})=>Response.json({error:{code}},{status,headers:{...HEADERS,...extra}});
@@ -23,7 +23,7 @@ async function body(request:Request){
 async function handle(request:Request,save:boolean):Promise<Response>{
  if(request.method!==(save?'POST':'GET'))return method(request,save?'POST':'GET');
  try{
-  const config=loadConfig(),url=new URL(request.url);if(url.origin!==config.publicOrigin||url.pathname!==(save?'/api/cms/schedules/save':'/api/cms/schedules')||url.search||url.hash)throw invalid();
+  const config=loadNativeCmsConfig(),url=new URL(request.url);if(url.origin!==config.publicOrigin||url.pathname!==(save?'/api/cms/schedules/save':'/api/cms/schedules')||url.search||url.hash)throw invalid();
   if(save&&(request.headers.get('Origin')!==config.publicOrigin||(request.headers.get('Sec-Fetch-Site')!==null&&request.headers.get('Sec-Fetch-Site')!=='same-origin')))return error(403,'ORIGIN_FORBIDDEN');
   const token=readOwnedCmsSessionToken(request);if(!token)return error(401,'AUTH_REQUIRED');const input=save?await body(request):undefined;if(request.signal.aborted)throw new CmsScheduleServiceError('SOURCE_UNAVAILABLE');
   const result=save?await ownedCmsScheduleRuntime.save(token,input):await ownedCmsScheduleRuntime.list(token);return Response.json(result,{headers:HEADERS});

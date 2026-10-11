@@ -1,13 +1,12 @@
 import 'server-only';
-import type {CmsConfig} from './config';
-import {loadConfig} from './config';
+import {loadNativeCmsConfig} from './native-cms-config';
 import {publicSearchSource} from './public-search-runtime';
 import {PublicContentSourceError} from './public-content-error';
 import {publicSearchQuery,publicSearchUrl,publicSearchValue} from './public-search-value';
 import type {PublicSearchPage,PublicSearchQuery} from '@/contracts/public-search';
 const HEADERS={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow, noarchive'};
 const invalid=()=>new PublicContentSourceError('INVALID_REQUEST',400),unavailable=()=>new PublicContentSourceError('SOURCE_UNAVAILABLE',503);
-type Dependencies={config?:()=>CmsConfig;sourceFactory?:(origin:string)=>{search(input:PublicSearchQuery):Promise<PublicSearchPage>}};
+type Dependencies={config?:()=>{publicOrigin:string};sourceFactory?:(origin:string)=>{search(input:PublicSearchQuery):Promise<PublicSearchPage>}};
 function input(request:Request):PublicSearchQuery{
  const url=new URL(request.url);
  if(url.pathname!=='/public/search/suggestions'||url.hash||url.search.length>1500||[...url.searchParams.keys()].length!==1||url.searchParams.getAll('q').length!==1)throw invalid();
@@ -61,7 +60,7 @@ export function createPublicSearchHandler(deps:Dependencies={}){
    if(signal.aborted)throw unavailable();
    const canceled=new Promise<never>((_,reject)=>{abort=()=>reject(unavailable());signal.addEventListener('abort',abort,{once:true});timer=setTimeout(()=>controller.abort(),5000);});
    const operation=(async()=>{
-    const query=input(request),config=(deps.config??loadConfig)(),source=(deps.sourceFactory??(()=>publicSearchSource(config)))(config.sourceOrigin);
+    const query=input(request),config=(deps.config??loadNativeCmsConfig)(),source=(deps.sourceFactory??(()=>publicSearchSource()))(config.publicOrigin);
     if(signal.aborted)throw unavailable();
     // The source has its own whole five-second stream deadline. This outer
     // guard also bounds custom/ignored-abort sources and discards late results.
