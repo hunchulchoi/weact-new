@@ -16,6 +16,9 @@ The migrated account data contains roles, capability JSON, and optional CMS poli
 - Publish time is PostgreSQL `transaction_timestamp()`. Scheduling is unsupported.
 - No database migration is added or applied here; this uses the existing additive `20261011_004_owned_cms_publications.sql` schema. No Stage DB, MinIO, or deployment operation was performed.
 
-## Integration boundary
+## Next HTTP integration
 
-These application and infrastructure ports are ready for a Next route/runtime composition, but this checkpoint does not create or wire an HTTP route. A future route must read the opaque session from the host-only Next cookie, pass the exact current draft UUID/version, and use this PostgreSQL repository plus the canonical renderer. Public rendering continues to read only rows with `status = 'published'` and a non-future `published_at`.
+- `POST /api/cms/owned-drafts/{uuid}/publish` and `DELETE /api/cms/owned-drafts/{uuid}/publish` require exact same-origin requests, the `__Host-weact-cms` opaque cookie, and JSON containing only `resource` and the current draft `version`. They return fixed private/no-store receipts; the caller cannot submit a public body or actor identity.
+- `GET /api/cms/owned-drafts?limit=N` returns at most 50 metadata records (`id`, `resource`, `version`, `title`, `updatedAt`, `status`) for the current session actor. It never selects draft bodies, publication documents, or revision data. `status` is `published` only for a current, non-future public snapshot; otherwise it is `draft`.
+- All routes use the existing lazy single-pool `cmsPostgresRuntime()` and the same dedicated TLS `weact` database. No WordPress fallback is in these routes.
+- Public rendering continues to read only rows with `status = 'published'` and a non-future `published_at`.

@@ -4,6 +4,8 @@ import {PostgresDraftRepository,type DraftSqlClient,type DraftSqlPool,type Draft
 import {PostgresOwnedIdentityRepository,PostgresOwnedSessionRepository,type SessionSqlClient} from './postgres-session-repository';
 import {PostgresSessionLifecycleRepository,type SessionLifecycleSqlClient,type SessionLifecycleSqlPool,type SessionLifecycleSqlResult} from './postgres-session-lifecycle-repository';
 import {PostgresOwnedCredentialAccountRepository} from './postgres-credential-repository';
+import {PostgresOwnedPublicationRepository,type OwnedPublicationSqlClient,type OwnedPublicationSqlPool,type OwnedPublicationSqlResult} from './postgres-owned-publication-repository';
+import {PostgresOwnedDraftListReader} from './postgres-owned-draft-list-reader';
 
 const DATABASE_ENV='WEACT_CMS_DATABASE_URL';
 const DATABASE_NAME='weact';
@@ -79,6 +81,18 @@ function lifecyclePool(pool:CmsPool):SessionLifecycleSqlPool{
   };
  }};
 }
+function publicationPool(pool:CmsPool):OwnedPublicationSqlPool{
+ return {async connect():Promise<OwnedPublicationSqlClient>{
+  const client=await pool.connect();
+  return {
+   async query<Row extends Record<string,unknown>=Record<string,unknown>>(sql:string,values:readonly unknown[]=[]):Promise<OwnedPublicationSqlResult<Row>>{
+    const result=await client.query<Row & QueryResultRow>(sql,[...values]);
+    return {rows:result.rows as Row[],rowCount:result.rowCount};
+   },
+   release(){client.release();},
+  };
+ }};
+}
 function sessionClient(pool:CmsPool):SessionSqlClient{
  return {async query(sql:string,values:readonly unknown[]){
   const result=await pool.query<Record<string,unknown>&QueryResultRow>(sql,[...values]);
@@ -94,10 +108,12 @@ export type CmsPostgresRuntime={
  identities:PostgresOwnedIdentityRepository;
  credentials:PostgresOwnedCredentialAccountRepository;
  sessionLifecycle:PostgresSessionLifecycleRepository;
+ publications:PostgresOwnedPublicationRepository;
+ ownedDraftList:PostgresOwnedDraftListReader;
  close():Promise<void>;
 };
 
-/** Creates the server-only production pg runtime and all four owned-CMS adapters. */
+/** Creates the server-only production pg runtime and all owned-CMS adapters. */
 export function createCmsPostgresRuntime(options:{env?:NodeJS.ProcessEnv|Record<string,string|undefined>}={}):CmsPostgresRuntime{
  const config=parseCmsPostgresConfig(options.env??process.env);
  const pool=new Pool({
@@ -115,6 +131,8 @@ export function createCmsPostgresRuntime(options:{env?:NodeJS.ProcessEnv|Record<
   identities:new PostgresOwnedIdentityRepository(queryClient),
   credentials:new PostgresOwnedCredentialAccountRepository(queryClient),
   sessionLifecycle:new PostgresSessionLifecycleRepository(lifecyclePool(pool)),
+  publications:new PostgresOwnedPublicationRepository(publicationPool(pool)),
+  ownedDraftList:new PostgresOwnedDraftListReader(queryClient),
   close:()=>pool.end(),
  };
 }

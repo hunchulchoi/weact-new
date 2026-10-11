@@ -13,6 +13,10 @@ export type DraftAuthority={actorId:string;version:string};
 export type DraftRevision={mutationId:string;draftId:string;version:number;actorId:string;before:OwnedCmsDraft|null;after:OwnedCmsDraft};
 export type DraftMutationReceipt={mutationId:string;actorId:string;operation:'create'|'update';resource:OwnedDraftResource;draftId:string;beforeVersion:number|null;afterVersion:number;requestHash:string;draftDigest:string};
 export type OwnedDraftResult={draft:OwnedCmsDraft;replayed:boolean};
+/** Bounded owner-only list metadata. This shape intentionally has no body or revision fields. */
+export type OwnedCmsDraftListItem=Pick<OwnedCmsDraft,'id'|'resource'|'version'|'title'|'updatedAt'>&{status:'draft'|'published'};
+export type OwnedCmsDraftList={items:OwnedCmsDraftListItem[];hasMore:boolean};
+export interface OwnedCmsDraftListReader{listOwned(actorId:string,limit:number):Promise<OwnedCmsDraftList>}
 export interface DraftAuthorityPort{
  /** Must authenticate the CURRENT principal and authorize this exact action/resource; create uses null ID, read/update use the supplied object UUID. */
  authorize(operation:OwnedDraftOperation,resource:OwnedDraftResource,id:string|null):Promise<DraftAuthority|null>;
