@@ -147,15 +147,25 @@ final class CmsCreate
             if($wpdb->last_error!=='' || $finalRow!==$row || !$finalRevision instanceof \WP_Post || $finalRevision->post_type!=='revision'
                 || (int)$finalRevision->post_parent!==$id || $finalRevision->post_title!==$input['title'] || $finalRevision->post_content!=='<p></p>'
                 || $finalRevision->post_excerpt!=='' || (string)get_post_meta($revision,'_weact_next_cms_revision_featured',true)!=='0')throw new \RuntimeException('Final creation history changed');
+            if(class_exists(CmsDemoScope::class) && !CmsDemoScope::recordCreated($fresh,$input['resource'],$run))throw new \RuntimeException('Creation scope changed');
+            $session=CmsBridge::refreshSession();if($session instanceof \WP_Error)return$session;
+            $current=self::grant($input['resource']);if($current instanceof \WP_Error)return$current;
+            if(get_current_user_id()!==$actor || $current!==$grant)return CmsMutation::error('FORBIDDEN',403);
+            // Verify this actor can reopen the draft before committing its owner and scope.
+            $document=CmsBridge::detail(['resource'=>$input['resource'],'id'=>$id]);
+            if($document instanceof \WP_Error)return$document;
+            if(!is_array($document))throw new \RuntimeException('Creation detail unavailable');
             if($wpdb->query('COMMIT')===false)throw new \RuntimeException('Creation commit failed');$transaction=false;$committed=true;
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
             // A versioned worker handles search after COMMIT; enqueue does not acknowledge completion.
             if(class_exists(CmsEffects::class))try{CmsEffects::enqueue($id);}catch(\Throwable $ignored){}
-            return CmsBridge::detail(['resource'=>$input['resource'],'id'=>$id]);
+            return $document;
         }catch(\Throwable $e){return CmsMutation::error('SOURCE_UNAVAILABLE',503);}
         finally{
             if($transaction)try{$wpdb->query('ROLLBACK');}catch(\Throwable $ignored){}
             if(!$committed){
+                if(function_exists('clean_user_cache'))try{clean_user_cache($actor);}catch(\Throwable $ignored){}
+                wp_cache_delete($actor,'user_meta');
                 foreach(array_unique(array_merge($tracked,array_filter([$id,$revision])))as$objectId){try{clean_post_cache($objectId);}catch(\Throwable $ignored){}wp_cache_delete($objectId,'posts');wp_cache_delete($objectId,'post_meta');}
                 if(function_exists('wp_cache_set_posts_last_changed'))wp_cache_set_posts_last_changed();
                 foreach([$key,'weact_cms_sync_error','alloptions','notoptions']as$option)wp_cache_delete($option,'options');
