@@ -71,6 +71,7 @@ class DeploymentContractTests(unittest.TestCase):
         self.assertEqual(env['WEACT_S3_KEY_PREFIX'], 'weact-new/')
         self.assertEqual(env['WEACT_CMS_WRITE_ENABLED'], '0')
         self.assertEqual(env['WEACT_CMS_WRITE_SCOPE'], 'disabled')
+        self.assertEqual(env['WEACT_CMS_PROTOTYPE_ENABLED'], '0')
         self.assertEqual(env['WEACT_CMS_NORI_ENDPOINT'], 'http://opensearch-nori:9200')
         self.assertFalse(any(key.startswith('NEXT_PUBLIC_') for key in env))
         for key in ('WEACT_CMS_DATABASE_URL', 'WEACT_CMS_PUBLIC_ORIGIN', 'WEACT_S3_ACCESS_KEY',

@@ -23,6 +23,7 @@ class NextOnlyDevelopmentContractTests(unittest.TestCase):
         self.assertIn('WEACT_S3_ENDPOINT: http://minio:9000', source)
         self.assertIn('127.0.0.1:${WEBPORT:-18080}:3000', source)
         self.assertIn('WEACT_CMS_LOCAL_HTTP_ORIGIN: "1"', source)
+        self.assertIn('WEACT_CMS_PROTOTYPE_ENABLED: "0"', source)
 
     def test_dev_launcher_has_no_php_install_or_wp_cli_side_effects(self):
         source = UP.read_text()
