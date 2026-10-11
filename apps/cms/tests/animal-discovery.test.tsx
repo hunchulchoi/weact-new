@@ -42,7 +42,7 @@ describe('native animal management navigation',()=>{
   render(await AdminPage());
   expect(screen.getByRole('link',{name:'개체관리'})).toBeTruthy();
   expect(screen.getByRole('link',{name:'활동 소식 관리'}).getAttribute('href')).toBe('/admin/owned-drafts');
-  expect(h.workspace).not.toHaveBeenCalled();
+  expect(h.workspace).toHaveBeenCalledWith('actor-1');
  });
  it('does not check domain grants for anonymous visitors',async()=>{
   h.headers.mockResolvedValueOnce(new Headers());

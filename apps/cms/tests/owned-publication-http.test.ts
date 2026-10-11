@@ -65,6 +65,18 @@ describe('owned Next CMS publication HTTP endpoint',()=>{
   expect(publish).not.toHaveBeenCalled();
  });
 
+ it('accepts a separately configured legacy draft path without changing the owned draft route',async()=>{
+  const publish=vi.fn(async()=>({contentId:id,version:'sha256:'+'b'.repeat(64),status:'published'} as const)),revoke=vi.fn(async()=>({contentId:id,status:'revoked'} as const));
+  const handle=createOwnedCmsPublicationHandler({publicOrigin:origin,pathPrefix:'/api/cms/legacy-drafts',versionFormat:'legacy-cas',publish,revoke});
+  const casPayload=JSON.stringify({resource:'stories.rescue',version:'sha256:'+'a'.repeat(64)});
+  const casRequest=new Request(`${origin}/api/cms/legacy-drafts/${id}/publish`,{method:'POST',headers:{Origin:origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json',Cookie:`${OWNED_CMS_PUBLICATION_COOKIE}=${token}`},body:casPayload});
+  const response=await handle(casRequest,id,'publish');
+  expect(response.status).toBe(200);expect(publish).toHaveBeenCalledExactlyOnceWith(token,{id,resource:'stories.rescue',version:'sha256:'+'a'.repeat(64)});
+  expect((await handle(request(),id,'publish')).status).toBe(400);
+  const numericRequest=new Request(`${origin}/api/cms/legacy-drafts/${id}/publish`,{method:'POST',headers:{Origin:origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json',Cookie:`${OWNED_CMS_PUBLICATION_COOKIE}=${token}`},body:payload});
+  expect((await handle(numericRequest,id,'publish')).status).toBe(400);
+ });
+
  it('maps explicit session/service errors and hides dependency details with private headers',async()=>{
   const {handle,publish}=setup();publish.mockRejectedValueOnce(new CmsSessionError('AUTH_REQUIRED'));
   const unauthorized=await handle(request(),id,'publish');expect(unauthorized.status).toBe(401);expect(await unauthorized.text()).not.toContain('secret');

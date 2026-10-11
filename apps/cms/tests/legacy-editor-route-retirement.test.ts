@@ -2,10 +2,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { GET as animalsGet } from '../src/app/api/cms/animals/route';
-import { POST as animalNamePost } from '../src/app/api/cms/animals/[id]/name/route';
-import { GET as clientPermissionsGet } from '../src/app/api/cms/client-permissions/route';
-import { POST as clientPermissionChangePost } from '../src/app/api/cms/client-permissions/change/route';
 import { POST as contentPreviewPost } from '../src/app/api/cms/content/[id]/preview/route';
 import { GET as contentPreviewPhotoGet } from '../src/app/api/cms/content/[id]/preview-photo/route';
 import { POST as linkMetadataPost } from '../src/app/api/cms/link-metadata/route';
@@ -13,33 +9,35 @@ import { POST as linkThumbnailPost } from '../src/app/api/cms/link-thumbnail/rou
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('keeps every legacy admin API route off the former WordPress adapters', () => {
-  const routes = [
-    'animals/route.ts', 'animals/[id]/route.ts', 'animals/[id]/history/route.ts', 'animals/[id]/name/route.ts',
-    'animals/[id]/photos/route.ts', 'animals/[id]/photos/[asset]/route.ts', 'animals/[id]/state/route.ts', 'animals/thumbnails/route.ts',
-    'client-accounts/change/route.ts', 'client-permissions/change/route.ts',
-    'content/[id]/preview/route.ts', 'content/[id]/preview-photo/route.ts', 'link-metadata/route.ts', 'link-thumbnail/route.ts',
+it('keeps admin content APIs on Next handlers and retires only the former editor bridges', () => {
+  const native = [
+    ['animals/route.ts', 'animal-management-http'],
+    ['animals/[id]/route.ts', 'animal-management-http'],
+    ['animals/[id]/history/route.ts', 'animalManagementHistoryRequest'],
+    ['animals/[id]/name/route.ts', 'animal-management-http'],
+    ['animals/[id]/photos/route.ts', 'animalManagementPhotosRequest'],
+    ['animals/[id]/state/route.ts', 'animal-management-http'],
+    ['client-accounts/route.ts', 'client-management-native-http'],
+    ['client-permissions/route.ts', 'client-management-native-http'],
   ];
-  for (const route of routes) {
+  for (const [route, handler] of native) {
+    const source = readFileSync(resolve(process.cwd(), 'src/app/api/cms', route), 'utf8');
+    expect(source, route).toContain(handler);
+    expect(source, route).not.toMatch(/WordPressSource|wp-admin|wp-json/i);
+  }
+
+  for (const route of ['content/[id]/preview/route.ts', 'content/[id]/preview-photo/route.ts', 'link-metadata/route.ts', 'link-thumbnail/route.ts']) {
     const source = readFileSync(resolve(process.cwd(), 'src/app/api/cms', route), 'utf8');
     expect(source, route).toContain('legacy-editor-retirement-http');
-    expect(source, route).not.toMatch(/WordPressSource|animal-source|content-preview-source|link-metadata-http|client-management-route/);
-  }
-  for(const route of ['client-accounts/route.ts','client-permissions/route.ts']){
-    const source=readFileSync(resolve(process.cwd(),'src/app/api/cms',route),'utf8');
-    expect(source,route).toContain('client-management-native-http');
-    expect(source,route).not.toMatch(/legacy-editor-retirement-http|client-management-http|wp-admin|wp-json/i);
+    expect(source, route).not.toMatch(/WordPressSource|wp-admin|wp-json/i);
   }
 });
 
-it('retires old WP-backed admin API families without invoking upstream transport', async () => {
+it('retires former preview and link editor bridges without invoking upstream transport', async () => {
   const fetcher = vi.fn();
   vi.stubGlobal('fetch', fetcher);
   const origin = 'https://weact-new.devfor.link';
   const requests: Array<[string, 'GET' | 'POST', (request: Request) => Response | Promise<Response>]> = [
-    ['/api/cms/animals', 'GET', animalsGet],
-    ['/api/cms/animals/00000000-0000-4000-8000-000000000001/name', 'POST', animalNamePost],
-    ['/api/cms/client-permissions/change', 'POST', clientPermissionChangePost],
     ['/api/cms/content/legacy%3A00000000-0000-4000-8000-000000000001/preview', 'POST', contentPreviewPost],
     ['/api/cms/content/legacy%3A00000000-0000-4000-8000-000000000001/preview-photo', 'GET', contentPreviewPhotoGet],
     ['/api/cms/link-metadata', 'POST', linkMetadataPost],
@@ -55,7 +53,7 @@ it('retires old WP-backed admin API families without invoking upstream transport
 });
 
 it('returns a bodyless 410 for retired HEAD requests', async () => {
-  const response = await animalsGet(new Request('https://weact-new.devfor.link/api/cms/animals', { method: 'HEAD' }));
+  const response = await contentPreviewPost(new Request('https://weact-new.devfor.link/api/cms/content/legacy%3A00000000-0000-4000-8000-000000000001/preview', { method: 'HEAD' }));
   expect(response.status).toBe(410);
   expect(await response.text()).toBe('');
 });

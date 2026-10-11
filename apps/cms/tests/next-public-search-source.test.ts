@@ -23,6 +23,7 @@ describe('Next-owned public search source',()=>{
  it('reads only live PostgreSQL publications and sends a fixed Nori analysis request directly to OpenSearch',async()=>{
   const source=new NextPublicSearchSource(pool,analyzer);const result=await source.search({q:'구조',page:1,mode:'results'});
   expect(query).toHaveBeenCalledOnce();expect(query.mock.calls[0]![0]).toContain('weact_cms.cms_owned_publications');expect(query.mock.calls[0]![0]).toContain('weact_cms.cms_legacy_content_catalog');expect(query.mock.calls[0]![0]).toContain("publication_status = 'published'");expect(query.mock.calls[0]![0]).toContain('published_at <= statement_timestamp()');
+  expect(query.mock.calls[0]![0]).toMatch(/NOT EXISTS\s*\(SELECT 1 FROM weact_cms\.cms_owned_publications owned WHERE owned\.content_id = cms_legacy_content_catalog\.content_id\)/);
   expect(analyzer).toHaveBeenCalledOnce();const [url,init]=analyzer.mock.calls[0]!;expect(url).toBe('http://opensearch-nori:9200/_analyze');expect(init.method).toBe('POST');expect(init.redirect).toBe('error');expect(JSON.parse(String(init.body))).toEqual({tokenizer:{type:'nori_tokenizer',decompound_mode:'discard'},filter:['lowercase','nori_part_of_speech','nori_readingform'],text:'구조'});
   expect(result).toMatchObject({query:'구조',mode:'results',page:1,hasMore:false,terms:['구조'],items:[{title:'구조된 강아지',url:'/?content=abcdef12-1234-4234-8234-123456789012'}]});
   expect(result.items[0]!.titleSegments).toEqual([{text:'구조',highlight:true},{text:'된 강아지',highlight:false}]);

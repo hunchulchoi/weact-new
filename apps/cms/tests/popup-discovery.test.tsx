@@ -43,7 +43,7 @@ describe('native popup menu discovery',()=>{
   render(await AdminPage());
   expect(screen.getByRole('link',{name:'팝업 관리'})).toBeTruthy();
   expect(screen.getByRole('link',{name:'활동 소식 관리'}).getAttribute('href')).toBe('/admin/owned-drafts');
-  expect(h.workspace).not.toHaveBeenCalled();
+  expect(h.workspace).toHaveBeenCalledWith('actor-1');
  });
  it('does not probe popup authority for anonymous users',async()=>{
   h.headers.mockResolvedValueOnce(new Headers());

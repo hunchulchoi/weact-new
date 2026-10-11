@@ -8,7 +8,9 @@ export const OWNED_CMS_PUBLICATION_COOKIE='__Host-weact-cms';
 const MAX_BODY_BYTES=1024,BODY_TIMEOUT_MS=5000;
 const HEADERS={'Cache-Control':'private, no-store','Vary':'Cookie','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff'};
 type Receipt={contentId:string;version:string;status:'published'}|{contentId:string;status:'revoked'};
-type Publish=(token:string,input:OwnedPublicationRequest)=>Promise<unknown>;
+export type LegacyCmsPublicationHttpRequest={resource:OwnedDraftResource;id:string;version:string};
+type PublicationRequest=OwnedPublicationRequest|LegacyCmsPublicationHttpRequest;
+type Publish<T extends PublicationRequest>=(token:string,input:T)=>Promise<unknown>;
 type Revoke=(token:string,input:OwnedPublicationRequest)=>Promise<unknown>;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const HASH=/^sha256:[a-f0-9]{64}$/;
@@ -46,10 +48,10 @@ function ownRecord(value:unknown,keys:readonly string[]):Record<string,unknown>|
  if(keys.some(key=>!Object.hasOwn(descriptors,key)||!descriptors[key]!.enumerable||!Object.hasOwn(descriptors[key]!,'value')))return null;
  return Object.fromEntries(keys.map(key=>[key,descriptors[key]!.value]));
 }
-function input(value:unknown,id:string):OwnedPublicationRequest|null{
+function input(value:unknown,id:string,versionFormat:'generation'|'legacy-cas'):PublicationRequest|null{
  const row=ownRecord(value,['resource','version']);if(!row||typeof row.resource!=='string'||!OWNED_DRAFT_RESOURCES.includes(row.resource as OwnedDraftResource)||
-  !Number.isSafeInteger(row.version)||(row.version as number)<1)return null;
- return {id,resource:row.resource as OwnedDraftResource,version:row.version as number};
+  (versionFormat==='generation'?(!Number.isSafeInteger(row.version)||(row.version as number)<1):(typeof row.version!=='string'||!HASH.test(row.version))))return null;
+ return versionFormat==='generation'?{id,resource:row.resource as OwnedDraftResource,version:row.version as number}:{id,resource:row.resource as OwnedDraftResource,version:row.version as string};
 }
 function receipt(value:unknown,id:string,operation:'publish'|'revoke'):Receipt|null{
  if(operation==='publish'){
@@ -62,11 +64,14 @@ function receipt(value:unknown,id:string,operation:'publish'|'revoke'):Receipt|n
 function isUuid(value:string):boolean{return UUID.test(value);}
 
 /** CSRF-checked, no-store HTTP boundary for owner-only native UUID publication. */
-export function createOwnedCmsPublicationHandler(options:{publicOrigin:string;publish:Publish;revoke:Revoke}){
+export function createOwnedCmsPublicationHandler<T extends PublicationRequest=OwnedPublicationRequest>(options:{publicOrigin:string;publish:Publish<T>;revoke:Revoke;pathPrefix?:string;versionFormat?:'generation'|'legacy-cas'}){
  const origin=new URL(options.publicOrigin);
  if(origin.protocol!=='https:'||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)throw new Error('Invalid CMS public origin');
+ const pathPrefix=options.pathPrefix??'/api/cms/owned-drafts';
+ const versionFormat=options.versionFormat??'generation';
+ if(!/^\/api\/cms\/[a-z-]+$/.test(pathPrefix))throw new Error('Invalid CMS publication path');
  return async function handle(request:Request,id:string,operation:'publish'|'revoke'):Promise<Response>{
-  const method=operation==='publish'?'POST':'DELETE',path=`/api/cms/owned-drafts/${id}/publish`;
+  const method=operation==='publish'?'POST':'DELETE',path=`${pathPrefix}/${id}/publish`;
   if(request.method!==method)return response(405,'METHOD_NOT_ALLOWED',{Allow:method});
   const url=new URL(request.url);
   if(url.origin!==origin.origin||url.pathname!==path||url.search||url.hash||!isUuid(id))return response(400,'INVALID_REQUEST');
@@ -74,11 +79,11 @@ export function createOwnedCmsPublicationHandler(options:{publicOrigin:string;pu
   const token=cookie(request);if(!token)return response(401,'AUTH_REQUIRED');
   if(request.headers.get('content-type')?.split(';',1)[0]?.trim().toLowerCase()!=='application/json')return response(400,'INVALID_REQUEST');
   const declared=request.headers.get('content-length');if(declared!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(declared)||Number(declared)>MAX_BODY_BYTES))return response(400,'INVALID_REQUEST');
-  let parsed:OwnedPublicationRequest|null;
-  try{parsed=input(cmsSourceJson(await bodyBytes(request,declared)),id);}catch{return response(400,'INVALID_REQUEST');}
+  let parsed:PublicationRequest|null;
+  try{parsed=input(cmsSourceJson(await bodyBytes(request,declared)),id,versionFormat);}catch{return response(400,'INVALID_REQUEST');}
   if(!parsed)return response(400,'INVALID_REQUEST');
   try{
-   const raw=operation==='publish'?await options.publish(token,parsed):await options.revoke(token,parsed);
+   const raw=operation==='publish'?await options.publish(token,parsed as T):await options.revoke(token,parsed as OwnedPublicationRequest);
    const safe=receipt(raw,id,operation);if(!safe)return response(503,'SOURCE_UNAVAILABLE');
    return Response.json(safe,{status:200,headers:HEADERS});
   }catch(error){

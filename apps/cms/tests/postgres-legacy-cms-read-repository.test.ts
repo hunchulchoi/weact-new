@@ -59,6 +59,20 @@ describe('PostgresLegacyCmsReadRepository',()=>{
   const result=await f.repository.detail(actorId,'stories.rescue','legacy:'+uuid);
   expect(result).toMatchObject({source:'domain',id:'legacy:'+uuid,publicId:uuid,editingScope:'save-only',operations:{view:true,edit:true},compatibility:{editable:true,warnings:[]},legacySourceUrl:sourceUrl,legacyMediaReferences:[]});
  });
+ it('exposes publication only for a saved legacy draft with current edit and publish grants',async()=>{
+  const grant={...viewGrant,edit:true,publish:true},draft={...dbRow(),edit_source:'legacy',edit_version:2,edit_title:'저장 제목',edit_body:'<p>저장 본문</p>',edit_source_id:uuid,legacy_source_post_id:812,legacy_source_url:sourceUrl,legacy_media_references:[],legacy_projection_sha256:legacyContentProjectionDigest(canonicalRecord),edit_updated_at:'2026-10-11T10:00:00Z',publication_override_status:null};
+  const saved=await fixture({grant,rows:[draft]}).repository.detail(actorId,'stories.rescue','legacy:'+uuid);
+  expect(saved).toMatchObject({legacyDraftSaved:true,lifecycle:{publish:true,unpublish:false}});
+  const baseline=await fixture({grant,rows:[dbRow({publication_override_status:null})]}).repository.detail(actorId,'stories.rescue','legacy:'+uuid);
+  expect(baseline).toMatchObject({legacyDraftSaved:false,lifecycle:{publish:true,unpublish:false}});
+  const denied=await fixture({grant:viewGrant,rows:[draft]}).repository.detail(actorId,'stories.rescue','legacy:'+uuid);
+  expect(denied.lifecycle?.publish).toBe(false);
+ });
+ it.each(['published','revoked'])('hides publish after a %s snapshot exists',async status=>{
+  const grant={...viewGrant,edit:true,publish:true};
+  const result=await fixture({grant,rows:[dbRow({publication_override_status:status})]}).repository.detail(actorId,'stories.rescue','legacy:'+uuid);
+  expect(result.lifecycle?.publish).toBe(false);
+ });
  it('projects legacy-owned draft title, timestamp and CAS version into the CMS list without replacing provenance',async()=>{
   const grant={...viewGrant,edit:true},draft={...dbRow(),edit_source:'legacy',edit_version:2,edit_title:'편집 초안 제목',edit_body:'<p>편집 초안</p>',edit_source_id:uuid,legacy_source_post_id:812,legacy_source_url:sourceUrl,legacy_media_references:[],legacy_projection_sha256:legacyContentProjectionDigest(canonicalRecord),edit_updated_at:'2026-10-11T10:00:00Z'};
   const f=fixture({grant,rows:[draft]});const result=await f.repository.items(actorId,{resource:'stories.rescue',page:1,perPage:20,q:'',status:'all',sort:'modified_desc'});

@@ -28,6 +28,14 @@ export default async function AdminPage() {
       { href: '/admin/dashboard', label: '관리자 대시보드' },
       { href: '/admin/owned-drafts', label: '활동 소식 관리' },
     ];
+    try {
+      const workspace = await db.legacyCmsReads.workspace(session.actorId);
+      if (workspace.resources.some(resource => resource.type === 'stories' && resource.operations.view)) {
+        links.push({ href: '/admin/imported-content', label: '가져온 글 관리' });
+      }
+    } catch {
+      // Hide imported articles when that catalog or the actor's grants are unavailable.
+    }
     for (const [resource, href, label] of [
       ['popups', '/admin/popups', '팝업 관리'],
       ['animals', '/admin/animals', '개체관리'],

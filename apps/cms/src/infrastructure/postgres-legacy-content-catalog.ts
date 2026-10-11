@@ -250,17 +250,35 @@ export class PostgresLegacyContentCatalog{
    const setting=await this.pool.query(`SELECT layout FROM weact_cms.cms_owned_board_layouts WHERE resource=$1`,['stories.'+query.category]);
    if(setting.rowCount!==1||setting.rows.length!==1||!['gallery','board','feed'].includes(setting.rows[0]!.layout as string))throw unavailable();
    configuredLayout=setting.rows[0]!.layout;
-   const result=await this.pool.query(`SELECT content_id::text AS content_id,source_post_id,source_url,slug,kind,category,source_status,publication_status,published_at_source,modified_at_source,projection_sha256,
-    (published_at IS NOT DISTINCT FROM published_at_source::timestamptz AND modified_at IS NOT DISTINCT FROM modified_at_source::timestamptz) AS source_dates_consistent,
-    title,summary,body_html,media_references FROM weact_cms.cms_legacy_content_catalog
-    WHERE category=$1 AND publication_status='published' AND (published_at IS NULL OR published_at<=statement_timestamp())
-    ORDER BY published_at DESC NULLS LAST, modified_at DESC, content_id ASC LIMIT 25 OFFSET $2`,[query.category,offset]);
+   const result=await this.pool.query(`WITH public_items AS (
+    SELECT c.content_id::text AS content_id,c.source_post_id,c.source_url,c.slug,c.kind,c.category,c.source_status,c.publication_status,c.published_at_source,c.modified_at_source,c.projection_sha256,
+     (c.published_at IS NOT DISTINCT FROM c.published_at_source::timestamptz AND c.modified_at IS NOT DISTINCT FROM c.modified_at_source::timestamptz) AS source_dates_consistent,
+     c.title,c.summary,c.body_html,c.media_references,'legacy'::text AS source_type,c.published_at,c.modified_at
+    FROM weact_cms.cms_legacy_content_catalog c
+    WHERE c.category=$1 AND c.publication_status='published' AND (c.published_at IS NULL OR c.published_at<=statement_timestamp())
+      AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_publications owned WHERE owned.content_id=c.content_id)
+      AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_drafts draft WHERE draft.id=c.content_id AND draft.source='next')
+    UNION ALL
+    SELECT p.content_id::text AS content_id,NULL::bigint AS source_post_id,NULL::text AS source_url,NULL::text AS slug,
+     CASE WHEN p.resource IN ('stories.notice','stories.report') THEN replace(p.resource,'stories.','') ELSE 'story' END AS kind,
+     replace(p.resource,'stories.','') AS category,'publish'::text AS source_status,'published'::text AS publication_status,
+     p.published_at AS published_at_source,p.modified_at AS modified_at_source,p.version AS projection_sha256,TRUE AS source_dates_consistent,
+     p.title,p.summary,NULL::text AS body_html,'[]'::jsonb AS media_references,'owned'::text AS source_type,p.published_at,p.modified_at
+    FROM weact_cms.cms_owned_publications p
+    WHERE p.resource='stories.'||$1 AND p.status='published' AND (p.published_at IS NULL OR p.published_at<=statement_timestamp())
+   )
+   SELECT * FROM public_items ORDER BY published_at DESC NULLS LAST,modified_at DESC,content_id ASC LIMIT 25 OFFSET $2`,[query.category,offset]);
    rows=result.rows;
   }catch(error){if(error instanceof PublicContentSourceError)throw error;throw unavailable();}
   if(rows.length>25)return invalid();
   const selected=rows.slice(0,24).map(row=>{
+   const owned=row.source_type==='owned';
+   if(owned){
+    if(typeof row.content_id!=='string'||!uuid.test(row.content_id)||row.category!==query.category||row.publication_status!=='published'||row.source_dates_consistent!==true||!/^sha256:[a-f0-9]{64}$/.test(String(row.projection_sha256))||!['story','notice','report'].includes(String(row.kind))||typeof row.title!=='string'||typeof row.summary!=='string')return invalid();
+    return {publicId:row.content_id,version:row.projection_sha256,kind:row.kind,category:row.category,title:row.title,summary:teaser(row.summary),publishedAt:publicDate(row.published_at_source as string|null),modifiedAt:publicDate(row.modified_at_source as string|null),publication:'published'};
+   }
    const value=dbRecord(row);
-   if(value.category!==query.category||value.publicationStatus!=='published'||row.source_dates_consistent!==true||row.projection_sha256!==this.projectionDigest(value))return invalid();
+   if(row.source_type!=='legacy'||value.category!==query.category||value.publicationStatus!=='published'||row.source_dates_consistent!==true||row.projection_sha256!==this.projectionDigest(value))return invalid();
    const item={publicId:value.publicId,version:row.projection_sha256,kind:value.kind,category:value.category,title:value.title,summary:teaser(value.summary),publishedAt:publicDate(value.publishedAt),modifiedAt:publicDate(value.modifiedAt),publication:'published'};
    return item;
   });

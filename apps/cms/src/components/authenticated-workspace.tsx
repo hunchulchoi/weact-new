@@ -31,6 +31,7 @@ import {createBulkPublication} from '@/lib/bulk-publication';
 import {readConflictDocument,conflictMediaAllowed,missingConflictPhotos,validateCurrentMediaReceipt} from '@/lib/editor-conflict-client';
 import type {BulkPublicationController,BulkPublicationIntent,BulkPublicationResult,BulkPublicationTarget} from '@/contracts/cms-bulk-publication';
 import {BulkPublicationStatus} from './BulkPublicationStatus';
+import {publishLegacyDocument} from '@/lib/legacy-publication-client';
 const DEFAULT_GRID_COLUMNS:CmsGridColumnVisibility={author:true,modifiedAt:true,publicUrl:true};
 const CREATE_CATEGORIES=['rescue','animal_updates','press','notice','report'] as const;
 function createCategory(resource:CmsResource|undefined):EditorCreateInput['category']|null{
@@ -74,6 +75,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const setDocument=(value:EditorDocument|null)=>{const previous=documentRef.current;if(!value||previous?.id!==value.id||previous.resource!==value.resource||previous.version!==value.version||previous.editingScope!==value.editingScope||!value.operations.view||!value.operations.edit||!value.compatibility.editable)setMediaReceipts([]);abortMetadata();documentRef.current=value;setDocumentState(value);};
   documentRef.current=document;
   const [loading,setLoading]=useState(false);const [error,setError]=useState<string|null>(null);
+  const [legacyPublishBusy,setLegacyPublishBusy]=useState(false),[legacyPublishError,setLegacyPublishError]=useState(''),[legacyPublishNotice,setLegacyPublishNotice]=useState('');
   const [photoToInsert,setPhotoToInsert]=useState<{token:string;asset:CmsMediaLibraryItem;version:string}|null>(null);
   const [featuredToSelect,setFeaturedToSelect]=useState<{token:string;asset:CmsMediaLibraryItem|null;version:string}|null>(null);
   const [galleryToInsert,setGalleryToInsert]=useState<{token:string;assets:CmsMediaLibraryItem[];version:string;sourceTokens?:string[]}|null>(null);
@@ -84,6 +86,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const [history,setHistory]=useState<RevisionPage|null>(null);
   const [saveBusy,setSaveBusy]=useState(false),[restoreBusy,setRestoreBusy]=useState(false),[trashBusy,setTrashBusy]=useState(false),[visibilityBusy,setVisibilityBusy]=useState(false),[uploadBusy,setUploadBusy]=useState(false),[composing,setComposing]=useState(false);
   const saving=useRef(false),restoring=useRef(false),trashing=useRef(false),changingVisibility=useRef(false),uploading=useRef(false),composition=useRef(false);
+  const legacyPublishing=useRef(false);
   const [trashNotice,setTrashNotice]=useState<string|null>(null);
   const [visibilityNotice,setVisibilityNotice]=useState<string|null>(null);
   const [editorEpoch,setEditorEpoch]=useState(0),[restoreNotice,setRestoreNotice]=useState<string|null>(null);
@@ -181,14 +184,14 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     return()=>clearTimeout(timer);
   },[currentMediaReceipts,document]);
   const leave=()=>{
-    if(comparing.current || bulkProcessing.current || loggingOut.current || creatingDraft.current || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current || historyRestoring.current)return false;
+    if(comparing.current || bulkProcessing.current || loggingOut.current || creatingDraft.current || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current || legacyPublishing.current || historyRestoring.current)return false;
     if(dirty && !window.confirm('저장하지 않은 변경이 있습니다. 다른 화면으로 이동할까요?'))return false;
     setReturnFocus(null);conflictController.current?.abort();setConflictBaseline(null);setConflictMediaNotice(null);setMediaReceipts([]);abortMetadata();documentRef.current=null;
     clearBulk();
     setRestoreNotice(null);setTrashNotice(null);setVisibilityNotice(null);saving.current=false;restoring.current=false;trashing.current=false;changingVisibility.current=false;uploading.current=false;composition.current=false;setSaveBusy(false);setRestoreBusy(false);setTrashBusy(false);setVisibilityBusy(false);setUploadBusy(false);setComposing(false);setCreating(null);setPhotoToInsert(null);setFeaturedToSelect(null);setGalleryToInsert(null);setInsertedTokens([]);generation.current++;active.current?.abort();pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);return true;
   };
   const open=async(id:string)=>{
-    if(!resourceId || !resource || !/^wp:[1-9][0-9]*$/.test(id) || !leave())return;active.current?.abort();const controller=new AbortController();active.current=controller;const initiated=generation.current;
+    if(!resourceId || !resource || !(/^(?:wp:[1-9][0-9]*|legacy:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(id)) || !leave())return;active.current?.abort();const controller=new AbortController();active.current=controller;const initiated=generation.current;
     setResult(null);setDocument(null);setLoading(true);setError(null);
     try{const doc=await read<EditorDocument>('detail?'+new URLSearchParams({resource:resourceId,id}),controller.signal);if(!controller.signal.aborted&&generation.current===initiated){if(doc.id!==id||doc.resource!==resourceId)throw new Error('자료를 불러올 수 없습니다.');writeNavigation({...navigation.current,id},'push');setDocument(doc);}}
     catch(e){if(!controller.signal.aborted&&generation.current===initiated)setError(e instanceof Error?e.message:'자료를 불러올 수 없습니다.');}
@@ -263,6 +266,21 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     if(generation.current===initiated){active.current?.abort();setDocument(saved);setConflictBaseline(null);setConflictMediaNotice(null);setHistory(null);setHistoryBusy(false);setHistoryError(null);}
     return saved;
     }finally{if(generation.current===initiated){saving.current=false;setSaveBusy(false);}}
+  };
+  const publishLegacy=async()=>{
+    const owner=documentRef.current,initiated=generation.current;
+    if(!owner||legacyPublishing.current||owner.editingScope!=='save-only'||owner.source!=='domain'||owner.legacyDraftSaved!==true||owner.lifecycle?.publish!==true||!owner.operations.view||!owner.operations.edit||!owner.compatibility.editable||dirty||saving.current||composition.current||loggingOut.current)return;
+    if(!window.confirm('저장된 글을 위액트 홈페이지에 공개할까요?'))return;
+    legacyPublishing.current=true;setLegacyPublishBusy(true);setLegacyPublishError('');setLegacyPublishNotice('');
+    try{
+      await publishLegacyDocument(owner);
+      if(generation.current!==initiated||documentRef.current!==owner)return;
+      const controller=new AbortController(),latest=await read<EditorDocument>('detail?'+new URLSearchParams({resource:owner.resource,id:owner.id}),controller.signal);
+      if(generation.current!==initiated||documentRef.current!==owner)return;
+      if(latest.id!==owner.id||latest.resource!==owner.resource||latest.source!=='domain'||latest.legacyDraftSaved!==true||latest.lifecycle?.publish!==false)throw new EditorRequestError('SOURCE_UNAVAILABLE');
+      setDocument(latest);setDirty(false);setLegacyPublishNotice('글을 공개했습니다.');
+    }catch{if(generation.current===initiated&&documentRef.current===owner)setLegacyPublishError('글을 공개하지 못했습니다. 공개 가능한 본문과 사진 권한을 확인해 주세요.');}
+    finally{legacyPublishing.current=false;if(metadataMounted.current)setLegacyPublishBusy(false);}
   };
   const conflictLatest=async(input:EditorSaveInput,signal:AbortSignal)=>{
     const owner=documentRef.current,initiated=generation.current;if(!owner||owner.id!==input.id||owner.resource!==input.resource||owner.version!==input.version||saving.current||restoring.current||trashing.current||changingVisibility.current||uploading.current||composition.current||loggingOut.current)throw new EditorRequestError('FORBIDDEN');
@@ -444,11 +462,13 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const saveOnly=document?.editingScope==='save-only';
   return <><p className="prototype-note" role="status">메뉴를 선택해 자료를 확인하세요.</p>
     <WorkspaceShell resources={resources} selectedResourceId={resourceId} actorLabel={actorLabel}
-      onLogout={logout} logoutPending={logoutPending} logoutBlocked={conflictReadBusy || bulkBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing || createBusy} logoutError={logoutError}
+      onLogout={logout} logoutPending={logoutPending} logoutBlocked={conflictReadBusy || bulkBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing || createBusy || legacyPublishBusy} logoutError={logoutError}
       onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}
       onSelect={id=>{if(allowedIds.includes(id))navigateList({resource:id,id:null,filters:{...DEFAULT_CMS_FILTERS},page:1});}}>
       {!resource?<p>열람할 수 있는 업무 메뉴가 없습니다.</p>:creating===resource.id && category?<WorkspacePanel resource={resource}><DraftCreateForm key={resource.id} resource={resource.id as EditorCreateInput['resource']} category={category} onCreate={create} onDirtyChange={setDirty} onCancel={()=>{if(leave())setCreating(null);}}/></WorkspacePanel>:document?<div ref={selectionHost} className="prototype-editor">
         <button type="button" className="button" onClick={returnToList}>{isFixedPageResource(resource)?'페이지 다시 확인':'목록으로'}</button>
+        {document.editingScope==='save-only'&&document.source==='domain'&&document.legacyDraftSaved===true&&document.lifecycle?.publish===true&&<button type="button" className="button" disabled={legacyPublishBusy||dirty||saveBusy||composing||conflictReadBusy} onClick={()=>void publishLegacy()}>{legacyPublishBusy?'공개 중…':dirty?'저장 후 공개':'게시'}</button>}
+        {legacyPublishError&&<p role="alert">{legacyPublishError}</p>}{legacyPublishNotice&&<p role="status">{legacyPublishNotice}</p>}
         {!saveOnly && <TrashActions key={'trash:'+document.resource+':'+document.id+':'+document.version} document={document} blocked={conflictReadBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onAction={trashAction}/>}
         {trashNotice && <p role="status">{trashNotice}</p>}
         {document.status!=='trash' && <>

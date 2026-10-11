@@ -63,12 +63,12 @@ function canonical(value:unknown):string{
  return JSON.stringify(value);
 }
 function hash(value:unknown):string{return 'sha256:'+createHash('sha256').update(canonical(value)).digest('hex');}
-function editorDocument(record:LegacyContentRecord,resource:StoryResource,title:string,html:string,version:string,updatedAt:string,compatibility:{editable:boolean;warnings:string[]}):EditorDocument{
+function editorDocument(record:LegacyContentRecord,resource:StoryResource,title:string,html:string,version:string,updatedAt:string,compatibility:{editable:boolean;warnings:string[]},canPublish:boolean):EditorDocument{
  const status=record.publicationStatus==='published'?'publish':'draft';
  return {id:'legacy:'+record.publicId,source:'domain',sourceId:record.sourcePostId,publicId:record.publicId,resource,title,
   status,category:record.category,author:null,createdAt:null,modifiedAt:updatedAt,publishedAt:record.publishedAt,
   publicUrl:status==='publish'?'https://weact-new.devfor.link/?content='+record.publicId:null,version,
-  operations:{view:true,create:false,edit:true,delete:false},html,compatibility,editingScope:'save-only',legacySourceUrl:record.sourceUrl,legacyMediaReferences:record.mediaReferences};
+  operations:{view:true,create:false,edit:true,delete:false},html,compatibility,editingScope:'save-only',legacyDraftSaved:true,lifecycle:{publish:canPublish,unpublish:false},legacySourceUrl:record.sourceUrl,legacyMediaReferences:record.mediaReferences};
 }
 
 /** Saves only legacy article drafts into the shared owned-draft schema. Public
@@ -100,6 +100,8 @@ export class PostgresLegacyCmsWriteRepository{
    const draftRows=(await client.query(`SELECT ${DRAFT_COLUMNS} FROM weact_cms.cms_owned_drafts WHERE id=$1::uuid FOR UPDATE`,[id])).rows;
    if(draftRows.length>1)return fail('SOURCE_UNAVAILABLE',503);
    const old=draftRows[0]??null;if(old&&old.source!=='legacy')return fail('CONFLICT',409);
+   const publicationRows=(await client.query(`SELECT status FROM weact_cms.cms_owned_publications WHERE content_id=$1::uuid FOR UPDATE`,[id])).rows;
+   if(publicationRows.length>1||publicationRows.some(row=>!['published','revoked'].includes(String(row.status))))return fail('SOURCE_UNAVAILABLE',503);
    const requestHash=hash({actorId,id,resource:input.resource,version:input.version,title:input.title,html:prepared.html,mutationId:input.mutationId});
    const priorRows=(await client.query(`SELECT operation,resource,draft_id::text AS draft_id,before_version,after_version,request_hash,draft_digest
      FROM weact_cms.cms_owned_draft_mutation_receipts WHERE actor_id=$1 AND mutation_id=$2::uuid FOR UPDATE`,[actorId,input.mutationId])).rows;
@@ -114,7 +116,7 @@ export class PostgresLegacyCmsWriteRepository{
     await client.query('COMMIT');committed=true;
     const currentGrant=await this.authorize(actorId,input.resource);
     if(currentGrant.actorId!==grant.actorId)return fail('FORBIDDEN',403);
-    return editorDocument(record,input.resource,String(old.title),String(old.body),legacyCmsEditVersion(record,generation,String(old.title),String(old.body)),time(String(old.updated_at)),prepareForEditor(String(old.body),{resource:input.resource,id:input.id}).compatibility);
+    return editorDocument(record,input.resource,String(old.title),String(old.body),legacyCmsEditVersion(record,generation,String(old.title),String(old.body)),time(String(old.updated_at)),prepareForEditor(String(old.body),{resource:input.resource,id:input.id}).compatibility,currentGrant.publish===true&&publicationRows.length===0);
    }
    const expected=currentVersion(record,old);
    if(input.version!==expected)return fail('CONFLICT',409);
@@ -149,7 +151,7 @@ export class PostgresLegacyCmsWriteRepository{
    await client.query('COMMIT');committed=true;
    const currentGrant=await this.authorize(actorId,input.resource);
    if(currentGrant.actorId!==grant.actorId||currentGrant.resource!==grant.resource)return fail('FORBIDDEN',403);
-   return editorDocument(record,input.resource,input.title,prepared.html,legacyCmsEditVersion(record,version,input.title,prepared.html),updatedAt,prepared.compatibility);
+   return editorDocument(record,input.resource,input.title,prepared.html,legacyCmsEditVersion(record,version,input.title,prepared.html),updatedAt,prepared.compatibility,currentGrant.publish===true&&publicationRows.length===0);
   }catch(error){
    if(began&&!committed){try{await client.query('ROLLBACK');}catch{/* Preserve the public failure. */}}
    if(error instanceof CmsSourceError)throw error;

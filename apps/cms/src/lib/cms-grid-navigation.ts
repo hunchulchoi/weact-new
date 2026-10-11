@@ -14,7 +14,7 @@ export function parseCmsGridQuery(query:Record<string,string|string[]|undefined>
  for(const value of Object.values(query))if(value!==undefined&&typeof value!=='string')throw invalid();
  const resource=query.resource??null,id=query.id??null,q=query.q??DEFAULT_CMS_FILTERS.q,status=query.status??DEFAULT_CMS_FILTERS.status,sort=query.sort??DEFAULT_CMS_FILTERS.sort;
  if(resource!==null&&(!resourceValue(resource)||!resourceIds.includes(resource)))throw invalid();
- if(id!==null&&(resource===null||typeof id!=='string'||!/^wp:[1-9][0-9]{0,15}$/.test(id)||!Number.isSafeInteger(Number(id.slice(3)))))throw invalid();
+ if(id!==null&&(resource===null||typeof id!=='string'||!( /^wp:[1-9][0-9]{0,15}$/.test(id)&&Number.isSafeInteger(Number(id.slice(3))) || /^legacy:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))))throw invalid();
  if(!queryValue(q)||typeof status!=='string'||!STATUSES.includes(status)||typeof sort!=='string'||!SORTS.includes(sort))throw invalid();
  const rawPage=query.page??'1';if(typeof rawPage!=='string'||!/^[1-9][0-9]{0,5}$/.test(rawPage)||Number(rawPage)>100000)throw invalid();
  return {resource:resource as string|null,id:id as string|null,filters:{q,status:status as CmsFilters['status'],sort:sort as CmsFilters['sort']},page:Number(rawPage)};

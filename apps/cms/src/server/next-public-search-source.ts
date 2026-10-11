@@ -99,6 +99,8 @@ export class NextPublicSearchSource{
         published_at, modified_at
        FROM weact_cms.cms_legacy_content_catalog
        WHERE publication_status = 'published' AND (published_at IS NULL OR published_at <= statement_timestamp())
+        AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_publications owned WHERE owned.content_id = cms_legacy_content_catalog.content_id)
+        AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_drafts draft WHERE draft.id = cms_legacy_content_catalog.content_id AND draft.source = 'next')
       ) AS searchable
       ORDER BY COALESCE(published_at, modified_at) DESC, content_id ASC
       LIMIT $1`,[MAX_ROWS+1]);rows=result.rows;

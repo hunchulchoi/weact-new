@@ -40,7 +40,7 @@ function grantResource(value:string):LegacyResource{
  if(!RESOURCE_MAP.some(row=>row.id===value))fail('FORBIDDEN',403);return value as LegacyResource;
 }
 function safeGrant(value:OwnedCmsAccessGrant|null,actorId:string,resourceId:LegacyResource):OwnedCmsAccessGrant{
- if(!value||value.actorId!==actorId||value.resource!==resourceId||typeof value.view!=='boolean'||typeof value.fullRead!=='boolean'||typeof value.edit!=='boolean')fail('FORBIDDEN',403);
+ if(!value||value.actorId!==actorId||value.resource!==resourceId||typeof value.view!=='boolean'||typeof value.fullRead!=='boolean'||typeof value.edit!=='boolean'||typeof value.publish!=='boolean')fail('FORBIDDEN',403);
  return value;
 }
 function timestamp(value:string|null):string|null{
@@ -131,14 +131,16 @@ export class PostgresLegacyCmsReadRepository {
   let rows:Record<string,unknown>[];
   try{rows=(await this.pool.query(`SELECT ${selection('c')},d.source AS edit_source,d.version AS edit_version,d.title AS edit_title,d.body AS edit_body,
       d.author_id AS edit_author_id,d.legacy_source_id::text AS edit_source_id,d.legacy_source_post_id,d.legacy_source_url,
-      d.legacy_media_references,d.legacy_projection_sha256,
+      d.legacy_media_references,d.legacy_projection_sha256,p.status AS publication_override_status,
       to_char(d.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS edit_updated_at
     FROM weact_cms.cms_legacy_content_catalog c
     LEFT JOIN weact_cms.cms_owned_drafts d ON d.id=c.content_id AND d.source='legacy'
+    LEFT JOIN weact_cms.cms_owned_publications p ON p.content_id=c.content_id
     WHERE c.content_id=$1::uuid AND c.category=$2 AND ${grant.fullRead?'TRUE':restricted}`,[publicId,recordCategory])).rows;}catch{fail('SOURCE_UNAVAILABLE',503);}
   if(rows.length===0)fail('NOT_FOUND',404);if(rows.length!==1)fail('SOURCE_UNAVAILABLE',503);
   const value=fullRecord(rows[0]!,recordCategory);if(value.publicId!==publicId)fail('SOURCE_UNAVAILABLE',503);
   const row=rows[0]!,hasDraft=row.edit_source!==null&&row.edit_source!==undefined;
+  if(row.publication_override_status!==null&&row.publication_override_status!==undefined&&!['published','revoked'].includes(String(row.publication_override_status)))fail('SOURCE_UNAVAILABLE',503);
   if(hasDraft&&(row.edit_source!=='legacy'||row.edit_source_id!==publicId||row.legacy_source_url!==value.sourceUrl
     ||(row.legacy_source_post_id===null?null:Number(row.legacy_source_post_id))!==value.sourcePostId
     ||stableJson(row.legacy_media_references)!==stableJson(value.mediaReferences)||row.legacy_projection_sha256!==legacyContentProjectionDigest(value)))fail('SOURCE_UNAVAILABLE',503);
@@ -147,7 +149,9 @@ export class PostgresLegacyCmsReadRepository {
   let prepared:{html:string;compatibility:{editable:boolean;warnings:string[]}};
   try{prepared=prepareForEditor(html,{resource:resourceId,id});}catch{fail('SOURCE_UNAVAILABLE',503);}
   const summaryValue=summary(value,version,resourceId,grant.edit===true&&prepared.compatibility.editable);
+  const hasPublicationOverride=row.publication_override_status!==null&&row.publication_override_status!==undefined;
   return {...summaryValue,title:hasDraft?title:summaryValue.title,modifiedAt:hasDraft&&typeof row.edit_updated_at==='string'?row.edit_updated_at:summaryValue.modifiedAt,
-    html:prepared.html,compatibility:prepared.compatibility,editingScope:'save-only',legacySourceUrl:value.sourceUrl,legacyMediaReferences:value.mediaReferences};
+    html:prepared.html,compatibility:prepared.compatibility,editingScope:'save-only',legacyDraftSaved:hasDraft,legacySourceUrl:value.sourceUrl,legacyMediaReferences:value.mediaReferences,
+    lifecycle:{publish:grant.edit===true&&grant.publish===true&&!hasPublicationOverride,unpublish:false}};
  }
 }

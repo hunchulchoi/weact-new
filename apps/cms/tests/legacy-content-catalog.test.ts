@@ -116,7 +116,7 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
   const makeDbRow=(sourcePostId:number,category:'press'|'rescue'='press')=>{
    const sourceUrl=category==='press'?`https://weactkorea.org/base/board/press_read.php?com_board_basic=read_form&com_board_idx=${sourcePostId}&com_board_id=19`:`https://weactkorea.org/base/board/act_read.php?com_board_basic=read_form&com_board_idx=${sourcePostId}&com_board_id=16`;
    const content={...row,publicId:sourcePostId===812?id:`d1f25310-f478-4e61-9bc7-e3b120fd${String(sourcePostId).padStart(4,'0')}`,sourcePostId,sourceUrl,category,kind:'story' as const};
-   return {content_id:content.publicId,source_post_id:sourcePostId,source_url:sourceUrl,slug:content.slug,kind:content.kind,category:content.category,source_status:content.sourceStatus,publication_status:content.publicationStatus,published_at_source:content.publishedAt,modified_at_source:content.modifiedAt,title:content.title+' '+sourcePostId,summary:content.summary,body_html:content.bodyHtml,media_references:content.mediaReferences,projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:true};
+   return {content_id:content.publicId,source_post_id:sourcePostId,source_url:sourceUrl,slug:content.slug,kind:content.kind,category:content.category,source_status:content.sourceStatus,publication_status:content.publicationStatus,published_at_source:content.publishedAt,modified_at_source:content.modifiedAt,title:content.title+' '+sourcePostId,summary:content.summary,body_html:content.bodyHtml,media_references:content.mediaReferences,projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:true,source_type:'legacy'};
   };
   const first=makeDbRow(812),second=makeDbRow(813);
   const pool={query:vi.fn(async(sql:string,_values?:readonly unknown[])=>sql.includes('cms_owned_board_layouts')?({rows:[{layout:'feed'}],rowCount:1}):({rows:[first,second] as Record<string,unknown>[],rowCount:2})),connect:vi.fn()};
@@ -125,8 +125,18 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
   expect(pool.query.mock.calls[0]?.[1]).toEqual(['stories.press']);
   expect(pool.query.mock.calls[0]?.[0]).toContain('cms_owned_board_layouts');
   expect(pool.query.mock.calls[1]?.[1]).toEqual(['press',24]);
-  expect(pool.query.mock.calls[1]?.[0]).toMatch(/ORDER BY published_at DESC NULLS LAST, modified_at DESC, content_id ASC[\s\S]*LIMIT 25 OFFSET \$2/);
+  expect(pool.query.mock.calls[1]?.[0]).toContain('FROM weact_cms.cms_owned_publications');
+  expect(pool.query.mock.calls[1]?.[0]).toContain("p.status='published'");
+  expect(pool.query.mock.calls[1]?.[0]).toMatch(/NOT EXISTS\s*\(SELECT 1 FROM weact_cms\.cms_owned_publications owned WHERE owned\.content_id=c\.content_id\)/);
+  expect(pool.query.mock.calls[1]?.[0]).toMatch(/ORDER BY published_at DESC NULLS LAST,\s*modified_at DESC,\s*content_id ASC[\s\S]*LIMIT 25 OFFSET \$2/);
   expect(pool.query.mock.calls[1]?.[0]).toMatch(/category=\$1[\s\S]*publication_status='published'[\s\S]*published_at<=statement_timestamp\(\)/);
+ });
+ it('lists a published owned override once under the same public UUID and excludes its legacy snapshot',async()=>{
+  const version='sha256:'+'b'.repeat(64),published='2026-10-10T01:02:03.000Z',modified='2026-10-11T01:02:03.000Z';
+  const owned={content_id:id,source_post_id:null,source_url:null,slug:null,kind:'story',category:'press',source_status:'publish',publication_status:'published',published_at_source:published,modified_at_source:modified,title:'수정된 기사',summary:'수정된 요약',body_html:null,media_references:[],projection_sha256:version,source_dates_consistent:true,source_type:'owned'};
+  const pool={query:vi.fn(async(sql:string,_values?:readonly unknown[])=>sql.includes('cms_owned_board_layouts')?({rows:[{layout:'feed'}],rowCount:1}):({rows:[owned],rowCount:1})),connect:vi.fn()};
+  const catalog=new PostgresLegacyContentCatalog(pool as never);
+  await expect(catalog.list({category:'press',page:1})).resolves.toMatchObject({items:[{publicId:id,version,title:'수정된 기사',summary:'수정된 요약',category:'press',publication:'published'}]});
  });
  it('fails closed on a malformed row returned by the public story reader',async()=>{
   const pool={query:vi.fn(async(sql:string,_values?:readonly unknown[])=>sql.includes('cms_owned_board_layouts')?({rows:[{layout:'feed'}],rowCount:1}):({rows:[{content_id:id,source_post_id:812,source_url:row.sourceUrl,slug:row.slug,kind:'story',category:'press',source_status:'publish',publication_status:'published',published_at_source:row.publishedAt,modified_at_source:row.modifiedAt,title:row.title,summary:row.summary,body_html:row.bodyHtml,media_references:row.mediaReferences,projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:false}],rowCount:1})),connect:vi.fn()};
