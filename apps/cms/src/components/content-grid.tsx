@@ -100,9 +100,14 @@ export function ContentGrid({
   const columnsId = useId();
   const selectionScopeId = useId();
   const columnsToggle = useRef<HTMLButtonElement>(null);
+  const queryInput = useRef<HTMLInputElement>(null);
+  const queryComposing = useRef(false);
+  const [filterComposing, setFilterComposing] = useState(false);
   useEffect(() => {
     setLocalVisibility(DEFAULT_COLUMNS);
     setColumnsExpanded(false);
+    queryComposing.current = false;
+    setFilterComposing(false);
   }, [resource.id]);
   const showBulk = Boolean(onBulkPublication) && BULK_RESOURCES.has(resource.id);
   const canBulk = showBulk && resource.operations.view && resource.operations.edit && !loading && !error;
@@ -130,6 +135,19 @@ export function ContentGrid({
   });
   const activeConfirmation = confirmation?.key === selectionKey && !bulkBusy ? confirmation : null;
   const locked = bulkBusy || Boolean(activeConfirmation);
+  const resetFrame = {key:selectionKey, callback:onFiltersChange, filters:JSON.stringify(filters), resource:JSON.stringify(resource)};
+  const latestReset = useRef(resetFrame);
+  latestReset.current = resetFrame;
+  const hasSearchConditions = filters.q !== '' || filters.status !== 'all';
+  function resetFilters(button:HTMLButtonElement) {
+    if (latestReset.current !== resetFrame || operationState.current.key !== resetFrame.key || operationState.current.busy
+      || locked || queryComposing.current || !resource.operations.view || !hasSearchConditions
+      || JSON.stringify(filters) !== resetFrame.filters || JSON.stringify(resource) !== resetFrame.resource
+      || !button.isConnected || button.closest('[inert],[aria-disabled="true"]')) return;
+    onFiltersChange({...filters, q:'', status:'all'});
+    const input = queryInput.current;
+    if (input?.isConnected && !input.disabled && !input.closest('[inert],[aria-disabled="true"]')) input.focus();
+  }
   const canPublish = selectedTargets.length > 0 && selectedTargets.every(row => row.status === 'draft');
   const canHide = selectedTargets.length > 0 && selectedTargets.every(row => row.status === 'publish');
   useEffect(() => {
@@ -254,10 +272,13 @@ export function ContentGrid({
   return (
     <div className="weact-grid">
       <div inert={Boolean(activeConfirmation)}>
-      <div className="weact-grid__toolbar">
+      <div className="weact-grid__toolbar"
+        onCompositionStartCapture={event => {if(!event.currentTarget.closest('[inert],[aria-disabled="true"]')){queryComposing.current=true;setFilterComposing(true);}}}
+        onCompositionEndCapture={() => {queryComposing.current=false;setFilterComposing(false);}}>
         <label className="weact-grid__field">
           제목 검색
           <input
+            ref={queryInput}
             disabled={locked}
             value={filters.q}
             onChange={(event) => onFiltersChange({ ...filters, q: event.target.value })}
@@ -333,6 +354,14 @@ export function ContentGrid({
             ))}
           </select>
         </label>
+        <button
+          type="button"
+          className="weact-workspace__btn"
+          disabled={locked || filterComposing || !resource.operations.view || !hasSearchConditions}
+          title="제목 검색과 상태를 지웁니다. 정렬은 유지합니다."
+          onKeyDown={event => {if(event.nativeEvent.isComposing || event.keyCode===229)event.preventDefault();}}
+          onClick={event => resetFilters(event.currentTarget)}
+        >검색 조건 초기화</button>
         {canCreate ? (
           <button
             type="button"
