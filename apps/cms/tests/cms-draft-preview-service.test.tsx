@@ -2,6 +2,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {describe,expect,it,vi} from 'vitest';
 import {OwnedCmsDraftPreviewService} from '../src/application/cms-draft-preview-service';
 import {OwnedCmsDraftService,CmsDraftServiceError} from '../src/application/cms-draft-service';
+import {CmsSessionError} from '../src/application/cms-session-resolver';
 import type {OwnedCmsDraft,DraftAuthorityPort,DraftRepositoryPort,DraftTransaction} from '../src/contracts/owned-cms-draft';
 import type {PublicRichBodyValue} from '../src/contracts/public-rich-body';
 import {PublicRichBody} from '../src/components/PublicRichBody';
@@ -34,6 +35,9 @@ describe('private owner-only independently-owned draft preview service',()=>{
  });
  it('requires fresh current read authority before retrieving private drafts',async()=>{
   const {service,authorize,read,render}=setup();authorize.mockResolvedValue(null);await failure(service.preview(input),'FORBIDDEN');expect(read).not.toHaveBeenCalled();expect(render).not.toHaveBeenCalled();
+ });
+ it('preserves typed current-session revocation errors for the private HTTP boundary',async()=>{
+  const {service,authorize,read}=setup();authorize.mockRejectedValue(new CmsSessionError('AUTH_REQUIRED'));await expect(service.preview(input)).rejects.toBeInstanceOf(CmsSessionError);expect(read).not.toHaveBeenCalled();
  });
  it('missing draft returns null only after current authority recheck',async()=>{
   const {service,read,render,authorize}=setup();read.mockResolvedValue(null);await expect(service.preview(input)).resolves.toBeNull();expect(render).not.toHaveBeenCalled();expect(authorize).toHaveBeenCalledTimes(2);

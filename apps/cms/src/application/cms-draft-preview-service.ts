@@ -3,6 +3,7 @@ import type {OwnedDraftPreviewInput,OwnedDraftPreviewReader,OwnedDraftPreviewRen
 import type {PublicRichBodyValue} from '../contracts/public-rich-body';
 import {publicRichBodyValue} from '../lib/public-rich-body';
 import {CmsDraftServiceError} from './cms-draft-service';
+import {CmsSessionError} from './cms-session-resolver';
 
 function fail(code:ConstructorParameters<typeof CmsDraftServiceError>[0]='SOURCE_UNAVAILABLE'):never{throw new CmsDraftServiceError(code);}
 function object(value:unknown,keys:readonly string[]):Record<string,unknown>{
@@ -70,6 +71,6 @@ export class OwnedCmsDraftPreviewService{
    const raw=await this.ports.drafts.read({...lookup});await this.authority(input,initial);
    const after=this.owned(raw,input,initial);if(after===null)return null;if(!same(before,after))fail('CONFLICT');
    return Object.freeze({id:input.id,resource:input.resource,version:input.version,title:after.title,body,publication:'draft',access:'owner-only',cacheControl:'private, no-store',robots:'noindex, nofollow'});
-  }catch(error){if(error instanceof CmsDraftServiceError)throw error;fail();}
+  }catch(error){if(error instanceof CmsDraftServiceError||error instanceof CmsSessionError)throw error;fail();}
  }
 }
