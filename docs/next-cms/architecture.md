@@ -2,15 +2,19 @@
 
 관련 Plane: WK158999-49–65, M10. 개발 브랜치: `feat/next-cms`. CP95 기준.
 
-## 현재 원천과 쓰기 권한
+## 정본과 전환 결정
 
-소식과 안내 페이지의 정본은 WordPress `weact_story`/`weact_page`입니다.
-`weact_contents`는 공개용 읽기 모델이며 비공개 글, 리비전, 본문 메타 전체를 대신하지 않습니다.
-개체·개체 사진은 기존 도메인 서비스가 관리합니다. WP 첨부 사진과 도메인 사진의 UUID는 별도 체계입니다.
+[ADR-002](../adr/002-next-only-cms.md)가 이 문서의 초기 단계 계획을 대체합니다. 사용자는
+WordPress 코어·PHP 플러그인·WordPress 인증/API/런타임을 제거하고 Next.js를 유일한 CMS
+애플리케이션으로 쓰기로 결정했습니다. 필요한 CMS 기능만 구현하며 WordPress 전체를 복제하지
+않습니다. 승인된 Stage PostgreSQL과 MinIO를 저장소로 사용하고 기존 콘텐츠 UUID, 공개 URL,
+미디어 키, 분류·상태와 접근 규칙을 보존합니다.
 
-G1의 Next.js 서버는 기존 서비스 어댑터를 사용합니다. DB 정본 변경, 직접 WP 테이블 쓰기,
-이중 쓰기, 새로운 ORM 스키마 생성은 도입하지 않습니다. 기존 MariaDB/단계 서버 MinIO/Nori를 유지합니다.
-G2에서 전수 조사와 역사·충돌·권한 보존을 검증한 뒤 새 정본 서비스의 최소 변경안을 정합니다.
+이 목표는 아직 Stage에 배포되지 않았습니다. Next용 PostgreSQL schema와 import/read 경로는
+저장소에 있지만 Stage TLS 연결, 인증된 원본 identity export, 권리·MinIO media manifest 적재와
+전수 대사가 끝나지 않았습니다. 기존 WordPress 정본을 삭제하거나 이중 writer를 켜지 않습니다.
+활성 Next 경로는 자체 PostgreSQL/session/storage/search 계약을 사용하며 퇴역시킨 API는
+WordPress로 프록시하지 않습니다. 미검증 레거시 사진은 안전하게 닫아 둡니다.
 
 ## 구현한 경계
 
@@ -18,8 +22,8 @@ G2에서 전수 조사와 역사·충돌·권한 보존을 검증한 뒤 새 정
 - 서버 전용 설정/원천 어댑터. 외부 입력으로 원천 호스트를 바꾸지 못하며 리디렉션, 크기 초과,
   HTML 오류 페이지와 잘못된 JSON은 실패 처리합니다. 서버 설정을 브라우저에 전달하지 않습니다.
   [공통 통신 대기 제한](../next-cms-transport-timeouts.md)은 headers·본문 전체 읽기와 늦은 결과 사용을 제한합니다.
-- `/admin`과 개인 자료 API는 기존 native WordPress 세션과 resource/객체별 온라인
-  권한을 확인합니다. 익명은401, 권한 철회는403, 승인 범위를 벗어난 객체는404입니다.
+- `/admin`과 전환된 개인 자료 API는 Next 소유 세션과 객체별 온라인 권한을 확인합니다.
+  익명은 401, 권한 철회는 403, 승인 범위를 벗어난 객체는 404입니다.
   [인증 경계](../next-cms-auth-boundary.md)와 [조회 중 철회](../next-cms-read-revocation.md)를 따릅니다.
 - 저장·생성·상태 변경·managed 이력 복원은 정확한 UUID 소유 fixture에서 원자적으로
   검증했습니다. 고객 콘텐츠 쓰기는 disabled이며 단일 writer 전환은 아직 수행하지 않았습니다.
@@ -76,8 +80,8 @@ WordPress HTTP API 대신 PostgreSQL `weact_cms.cms_legacy_public_pages`,
 4. DDL·import batch를 승인된 절차로 적용한 뒤 실제 데이터/권리 개수와 UUID·URL·객체 키 집합을
    이중 대조하고 기존 공개/비공개 상태를 검증합니다. 이 작업에서는 Stage DB/S3를 쓰지 않았습니다.
 
-동물 공개 **목록** `/public/animals`는 별도 작업으로, 아직 기존 WP 도메인 API를 읽습니다.
-이 문서의 직접 PostgreSQL 전환 범위는 고정 안내 페이지와 동물 상세/사진입니다.
+동물 공개 목록 `/public/animals`도 PostgreSQL `cms_legacy_public_animals` 읽기 모델을
+사용합니다. Stage manifest와 권리 자료가 미적재되어 실제 데이터 수용은 완료되지 않았습니다.
 
 1. G0: 실제 DDL, WP 정본/읽기 모델 차이, 원문·미디어·계정·리비전 전수 조사를 확정합니다.
 2. G1: 공통 API 계약과 소식/안내 페이지 인증, 개체 전용 읽기 어댑터를 연결했습니다.
@@ -87,7 +91,8 @@ WordPress HTTP API 대신 PostgreSQL `weact_cms.cms_legacy_public_pages`,
 4. G3: 기존 `/?animal=UUID`, `/?content=UUID`, `/?view=key`, 레거시 board/idx,
    검색·캐시·비공개 미리보기 호환을 확인합니다. 새 clean URL은 아직 채택하지 않았습니다.
 5. G4/G5: 전수 대조와 승인 후 단일 쓰기 권한을 전환합니다. 전환 후 신규 자료도 되돌릴 수 있어야 합니다.
-6. G6: 검수/복구가 끝난 뒤 WP 런타임 제거 여부를 결정합니다.
+6. G6: 단일 writer와 복구 절차를 검증하고 Next-only 배포로 전환한 뒤 WordPress 런타임을
+   승인된 보존 기간 동안 읽기 전용으로 유지하고, 최종 인수 조건을 확인해 비활성화합니다.
 
 기존 패스키의 RP ID·origin·사용자 핸들, 승인 기기와 철회 정책은 별도 조사 대상입니다.
 계정 복사나 WP administrator의 자동 개발자 승격을 가정하지 않습니다.
