@@ -2,7 +2,7 @@ import 'server-only';
 import {cmsPostgresRuntime} from './cms-postgres-runtime';
 
 export const REQUIRED_OWNED_CMS_SCHEMA_TABLES=[
- 'cms_owned_identities','cms_owned_sessions','cms_owned_accounts',
+ 'cms_owned_identities','cms_owned_sessions','cms_owned_accounts','cms_owned_client_management_revisions',
  'cms_owned_drafts','cms_owned_draft_revisions','cms_owned_draft_mutation_receipts','cms_owned_publications',
  'cms_owned_media_assets','cms_owned_media_variants','cms_owned_media_mutation_receipts',
  'cms_owned_animals','cms_owned_popups','cms_owned_schedules','cms_owned_board_layouts',
