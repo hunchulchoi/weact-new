@@ -216,8 +216,10 @@ export class PostgresLegacyContentCatalog{
   const {record:value,version}=loaded;
   let body;
   try{body=await renderer.render(value.bodyHtml);}catch{throw unavailable();}
-  if(body.omittedMedia!==0||body.omittedLinks!==0)throw unavailable();
-  const candidate={publicId:value.publicId,version,kind:value.kind,category:value.category,title:value.title,summary:value.summary,document:body.document,omittedMedia:0,omittedLinks:0,publishedAt:publicDate(value.publishedAt),modifiedAt:publicDate(value.modifiedAt),publication:'published'};
+  // The bounded renderer removes source media and unsafe links before this
+  // boundary. Keep the readable article available while carrying omission
+  // counts; public image access remains a separate rights checked manifest.
+  const candidate={publicId:value.publicId,version,kind:value.kind,category:value.category,title:value.title,summary:value.summary,document:body.document,omittedMedia:body.omittedMedia,omittedLinks:body.omittedLinks,publishedAt:publicDate(value.publishedAt),modifiedAt:publicDate(value.modifiedAt),publication:'published'};
   try{return publicRichContentValue(candidate,id);}catch{throw unavailable();}
  }
  async list(input:PublicStoriesQuery):Promise<PublicStoriesPage>{

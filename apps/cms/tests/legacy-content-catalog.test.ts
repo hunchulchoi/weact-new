@@ -80,11 +80,16 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
  });
  it.each([
   ['inline image in legacy HTML',{media_references:[],body_html:'<p>소식</p><img src="https://weactkorea.org/photo.jpg">'}],
- ])('fails closed on %s instead of dropping media or rendering source HTML',async(_label,patch)=>{
+ ])('keeps the readable article while omitting ungranted media from %s',async(_label,patch)=>{
   const dbRow={content_id:id,source_post_id:row.sourcePostId,source_url:row.sourceUrl,slug:row.slug,kind:row.kind,category:row.category,source_status:row.sourceStatus,publication_status:row.publicationStatus,published_at_source:row.publishedAt,modified_at_source:row.modifiedAt,title:row.title,summary:row.summary,body_html:'<p>원문</p>',media_references:[],projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:true,...(patch as Record<string,unknown>)};
   const pool={query:vi.fn(async(_sql:string,_values?:readonly unknown[])=>({rows:[dbRow],rowCount:1})),connect:vi.fn()};
   const catalog=new PostgresLegacyContentCatalog(pool as never,()=> 'sha256:'+'a'.repeat(64));
-  await expect(catalog.publicArticle(id)).rejects.toMatchObject({code:'SOURCE_UNAVAILABLE'});
+  await expect(catalog.publicArticle(id)).resolves.toMatchObject({
+   publicId:id,
+   document:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'소식'}]}]},
+   omittedMedia:1,
+   omittedLinks:0,
+  });
  });
  it('serves the existing public story list contract directly from PostgreSQL with stable order and layout',async()=>{
   const makeDbRow=(sourcePostId:number,category:'press'|'rescue'='press')=>{
