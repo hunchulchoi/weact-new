@@ -56,8 +56,13 @@ final class NextCmsPrivateProvision
             self::check(self::context()===$context);
             if($session){$private=self::sessionResult($result,$context[0]);self::check(self::context()===$context);echo json_encode($private,JSON_THROW_ON_ERROR)."\n";return 0;}
             self::check(in_array($result['result']??null,['PASS','FAIL'],true)&&($result['mode']??null)===getenv('WEACT_NEXT_CMS_PRIVATE_PROVISION_MODE'));
-            $allowed=['run','mode','result','phase','transactionClosed','httpValidated','storageWrites','actors','drafts','customerConserved','writesEnabled','residual'];
+            $allowed=['run','mode','result','phase','transactionClosed','httpValidated','storageWrites','actors','drafts','customerConserved','writesEnabled','residual','root'];
             foreach(array_keys($result)as$key)self::check(in_array($key,$allowed,true));
+            if(array_key_exists('root',$result)){
+                self::check($result['result']==='PASS'&&in_array($result['mode'],['setup','inspect'],true)&&is_array($result['root']));
+                $root=$result['root'];$keys=array_keys($root);sort($keys);self::check($keys===['id','publicId']);
+                self::check(is_int($root['id'])&&$root['id']>0&&$root['id']<=9007199254740991&&is_string($root['publicId'])&&preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$root['publicId'])===1);
+            }
             echo 'WEACT_PRIVATE_PROVISION_JSON='.json_encode($result,JSON_THROW_ON_ERROR)."\n";
             return $result['result']==='PASS'?0:1;
         }catch(Throwable $ignored){echo "WEACT_PRIVATE_PROVISION_JSON={\"result\":\"FAIL\",\"code\":\"SOURCE_UNAVAILABLE\",\"httpValidated\":false}\n";return 1;}

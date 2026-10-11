@@ -1,5 +1,11 @@
 <?php
 declare(strict_types=1);
+if(getenv('WEACT_PROVISION_MAIN_TEST')==='1'){
+ define('WEACT_PRIVATE_PROVISION_LIBRARY_ONLY',true);
+ $_SERVER=['SCRIPT_FILENAME'=>'/workspace/scripts/fixtures/next-cms-private-provision.php','argv'=>['/workspace/scripts/fixtures/next-cms-private-provision.php'],'argc'=>1];
+ require '/workspace/scripts/fixtures/next-cms-private-provision.php';
+ exit(NextCmsPrivateProvision::main());
+}
 define('WEACT_PRIVATE_READONLY_TEST_LIBRARY_ONLY',true);define('WP_CACHE',false);define('WP_USE_THEMES',false);
 require __DIR__.'/next-cms-private-readonly.php';
 use Weact\CmsPrivateFixtureReadonly as G;

@@ -1,5 +1,7 @@
 """Private CLI lifecycle ports; no database or Stage provisioning."""
 import pathlib
+import json
+import tempfile
 import subprocess
 import unittest
 
@@ -39,6 +41,72 @@ unset($issued,$result);echo 'Private RAM bridge passed';
         self.assertEqual(result.returncode,0,'Private RAM bridge failed')
         self.assertEqual(result.stdout,'Private RAM bridge passed')
         self.assertNotIn('private-canary',result.stdout+result.stderr)
+
+    def test_actual_main_safe_root_passthrough_and_rejection(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        run = 'a1421946-9047-4c01-b648-994433365967'
+        owned = {'id':21,'publicId':'b1421946-9047-4c01-b648-994433365967'}
+        with tempfile.TemporaryDirectory(prefix='weact-private-provision-main-', dir=root/'artifacts') as directory:
+            fixtures=pathlib.Path(directory)
+            for name,code in {
+                'wp-load.php': "<?php namespace Weact {final class CmsPrivateFixtureReadonly{static function releaseForProvisioning():void{}}} namespace {function wp_get_environment_type(){return 'staging';}}",
+                'wp-config.php':'<?php // synthetic config, no secrets',
+                'wp-content/mu-plugins/next-cms-private-bootstrap.php':'<?php // synthetic port',
+                'wp-content/plugins/weact-core/src/CmsPrivateFixtureReadonly.php':'<?php // synthetic port',
+            }.items():
+                path=fixtures/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(code)
+            synthetic=fixtures/'fixture.php'
+            synthetic.write_text("<?php final class NextCmsWritePilotFixture {static function execute(string $mode):array{return json_decode(getenv('WEACT_SYNTHETIC_RECEIPT'),true,512,JSON_THROW_ON_ERROR);}}")
+            fixtures.chmod(0o755)
+            for path in fixtures.rglob('*'):
+                path.chmod(0o755 if path.is_dir() else 0o644)
+            def invoke(mode,receipt):
+                env={'WEACT_PROVISION_MAIN_TEST':'1','WEACT_SYNTHETIC_RECEIPT':json.dumps(receipt),
+                    'WEACT_NEXT_CMS_PRIVATE_PROVISION_MODE':mode,'WEACT_NEXT_CMS_PRIVATE_FIXTURE':'1',
+                    'WEACT_NEXT_CMS_PRIVATE_FIXTURE_RUN':run,'WEACT_NEXT_CMS_PRIVATE_FIXTURE_ORIGIN':'http://127.0.0.1:18082',
+                    'WEACT_NEXT_CMS_BRIDGE_ENABLED':'1','WEACT_DATA_SCOPE':'weact-new','WEACT_WORKER_ENABLED':'0',
+                    'WEACT_DEMO':'0','WEACT_SEARCH_HTTP_SERVE_ALLOW':'0','WEACT_NEXT_CMS_WRITE_SCOPE':'disabled',
+                    'WEACT_NEXT_CMS_DRAFT_PILOT_ALLOW':'1','WEACT_NEXT_CMS_DRAFT_PILOT_RUN':run,
+                    'WEACT_NEXT_CMS_WRITE_PILOT_ALLOW':'1','WEACT_NEXT_CMS_WRITE_PILOT_RUN':run,'WEACT_STAGE_TEST_ALLOW':'1'}
+                args=['docker','run','--rm','--network','none','--read-only','--user','33:33','--entrypoint','php']
+                for key,value in env.items():args+=['-e',key+'='+value]
+                args+=['-v',str(root)+':/app:ro','-v',str(root)+':/workspace:ro',
+                       '-v',str(fixtures)+':/var/www/html:ro',
+                       '-v',str(synthetic)+':/workspace/scripts/fixtures/next-cms-write-pilot.php:ro',
+                       'wordpress@sha256:fd1015ead5cdb1d982be497f8ad74e2c25dc91dcc83155330016da0550cea75a',
+                       '/app/tests/php/next-cms-private-provision.php']
+                result=subprocess.run(args,capture_output=True,text=True,timeout=30)
+                self.assertEqual(result.stderr,'', result.stderr)
+                self.assertNotIn('private-canary',result.stdout)
+                prefix='WEACT_PRIVATE_PROVISION_JSON='
+                self.assertTrue(result.stdout.startswith(prefix))
+                return result.returncode,json.loads(result.stdout[len(prefix):])
+            for mode in ('setup','inspect'):
+                receipt={'run':run,'mode':mode,'result':'PASS','httpValidated':False,'root':owned}
+                with self.subTest(mode=mode):
+                    code,emitted=invoke(mode,receipt)
+                    self.assertEqual(code,0)
+                    self.assertEqual(emitted,receipt)
+            cases=[('setup','FAIL',owned),('inspect','FAIL',owned),('cleanup','PASS',owned),
+                   ('setup','PASS',{'id':True,'publicId':owned['publicId']}),
+                   ('setup','PASS',{'id':0,'publicId':owned['publicId']}),
+                   ('inspect','PASS',{'id':9007199254740992,'publicId':owned['publicId']}),
+                   ('inspect','PASS',{'id':'21','publicId':owned['publicId']}),
+                   ('setup','PASS',{'id':21,'publicId':owned['publicId'].upper()}),
+                   ('setup','PASS',{'id':21,'publicId':owned['publicId'].replace('-4c01-','-5c01-')}),
+                   ('setup','PASS',{'id':21,'publicId':owned['publicId'],'cookie':'private-canary'}),
+                   ('setup','PASS',None)]
+            for mode,status,pair in cases:
+                with self.subTest(mode=mode,status=status,pair=pair):
+                    code,emitted=invoke(mode,{'run':run,'mode':mode,'result':status,'httpValidated':False,'root':pair})
+                    self.assertEqual(code,1)
+                    self.assertEqual(emitted,{'result':'FAIL','code':'SOURCE_UNAVAILABLE','httpValidated':False})
+            for mode,status in [('setup','PASS'),('inspect','PASS'),('cleanup','PASS'),('inspect','FAIL')]:
+                receipt={'run':run,'mode':mode,'result':status,'httpValidated':False}
+                code,emitted=invoke(mode,receipt)
+                self.assertEqual(code,0 if status=='PASS' else 1)
+                self.assertEqual(emitted,receipt)
+                self.assertNotIn('root',emitted)
 
     def test_direct_cli_never_issues_without_private_channel(self):
         root = pathlib.Path(__file__).resolve().parents[1]

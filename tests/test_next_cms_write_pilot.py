@@ -12,7 +12,7 @@ class WritePilotOwnership(unittest.TestCase):
     def test_owned_transactional_protocol(self):
         test_domain.DomainTests.run_php(
             self, 'next-cms-write-pilot.php',
-            'Next CMS write pilot 133 assertions passed')
+            'Next CMS write pilot 147 assertions passed')
 
     def test_private_credentials_are_not_journal_fields(self):
         root = pathlib.Path(__file__).resolve().parents[1]

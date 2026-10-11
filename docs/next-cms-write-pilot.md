@@ -153,3 +153,27 @@ persisted in the journal.
 
 Final native model: 133 assertions. Actual MariaDB/hook/plugin qualification
 remains a separate serialized Root step; service gates are still unchanged.
+
+## CP406 safe setup root identity
+
+Successful `execute('setup')` and `execute('inspect')` now additionally return
+`root: {id: positiveSafeInteger, publicId: lowercaseUuidV4}`. Both values are
+from the original setup journal, after the existing current actor, run, scope,
+owned post, canonical metadata, unique UUID, projection, and customer
+conservation proofs succeed. No customer IDs, titles, body, or session values
+are returned. The pair is the synthetic **setup root**, not a list cursor or
+an authority grant. It cannot be used to bypass a fresh native session/scope
+check. Editing its title/body preserves this identity; adding another proved
+scope-created draft does not change the root.
+
+Cleanup success still returns residual counts and conservation only. Failure
+never returns the identity, including failed ownership/projection inspection.
+The API remains a native fixture receipt, not HTTP/browser acceptance.
+
+Genuine missing-root RED is retained in
+`artifacts/next-cms-cp406-write-pilot-red.log`. The updated transactional model
+has **147 assertions** (all previous 133 preserved, 14 added). It verifies
+exact setup identity, edited-root stability, unchanged root after a second
+scope-created draft, no identity in cleanup, and no identity when each of the
+nine ownership drift cases fails inspection. Pinned offline execution uses no
+network or real database; Stage/DB/API/Git/Plane mutations remain zero.
