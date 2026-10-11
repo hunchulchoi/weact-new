@@ -1,9 +1,10 @@
-import { retiredLegacyEditorEndpoint } from '@/server/legacy-editor-retirement-http';
+import { animalManagementReadRequest } from '@/server/animal-management-http';
+
 export const dynamic = 'force-dynamic';
-export const GET = retiredLegacyEditorEndpoint;
-export const POST = retiredLegacyEditorEndpoint;
-export const PUT = retiredLegacyEditorEndpoint;
-export const PATCH = retiredLegacyEditorEndpoint;
-export const DELETE = retiredLegacyEditorEndpoint;
-export const HEAD = retiredLegacyEditorEndpoint;
-export const OPTIONS = retiredLegacyEditorEndpoint;
+export const GET = animalManagementReadRequest;
+export const POST = animalManagementReadRequest;
+export const PUT = animalManagementReadRequest;
+export const PATCH = animalManagementReadRequest;
+export const DELETE = animalManagementReadRequest;
+export const HEAD = animalManagementReadRequest;
+export const OPTIONS = animalManagementReadRequest;
