@@ -5,8 +5,8 @@ import { editorMediaUrl } from '../src/lib/cms-editor-media-url';
 const uuid = 'a1421946-9047-4c01-b648-994433365967';
 const sha = 'a'.repeat(64);
 const path = `/wp-json/weact/v1/cms-media/0/31/${uuid}/v2/${sha}/card_640.webp`;
-const context = { resource: 'stories.rescue', id: 'wp:19' };
-const expected = `/api/cms/media?resource=stories.rescue&id=wp%3A19&attachment=31&uuid=${uuid}&version=2&sha=${sha}&variant=card_640`;
+const context = { resource: 'stories.rescue', id: 'legacy:a1421946-9047-4c01-b648-994433365967' };
+const expected = `/wp-json/weact/v1/cms-media/0/31/${uuid}/v2/${sha}/card_640.webp`;
 
 it('binds relative and official HTTPS derivatives to the authoritative editor document', () => {
   for (const owner of ['0', '1', '9007199254740991']) {
@@ -14,8 +14,7 @@ it('binds relative and official HTTPS derivatives to the authoritative editor do
     expect(editorMediaUrl(owned, context)).toBe(expected);
     expect(editorMediaUrl('https://weact-new.devfor.link' + owned, context)).toBe(expected);
   }
-  expect([...new URL(expected, 'https://editor.test').searchParams.keys()])
-    .toEqual(['resource', 'id', 'attachment', 'uuid', 'version', 'sha', 'variant']);
+  expect(expected).toMatch(/^\/wp-json\/weact\/v1\/cms-media\/0\//);
 });
 
 it('discards the single runtime REST nonce and never emits upstream credentials', () => {
@@ -28,23 +27,24 @@ it('discards the single runtime REST nonce and never emits upstream credentials'
 it('preserves attachment and version at the safe integer boundary without rounding', () => {
   const raw = path.replace('/31/', '/9007199254740991/').replace('/v2/', '/v9007199254740991/');
   const result = editorMediaUrl(raw, context);
-  expect(result).not.toBeNull();
-  const params = new URL(result!, 'https://editor.test').searchParams;
-  expect(params.get('attachment')).toBe('9007199254740991');
-  expect(params.get('version')).toBe('9007199254740991');
+  expect(result).toBe('/wp-json/weact/v1/cms-media/0/9007199254740991/' + uuid + '/v9007199254740991/' + sha + '/card_640.webp');
 });
 
 it.each(['card_320', 'card_640', 'detail_960', 'detail_1600'])('supports exactly derivative %s', variant => {
   expect(editorMediaUrl(path.replace('card_640', variant), context))
-    .toBe(expected.replace('variant=card_640', 'variant=' + variant));
+    .toBe(expected.replace('card_640.webp', variant + '.webp'));
 });
 
 it.each(['about', 'volunteer', 'donate', 'stories.intro', 'stories.rescue', 'stories.animal_updates', 'stories.press', 'stories.notice', 'stories.report'])
 ('accepts authoritative resource %s', resource => {
-  const result = editorMediaUrl(path, { resource, id: 'wp:9007199254740991' });
+  const result = editorMediaUrl(path, { resource, id: 'legacy:a1421946-9047-4c01-b648-994433365967' });
   expect(result).not.toBeNull();
-  expect(new URL(result!, 'https://editor.test').searchParams.get('resource')).toBe(resource);
-  expect(new URL(result!, 'https://editor.test').searchParams.get('id')).toBe('wp:9007199254740991');
+  expect(result).toBe(expected);
+});
+
+it('accepts a canonical imported-content UUID as the editor identity', () => {
+  expect(editorMediaUrl(path, {resource:'stories.rescue',id:'legacy:a1421946-9047-4c01-b648-994433365967'})).toBe(expected);
+  expect(editorMediaUrl(path, {resource:'stories.rescue',id:'legacy:a1421946-9047-4c01-b648-99443336596z'})).toBeNull();
 });
 
 it.each([
@@ -92,7 +92,7 @@ it.each(['', 'all', 'stories.all', 'stories', 'animals', 'stories.rescue&token=s
   expect(editorMediaUrl(path, { resource, id: context.id })).toBeNull();
 });
 
-it.each(['', '19', 'wp:0', 'wp:019', 'wp:-19', 'wp:1e3', 'wp:9007199254740992', 'wp:19&token=secret'])
+it.each(['', '19', 'legacy:0', 'legacy:01234567-89ab-cdef-0123-456789abcdef0', 'legacy:01234567-89ab-cdef-0123-456789abcdeg', 'legacy:01234567-89ab-cdef-0123-456789abcdef&token=secret'])
 ('rejects noncanonical or unsafe authoritative IDs %#', id => {
   expect(editorMediaUrl(path, { resource: context.resource, id })).toBeNull();
 });

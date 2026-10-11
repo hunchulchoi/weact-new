@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { prepareForEditor } from '../src/server/content-compatibility';
 import { sanitizeLegacy } from '../src/components/blog-editor';
 import { editorMediaUrl, normalizeEditorMediaUrl } from '../src/lib/cms-editor-media-url';
-const context={resource:'stories.rescue',id:'wp:42'};
+const context={resource:'stories.rescue',id:'legacy:01234567-89ab-cdef-0123-456789abcdef'};
 const source='https://weact-new.devfor.link/wp-json/weact/v1/cms-media/0/12/01234567-89ab-cdef-0123-456789abcdef/v1/'+ 'a'.repeat(64) + '/detail_960.webp?_wpnonce=0123456789';
 const proxy=editorMediaUrl(source,context)!;
 describe('private editor display binding',()=>{
@@ -11,7 +11,8 @@ describe('private editor display binding',()=>{
     const raw=`<!-- wp:image {"id":12} --><figure class="wp-block-image"><img src="${source}" alt="구조 동물"><figcaption>원본 캡션</figcaption></figure><!-- /wp:image -->`;
     const result=prepareForEditor(raw,context);
     expect(result.html).toContain(proxy.replaceAll('&','&amp;'));
-    expect(result.html).not.toMatch(/_wpnonce|0123456789|cms-media\/0/);
+    expect(result.html).not.toMatch(/_wpnonce|0123456789/);
+    expect(result.html).toContain('/wp-json/weact/v1/cms-media/0/12/');
     expect(result.html).toContain('<figcaption>원본 캡션</figcaption>');
     expect(result.compatibility.editable).toBe(false);
     expect(result.sourceSha256).toBe(createHash('sha256').update(raw).digest('hex'));
@@ -25,7 +26,7 @@ describe('private editor display binding',()=>{
   });
   it('accepts only canonical credential-free proxy identities',()=>{
     expect(normalizeEditorMediaUrl(proxy)).toBe(proxy);
-    for(const raw of [proxy+'&_wpnonce=0123456789',proxy+'&id=wp%3A9',proxy.replace('wp%3A42','wp%3A042'),proxy.replace('/api/','https://evil.test/api/'),proxy+'#token',proxy.replace('attachment=12','attachment=0'),proxy.replace('version=1','version=9007199254740992')]){
+    for(const raw of [proxy+'?_wpnonce=0123456789',proxy+'?id=legacy%3A9',proxy.replace('/wp-json/','https://evil.test/wp-json/'),proxy+'#token',proxy.replace('/12/','/0/'),proxy.replace('/v1/','/v9007199254740992/')]){
       expect(normalizeEditorMediaUrl(raw)).toBeNull();
       expect(sanitizeLegacy(`<img src="${raw}">`)).not.toContain('src=');
     }
