@@ -161,7 +161,8 @@ def start(client, run, root=ROOT, *, next_image=IMAGES['next'], write_gate='fixt
     specs['wordpress']['env']['WEACT_NEXT_CMS_WRITE_SCOPE'] = write_gate
     try: config_text = (root / 'docker/nginx/default.conf').read_text()
     except OSError: raise StackError('Reviewed nginx upstream unavailable') from None
-    if re.findall(r'fastcgi_pass\s+([^;]+);', config_text) != ['wordpress:9000']:
+    upstreams = re.findall(r'fastcgi_pass\s+([^;]+);', config_text)
+    if not upstreams or any(upstream != 'wordpress:9000' for upstream in upstreams):
         raise StackError('Reviewed nginx upstream invalid')
     if client.inspect('image', next_image) is None: raise StackError('Current reviewed Next image unavailable')
     created = []

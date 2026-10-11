@@ -22,6 +22,21 @@ def source(kind):
 
 
 class HttpStackPolicy(unittest.TestCase):
+    def test_repeated_reviewed_php_upstreams_are_allowed_but_foreign_or_empty_are_refused(self):
+        config = ROOT / 'docker/nginx/default.conf'
+        original = pathlib.Path.read_text
+        def reviewed(text):
+            return mock.patch.object(pathlib.Path, 'read_text', lambda path, *args, **kwargs: text if path == config else original(path, *args, **kwargs))
+        client, _ = self.fake_client()
+        with reviewed('fastcgi_pass wordpress:9000; fastcgi_pass wordpress:9000;'), mock.patch.object(stack.socket, 'socket'):
+            self.assertEqual(stack.start(client, RUN, ROOT)['run'], RUN)
+        for text in ('', 'fastcgi_pass foreign:9000;', 'fastcgi_pass wordpress:9000; fastcgi_pass foreign:9000;', 'fastcgi_pass $dynamic;'):
+            client, _ = self.fake_client()
+            with self.subTest(text=text), reviewed(text), mock.patch.object(stack.socket, 'socket'), self.assertRaises(stack.StackError):
+                stack.start(client, RUN, ROOT)
+            client.call.assert_not_called()
+            client.create.assert_not_called()
+
     def test_sources_validate_and_readonly_mount_clone(self):
         for kind in ('wordpress', 'nginx'):
             clone = stack.clone_spec(kind, source(kind), ROOT)
