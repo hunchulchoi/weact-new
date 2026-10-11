@@ -177,3 +177,31 @@ exact setup identity, edited-root stability, unchanged root after a second
 scope-created draft, no identity in cleanup, and no identity when each of the
 nine ownership drift cases fails inspection. Pinned offline execution uses no
 network or real database; Stage/DB/API/Git/Plane mutations remain zero.
+
+
+## CP485 registered metadata defaults and raw ownership rows
+
+WordPress registers `_weact_content_kind` with default `story`. A native
+CmsCreate draft intentionally has no stored kind row, but `get_post_meta()`
+returns the effective default, including `['story']` for a non-single read.
+Using that API as evidence of stored rows rejected a legitimate second owned
+draft and also disagreed with cleanup's locked raw metadata hashes.
+
+The fixture now reads post ownership metadata with `get_metadata_raw()`. Only
+its absent `null` result becomes `[]` for a row-list read or `''` for a single
+read. False, malformed values, duplicates, row order, and SQL failures are not
+converted into absence. The root still requires its stored `story` row; a
+created draft still requires **no stored kind row**, rather than accepting an
+arbitrary effective default. Owners, creation receipts, and locked metadata
+comparisons use the same raw-row contract. Actor/run/scope/grant, projection,
+reference, transaction, customer conservation and closed gates are unchanged.
+
+The faithful model implements WordPress's registered default separately from
+its raw metadata API. Before the patch, the existing second-created-owner
+inspection failed (retained `next-cms-cp485-fixture-raw-red.log`). After the
+patch, all existing 147 assertions pass; additional checks cover effective
+default versus raw absence, exact root row, duplicate/explicit/invalid created
+kind rows, and raw query failure without writes or private exception output.
+Pinned WordPress core metadata functions were also exercised offline to confirm
+raw absence and effective `['story']`. This proof uses network-disabled PHP
+and a synthetic transaction port, not actual Stage or MariaDB cleanup.
