@@ -80,7 +80,7 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
     def test_next_router_is_tls_scoped_and_preserves_existing_wordpress_router(self):
         labels = self.config()['services']['next-cms']['labels']
         rule = labels['traefik.http.routers.weact-new-next-cms.rule']
-        self.assertEqual(rule, 'Host(`weact-new.devfor.link`) && (PathPrefix(`/admin`) || PathPrefix(`/api/cms`) || PathPrefix(`/_next`) || PathPrefix(`/brand`) || Path(`/favicon.ico`) || PathPrefix(`/public/content/`) || PathPrefix(`/public/photos/`) || Path(`/public/stories`) || Path(`/public/stories/`) || Path(`/public/animals`) || PathPrefix(`/public/animals/`) || PathPrefix(`/public/pages/`) || PathPrefix(`/public/animal-photos/`) || PathPrefix(`/public/search/`) || Path(`/public/search`))')
+        self.assertEqual(rule, 'Host(`weact-new.devfor.link`) && (PathPrefix(`/admin`) || PathPrefix(`/api/cms`) || PathPrefix(`/_next`) || PathPrefix(`/brand`) || Path(`/favicon.ico`) || PathPrefix(`/public/content/`) || PathPrefix(`/public/photos/`) || Path(`/public/stories`) || Path(`/public/stories/`) || Path(`/public/animals`) || PathPrefix(`/public/animals/`) || PathPrefix(`/public/pages/`) || PathPrefix(`/public/animal-photos/`) || PathPrefix(`/public/search/`) || Path(`/public/search`) || Query(`view`,`stories`))')
         self.assertNotIn('/wp-login', rule)
         self.assertNotIn('/wp-admin', rule)
         self.assertNotIn('/wp-json', rule)
@@ -112,6 +112,7 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
         self.assertNotIn('PathPrefix(`/public`)', rule)
         self.assertNotIn('PathPrefix(`/`)', rule)
         self.assertNotIn('Path(`/`)', rule)
+        self.assertIn('Query(`view`,`stories`)', rule)
 
     def test_root_favicon_uses_the_original_weact_binary(self):
         self.assertEqual((ROOT / 'apps/cms/public/favicon.ico').read_bytes(),
