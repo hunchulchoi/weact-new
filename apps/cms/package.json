@@ -12,6 +12,7 @@
     "start": "next start --hostname 127.0.0.1 --port 18081",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "db:migrate": "tsx src/scripts/migrate-cms-postgres.ts",
     "import:legacy-content": "tsx src/scripts/import-legacy-content.ts",
     "import:accounts": "tsx src/scripts/import-owned-accounts.ts"
   },

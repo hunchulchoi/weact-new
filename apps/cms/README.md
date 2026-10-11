@@ -39,10 +39,11 @@ python3 ../../scripts/migration/prepare_legacy_content_catalog.py \
   --identities /secure/path/legacy-identities.json \
   --collection /secure/path/prepared-cms-content.json \
   > /secure/path/cms-preflight.jsonl
+npm run db:migrate
 npm run import:legacy-content -- /secure/path/cms-preflight.jsonl
 ```
 
-실행 환경은 `WEACT_CMS_DATABASE_URL`을 secret manager에서 받아야 하며 전용 `weact` DB를 가리키고 `sslmode=verify-full`로 서버 인증서를 확인해야 합니다. `db/migrations/20261011_006_legacy_content_catalog.sql`과 `db/migrations/20261011_010_legacy_public_content_media.sql`을 적용한 뒤 실행합니다. importer는 오프라인 배치만 읽고 동일한 UUID/source identity의 정확한 재실행만 허용합니다. WordPress API에 접속하지 않습니다. Stage PostgreSQL의 TLS와 DB/schema가 준비되지 않은 현재는 운영 import를 실행할 수 없습니다.
+실행 환경은 `WEACT_CMS_DATABASE_URL`을 secret manager에서 받아야 하며 전용 `weact` DB를 가리키고 `sslmode=verify-full`로 서버 인증서를 확인해야 합니다. `npm run db:migrate`는 `db/migrations/*.sql`을 파일명 순서로 적용하고 전용 DB guard, 트랜잭션, advisory lock, SHA-256 이력을 사용합니다. 같은 내용의 재실행은 건너뛰며 이미 적용된 파일이 바뀌었으면 중단합니다. 검토된 백업·복구 조건과 TLS가 준비된 뒤 실행하고, 그 다음 importer는 오프라인 배치만 읽어 동일한 UUID/source identity의 정확한 재실행만 허용합니다. WordPress API에 접속하지 않습니다. Stage PostgreSQL의 TLS와 DB/schema가 준비되지 않은 현재는 운영 migration/import를 실행하지 않습니다.
 
 ### 관리자 계정과 권한 가져오기
 
