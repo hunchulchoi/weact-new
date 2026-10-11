@@ -13,6 +13,8 @@ import {ScheduleSource} from '@/server/schedule-source';
 import {ClientAccountsSource} from '@/server/client-accounts-source';
 import {ClientPermissionsSource} from '@/server/client-permissions-source';
 import {BoardLayoutSource} from '@/server/board-layout-source';
+import {isFixedPageResource,fixedPageCandidate,fixedPageDocument,FIXED_PAGE_AMBIGUOUS} from '@/lib/fixed-page-entry';
+import {DEFAULT_CMS_FILTERS} from '@/contracts/cms-grid-navigation';
 export const dynamic = 'force-dynamic';
 export default async function AdminPage({searchParams}:{searchParams?:Promise<AdminQuery>}={}) {
   let loginUrl='https://weact-new.devfor.link/wp-login.php';
@@ -57,12 +59,27 @@ export default async function AdminPage({searchParams}:{searchParams?:Promise<Ad
     if(identity.status==='rejected')throw identity.reason;
     const session=identity.value;
     if([popupIdentity,scheduleIdentity].some(value=>value.status==='fulfilled' && value.value.session.actorId!==session.actorId)){animalsAvailable=false;popupsAvailable=false;schedulesAvailable=false;accountsAvailable=false;permissionsAvailable=false;boardLayoutsAvailable=false;throw new CmsSourceError('SOURCE_UNAVAILABLE',503);}
-    const workspace=await source.workspace(session);
+    let workspace=await source.workspace(session);
     const navigation=contentGridNavigation(searchParams?await searchParams:{});
     const resource=navigation.resource?workspace.resources.find(r=>r.id===navigation.resource && r.operations.view):workspace.resources.find(r=>r.id==='stories.rescue')??workspace.resources[0];
     if(navigation.resource && !resource)throw new CmsSourceError('FORBIDDEN',403);
-    const initialDocument=navigation.id && resource?await source.detail(session,resource.id,navigation.id):null;
-    const initialPage=resource && !initialDocument?await source.items(session,{resource:resource.id,page:navigation.page,perPage:20,...navigation.filters}):null;
+    let initialDocument=navigation.id && resource && !isFixedPageResource(resource)?await source.detail(session,resource.id,navigation.id):null;
+    const initialPage=resource && !initialDocument && !navigation.id?await source.items(session,isFixedPageResource(resource)?{resource:resource.id,page:1,perPage:20,...DEFAULT_CMS_FILTERS}:{resource:resource.id,page:navigation.page,perPage:20,...navigation.filters}):null;
+    if(resource&&isFixedPageResource(resource)){
+      let id=navigation.id;
+      if(!id&&initialPage){try{id=fixedPageCandidate(initialPage,resource.id);}catch(error){if(!(error instanceof Error)||error.message!==FIXED_PAGE_AMBIGUOUS)throw error;}}
+      const freshSession=await source.authenticate(rawCookie);
+      if(freshSession.actorId!==session.actorId)throw new CmsSourceError('FORBIDDEN',403);
+      const freshWorkspace=await source.workspace(freshSession);
+      const freshResource=freshWorkspace.resources.find(row=>row.id===resource.id&&row.operations.view);
+      if(freshWorkspace.actor.id!==session.actorId||!freshResource||!isFixedPageResource(freshResource))throw new CmsSourceError('FORBIDDEN',403);
+      if(id){
+        initialDocument=fixedPageDocument(await source.detail(freshSession,resource.id,id),freshResource,id);
+        const finalSession=await source.authenticate(rawCookie);
+        if(finalSession.actorId!==session.actorId)throw new CmsSourceError('FORBIDDEN',403);
+      }
+      workspace=freshWorkspace;
+    }
     return <><nav aria-label="관리 업무"><a className="button" href="/admin/dashboard">대시보드</a>{animalsAvailable && <a className="button" href="/admin/animals">개체관리</a>}{popupsAvailable && <a className="button" href="/admin/popups">팝업 관리</a>}{schedulesAvailable && <a className="button" href="/admin/schedules">일정 관리</a>}{boardLayoutsAvailable && <a className="button" href="/admin/board-layouts">게시판 표시 설정</a>}{permissionsAvailable && <a className="button" href="/admin/client-permissions">메뉴 권한</a>}{accountsAvailable && <a className="button" href="/admin/client-accounts">클라이언트 계정</a>}</nav><AuthenticatedWorkspace actorLabel={workspace.actor.label} resources={workspace.resources} initialResourceId={resource?.id??null} initialPage={initialPage} initialFilters={navigation.filters} initialPageNumber={navigation.page} {...(initialDocument?{initialDocument}:{})}/></>;
   } catch(error) {
     const message=error instanceof CmsSourceError?error.message:'기존 자료 연결을 확인해 주세요.';

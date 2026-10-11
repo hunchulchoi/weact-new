@@ -6,6 +6,7 @@ import type { CmsGridColumnVisibility, CmsFilters, CmsResource, ContentPage, Edi
 import { WorkspaceShell } from './workspace-shell';
 import { WorkspacePanel } from './workspace-panel';
 import { ContentGrid } from './content-grid';
+import {isFixedPageResource,fixedPageCandidate,fixedPageDocument,FIXED_PAGE_MISSING,FIXED_PAGE_AMBIGUOUS} from '@/lib/fixed-page-entry';
 import { BlogEditor } from './blog-editor';
 import {requestContentPreview,type PreviewRequest} from './ContentPreview';
 import { DocumentMedia } from './document-media';
@@ -137,14 +138,37 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     return()=>window.removeEventListener('popstate',onPop);
   },[]);
   useEffect(()=>{
-    if(first.current){first.current=false;return;}
+    let suppliedPage:ContentPage|null=null;
+    if(first.current){
+      first.current=false;
+      if(!isFixedPageResource(resource) || initialDocument)return;
+      if(initialPage){try{if(!fixedPageCandidate(initialPage,resourceId!))return;}catch(e){setError(e instanceof Error?e.message:'자료를 불러올 수 없습니다.');return;}suppliedPage=initialPage;}
+    }
     if(!resourceId||!allowedIds.includes(resourceId)||composition.current||pendingQuery.current)return;
     const nav=navigation.current;if(nav.resource!==resourceId)return;
-    active.current?.abort();const controller=new AbortController();active.current=controller;const initiated=generation.current;
+    active.current?.abort();const controller=new AbortController();active.current=controller;const initiated=generation.current,ownerScope=scope.current;
+    const current=()=>!controller.signal.aborted&&generation.current===initiated&&sameInitialScope(ownerScope)&&navigation.current.resource===resourceId;
     setLoading(true);setResult(null);setDocument(null);setError(null);
-    const path=nav.id?'detail?'+new URLSearchParams({resource:resourceId,id:nav.id}):'items?'+new URLSearchParams({...nav.filters,resource:resourceId,page:String(nav.page),perPage:'20'});
-    read<ContentPage|EditorDocument>(path,controller.signal).then(data=>{if(!controller.signal.aborted&&generation.current===initiated){if(nav.id){const doc=data as EditorDocument;if(doc.id!==nav.id||doc.resource!==resourceId)throw new Error('자료를 불러올 수 없습니다.');setDocument(doc);}else setResult(data as ContentPage);}})
-      .catch(e=>{if(!controller.signal.aborted&&generation.current===initiated)setError(e.message);}).finally(()=>{if(!controller.signal.aborted&&generation.current===initiated)setLoading(false);});
+    const load=async()=>{
+      if(isFixedPageResource(resource)){
+        const listing=nav.id?null:suppliedPage??await read<ContentPage>('items?'+new URLSearchParams({...DEFAULT_CMS_FILTERS,resource:resourceId,page:'1',perPage:'20'}),controller.signal);
+        if(!current())return;
+        const id=nav.id??fixedPageCandidate(listing!,resourceId);
+        if(!id){setResult(listing);return;}
+        const loaded=await read<EditorDocument>('detail?'+new URLSearchParams({resource:resourceId,id}),controller.signal);
+        if(!current())return;
+        const liveResource=selectionScopeLive.current.resources.find(row=>row.id===resourceId&&row.operations.view);
+        if(!liveResource)throw new Error(ERRORS.FORBIDDEN);
+        const doc=fixedPageDocument(loaded,liveResource,id);
+        // Resolve the existing menu history entry, rather than adding an intermediate list step.
+        if(!nav.id)writeNavigation({...nav,id},'replace');
+        setDocument(doc);return;
+      }
+      const path=nav.id?'detail?'+new URLSearchParams({resource:resourceId,id:nav.id}):'items?'+new URLSearchParams({...nav.filters,resource:resourceId,page:String(nav.page),perPage:'20'});
+      const data=await read<ContentPage|EditorDocument>(path,controller.signal);
+      if(current()){if(nav.id){const doc=data as EditorDocument;if(doc.id!==nav.id||doc.resource!==resourceId)throw new Error('자료를 불러올 수 없습니다.');setDocument(doc);}else setResult(data as ContentPage);}
+    };
+    load().catch(e=>{if(current())setError(e instanceof Error?e.message:'자료를 불러올 수 없습니다.');}).finally(()=>{if(current())setLoading(false);});
     return()=>controller.abort();
   },[resourceId,filters,page,retry]);
   useEffect(()=>()=>{conflictController.current?.abort();active.current?.abort();logoutController.current?.abort();disposeBulk();},[]);
@@ -421,7 +445,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
       onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}
       onSelect={id=>{if(allowedIds.includes(id))navigateList({resource:id,id:null,filters:{...DEFAULT_CMS_FILTERS},page:1});}}>
       {!resource?<p>열람할 수 있는 업무 메뉴가 없습니다.</p>:creating===resource.id && category?<WorkspacePanel resource={resource}><DraftCreateForm key={resource.id} resource={resource.id as EditorCreateInput['resource']} category={category} onCreate={create} onDirtyChange={setDirty} onCancel={()=>{if(leave())setCreating(null);}}/></WorkspacePanel>:document?<div ref={selectionHost} className="prototype-editor">
-        <button type="button" className="button" onClick={returnToList}>목록으로</button>
+        <button type="button" className="button" onClick={returnToList}>{isFixedPageResource(resource)?'페이지 다시 확인':'목록으로'}</button>
         <TrashActions key={'trash:'+document.resource+':'+document.id+':'+document.version} document={document} blocked={conflictReadBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onAction={trashAction}/>
         {trashNotice && <p role="status">{trashNotice}</p>}
         {document.status!=='trash' && <>
@@ -436,7 +460,10 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
         {conflictMediaNotice&&<p role="alert">{conflictMediaNotice}</p>}
         <div data-revision-editor-lock inert={restoreBusy || trashBusy || visibilityBusy} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}><BlogEditor currentMediaReceipts={currentMediaReceipts} onRequestMediaUpload={metadataEnabled?requestMediaUpload:undefined} key={'editor:'+document.resource+':'+document.id+':'+editorEpoch} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} onConflictLatest={conflictLatest} onConflictRebase={conflictRebase} onConflictBusyChange={busy=>{comparing.current=busy;setConflictReadBusy(busy);}} onContentPreview={previewEnabled?contentPreview:undefined} onPreviewAuthorityDenied={previewDenied} previewScopeToken={previewScopeToken} onLinkMetadata={metadataEnabled?linkMetadata:undefined} onLinkThumbnail={metadataEnabled?linkThumbnail:undefined} allowPublish={document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy?save:undefined}/></div>
         </>}
-      </div>:<WorkspacePanel resource={resource}>{bulkState&&<BulkPublicationStatus intent={bulkState.intent} snapshot={bulkState.snapshot} busy={bulkBusy} onRetry={id=>void retryBulk(id)} onDismiss={dismissBulk}/>}<ContentGrid resource={resource} result={result} loading={loading} error={error}
+      </div>:isFixedPageResource(resource)?<WorkspacePanel resource={resource}>
+        {loading?<p role="status">안내 페이지를 불러오는 중…</p>:error?<p role="alert">{error}</p>:<p role="status">{result?.total===0?FIXED_PAGE_MISSING:result&&result.total>1?FIXED_PAGE_AMBIGUOUS:'안내 페이지를 확인해 주세요.'}</p>}
+        <button type="button" className="button" disabled={loading||composing||logoutPending} onClick={()=>{if(leave())setRetry(n=>n+1);}}>다시 확인</button>
+      </WorkspacePanel>:<WorkspacePanel resource={resource}>{bulkState&&<BulkPublicationStatus intent={bulkState.intent} snapshot={bulkState.snapshot} busy={bulkBusy} onRetry={id=>void retryBulk(id)} onDismiss={dismissBulk}/>}<ContentGrid resource={resource} result={result} loading={loading} error={error}
         returnFocus={gridReturnFocus}
         columnVisibility={gridColumns.resource===resource.id?gridColumns.visibility:DEFAULT_GRID_COLUMNS} onColumnVisibilityChange={visibility=>setGridColumns({resource:resource.id,visibility})}
         filters={filters} onFiltersChange={changeFilters} onPageChange={n=>{if(Number.isSafeInteger(n)&&n>=1&&n<=100000)navigateList({...navigation.current,id:null,page:n});}} onRetry={()=>{if(leave())setRetry(n=>n+1);}} onEdit={open} onCreate={category?startCreate:undefined} onBulkPublication={resource.type==='stories' && resource.bulkPublication!==false?(intent,targets)=>void startBulk(intent,targets):undefined} bulkBusy={bulkBusy||bulkState!==null}/></WorkspacePanel>}
