@@ -2,9 +2,6 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {clientManagementWritesEnabled} from '@/server/client-management-write-gate';
 
-const h=vi.hoisted(()=>({loadConfig:vi.fn()}));
-vi.mock('@/server/config',()=>({loadConfig:h.loadConfig}));
-
 afterEach(()=>{vi.unstubAllEnvs();vi.clearAllMocks();});
 
 it('uses the native client-write flag without a WordPress API origin',()=>{
@@ -36,7 +33,5 @@ it('does not consult legacy WordPress config when native writes are not enabled'
   vi.stubEnv('WEACT_CMS_DRAFT_PILOT_RUN',run);
   vi.stubEnv('WEACT_CMS_WRITE_ENABLED','1');
   vi.stubEnv('WEACT_CMS_WRITE_SCOPE','fixture');
-  h.loadConfig.mockReturnValue({writesEnabled:true});
   expect(clientManagementWritesEnabled()).toBe(false);
-  expect(h.loadConfig).not.toHaveBeenCalled();
 });

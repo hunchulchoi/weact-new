@@ -4,7 +4,7 @@ import sanitizeHtml from 'sanitize-html';
 import {resourceId} from './source-contract';
 import {prepareForEditor} from './content-compatibility';
 import {isEditorPhoto,type PhotoContext} from './cms-photo-body';
-import {CmsSourceError} from './wordpress-source';
+import {CmsSourceError} from './cms-source-error';
 import {CMS_PREVIEW_MAX_HTML_BYTES,type CmsPreviewInput,type CmsPreviewPhoto} from '@/contracts/cms-preview';
 type Node=DefaultTreeAdapterMap['node'];
 const invalid=()=>new CmsSourceError('INVALID_REQUEST',400);

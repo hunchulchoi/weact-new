@@ -1,7 +1,7 @@
 import 'server-only';
 import {ANIMAL_STATES,ANIMAL_PUBLIC_TABS,EMPTY_ANIMAL_FILTERS,type DomainAnimalFilters} from '@/contracts/domain-animals';
 import {RESOURCE_IDS} from './source-contract';
-import {CmsSourceError} from './wordpress-source';
+import {CmsSourceError} from './cms-source-error';
 export type AdminQuery=Record<string,string|string[]|undefined>;
 const invalid=()=>new CmsSourceError('INVALID_REQUEST',400);
 export function animalNavigation(query:AdminQuery):DomainAnimalFilters{
