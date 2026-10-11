@@ -12,6 +12,9 @@ _spec=importlib.util.spec_from_file_location('private_next_native',Path(__file__
 native=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(native)
 e=native.e
 PREFIX=native.PREFIX
+# Exact Dockerfile health profile of the qualified immutable public Next image.
+IMAGE_HEALTHCHECK={'Test':['CMD-SHELL', 'node -e \"fetch(\'http://127.0.0.1:3000/api/health/live\').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"'],
+                   'Interval':15000000000,'Timeout':5000000000,'StartPeriod':15000000000,'Retries':3}
 _nexts=weakref.WeakKeyDictionary()
 
 class NextRuntimeError(Exception):
@@ -50,7 +53,8 @@ def _image(row,identifier):
         if key in ('NODE_VERSION','YARN_VERSION'):_demand(re.fullmatch(r'[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}',value) is not None,'imageUnverified')
     labels=config.get('Labels');labels={} if labels is None else labels
     _demand(type(labels) is dict and set(labels)<={'com.docker.compose.project','com.docker.compose.service','com.docker.compose.version'} and all(type(v) is str and len(v.encode('utf-8'))<=256 and not re.search('[\x00-\x1f\x7f-\x9f]',v)for v in labels.values()),'imageUnverified')
-    return env,labels
+    health=config.get('Healthcheck');_demand(type(health) is dict and set(health)==set(IMAGE_HEALTHCHECK) and all(type(health[k]) is int for k in ('Interval','Timeout','StartPeriod','Retries')) and health==IMAGE_HEALTHCHECK,'imageUnverified')
+    return env,labels,copy.deepcopy(health)
 
 def _environment(defaults,run,native_name):
     env={**defaults,'NODE_ENV':'production','HOSTNAME':'0.0.0.0','PORT':'3000','NEXT_TELEMETRY_DISABLED':'1',
@@ -96,10 +100,11 @@ def _next(request,state,allow_absent=False):
     row=native._json(raw);body=state['body'];config=row.get('Config',{});host=row.get('HostConfig',{})
     identifier=state['id'];ns=state['native']
     _demand(type(identifier) is str and re.fullmatch('[a-f0-9]{64}',identifier) is not None and identifier not in ns['copy']._source_ids|{ns['id'],ns['copy']._id} and row.get('Id')==identifier and row.get('Name')=='/'+state['containerName'] and row.get('Image')==body['Image'])
-    for key in ('Image','Entrypoint','Cmd','User','WorkingDir','Labels','Healthcheck'):_demand(config.get(key)==body[key])
+    for key in ('Image','Entrypoint','Cmd','User','WorkingDir','Labels'):_demand(config.get(key)==body[key])
+    health=config.get('Healthcheck');_demand(type(health) is dict and set(health)==set(state['healthcheck']) and all(type(health[k]) is int for k in ('Interval','Timeout','StartPeriod','Retries')) and health==state['healthcheck'])
     _demand(e.private_env(config)==e.private_env(body) and config.get('Hostname',identifier[:12])==identifier[:12] and config.get('Volumes')in (None,{}))
     for key in ('NetworkMode','ReadonlyRootfs','Privileged','PublishAllPorts','Tmpfs'):_demand(host.get(key)==body['HostConfig'][key])
-    _demand(native.copy._caps(host.get('CapDrop'),['ALL']) and host.get('CapAdd')in (None,[]) and host.get('PortBindings')in (None,{}) and host.get('Mounts')==[])
+    _demand(native.copy._caps(host.get('CapDrop'),['ALL']) and host.get('CapAdd')in (None,[]) and host.get('PortBindings')in (None,{}) and host.get('Mounts') in (None,[]))
     _demand(host.get('SecurityOpt')in (['no-new-privileges'],['no-new-privileges:true'],['no-new-privileges=true']))
     restart=host.get('RestartPolicy',{});_demand(restart.get('Name')=='no' and restart.get('MaximumRetryCount',0)==0 and not(set(restart)-{'Name','MaximumRetryCount'}))
     for key in ('Binds','VolumesFrom','Devices','DeviceRequests','Links','ExtraHosts','GroupAdd'):_demand(host.get(key)in (None,[]))
@@ -152,16 +157,17 @@ def start_next(issuedNative,trustedApi,*,qualified_context,now=None,monotonic=ti
         _demand(frozenset(row['Id']for row in before.values())==ns['copy']._source_ids,'sourceChanged')
         native._copied_code(request,ns['copy'],qualified_context.manifest,before)
         _demand(native._file(request,ns['copy']._id,native.MU_PATH)==qualified_context.manifest[native.MU_SOURCE],'codeUnverified')
-        image=before['next-cms']['Image'];defaults,image_labels=_image(native._json(request.get(PREFIX+'/images/'+image+'/json',e.JSON_LIMIT)),image)
+        image=before['next-cms']['Image'];defaults,image_labels,image_health=_image(native._json(request.get(PREFIX+'/images/'+image+'/json',e.JSON_LIMIT)),image)
         _demand(not native.copy._exists(request,native._container_path(state['containerName'])),'nameExists')
         labels={**image_labels,**ns['labels'],'weact.fixture.next-attempt':str(uuid.uuid4()),'com.docker.compose.project':state['containerName'],'com.docker.compose.service':'private-next'}
+        state['healthcheck']={**image_health,'Test':['NONE']}
         state['body']=_body(image,labels,_environment(defaults,ns['copy']._run,ns['containerName']),ns['networkName'])
         def fresh():
             native._copy_state(ns['copy'],qualified_context,int(now+monotonic()-started_at));native._copy_profile(request,ns['copy']);_native(request,state);_network(request,state)
             native._copied_code(request,ns['copy'],qualified_context.manifest,before)
             _demand(native._file(request,ns['copy']._id,native.MU_PATH)==qualified_context.manifest[native.MU_SOURCE],'codeUnverified')
             _demand(before==e.read_snapshot(request.get,context=qualified_context),'sourceChanged')
-            _demand((defaults,image_labels)==_image(native._json(request.get(PREFIX+'/images/'+image+'/json',e.JSON_LIMIT)),image),'sourceChanged')
+            _demand((defaults,image_labels,image_health)==_image(native._json(request.get(PREFIX+'/images/'+image+'/json',e.JSON_LIMIT)),image),'sourceChanged')
         fresh();state['attempted']=True
         _,raw=request('POST',PREFIX+'/containers/create?name='+state['containerName'],state['body'],statuses=(201,))
         state['id']=native.copy._created_container(raw)

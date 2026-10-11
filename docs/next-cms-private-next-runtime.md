@@ -59,3 +59,13 @@ python3 -m unittest tests.test_next_cms_private_next_runtime tests.test_next_cms
 ```
 
 실제 issuer COPY→native→Next 합성 API 연결, forged/다른 context/expired 핸들, source/image/private defaults, COPY drift, profile/env/label/mount 변경, 외부 network member, 이름 충돌, 모호한 create/delete, timeout 및 늦은 expiry를 검증합니다. 시험은 Docker daemon/Stage/DB/S3/HTTP 호출 및 실제 계정 작성 없이 synthetic ports와 임시 Git fixture만 사용합니다. 실제 private Next 및 signed actor draft acceptance는 Root의 후속 실행입니다.
+
+## CP438 실제 Docker inspect 호환성
+
+Root의 실제 읽기에서 `Healthcheck.Test`를 `NONE`으로 요청해도 Docker는 image의 `Interval=15000000000`, `Timeout=5000000000`, `StartPeriod=15000000000`, `Retries=3`을 최종 config에 병합했다. 이전 helper는 요청의 Test-only 객체와 비교해 아직 시작되지 않은 정확한 소유 Next를 거절했다.
+
+이제 원본 immutable image의 Healthcheck도 현재 `apps/cms/Dockerfile`에 선언된 정확한 CMD-SHELL 명령 및 위 네 숫자로 검증한다. 추가 키·누락·다른 명령·시간·재시도 값은 허용하지 않는다. 검증한 image Healthcheck를 생성 전/시작 전/시작 후 fresh image 비교에 포함하고, 발급된 private state에는 해당 timing 값과 `Test:['NONE']`을 합친 최종 예상 config를 보관한다. container inspect는 이 전체 객체와 정확히 일치해야 한다. 실제 healthcheck 실행이나 compiled commit 증명이 추가된 것은 아니다.
+
+같은 Docker 응답에서 빈 `HostConfig.Mounts`는 아예 생략되어 있었다(CP439 추가 관측). 누락·명시 null·빈 배열만 빈 설정으로 허용한다. nonempty 배열·객체·bool·문자열은 거절한다. 별도의 실제 top-level `Mounts` 목록은 기존대로 빈 목록 또는 고정된 두 tmpfs만 허용하며 bind/volume/device 권한은 늘리지 않는다. `RestartPolicy.MaximumRetryCount=0`의 기존 제한과 created endpoint의 빈 ID 경계도 그대로 유지한다.
+
+faithful synthetic Docker 모델은 image timing 상속, omitted HostConfig.Mounts, Docker의 restart retry 기본값을 실제로 반환한다. 이 모델의 기존 거절 RED와 수정 GREEN, 이미지 Healthcheck 변경/변조, null·빈 배열, 잘못된 mount, 늦은 image 변경 뒤 owned cleanup을 검사했다. 실제 잔여 리소스 삭제 및 Stage 재실행은 Root가 수행하며 이 테스트는 Docker API·컨테이너·DB에 접근하지 않는다.

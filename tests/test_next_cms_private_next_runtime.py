@@ -9,13 +9,14 @@ from tests import test_next_cms_private_native_runtime as model
 from tests import test_next_cms_stage_owned_copy as base
 from tests import test_next_cms_stage_read_evidence as fixtures
 ROOT=pathlib.Path(__file__).resolve().parents[1]
+IMAGE_HEALTH={'Test':['CMD-SHELL', 'node -e \"fetch(\'http://127.0.0.1:3000/api/health/live\').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"'],'Interval':15000000000,'Timeout':5000000000,'StartPeriod':15000000000,'Retries':3}
 spec=importlib.util.spec_from_file_location('private_next_runtime',ROOT/'scripts/fixtures/next-cms-private-next-runtime.py')
 r=importlib.util.module_from_spec(spec);spec.loader.exec_module(r)
 
 class Api(model.Api):
  def __init__(self,original):
   self.__dict__.update(original.__dict__);self.next=None;self.next_calls=[];self.next_hook=None
-  self.next_image={'Id':'sha256:'+'3'*64,'Config':{'Env':['PATH=/usr/local/bin:/usr/bin','NODE_VERSION=24.21.0','NODE_ENV=production','NEXT_TELEMETRY_DISABLED=1','HOSTNAME=0.0.0.0','PORT=3000'],'Entrypoint':['docker-entrypoint.sh'],'Cmd':['node','server.js'],'User':'node','WorkingDir':'/app','Volumes':None,'Labels':None}}
+  self.next_image={'Id':'sha256:'+'3'*64,'Config':{'Env':['PATH=/usr/local/bin:/usr/bin','NODE_VERSION=24.21.0','NODE_ENV=production','NEXT_TELEMETRY_DISABLED=1','HOSTNAME=0.0.0.0','PORT=3000'],'Entrypoint':['docker-entrypoint.sh'],'Cmd':['node','server.js'],'User':'node','WorkingDir':'/app','Volumes':None,'Labels':None,'Healthcheck':copy.deepcopy(IMAGE_HEALTH)}}
  def request(self,method,path,body=None,*,limit,timeout):
   self.assert_bounds(limit,timeout);self.next_calls.append((method,path,copy.deepcopy(body)))
   if self.next_hook:
@@ -27,7 +28,9 @@ class Api(model.Api):
    if method=='GET':return (200,json.dumps(self.next).encode()) if self.next else (404,b'')
    if method=='POST' and '/containers/create?' in path:
     config={k:copy.deepcopy(body[k])for k in ('Image','Entrypoint','Cmd','Env','Labels','User','WorkingDir','Healthcheck')}
-    self.next={'Id':'7'*64,'Name':'/'+name,'Image':body['Image'],'Config':config,'HostConfig':copy.deepcopy(body['HostConfig']),'Mounts':[],
+    config['Healthcheck']={**copy.deepcopy(self.next_image['Config']['Healthcheck']),**config['Healthcheck']}
+    host=copy.deepcopy(body['HostConfig']);host.pop('Mounts');host['RestartPolicy']['MaximumRetryCount']=0
+    self.next={'Id':'7'*64,'Name':'/'+name,'Image':body['Image'],'Config':config,'HostConfig':host,'Mounts':[],
      'NetworkSettings':{'Networks':{net:{'NetworkID':'','EndpointID':''}}},'State':{'Status':'created','Running':False,'ExitCode':0}}
     return 201,b'{"Id":"'+b'7'*64+b'","Warnings":[]}'
    if method=='POST' and path.endswith('/start'):
@@ -193,6 +196,56 @@ class PrivateNextRuntime(unittest.TestCase):
   self.api.next_hook=hook
   with self.assertRaises(r.NextRuntimeError)as caught:self.start()
   self.assertEqual(caught.exception.cleanup,'blocked');self.assertIsNotNone(self.api.next);self.assertFalse(any(m=='DELETE'for m,p,b in self.api.next_calls))
+ def test_real_docker_healthcheck_merge_and_null_mounts(self):
+  handle=self.start()
+  self.assertEqual(self.api.next['Config']['Healthcheck'],{**IMAGE_HEALTH,'Test':['NONE']})
+  self.assertNotIn('Mounts',self.api.next['HostConfig'])
+  self.assertTrue(handle.safe_summary()['nextStarted'])
+  self.assertTrue(r.cleanup_next(handle,self.api,monotonic=self.clock.monotonic)['nextRemoved'])
+ def test_image_healthcheck_exact_shape_required_before_create(self):
+  original=copy.deepcopy(self.api.next_image)
+  cases=[None,{},dict(IMAGE_HEALTH,Test=['NONE']),dict(IMAGE_HEALTH,Interval=1),
+         dict(IMAGE_HEALTH,Timeout=1),dict(IMAGE_HEALTH,StartPeriod=1),dict(IMAGE_HEALTH,Retries=1),
+         dict(IMAGE_HEALTH,StartInterval=1),dict(IMAGE_HEALTH,Test=['CMD','node']),
+         dict(IMAGE_HEALTH,Retries='3'),dict(IMAGE_HEALTH,Retries=3.0),dict(IMAGE_HEALTH,Interval=15000000000.0)]
+  for health in cases:
+   with self.subTest(health=health):
+    self.api.next_image['Config']['Healthcheck']=health
+    with self.assertRaises(r.NextRuntimeError)as caught:self.start()
+    self.assertEqual(str(caught.exception),'apiFailed' if type(health) is dict and any(type(v) is float for v in health.values()) else 'imageUnverified')
+    self.assertTrue(all(m=='GET'for m,p,b in self.api.next_calls))
+    self.api.next_image=copy.deepcopy(original);self.api.next_calls=[]
+  self.api.next_image['Config'].pop('Healthcheck')
+  with self.assertRaises(r.NextRuntimeError):self.start()
+  self.assertTrue(all(m=='GET'for m,p,b in self.api.next_calls))
+ def test_merged_healthcheck_tampering_and_nonempty_host_mounts_block_cleanup(self):
+  handle=self.start()
+  original=copy.deepcopy(self.api.next)
+  for field,value in [('Healthcheck',{'Test':['NONE']}),
+                      ('Healthcheck',dict(IMAGE_HEALTH,Test=['NONE'],Interval=1)),
+                      ('Healthcheck',dict(IMAGE_HEALTH,Test=['NONE'],StartInterval=1)),
+                      ('Healthcheck',dict(IMAGE_HEALTH,Test=['NONE'],Retries=3.0)),
+                      ('Mounts',[{'Type':'bind','Target':'/app'}]),('Mounts',{}),('Mounts',False),('Mounts','')]:
+   with self.subTest(field=field,value=value):
+    self.api.next=copy.deepcopy(original)
+    if field=='Healthcheck':self.api.next['Config'][field]=value
+    else:self.api.next['HostConfig'][field]=value
+    before=len(self.api.next_calls)
+    with self.assertRaises(r.NextRuntimeError):r.cleanup_next(handle,self.api,monotonic=self.clock.monotonic)
+    self.assertTrue(all(m=='GET'for m,p,b in self.api.next_calls[before:]))
+  self.api.next=copy.deepcopy(original);self.api.next['HostConfig']['Mounts']=[]
+  self.assertTrue(r.cleanup_next(handle,self.api,monotonic=self.clock.monotonic)['nextRemoved'])
+ def test_explicit_null_host_mounts_is_empty_and_cleanup_preserves_native(self):
+  handle=self.start();self.api.next['HostConfig']['Mounts']=None
+  self.assertTrue(r.cleanup_next(handle,self.api,monotonic=self.clock.monotonic)['nextRemoved'])
+  self.assertIsNotNone(self.api.native)
+ def test_late_image_healthcheck_change_prevents_start_and_cleans_owned_next(self):
+  def hook(m,p,b):
+   if m=='GET'and self.api.next and '-next/json'in p:self.api.next_image['Config']['Healthcheck']['Timeout']=1
+  self.api.next_hook=hook
+  with self.assertRaises(r.NextRuntimeError)as caught:self.start()
+  self.assertEqual(caught.exception.cleanup,'completed');self.assertIsNone(self.api.next)
+  self.assertFalse(any(m=='POST'and p.endswith('/start')for m,p,b in self.api.next_calls))
  def test_forged_next_handle_cannot_cleanup(self):
   with self.assertRaises(r.NextRuntimeError):r.cleanup_next(r.OwnedNextRuntime(),self.api)
   self.assertEqual(self.api.next_calls,[])
