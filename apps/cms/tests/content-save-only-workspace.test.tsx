@@ -96,8 +96,8 @@ it('reads an authorized revision preview without enabling restore',async()=>{
  const fetcher=vi.fn(async(path:string,init?:RequestInit)=>{expect(init?.method??'GET').toBe('GET');return Response.json(path.includes('/revisions?')?history:detail);});vi.stubGlobal('fetch',fetcher);render(workspace());await ready();fireEvent.click(screen.getByRole('button',{name:'수정 이력'}));await screen.findByRole('button',{name:'과거 원문 이력 보기'});fireEvent.click(screen.getByRole('button',{name:'과거 원문 이력 보기'}));await screen.findByText('과거 본문');expect(screen.queryByRole('button',{name:'이 이력으로 복원'})).toBeNull();expect(screen.getByLabelText('제목')).toHaveProperty('value',ordinary.title);expect(fetcher).toHaveBeenCalledTimes(2);
 });
 
-it('keeps manual URL-card editing without offering metadata requests that require the closed write gate',async()=>{
- const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);render(workspace());await ready();fireEvent.click(screen.getByRole('button',{name:'링크 카드'}));expect(screen.getByRole('button',{name:'카드 넣기'})).toBeTruthy();expect(screen.queryByRole('button',{name:'링크 정보 가져오기'})).toBeNull();expect(fetcher).not.toHaveBeenCalled();
+it('keeps manual URL-card editing and offers read-only metadata without thumbnails',async()=>{
+ const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);render(workspace());await ready();fireEvent.click(screen.getByRole('button',{name:'링크 카드'}));expect(screen.getByRole('button',{name:'카드 넣기'})).toBeTruthy();expect(screen.getByRole('button',{name:'링크 정보 가져오기'})).toBeTruthy();expect(screen.queryByRole('button',{name:'썸네일 가져오기'})).toBeNull();expect(fetcher).not.toHaveBeenCalled();
 });
 it.each([true,false])('keeps a save-only conflict rebase bounded when latest scope is present=%s',async present=>{
  const requests:Array<Record<string,unknown>>=[];const latest={...ordinary,title:'서버 최신 제목',version:nextVersion,...(!present?{editingScope:undefined}:{})};
