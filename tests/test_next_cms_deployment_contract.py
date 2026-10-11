@@ -11,6 +11,8 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
         # Portainer and local operators must use the Node/Next image referenced
         # by the Next-only compose, with no root-level WP/PHP image build.
         self.assertFalse((ROOT / 'Dockerfile').exists())
+        self.assertFalse((ROOT / 'docker' / 'nginx' / 'Dockerfile').exists())
+        self.assertFalse((ROOT / 'docker' / 'wpcli' / 'Dockerfile').exists())
 
     def test_cms_does_not_advertise_legacy_wordpress_source_environment(self):
         legacy_env = ROOT / 'apps' / 'cms' / '.env.example'
