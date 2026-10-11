@@ -39,11 +39,11 @@ describe('native popup menu discovery',()=>{
   render(await AdminPage());
   expect(screen.queryByRole('link',{name:'팝업 관리'})).toBeNull();
  });
- it('shows an authorized popup alongside the existing content workspace',async()=>{
-  h.workspace.mockResolvedValueOnce({actor:{label:'운영자'},resources:[{id:'stories.rescue',operations:{view:true}}]});
+ it('shows an authorized popup alongside the native activity management entry',async()=>{
   render(await AdminPage());
   expect(screen.getByRole('link',{name:'팝업 관리'})).toBeTruthy();
-  expect(screen.getByText('콘텐츠 작업 화면')).toBeTruthy();
+  expect(screen.getByRole('link',{name:'활동 소식 관리'}).getAttribute('href')).toBe('/admin/owned-drafts');
+  expect(h.workspace).not.toHaveBeenCalled();
  });
  it('does not probe popup authority for anonymous users',async()=>{
   h.headers.mockResolvedValueOnce(new Headers());
