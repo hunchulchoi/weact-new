@@ -3,6 +3,7 @@ import {Pool,type PoolClient,type PoolConfig,type QueryResultRow} from 'pg';
 import {PostgresDraftRepository,type DraftSqlClient,type DraftSqlPool,type DraftSqlResult} from './postgres-draft-repository';
 import {PostgresOwnedIdentityRepository,PostgresOwnedSessionRepository,type SessionSqlClient} from './postgres-session-repository';
 import {PostgresSessionLifecycleRepository,type SessionLifecycleSqlClient,type SessionLifecycleSqlPool,type SessionLifecycleSqlResult} from './postgres-session-lifecycle-repository';
+import {PostgresOwnedCredentialAccountRepository} from './postgres-credential-repository';
 
 const DATABASE_ENV='WEACT_CMS_DATABASE_URL';
 const DATABASE_NAME='weact';
@@ -91,6 +92,7 @@ export type CmsPostgresRuntime={
  drafts:PostgresDraftRepository;
  sessions:PostgresOwnedSessionRepository;
  identities:PostgresOwnedIdentityRepository;
+ credentials:PostgresOwnedCredentialAccountRepository;
  sessionLifecycle:PostgresSessionLifecycleRepository;
  close():Promise<void>;
 };
@@ -111,6 +113,7 @@ export function createCmsPostgresRuntime(options:{env?:NodeJS.ProcessEnv|Record<
   drafts:new PostgresDraftRepository(draftPool(pool)),
   sessions:new PostgresOwnedSessionRepository(queryClient),
   identities:new PostgresOwnedIdentityRepository(queryClient),
+  credentials:new PostgresOwnedCredentialAccountRepository(queryClient),
   sessionLifecycle:new PostgresSessionLifecycleRepository(lifecyclePool(pool)),
   close:()=>pool.end(),
  };
