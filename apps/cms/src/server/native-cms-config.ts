@@ -16,8 +16,11 @@ export function loadNativeCmsConfig(env: Environment = process.env): { publicOri
     throw new NativeCmsConfigError();
   }
   if (raw === 'https://weact-new.devfor.link') return { publicOrigin: raw };
-  const local = url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname)
-    && ['development', 'test'].includes(env.NODE_ENV ?? '') && ['18081', '18082'].includes(url.port);
+  const loopback = url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
+  const localDev = loopback && ['development', 'test'].includes(env.NODE_ENV ?? '') && ['18081', '18082'].includes(url.port);
+  const localCompose = loopback && url.port === '18080' && env.WEACT_CMS_LOCAL_HTTP_ORIGIN === '1';
+  const invalidLocalFlag = env.WEACT_CMS_LOCAL_HTTP_ORIGIN !== undefined && env.WEACT_CMS_LOCAL_HTTP_ORIGIN !== '1';
+  const local = !invalidLocalFlag && (localDev || localCompose);
   if (!local) throw new NativeCmsConfigError();
   return { publicOrigin: raw };
 }

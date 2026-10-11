@@ -18,3 +18,14 @@ it('allows only the configured local origin in development and test',()=>{
   vi.stubEnv('WEACT_CMS_PUBLIC_ORIGIN','http://foreign.example');
   expect(()=>loadNativeCmsConfig()).toThrow();
 });
+
+it('allows the local Compose origin only with its explicit loopback flag',()=>{
+  vi.stubEnv('NODE_ENV','production');
+  vi.stubEnv('WEACT_CMS_PUBLIC_ORIGIN','http://localhost:18080');
+  vi.stubEnv('WEACT_CMS_LOCAL_HTTP_ORIGIN','1');
+  expect(loadNativeCmsConfig()).toEqual({publicOrigin:'http://localhost:18080'});
+  vi.stubEnv('WEACT_CMS_LOCAL_HTTP_ORIGIN','0');
+  expect(()=>loadNativeCmsConfig()).toThrow();
+  vi.stubEnv('WEACT_CMS_LOCAL_HTTP_ORIGIN',undefined);
+  expect(()=>loadNativeCmsConfig()).toThrow();
+});
