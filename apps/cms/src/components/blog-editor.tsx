@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import { NodeSelection, TextSelection, type Transaction, type SelectionBookmark } from '@tiptap/pm/state';
 import {getMarkRange} from '@tiptap/core';
@@ -235,6 +235,24 @@ export function BlogEditor(props: BlogEditorProps) {
   const canEditInlineLink=()=>!!editor && !editor.isDestroyed && editor.isEditable && editable
     && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable
     && !busyRef.current && !composingRef.current && !editor.view.composing && !editor.view.dom.closest('[inert]');
+  // Controls belong to this authority frame and epoch, not just this Editor instance.
+  const formattingFrame=useMemo(()=>({editor,source:initialDocument,version:initialDocument.version,documentVersion:document.version,epoch:operationEpoch.current}),[editor,initialDocument,initialDocument.version,document.version,operationEpoch.current,props.previewScopeToken]);
+  const currentFormattingFrame=useRef(formattingFrame);currentFormattingFrame.current=formattingFrame;
+  const formattingDisabled=!editor || !editable || composing || busy!==null
+    || !initialDocument.operations.view || !initialDocument.operations.edit || !initialDocument.compatibility.editable
+    || document.id!==initialDocument.id || document.resource!==initialDocument.resource || document.source!==initialDocument.source
+    || lastSource.current.id!==initialDocument.id || lastSource.current.resource!==initialDocument.resource || lastSource.current.source!==initialDocument.source
+    || !Object.is(lastHistoryScope.current,props.previewScopeToken);
+  const formattingAllowed=(control?:HTMLElement,blockCommand=false)=>currentFormattingFrame.current===formattingFrame
+    && operationMounted.current && operationEpoch.current===formattingFrame.epoch
+    && initialDocument.version===formattingFrame.version && document.version===formattingFrame.documentVersion
+    && canEditInlineLink() && !!editor && editor.view.dom.isConnected
+    && !editor.view.dom.closest('[inert],[aria-disabled="true"]')
+    && (!control || (control.isConnected && !control.closest('[inert],[aria-disabled="true"]')))
+    && document.id===initialDocument.id && document.resource===initialDocument.resource && document.source===initialDocument.source
+    && lastSource.current.id===initialDocument.id && lastSource.current.resource===initialDocument.resource && lastSource.current.source===initialDocument.source
+    && Object.is(lastHistoryScope.current,props.previewScopeToken)
+    && (!blockCommand || !activeCmsTable(editor));
   useEffect(()=>{
     const current=tableInsertRef.current;
     if(current && (current.source!==initialDocument || current.version!==document.version || current.epoch!==operationEpoch.current || !editable))discardTableInsert();
@@ -825,16 +843,17 @@ export function BlogEditor(props: BlogEditorProps) {
       <div className="be-toolbar be-toolbar--actions" role="toolbar" aria-label="서식 도구">
         <EditorHistoryControls editor={editor} disabled={composing || busy!==null || lastSource.current.id!==initialDocument.id || lastSource.current.resource!==initialDocument.resource || lastSource.current.source!==initialDocument.source || document.id!==initialDocument.id || document.resource!==initialDocument.resource || document.source!==initialDocument.source || !initialDocument.operations.view || !initialDocument.operations.edit || !initialDocument.compatibility.editable || !Object.is(lastHistoryScope.current,props.previewScopeToken)} canAct={()=>canEditInlineLink() && lastSource.current.id===initialDocument.id && lastSource.current.resource===initialDocument.resource && lastSource.current.source===initialDocument.source && document.id===initialDocument.id && document.resource===initialDocument.resource && document.source===initialDocument.source && Object.is(lastHistoryScope.current,props.previewScopeToken)}/>
 
-        <button type="button" disabled={!editor} aria-pressed={editor?.isActive('bold')} onClick={() => editor?.chain().focus().toggleBold().run()}>굵게</button>
-        <button type="button" disabled={!editor} aria-pressed={editor?.isActive('italic')} onClick={() => editor?.chain().focus().toggleItalic().run()}>기울임</button>
+        <button type="button" disabled={formattingDisabled} aria-pressed={editor?.isActive('bold')} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleBold().run();}}>굵게</button>
+        <button type="button" disabled={formattingDisabled} aria-pressed={editor?.isActive('italic')} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleItalic().run();}}>기울임</button>
         <select
           aria-label="글자 크기"
-          disabled={!editor || !!tableContext}
+          disabled={formattingDisabled || !!tableContext}
           value={editor?.isActive('heading', { level: 2 }) ? 'h2' : editor?.isActive('heading', { level: 3 }) ? 'h3' : 'p'}
           onChange={(e) => {
+            if(!formattingAllowed(e.currentTarget,true))return;
             const v = e.target.value;
             if (v === 'p') editor?.chain().focus().setParagraph().run();
-            else editor?.chain().focus().setHeading({ level: Number(v === 'h2' ? 2 : 3) as 2 | 3 }).run();
+            else if(v==='h2' || v==='h3')editor?.chain().focus().setHeading({ level: v==='h2'?2:3 }).run();
           }}
         >
           <option value="p">본문</option>
@@ -842,12 +861,12 @@ export function BlogEditor(props: BlogEditorProps) {
           <option value="h3">중간 제목</option>
         </select>
         <span className="be-sep" aria-hidden="true" />
-        <button type="button" disabled={!editor || !!tableContext} aria-pressed={editor?.isActive({ textAlign: 'left' })} onClick={() => editor?.chain().focus().setTextAlign('left').run()}>왼쪽</button>
-        <button type="button" disabled={!editor || !!tableContext} aria-pressed={editor?.isActive({ textAlign: 'center' })} onClick={() => editor?.chain().focus().setTextAlign('center').run()}>가운데</button>
-        <button type="button" disabled={!editor || !!tableContext} aria-pressed={editor?.isActive({ textAlign: 'right' })} onClick={() => editor?.chain().focus().setTextAlign('right').run()}>오른쪽</button>
+        <button type="button" disabled={formattingDisabled || !!tableContext} aria-pressed={editor?.isActive({ textAlign: 'left' })} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().setTextAlign('left').run();}}>왼쪽</button>
+        <button type="button" disabled={formattingDisabled || !!tableContext} aria-pressed={editor?.isActive({ textAlign: 'center' })} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().setTextAlign('center').run();}}>가운데</button>
+        <button type="button" disabled={formattingDisabled || !!tableContext} aria-pressed={editor?.isActive({ textAlign: 'right' })} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().setTextAlign('right').run();}}>오른쪽</button>
         <span className="be-sep" aria-hidden="true" />
-        <button type="button" disabled={!editor || !!tableContext} aria-pressed={editor?.isActive('bulletList')} onClick={() => editor?.chain().focus().toggleBulletList().run()}>· 목록</button>
-        <button type="button" disabled={!editor || !!tableContext} aria-pressed={editor?.isActive('orderedList')} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1. 목록</button>
+        <button type="button" disabled={formattingDisabled || !!tableContext} aria-pressed={editor?.isActive('bulletList')} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().toggleBulletList().run();}}>· 목록</button>
+        <button type="button" disabled={formattingDisabled || !!tableContext} aria-pressed={editor?.isActive('orderedList')} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().toggleOrderedList().run();}}>1. 목록</button>
         <span className="be-sep" aria-hidden="true" />
         <button type="button" disabled={!editor || !editable || busy!==null || composing || (!onUpload && !props.onRequestMediaUpload) || !!tableContext} title={onUpload || props.onRequestMediaUpload ? undefined : '사진 연결은 아직 준비되지 않았습니다'} onClick={()=>requestUploadPicker('photo')}>사진</button>
         <button type="button" disabled={!editor || !editable || busy!==null || composing || (!onUpload && !props.onRequestMediaUpload) || !!tableContext} title={onUpload || props.onRequestMediaUpload ? undefined : '갤러리 연결은 아직 준비되지 않았습니다'} onClick={()=>requestUploadPicker('gallery')}>갤러리</button>
