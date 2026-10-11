@@ -140,3 +140,15 @@ create 응답의 nonempty `Warnings`와 알려지지 않은 추가 envelope 필�
 - 관련 Stage 회귀: `artifacts/next-cms-cp382-stage-related.log` — 81 tests.
 
 CP382 개발자의 Stage/API 호출은 0이다. 기존 정지 자원의 정리 및 COPY 재실행은 Root가 별도 증거로 수행한다. 수용시험 완료·native startup 증명은 여전히 false다.
+
+## CP383 — Portainer create 응답 envelope
+
+Root가 실제 201 응답을 안전하게 투영하여 `Id`, `Warnings`, `Portainer` 세 top-level key와 경고 0개를 확인했다. 이 API에서는 선택적인 `Portainer`가 정확히 `{ResourceControl: object|null}`인 경우만 허용한다. 기존 Engine 응답 `{Id,Warnings}`도 그대로 허용한다. 다른 top-level key, 잘못된 Portainer 구조, 알 수 없는 추가 key, nonempty Warnings는 거절한다. HTTP 상태는 여전히 container create 201만 허용한다.
+
+Portainer의 ResourceControl 내용은 전송 크기 한도와 strict JSON decoder를 거친 뒤 무시한다. container ID·라벨·volume·profile·소유권 증거로 사용하거나 재전송하지 않는다. Engine ID가 잘못됐거나 실제 소유 라벨이 변조된 경우 ResourceControl에 그럴듯한 ID/라벨이 있어도 통과하지 않는다. 실패 후 정리는 실제 issued attempt의 inspect proof만 사용한다.
+
+- 관찰된 envelope 재현 RED: `artifacts/next-cms-cp383-create-envelope-red.log` — 43 tests, 1 error.
+- 표적 GREEN: `artifacts/next-cms-cp383-create-envelope-green.log` — 43 tests.
+- 관련 Stage 회귀: `artifacts/next-cms-cp383-stage-related.log` — 84 tests.
+
+CP383 개발자의 실제 Stage/API 실행은 0이며 COPY 및 CMS 저장 수용시험을 완료로 표시하지 않는다.

@@ -509,5 +509,53 @@ class OwnedCopy(unittest.TestCase):
             with self.assertRaises(c.CopyError): c.cleanup_copy(result, api)
             self.assertTrue(all(method == 'GET' for method, _, _ in api.calls[before:]))
 
+    def test_portainer_create_metadata_is_optional_and_not_ownership_proof(self):
+        for control in (None, {}, {'Id': 42, 'AccessLevel': 1}):
+            api = Api(self.manifest); original = api.request
+            def request(method, path, body=None, *, limit, timeout):
+                status, raw = original(method, path, body, limit=limit, timeout=timeout)
+                if method == 'POST' and '/containers/create?' in path:
+                    envelope = json.loads(raw); envelope['Portainer'] = {'ResourceControl': control}
+                    return status, json.dumps(envelope).encode()
+                return status, raw
+            api.request = request
+            with mock.patch.object(self, 'api', api): result = self.prepare()
+            self.assertTrue(result.safe_summary()['copiedCodeVerified'])
+            self.assertNotIn('Portainer', result._body)
+            self.assertTrue(c.cleanup_copy(result, api)['ownedCopyRemoved'])
+
+    def test_portainer_metadata_malformed_or_unknown_envelope_is_rejected_without_start(self):
+        for extra in ({'Unknown': {}}, {'Portainer': None}, {'Portainer': []}, {'Portainer': {}}, {'Portainer': {'ResourceControl': True}}, {'Portainer': {'ResourceControl': 1}}, {'Portainer': {'ResourceControl': []}}, {'Portainer': {'ResourceControl': {}, 'Unknown': None}}):
+            api = Api(self.manifest); original = api.request
+            def request(method, path, body=None, *, limit, timeout):
+                status, raw = original(method, path, body, limit=limit, timeout=timeout)
+                if method == 'POST' and '/containers/create?' in path:
+                    envelope = json.loads(raw); envelope.update(extra)
+                    return status, json.dumps(envelope).encode()
+                return status, raw
+            api.request = request
+            with mock.patch.object(self, 'api', api), self.assertRaises(c.CopyError) as caught: self.prepare()
+            self.assertEqual(caught.exception.cleanup, 'completed')
+            self.assertFalse(any(method == 'POST' and path.endswith('/start') for method, path, _ in api.calls))
+            self.assertIsNone(api.container); self.assertIsNone(api.volume)
+
+    def test_portainer_metadata_does_not_allow_warning_or_replace_engine_id_or_labels(self):
+        for kind in ('warning', 'id', 'labels'):
+            api = Api(self.manifest); original = api.request
+            def request(method, path, body=None, *, limit, timeout):
+                status, raw = original(method, path, body, limit=limit, timeout=timeout)
+                if method == 'POST' and '/containers/create?' in path:
+                    envelope = json.loads(raw); envelope['Portainer'] = {'ResourceControl': {'Id': '9' * 64, 'Labels': body['Labels']}}
+                    if kind == 'warning': envelope['Warnings'] = ['unknown warning']
+                    if kind == 'id': envelope['Id'] = 'invalid'
+                    if kind == 'labels': api.container['Config']['Labels']['weact.fixture.copy-attempt'] = 'foreign'
+                    return status, json.dumps(envelope).encode()
+                return status, raw
+            api.request = request
+            with mock.patch.object(self, 'api', api), self.assertRaises(c.CopyError) as caught: self.prepare()
+            self.assertEqual(caught.exception.cleanup, 'blocked' if kind == 'labels' else 'completed')
+            self.assertFalse(any(method == 'POST' and path.endswith('/start') for method, path, _ in api.calls))
+            if kind == 'labels': self.assertFalse(any(method == 'DELETE' for method, _, _ in api.calls))
+
 
 if __name__ == '__main__': unittest.main()

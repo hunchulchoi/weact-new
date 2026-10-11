@@ -151,6 +151,19 @@ def _exists(request, path):
     return status == 200
 
 
+def _created_container(raw):
+    row = _json(raw)
+    if (type(row) is not dict or set(row) not in ({'Id', 'Warnings'}, {'Id', 'Warnings', 'Portainer'}) or
+        not re.fullmatch('[a-f0-9]{64}', str(row.get('Id', ''))) or row['Warnings'] not in (None, [])): fail('apiFailed')
+    if 'Portainer' in row:
+        metadata = row['Portainer']
+        if (type(metadata) is not dict or set(metadata) != {'ResourceControl'} or
+            (metadata['ResourceControl'] is not None and type(metadata['ResourceControl']) is not dict)): fail('apiFailed')
+    # Portainer metadata is ignored. Engine ID identifies only the candidate;
+    # actual ownership still requires issued labels and the full inspect profile.
+    return row['Id']
+
+
 def _validated_image(row, identifier=None):
     if (type(row) is not dict or not re.fullmatch('sha256:[a-f0-9]{64}', str(row.get('Id', ''))) or
         (identifier is not None and row['Id'] != identifier) or type(row.get('Config')) is not dict): fail('imageUnverified')
@@ -376,9 +389,7 @@ def prepare_copy(run, trustedDockerApi, repository, *, now=None, monotonic=time.
         _volume(request, handle)
         handle._container_attempted = True
         _, raw = request('POST', PREFIX + '/containers/create?name=' + owned['container'], body, statuses=(201,))
-        row = _json(raw)
-        if type(row) is not dict or set(row) != {'Id', 'Warnings'} or not re.fullmatch('[a-f0-9]{64}', str(row.get('Id', ''))) or row['Warnings'] not in (None, []): fail('apiFailed')
-        handle._id = row['Id']; handle._container_created = True
+        handle._id = _created_container(raw); handle._container_created = True
         state = _container(request, handle)['State']
         if state.get('Status') != 'created' or state['Running']: fail('ownershipRejected')
         if candidate:
