@@ -1,6 +1,6 @@
-# Stage Next CMS overlay; always combine with compose.deploy.yaml.
-# Source/origin come from Portainer stack Environment, never from the browser.
-# This package keeps every native and Next write gate disabled.
+# Transitional Stage overlay; combines Next-owned CMS storage with the existing
+# WordPress deployment until the remaining CMS/public readers have moved.
+# Credentials come from Portainer stack Environment, never from the browser.
 services:
   wordpress:
     environment:
@@ -20,11 +20,26 @@ services:
     networks:
       traefik:
         aliases: [weact-new-next-cms]
+      postgres: {}
+      minio: {}
     environment:
+      WEACT_CMS_DATABASE_URL: "${WEACT_CMS_DATABASE_URL:?set verified PostgreSQL URL in stack env}"
+      WEACT_S3_ENDPOINT: http://minio:9000
+      WEACT_S3_ACCESS_KEY: "${WEACT_S3_ACCESS_KEY:?set scoped Stage MinIO access key in stack env}"
+      WEACT_S3_SECRET_KEY: "${WEACT_S3_SECRET_KEY:?set scoped Stage MinIO secret key in stack env}"
+      WEACT_S3_REGION: "${WEACT_S3_REGION:-us-east-1}"
+      WEACT_S3_FORCE_PATH_STYLE: "true"
+      WEACT_S3_BUCKET_STAGING: "${WEACT_S3_BUCKET_STAGING:?set Stage staging bucket in stack env}"
+      WEACT_S3_BUCKET_ORIGINALS: "${WEACT_S3_BUCKET_ORIGINALS:?set Stage originals bucket in stack env}"
+      WEACT_S3_BUCKET_DERIVATIVES: "${WEACT_S3_BUCKET_DERIVATIVES:?set Stage derivatives bucket in stack env}"
+      WEACT_S3_KEY_PREFIX: weact-new/
+      WEACT_DATA_SCOPE: weact-new
       WEACT_API_BASE_URL: "${WEACT_CMS_API_BASE_URL:?set in stack env}"
       WEACT_CMS_PUBLIC_ORIGIN: "${WEACT_CMS_PUBLIC_ORIGIN:?set in stack env}"
       WEACT_CMS_SEARCH_BACKEND: "${WEACT_CMS_SEARCH_BACKEND:-native}"
       WEACT_CMS_ALLOW_STAGE_HTTP: "1"
+      WEACT_ALLOW_STAGE_HTTP: "1"
+      WEACT_ALLOW_STAGE_INTERNAL_S3: "1"
       WEACT_CMS_PROTOTYPE_ENABLED: "1"
       WEACT_CMS_WRITE_ENABLED: "0"
       WEACT_CMS_WRITE_SCOPE: disabled
@@ -48,3 +63,10 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+networks:
+  postgres:
+    external: true
+    name: ${POSTGRES_NETWORK:-postgres_default}
+  minio:
+    external: true
+    name: ${MINIO_NETWORK:-minio_default}

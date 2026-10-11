@@ -1,0 +1,116 @@
+import importlib.util
+import json
+import pathlib
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / 'scripts/migration/prepare_legacy_content_catalog.py'
+SPEC = importlib.util.spec_from_file_location('prepare_legacy_content_catalog', SCRIPT)
+MODULE = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MODULE
+SPEC.loader.exec_module(MODULE)
+
+UUID = 'c1f25310-f478-4e61-9bc7-e3b120f153fd'
+URL = 'https://weactkorea.org/base/board/press_read.php?com_board_basic=read_form&com_board_idx=70&com_board_id=19'
+MEDIA_KEY = 'cms/originals/91/legacy-source.jpg'
+
+
+def inputs():
+    collection = {'records': [{
+        'source_url': URL, 'title': '기사 제목', 'kind': 'story', 'summary': '요약',
+        'body_html': '<p>본문</p>', 'published_at': None, 'media_urls': [],
+    }]}
+    identities = {'version': 1, 'records': [{
+        'public_id': UUID, 'post_id': 812, 'source_url': URL, 'source_title': '기사 제목',
+        'slug': 'article', 'source_status': 'publish', 'rights_status': 'authorized',
+        'modified_at': '2026-10-08T22:21:20.314596+00:00',
+        'media_references': [{
+            'attachment_id': 91, 'uuid': 'b2607a80-41aa-4f00-a6f5-9d9dc864c972',
+            'rights_status': 'self_created', 'original_key': MEDIA_KEY,
+            'variants': {'card_320': 'cms/derivatives/91/card_320.webp'},
+        }],
+    }]}
+    return identities, collection
+
+
+class LegacyContentCatalogPreflightTests(unittest.TestCase):
+ def test_joins_by_board_idx_preserving_uuid_urls_dates_and_media_keys(self):
+    identities, collection = inputs()
+    batch, report = MODULE.prepare(identities, collection)
+    item = batch['records'][0]
+    self.assertEqual(batch['version'],1)
+    self.assertEqual(item, {
+        'publicId': UUID, 'sourcePostId': 812, 'sourceUrl': URL, 'slug': 'article',
+        'kind': 'story', 'category': 'press', 'sourceStatus': 'publish',
+        'publicationStatus': 'published', 'publishedAt': None,
+        'modifiedAt': '2026-10-08T22:21:20.314596+00:00', 'title': '기사 제목',
+        'summary': '요약', 'bodyHtml': '<p>본문</p>',
+        'mediaReferences': identities['records'][0]['media_references'],
+    })
+    self.assertEqual(item['publicId'].encode(),UUID.encode())
+    self.assertEqual(item['mediaReferences'][0]['original_key'].encode(),MEDIA_KEY.encode())
+    self.assertEqual(report,{'type':'validation_report','collection_records': 1, 'identity_records': 1, 'mapped_records': 1, 'categories': {'press': 1}})
+
+
+ def test_refuses_invalid_or_unapproved_identity_fields(self):
+  patches=[
+   {'public_id': 'wp:812'}, {'post_id': 0}, {'source_url': URL + '&extra=1'},
+   {'source_title': '다른 제목'}, {'source_status': 'unknown'}, {'rights_status': 'pending'},
+   {'media_references': [{'rights_status': 'rejected', 'original_key': MEDIA_KEY}]},
+   {'media_references': [{'rights_status': 'authorized', 'original_key': ''}]},
+  ]
+  for patch in patches:
+    identities, collection = inputs()
+    identities['records'][0].update(patch)
+    with self.subTest(patch=patch),self.assertRaises(ValueError): MODULE.prepare(identities, collection)
+
+
+ def test_refuses_duplicate_missing_ambiguous_or_unmapped_records(self):
+    identities, collection = inputs()
+    identities['records'].append(dict(identities['records'][0], public_id='d1f25310-f478-4e61-9bc7-e3b120f153fd'))
+    with self.assertRaises(ValueError): MODULE.prepare(identities, collection)
+    identities, collection = inputs()
+    other_url=URL.replace('idx=70','idx=71')
+    identities['records'].append({**identities['records'][0],'post_id':813,'source_url':other_url,'public_id':UUID})
+    collection['records'].append({**collection['records'][0],'source_url':other_url,'title':'다른 기사'})
+    identities['records'][1]['source_title']='다른 기사'
+    with self.assertRaises(ValueError): MODULE.prepare(identities, collection)
+    identities, collection = inputs()
+    collection['records'].append(dict(collection['records'][0]))
+    with self.assertRaises(ValueError): MODULE.prepare(identities, collection)
+    identities, collection = inputs()
+    identities['records'][0]['source_url'] = URL.replace('idx=70', 'idx=71')
+    with self.assertRaises(ValueError): MODULE.prepare(identities, collection)
+    identities, collection = inputs()
+    identities['records'].append({**identities['records'][0], 'public_id': 'd1f25310-f478-4e61-9bc7-e3b120f153fd', 'post_id': 813, 'source_url': URL.replace('idx=70', 'idx=71'), 'source_title': '다른 글'})
+    with self.assertRaises(ValueError): MODULE.prepare(identities, collection)
+    identities, collection = inputs()
+    collection['records'].append({**collection['records'][0], 'source_url': URL.replace('idx=70', 'idx=71')})
+    with self.assertRaises(ValueError): MODULE.prepare(identities, collection)
+
+
+ def test_cli_writes_report_and_exact_import_batch_as_two_json_lines(self):
+    identities, collection = inputs()
+    with tempfile.TemporaryDirectory() as directory:
+     tmp_path=pathlib.Path(directory)
+     identity_path, collection_path = tmp_path / 'identities.json', tmp_path / 'collection.json'
+     identity_path.write_text(json.dumps(identities), encoding='utf-8')
+     collection_path.write_text(json.dumps(collection), encoding='utf-8')
+     result = subprocess.run([sys.executable, str(SCRIPT), '--identities', str(identity_path), '--collection', str(collection_path)], capture_output=True, text=True)
+     self.assertEqual(result.returncode,0,result.stderr)
+     lines = result.stdout.splitlines()
+     self.assertEqual(len(lines),2)
+     report, batch = map(json.loads, lines)
+     self.assertEqual(report['type'],'validation_report')
+     self.assertEqual(report['mapped_records'],1)
+     self.assertEqual(set(batch),{'version','records'})
+     self.assertEqual(batch['version'],1)
+     self.assertEqual(batch['records'][0]['publicId'],UUID)
+
+
+if __name__=='__main__':
+ unittest.main()

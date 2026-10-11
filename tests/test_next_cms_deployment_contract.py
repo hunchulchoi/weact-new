@@ -17,7 +17,11 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
                    SEARCH_ENDPOINT='http://opensearch:9200', S3_ENDPOINT='http://minio:9000',
                    S3_BUCKET='synthetic', S3_ACCESS_KEY='synthetic', S3_SECRET_KEY='synthetic',
                    WEACT_CMS_API_BASE_URL='http://weact-new-nginx-1',
-                   WEACT_CMS_PUBLIC_ORIGIN='https://weact-new.devfor.link')
+                   WEACT_CMS_PUBLIC_ORIGIN='https://weact-new.devfor.link',
+                   WEACT_CMS_DATABASE_URL='postgresql://weact:synthetic@postgres:5432/weact?sslmode=verify-full',
+                   WEACT_S3_ACCESS_KEY='synthetic-access', WEACT_S3_SECRET_KEY='synthetic-secret',
+                   WEACT_S3_BUCKET_STAGING='weact-staging', WEACT_S3_BUCKET_ORIGINALS='weact-originals',
+                   WEACT_S3_BUCKET_DERIVATIVES='weact-derivatives')
         for key, value in (changes or {}).items():
             if value is None:
                 env.pop(key, None)
@@ -35,10 +39,10 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
     def test_adds_only_next_service_without_new_infrastructure_or_source_binds(self):
         config = self.config()
         self.assertEqual(set(config['services']), {'wordpress', 'nginx', 'wpcli', 'next-cms'})
-        self.assertEqual(set(config['networks']), {'traefik', 'mariadb', 'minio', 'opensearch'})
+        self.assertEqual(set(config['networks']), {'traefik', 'mariadb', 'minio', 'opensearch', 'postgres'})
         self.assertTrue(all(network['external'] for network in config['networks'].values()))
         next_service = config['services']['next-cms']
-        self.assertEqual(set(next_service['networks']), {'traefik'})
+        self.assertEqual(set(next_service['networks']), {'traefik', 'postgres', 'minio'})
         self.assertEqual(next_service['networks']['traefik']['aliases'], ['weact-new-next-cms'])
         self.assertFalse(next_service.get('volumes'))
         self.assertFalse(next_service.get('ports'))
@@ -63,15 +67,28 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
         self.assertEqual(env['WEACT_CMS_PROTOTYPE_ENABLED'], '1')
         self.assertEqual(env['WEACT_API_BASE_URL'], 'http://weact-new-nginx-1')
         self.assertEqual(env['WEACT_CMS_PUBLIC_ORIGIN'], 'https://weact-new.devfor.link')
-        self.assertFalse(any(key.startswith(('WORDPRESS_', 'WEACT_S3_', 'NEXT_PUBLIC_')) for key in env))
+        self.assertEqual(env['WEACT_CMS_DATABASE_URL'], 'postgresql://weact:synthetic@postgres:5432/weact?sslmode=verify-full')
+        self.assertEqual(env['WEACT_S3_ENDPOINT'], 'http://minio:9000')
+        self.assertEqual(env['WEACT_S3_FORCE_PATH_STYLE'], 'true')
+        self.assertEqual(env['WEACT_S3_KEY_PREFIX'], 'weact-new/')
+        self.assertEqual(env['WEACT_DATA_SCOPE'], 'weact-new')
+        self.assertEqual(env['WEACT_ALLOW_STAGE_INTERNAL_S3'], '1')
+        self.assertEqual(env['WEACT_S3_BUCKET_STAGING'], 'weact-staging')
+        self.assertEqual(env['WEACT_S3_BUCKET_ORIGINALS'], 'weact-originals')
+        self.assertEqual(env['WEACT_S3_BUCKET_DERIVATIVES'], 'weact-derivatives')
+        self.assertIn('WEACT_S3_ACCESS_KEY', env)
+        self.assertIn('WEACT_S3_SECRET_KEY', env)
+        self.assertFalse(any(key.startswith('NEXT_PUBLIC_') for key in env))
 
     def test_native_read_bridge_can_be_disabled_without_enabling_writes(self):
         env = self.config({'WEACT_NEXT_CMS_BRIDGE_ENABLED': '0'})['services']['wordpress']['environment']
         self.assertEqual(env['WEACT_NEXT_CMS_BRIDGE_ENABLED'], '0')
         self.assertEqual(env['WEACT_NEXT_CMS_WRITE_SCOPE'], 'disabled')
 
-    def test_source_and_public_origins_are_required_stack_variables(self):
-        for key in ('WEACT_CMS_API_BASE_URL', 'WEACT_CMS_PUBLIC_ORIGIN'):
+    def test_runtime_storage_and_public_origin_are_required_stack_variables(self):
+        for key in ('WEACT_CMS_API_BASE_URL', 'WEACT_CMS_PUBLIC_ORIGIN', 'WEACT_CMS_DATABASE_URL',
+                    'WEACT_S3_ACCESS_KEY', 'WEACT_S3_SECRET_KEY', 'WEACT_S3_BUCKET_STAGING',
+                    'WEACT_S3_BUCKET_ORIGINALS', 'WEACT_S3_BUCKET_DERIVATIVES'):
             with self.subTest(key=key):
                 result = self.config({key: None}, check=False)
                 self.assertNotEqual(result.returncode, 0)
@@ -124,11 +141,14 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
 
     def test_router_uses_existing_host_entrypoint_resolver_and_network_overrides(self):
         config = self.config({'TRAEFIK_HOST': 'weact-new.devfor.link', 'TRAEFIK_ENTRYPOINTS': 'websecure',
-                              'TRAEFIK_CERTRESOLVER': 'synthetic-resolver', 'TRAEFIK_NETWORK': 'synthetic-network'})
+                              'TRAEFIK_CERTRESOLVER': 'synthetic-resolver', 'TRAEFIK_NETWORK': 'synthetic-network',
+                              'POSTGRES_NETWORK': 'stage-postgres', 'MINIO_NETWORK': 'stage-minio'})
         labels = config['services']['next-cms']['labels']
         self.assertEqual(labels['traefik.http.routers.weact-new-next-cms.entrypoints'], 'websecure')
         self.assertEqual(labels['traefik.http.routers.weact-new-next-cms.tls.certresolver'], 'synthetic-resolver')
         self.assertEqual(labels['traefik.docker.network'], 'synthetic-network')
+        self.assertEqual(config['networks']['postgres']['name'], 'stage-postgres')
+        self.assertEqual(config['networks']['minio']['name'], 'stage-minio')
 
     def test_health_is_internal_liveness_without_authentication_database_or_public_route(self):
         service = self.config()['services']['next-cms']
