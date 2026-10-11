@@ -55,6 +55,9 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const scope=useRef({actorLabel,resources,initialResourceId,initialPage,initialDocument,initialFilters,initialPageNumber});
   const selectionScopeLive=useRef(scope.current);selectionScopeLive.current={actorLabel,resources,initialResourceId,initialPage,initialDocument,initialFilters,initialPageNumber};
 
+  const [returnFocus,setReturnFocus]=useState<{id:string;token:object;origin:Element|null;scope:typeof scope.current;resource:string;filters:string;page:number}|null>(null);
+  const sameInitialScope=(owner:typeof scope.current)=>{const now=selectionScopeLive.current;return owner.actorLabel===now.actorLabel&&owner.resources===now.resources&&owner.initialResourceId===now.initialResourceId&&owner.initialPage===now.initialPage&&owner.initialDocument===now.initialDocument&&owner.initialFilters===now.initialFilters&&owner.initialPageNumber===now.initialPageNumber;};
+  const gridReturnFocus=returnFocus&&sameInitialScope(returnFocus.scope)&&returnFocus.resource===resourceId&&returnFocus.filters===JSON.stringify(filtersRef.current)&&returnFocus.page===navigation.current.page?returnFocus:null;
   const [creating,setCreating]=useState<string|null>(null);
   const [filters,setFilters]=useState<CmsFilters>({...initialFilters});
   const [page,setPage]=useState(initialPageNumber);const [retry,setRetry]=useState(0);
@@ -110,6 +113,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     const old=scope.current;
     const changed=old.actorLabel!==actorLabel||old.resources!==resources||old.initialResourceId!==initialResourceId||old.initialPage!==initialPage||old.initialDocument!==initialDocument||old.initialFilters!==initialFilters||old.initialPageNumber!==initialPageNumber;
     if(changed){
+      setReturnFocus(null);
       setGridColumns({resource:seed.resource,visibility:{...DEFAULT_GRID_COLUMNS}});
       clearBulk();
       const authorityChanged=old.actorLabel!==actorLabel||old.resources!==resources;
@@ -155,7 +159,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const leave=()=>{
     if(comparing.current || bulkProcessing.current || loggingOut.current || creatingDraft.current || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current || historyRestoring.current)return false;
     if(dirty && !window.confirm('저장하지 않은 변경이 있습니다. 다른 화면으로 이동할까요?'))return false;
-    conflictController.current?.abort();setConflictBaseline(null);setConflictMediaNotice(null);setMediaReceipts([]);abortMetadata();documentRef.current=null;
+    setReturnFocus(null);conflictController.current?.abort();setConflictBaseline(null);setConflictMediaNotice(null);setMediaReceipts([]);abortMetadata();documentRef.current=null;
     clearBulk();
     setRestoreNotice(null);setTrashNotice(null);setVisibilityNotice(null);saving.current=false;restoring.current=false;trashing.current=false;changingVisibility.current=false;uploading.current=false;composition.current=false;setSaveBusy(false);setRestoreBusy(false);setTrashBusy(false);setVisibilityBusy(false);setUploadBusy(false);setComposing(false);setCreating(null);setPhotoToInsert(null);setFeaturedToSelect(null);setGalleryToInsert(null);setInsertedTokens([]);generation.current++;active.current?.abort();pending.current=null;setDirty(false);setHistory(null);setHistoryBusy(false);setHistoryError(null);return true;
   };
@@ -169,6 +173,11 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const navigateList=(next:CmsGridNavigation,mode:'push'|'replace'='push')=>{
     if(!leave())return false;writeNavigation({...next,id:null},mode);pendingQuery.current=null;
     setDocument(null);setResult(null);setResourceId(next.resource);setFilters({...next.filters});filtersRef.current={...next.filters};setPage(next.page);setRetry(value=>value+1);return true;
+  };
+  const returnToList=()=>{
+    const current=documentRef.current,nav=navigation.current,origin=window.document.activeElement,ownerScope=scope.current;
+    if(!current||current.resource!==nav.resource)return;
+    if(navigateList({...nav,id:null})&&scope.current===ownerScope&&sameInitialScope(ownerScope))setReturnFocus({id:current.id,token:{},origin,scope:ownerScope,resource:current.resource,filters:JSON.stringify(nav.filters),page:nav.page});
   };
   const changeFilters=(next:CmsFilters)=>{
     const qOnly=next.status===filtersRef.current.status&&next.sort===filtersRef.current.sort;
@@ -187,11 +196,13 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     if(historyRestoring.current){const expected=historyRestoring.current;historyRestoring.current=null;if(meta?.version===1&&meta.position===expected.position&&uri===expected.uri)return;replaceCurrent();return;}
     let next:CmsGridNavigation;
     try{if(window.location.pathname!=='/admin'||window.location.hash||meta?.version!==1||!Number.isSafeInteger(meta.position)||meta.position<0||knownPositions.current.get(meta.position)!==uri)throw new Error();next=parseCmsGridSearch(window.location.search,allowedIds);}catch{replaceCurrent();return;}
+    const returning=documentRef.current,prior=navigation.current,origin=window.document.activeElement,ownerScope=scope.current;
     if(!leave()){
       const delta=position.current-meta.position;
       if(delta!==0){historyRestoring.current={position:position.current,uri:cmsGridUrl(navigation.current)};window.history.go(delta);}else replaceCurrent();return;
     }
     if(next.resource!==navigation.current.resource)setGridColumns({resource:next.resource,visibility:{...DEFAULT_GRID_COLUMNS}});
+    if(returning&&scope.current===ownerScope&&sameInitialScope(ownerScope)&&!next.id&&next.resource===returning.resource&&next.resource===prior.resource&&next.page===prior.page&&JSON.stringify(next.filters)===JSON.stringify(prior.filters))setReturnFocus({id:returning.id,token:{},origin,scope:scope.current,resource:returning.resource,filters:JSON.stringify(next.filters),page:next.page});
     position.current=meta.position;navigation.current=next;pendingQuery.current=null;
     setResourceId(next.resource);setFilters({...next.filters});filtersRef.current={...next.filters};setPage(next.page);setResult(null);setDocument(null);setError(null);setRetry(value=>value+1);
   };
@@ -410,7 +421,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
       onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}
       onSelect={id=>{if(allowedIds.includes(id))navigateList({resource:id,id:null,filters:{...DEFAULT_CMS_FILTERS},page:1});}}>
       {!resource?<p>열람할 수 있는 업무 메뉴가 없습니다.</p>:creating===resource.id && category?<WorkspacePanel resource={resource}><DraftCreateForm key={resource.id} resource={resource.id as EditorCreateInput['resource']} category={category} onCreate={create} onDirtyChange={setDirty} onCancel={()=>{if(leave())setCreating(null);}}/></WorkspacePanel>:document?<div ref={selectionHost} className="prototype-editor">
-        <button type="button" className="button" onClick={()=>navigateList({...navigation.current,id:null})}>목록으로</button>
+        <button type="button" className="button" onClick={returnToList}>목록으로</button>
         <TrashActions key={'trash:'+document.resource+':'+document.id+':'+document.version} document={document} blocked={conflictReadBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onAction={trashAction}/>
         {trashNotice && <p role="status">{trashNotice}</p>}
         {document.status!=='trash' && <>
@@ -426,6 +437,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
         <div data-revision-editor-lock inert={restoreBusy || trashBusy || visibilityBusy} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}><BlogEditor currentMediaReceipts={currentMediaReceipts} onRequestMediaUpload={metadataEnabled?requestMediaUpload:undefined} key={'editor:'+document.resource+':'+document.id+':'+editorEpoch} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} onConflictLatest={conflictLatest} onConflictRebase={conflictRebase} onConflictBusyChange={busy=>{comparing.current=busy;setConflictReadBusy(busy);}} onContentPreview={previewEnabled?contentPreview:undefined} onPreviewAuthorityDenied={previewDenied} previewScopeToken={previewScopeToken} onLinkMetadata={metadataEnabled?linkMetadata:undefined} onLinkThumbnail={metadataEnabled?linkThumbnail:undefined} allowPublish={document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy?save:undefined}/></div>
         </>}
       </div>:<WorkspacePanel resource={resource}>{bulkState&&<BulkPublicationStatus intent={bulkState.intent} snapshot={bulkState.snapshot} busy={bulkBusy} onRetry={id=>void retryBulk(id)} onDismiss={dismissBulk}/>}<ContentGrid resource={resource} result={result} loading={loading} error={error}
+        returnFocus={gridReturnFocus}
         columnVisibility={gridColumns.resource===resource.id?gridColumns.visibility:DEFAULT_GRID_COLUMNS} onColumnVisibilityChange={visibility=>setGridColumns({resource:resource.id,visibility})}
         filters={filters} onFiltersChange={changeFilters} onPageChange={n=>{if(Number.isSafeInteger(n)&&n>=1&&n<=100000)navigateList({...navigation.current,id:null,page:n});}} onRetry={()=>{if(leave())setRetry(n=>n+1);}} onEdit={open} onCreate={category?startCreate:undefined} onBulkPublication={resource.type==='stories' && resource.bulkPublication!==false?(intent,targets)=>void startBulk(intent,targets):undefined} bulkBusy={bulkBusy||bulkState!==null}/></WorkspacePanel>}
     </WorkspaceShell></>;

@@ -9,7 +9,7 @@ import {
   useReactTable,
   type ColumnDef,
 } from '@tanstack/react-table';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useId, useMemo, useRef, useState } from 'react';
 import type {
   CmsFilters,
   CmsStatus,
@@ -92,6 +92,7 @@ export function ContentGrid({
   bulkBusy = false,
   columnVisibility: controlledVisibility,
   onColumnVisibilityChange,
+  returnFocus,
 }: ContentGridProps) {
   const [localVisibility, setLocalVisibility] = useState<CmsGridColumnVisibility>(DEFAULT_COLUMNS);
   const requestedVisibility=controlledVisibility??localVisibility;
@@ -101,6 +102,7 @@ export function ContentGrid({
   const selectionScopeId = useId();
   const columnsToggle = useRef<HTMLButtonElement>(null);
   const queryInput = useRef<HTMLInputElement>(null);
+  const gridRoot=useRef<HTMLDivElement>(null),rowActions=useRef(new Map<string,HTMLButtonElement>()),consumedFocus=useRef(new WeakSet<object>());
   const queryComposing = useRef(false);
   const [filterComposing, setFilterComposing] = useState(false);
   useEffect(() => {
@@ -186,6 +188,16 @@ export function ContentGrid({
     setSelection({key:selectionKey,ids:[]});
     onBulkPublication(value.intent,value.targets.map(row => ({...row})));
   }
+  // An explicit return owns one focus attempt after the fresh current page is ready.
+  useLayoutEffect(()=>{
+    if(!returnFocus||consumedFocus.current.has(returnFocus.token)||loading||error||!result)return;
+    consumedFocus.current.add(returnFocus.token);
+    const active=document.activeElement;
+    if(locked||queryComposing.current||!resource.operations.view||active&&active!==document.body&&active!==returnFocus.origin)return;
+    const row=result.items.find(item=>item.id===returnFocus.id&&item.resource===resource.id&&item.operations.view);
+    const target=row?rowActions.current.get(row.id)??queryInput.current:queryInput.current;
+    if(target?.isConnected&&gridRoot.current?.contains(target)&&!target.disabled&&!target.closest('[inert],[aria-disabled="true"]'))target.focus();
+  },[returnFocus,result,loading,error,locked,filterComposing,resource]);
   const canCreate = Boolean(onCreate) && resource.operations.create;
   const columns = useMemo<ColumnDef<ContentSummary>[]>(() => {
     const cols: ColumnDef<ContentSummary>[] = [
@@ -240,6 +252,7 @@ export function ContentGrid({
           <button
             type="button"
             className="weact-workspace__btn"
+            ref={node=>{if(node)rowActions.current.set(row.original.id,node);else rowActions.current.delete(row.original.id);}}
             disabled={locked}
             onClick={() => onEdit(row.original.id)}
           >
@@ -270,7 +283,7 @@ export function ContentGrid({
   const hasNext = Boolean(result?.hasMore);
 
   return (
-    <div className="weact-grid">
+    <div className="weact-grid" ref={gridRoot}>
       <div inert={Boolean(activeConfirmation)}>
       <div className="weact-grid__toolbar"
         onCompositionStartCapture={event => {if(!event.currentTarget.closest('[inert],[aria-disabled="true"]')){queryComposing.current=true;setFilterComposing(true);}}}

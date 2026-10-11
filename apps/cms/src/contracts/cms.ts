@@ -77,6 +77,7 @@ export type ContentGridProps = {
   bulkBusy?:boolean;
   columnVisibility?:CmsGridColumnVisibility;
   onColumnVisibilityChange?:(visibility:CmsGridColumnVisibility)=>void;
+  returnFocus?:{id:string;token:object;origin:Element|null}|null;
 };
 export type WorkspaceShellProps = {
   resources: CmsResource[]; selectedResourceId: string | null;
