@@ -3,7 +3,7 @@ export const BOARD_LAYOUT_RESOURCES=['stories.rescue','stories.animal_updates','
 export type BoardLayoutResource=typeof BOARD_LAYOUT_RESOURCES[number];
 export type BoardLayout='gallery'|'board'|'feed';
 export const BOARD_LAYOUT_NAMES:Record<BoardLayout,string>={gallery:'갤러리형',board:'게시판형',feed:'피드형'};
-export type BoardLayoutsPage={actor:{id:number;label:string};version:string;writesEnabled:boolean;tabs:{resource:BoardLayoutResource;label:string;layout:BoardLayout;canEdit:boolean}[]};
+export type BoardLayoutsPage={actor:{id:string;label:string};version:string;writesEnabled:boolean;tabs:{resource:BoardLayoutResource;label:string;layout:BoardLayout;canEdit:boolean}[]};
 export type BoardLayoutSaveInput={resource:BoardLayoutResource;layout:BoardLayout;version:string;mutationId:string};
 export const BOARD_LAYOUTS_MAX_BYTES=32768;
 function invalid():never{throw new Error('Invalid board layouts');}
@@ -19,7 +19,7 @@ function layout(v:unknown):BoardLayout{if(v!=='gallery'&&v!=='board'&&v!=='feed'
 export function boardLayoutsValue(value:unknown):BoardLayoutsPage{
  try{
   const row=object(value,['actor','version','writesEnabled','tabs']),actor=object(row.actor,['id','label']);
-  if(typeof actor.id!=='number'||!Number.isSafeInteger(actor.id)||actor.id<1||typeof row.writesEnabled!=='boolean'||!Array.isArray(row.tabs)||row.tabs.length!==5||Reflect.ownKeys(row.tabs).length!==6)invalid();
+  if(typeof actor.id!=='string'||!actor.id||!actor.id.isWellFormed()||Array.from(actor.id).length>128||new TextEncoder().encode(actor.id).length>512||/[\u0000-\u001f\u007f]/.test(actor.id)||typeof row.writesEnabled!=='boolean'||!Array.isArray(row.tabs)||row.tabs.length!==5||Reflect.ownKeys(row.tabs).length!==6)invalid();
   const tabs=row.tabs.map((value,i)=>{const tab=object(value,['resource','label','layout','canEdit']);if(tab.resource!==BOARD_LAYOUT_RESOURCES[i]||typeof tab.canEdit!=='boolean')invalid();return {resource:BOARD_LAYOUT_RESOURCES[i],label:label(tab.label,true),layout:layout(tab.layout),canEdit:tab.canEdit};});
   return {actor:{id:actor.id,label:label(actor.label)},version:version(row.version),writesEnabled:row.writesEnabled,tabs};
  }catch{invalid();}

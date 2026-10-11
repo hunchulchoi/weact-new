@@ -28,7 +28,6 @@ const categories:Record<string,{board:string;category:LegacyContentCategory}>={
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const statusMap:Record<string,LegacyContentStatus>={publish:'published',published:'published',draft:'draft',private:'private',pending:'pending',future:'future',trash:'archived',archived:'archived',hidden:'hidden'};
 const datePattern=/^(?!0000)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-](?:0\d|1\d|2[0-3]):[0-5]\d)$/;
-const layouts={rescue:'gallery',animal_updates:'feed',press:'feed',notice:'board',report:'board'} as const;
 function invalid():never{throw unavailable();}
 function object(value:unknown):value is Record<string,unknown>{return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;}
 function text(value:unknown,max:number,allowEmpty=false):string{if(typeof value!=='string'||!value.isWellFormed()||new TextEncoder().encode(value).length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)||(!allowEmpty&&value.trim()===''))return invalid();return value;}
@@ -165,15 +164,18 @@ export class PostgresLegacyContentCatalog{
   let query:PublicStoriesQuery;
   try{query=publicStoriesQuery(input);}catch{throw new PublicContentSourceError('INVALID_REQUEST',400);}
   const offset=(query.page-1)*24;
-  let rows:Record<string,unknown>[];
+  let rows:Record<string,unknown>[],configuredLayout:unknown;
   try{
+   const setting=await this.pool.query(`SELECT layout FROM weact_cms.cms_owned_board_layouts WHERE resource=$1`,['stories.'+query.category]);
+   if(setting.rowCount!==1||setting.rows.length!==1||!['gallery','board','feed'].includes(setting.rows[0]!.layout as string))throw unavailable();
+   configuredLayout=setting.rows[0]!.layout;
    const result=await this.pool.query(`SELECT content_id::text AS content_id,source_post_id,source_url,slug,kind,category,source_status,publication_status,published_at_source,modified_at_source,projection_sha256,
     (published_at IS NOT DISTINCT FROM published_at_source::timestamptz AND modified_at IS NOT DISTINCT FROM modified_at_source::timestamptz) AS source_dates_consistent,
     title,summary,body_html,media_references FROM weact_cms.cms_legacy_content_catalog
     WHERE category=$1 AND publication_status='published' AND (published_at IS NULL OR published_at<=statement_timestamp())
     ORDER BY published_at DESC NULLS LAST, modified_at DESC, content_id ASC LIMIT 25 OFFSET $2`,[query.category,offset]);
    rows=result.rows;
-  }catch{throw unavailable();}
+  }catch(error){if(error instanceof PublicContentSourceError)throw error;throw unavailable();}
   if(rows.length>25)return invalid();
   const selected=rows.slice(0,24).map(row=>{
    const value=dbRecord(row);
@@ -181,6 +183,6 @@ export class PostgresLegacyContentCatalog{
    const item={publicId:value.publicId,version:row.projection_sha256,kind:value.kind,category:value.category,title:value.title,summary:teaser(value.summary),publishedAt:publicDate(value.publishedAt),modifiedAt:publicDate(value.modifiedAt),publication:'published'};
    return item;
   });
-  try{return publicStoriesValue({category:query.category,layout:layouts[query.category],page:query.page,perPage:24,hasMore:rows.length>24,items:selected},query);}catch{throw unavailable();}
+  try{return publicStoriesValue({category:query.category,layout:configuredLayout,page:query.page,perPage:24,hasMore:rows.length>24,items:selected},query);}catch{throw unavailable();}
  }
 }

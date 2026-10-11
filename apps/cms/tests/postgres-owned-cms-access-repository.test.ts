@@ -25,6 +25,10 @@ describe('PostgresOwnedCmsAccessRepository',()=>{
   const animalAccount={...account,cms_policy:{version:1,resources:{animals:{view:true,edit:true}}}};
   await expect(source([animalAccount]).repository.resolve('weact:staff-17','animals')).resolves.toEqual({actorId:'weact:staff-17',resource:'animals',view:true,fullRead:false,create:false,edit:true,delete:false,publish:false});
  });
+ it('resolves board-layout management only from its explicit native ACL resource',async()=>{
+  const boardAccount={...account,cms_policy:{version:1,resources:{board_layouts:{view:true,edit:true}}}};
+  await expect(source([boardAccount]).repository.resolve('weact:staff-17','board_layouts')).resolves.toEqual({actorId:'weact:staff-17',resource:'board_layouts',view:true,fullRead:false,create:false,edit:true,delete:false,publish:false});
+ });
  it('denies absent, disabled, identity-stale, or unconfigured accounts without inferring from roles',async()=>{
   await expect(source([{...account,disabled:true}]).repository.resolve('weact:staff-17','stories.rescue')).rejects.toThrow();
   await expect(source([]).repository.resolve('weact:staff-17','stories.rescue')).resolves.toBeNull();
