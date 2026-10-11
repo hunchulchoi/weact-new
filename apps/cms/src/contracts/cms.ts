@@ -18,6 +18,7 @@ export type Operations = { view: boolean; create: boolean; edit: boolean; delete
 export type CmsResource = {
   id: string; label: string; group: string; type: 'page' | 'stories' | 'animals' | 'donations';
   placement: string; publicUrl: string | null; operations: Operations;
+  bulkPublication?: boolean;
 };
 export type CmsFilters = {
   q: string; status: 'all' | CmsStatus;

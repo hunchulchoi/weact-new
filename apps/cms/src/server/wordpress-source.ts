@@ -2,6 +2,7 @@ import 'server-only';
 import {cmsSourceJson} from './cms-source-json';
 import {featuredPhotoValue} from './featured-media-value';
 import { loadConfig } from './config';
+import {draftPilotValue,type DraftPilotProof} from './draft-pilot-session';
 import { selectSourceCookie } from './source-session';
 import { actorValue, record, resourceId, workspaceValue, pageValue, summaryValue, lifecycleValue, trashValue, visibilityValue, STATUSES, SORTS } from './source-contract';
 import { prepareForEditor } from './content-compatibility';
@@ -28,9 +29,11 @@ const MAX_RESPONSE_BYTES = 6 * 2 * 1024 * 1024 + 1024 * 1024;
 export class WordPressSource {
   private readonly origin: string;
   private readonly writesEnabled: boolean;
+  private readonly draftPilotRun?: string;
+  private readonly pilotSessions = new WeakMap<ValidatedSourceSession,DraftPilotProof>();
   constructor(origin: string, private readonly fetcher: Fetcher = fetch) {
     const config = loadConfig({ ...process.env, WEACT_API_BASE_URL: origin });
-    this.origin = config.sourceOrigin;this.writesEnabled=config.writesEnabled;
+    this.origin = config.sourceOrigin;this.writesEnabled=config.writesEnabled;this.draftPilotRun=config.draftPilotRun;
   }
   private async request(path: string, session?: ValidatedSourceSession, bootstrapCookie?: string, input?: unknown, bootstrapAction: 'weact_cms_session' | 'weact_cms_logout_session' = 'weact_cms_session'): Promise<unknown> {
     const headers: Record<string, string> = { Accept: 'application/json' };
@@ -104,7 +107,10 @@ export class WordPressSource {
       const actor = actorValue(data.actor);
       if (typeof data.restNonce !== 'string' || !/^[A-Za-z0-9]{10}$/.test(data.restNonce) || !Number.isSafeInteger(data.expiresAt)
         || (data.expiresAt as number) <= Date.now() || (data.expiresAt as number) > Date.now() + 365 * 86400000) throw new Error();
-      return Object.freeze({ actorId: actor.id, cookie, restNonce: data.restNonce, expiresAt: data.expiresAt as number });
+      const proof=draftPilotValue(data.draftPilot,actor.id,data.expiresAt as number,this.draftPilotRun);
+      const session=Object.freeze({ actorId: actor.id, cookie, restNonce: data.restNonce, expiresAt: data.expiresAt as number });
+      if(proof && action==='weact_cms_session' && this.draftPilotRun)this.pilotSessions.set(session,proof);
+      return session;
     } catch { throw new CmsSourceError('SOURCE_UNAVAILABLE', 503); }
   }
   /** End only the signed native session, even after content rights were revoked. */
@@ -121,12 +127,23 @@ export class WordPressSource {
     if (!session || !Number.isSafeInteger(session.actorId) || session.actorId < 1 || session.expiresAt <= Date.now()
       || selectSourceCookie(session.cookie) !== session.cookie || !/^[A-Za-z0-9]{10}$/.test(session.restNonce)) throw new CmsSourceError('AUTH_REQUIRED', 401);
   }
+  /** Requires this adapter's freshly authenticated, unexpired native attestation. */
+  allowsDraftPilot(session:ValidatedSourceSession|null|undefined,resource='stories.rescue'):boolean {
+    if(!session || !this.draftPilotRun || resource!=='stories.rescue' || session.expiresAt<=Date.now())return false;
+    const proof=this.pilotSessions.get(session);
+    return !!proof && proof.actorId===session.actorId && proof.run===this.draftPilotRun && proof.expiresAt>Date.now();
+  }
   async workspace(session: ValidatedSourceSession | null) {
     this.requireSession(session);
     const data = await this.request('weact/v1/next-cms/workspace', session);
     try {
-      const workspace = workspaceValue(data, this.writesEnabled);
+      const pilot=this.allowsDraftPilot(session);
+      const workspace = workspaceValue(data, this.writesEnabled || pilot);
       if (workspace.actor.id !== session.actorId) throw new Error();
+      if(pilot){
+        if(workspace.resources.some(r=>r.id!=='stories.rescue'))throw new Error();
+        workspace.resources=workspace.resources.map(r=>({...r,bulkPublication:false,operations:{...r.operations,delete:false}}));
+      }
       return workspace;
     } catch { throw new CmsSourceError('SOURCE_UNAVAILABLE', 503); }
   }
@@ -144,7 +161,12 @@ export class WordPressSource {
     } catch { throw new CmsSourceError('INVALID_REQUEST', 400); }
     const params = new URLSearchParams({ ...query, page: String(query.page), perPage: String(query.perPage) });
     const data = await this.request('weact/v1/next-cms/items?' + params, session);
-    try { return pageValue(data, query.resource, query.page, query.perPage, this.writesEnabled); }
+    try {
+      const pilot=this.allowsDraftPilot(session,query.resource);
+      const page=pageValue(data, query.resource, query.page, query.perPage, this.writesEnabled || pilot);
+      if(pilot)page.items=page.items.map(item=>({...item,operations:{...item.operations,edit:item.status==='draft' && item.operations.edit,delete:false}}));
+      return page;
+    }
     catch { throw new CmsSourceError('SOURCE_UNAVAILABLE', 503); }
   }
   async detail(session: ValidatedSourceSession | null, resource: string, id: string): Promise<EditorDocument> {
@@ -153,11 +175,12 @@ export class WordPressSource {
     try { if (!/^wp:[1-9][0-9]{0,14}$/.test(id) || !Number.isSafeInteger(Number(id.slice(3)))) throw new Error(); }
     catch { throw new CmsSourceError('INVALID_REQUEST', 400); }
     const data = await this.request('weact/v1/next-cms/detail?' + new URLSearchParams({ resource, id: id.slice(3) }), session);
-    return this.document(data, resource, id);
+    return this.document(data, resource, id,this.allowsDraftPilot(session,resource));
   }
-  private document(data: unknown, resource: string, id: string): EditorDocument {
+  private document(data: unknown, resource: string, id: string,pilot=false): EditorDocument {
     try {
-      const summary = summaryValue(data, resource, this.writesEnabled); if (summary.id !== id) throw new Error();
+      const summary = summaryValue(data, resource, this.writesEnabled || pilot); if (summary.id !== id) throw new Error();
+      if(pilot)summary.operations={...summary.operations,edit:summary.status==='draft' && summary.operations.edit,delete:false};
       const raw = record(data).html; if (typeof raw !== 'string') throw new Error();
       const trash=trashValue(record(data).trash,summary.resource,summary.status,this.writesEnabled && summary.operations.delete);
       const suppliedAt=record(data).scheduledAt;
@@ -222,22 +245,33 @@ export class WordPressSource {
     return document;
   }
   async save(input: unknown, session?: ValidatedSourceSession | null): Promise<EditorDocument> {
-    if (!this.writesEnabled) throw new CmsSourceError('WRITE_DISABLED', 503);
+    const pilot=this.allowsDraftPilot(session);
+    if (!this.writesEnabled && !pilot) throw new CmsSourceError('WRITE_DISABLED', 503);
     this.requireSession(session ?? null);
     let validated;
     try { validated = mutationInput(input); } catch { throw new CmsSourceError('INVALID_REQUEST',400); }
+    if(pilot && (validated.resource!=='stories.rescue' || !['save','draft'].includes(validated.intent) || validated.featuredMedia!=null))throw new CmsSourceError('FORBIDDEN',403);
+    // The existing draft editor's temporary-save button uses `draft`. Native
+    // pilot authority independently requires an already-owned draft, so forward
+    // the state-preserving command without opening lifecycle transitions.
+    if(pilot && validated.intent==='draft')validated={...validated,intent:'save'};
     const result = await this.request('weact/v1/next-cms/save',session!,undefined,validated);
-    const document=this.document(result, validated.resource, validated.id);
+    if(pilot && !this.allowsDraftPilot(session))throw new CmsSourceError('SOURCE_UNAVAILABLE',503);
+    const document=this.document(result, validated.resource, validated.id,pilot);
+    if(pilot && (document.status!=='draft' || document.publicId===null))throw new CmsSourceError('SOURCE_UNAVAILABLE',503);
     const expected=validated.intent==='publish'?'publish':validated.intent==='save'?null:'draft';
     if((expected!==null && document.status!==expected) || (expected===null && !['draft','publish','private','future'].includes(document.status)))throw new CmsSourceError('SOURCE_UNAVAILABLE',503);
     return document;
   }
   async create(input:unknown,session?:ValidatedSourceSession|null):Promise<EditorDocument> {
-    if(!this.writesEnabled)throw new CmsSourceError('WRITE_DISABLED',503);
+    const pilot=this.allowsDraftPilot(session);
+    if(!this.writesEnabled && !pilot)throw new CmsSourceError('WRITE_DISABLED',503);
     this.requireSession(session??null);
     let validated;
     try{validated=createInput(input);}catch{throw new CmsSourceError('INVALID_REQUEST',400);}
+    if(pilot && validated.resource!=='stories.rescue')throw new CmsSourceError('FORBIDDEN',403);
     const result=await this.request('weact/v1/next-cms/create',session!,undefined,validated);
+    if(pilot && !this.allowsDraftPilot(session))throw new CmsSourceError('SOURCE_UNAVAILABLE',503);
     let id:string;
     try{
       const row=record(result);
@@ -245,7 +279,7 @@ export class WordPressSource {
       if(typeof row.id!=='string' || row.status!=='draft')throw new Error();
       id=row.id;
     }catch{throw new CmsSourceError('SOURCE_UNAVAILABLE',503);}
-    const document=this.document(result,validated.resource,id);
+    const document=this.document(result,validated.resource,id,pilot);
     if(document.publicId===null)throw new CmsSourceError('SOURCE_UNAVAILABLE',503);
     return document;
   }
