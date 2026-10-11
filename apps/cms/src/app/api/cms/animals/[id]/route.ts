@@ -1,9 +1,9 @@
-import {animalRequest,animalMethodNotAllowed} from '@/server/animal-http';
-export const dynamic='force-dynamic';
-export const GET=animalRequest;
-export const POST=animalMethodNotAllowed;
-export const PUT=animalMethodNotAllowed;
-export const PATCH=animalMethodNotAllowed;
-export const DELETE=animalMethodNotAllowed;
-export const HEAD=animalMethodNotAllowed;
-export const OPTIONS=animalMethodNotAllowed;
+import { retiredLegacyEditorEndpoint } from '@/server/legacy-editor-retirement-http';
+export const dynamic = 'force-dynamic';
+export const GET = retiredLegacyEditorEndpoint;
+export const POST = retiredLegacyEditorEndpoint;
+export const PUT = retiredLegacyEditorEndpoint;
+export const PATCH = retiredLegacyEditorEndpoint;
+export const DELETE = retiredLegacyEditorEndpoint;
+export const HEAD = retiredLegacyEditorEndpoint;
+export const OPTIONS = retiredLegacyEditorEndpoint;

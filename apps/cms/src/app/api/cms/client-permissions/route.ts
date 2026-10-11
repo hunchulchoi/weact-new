@@ -1,9 +1,9 @@
-import {clientManagementRequest,clientManagementMethodNotAllowed} from '@/server/client-management-route';
-export const dynamic='force-dynamic';
-export const GET=(request:Request)=>clientManagementRequest(request,'permissions');
-export const POST=clientManagementMethodNotAllowed;
-export const PUT=clientManagementMethodNotAllowed;
-export const PATCH=clientManagementMethodNotAllowed;
-export const DELETE=clientManagementMethodNotAllowed;
-export const HEAD=clientManagementMethodNotAllowed;
-export const OPTIONS=clientManagementMethodNotAllowed;
+import { retiredLegacyEditorEndpoint } from '@/server/legacy-editor-retirement-http';
+export const dynamic = 'force-dynamic';
+export const GET = retiredLegacyEditorEndpoint;
+export const POST = retiredLegacyEditorEndpoint;
+export const PUT = retiredLegacyEditorEndpoint;
+export const PATCH = retiredLegacyEditorEndpoint;
+export const DELETE = retiredLegacyEditorEndpoint;
+export const HEAD = retiredLegacyEditorEndpoint;
+export const OPTIONS = retiredLegacyEditorEndpoint;

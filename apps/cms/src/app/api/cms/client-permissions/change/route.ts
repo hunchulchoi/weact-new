@@ -1,9 +1,9 @@
-import {clientPermissionMutationRequest,clientPermissionMutationMethodNotAllowed} from '@/server/client-permission-mutation-request';
-export const dynamic='force-dynamic';
-export const POST=clientPermissionMutationRequest;
-export const GET=clientPermissionMutationMethodNotAllowed;
-export const PUT=clientPermissionMutationMethodNotAllowed;
-export const PATCH=clientPermissionMutationMethodNotAllowed;
-export const DELETE=clientPermissionMutationMethodNotAllowed;
-export const HEAD=clientPermissionMutationMethodNotAllowed;
-export const OPTIONS=clientPermissionMutationMethodNotAllowed;
+import { retiredLegacyEditorEndpoint } from '@/server/legacy-editor-retirement-http';
+export const dynamic = 'force-dynamic';
+export const GET = retiredLegacyEditorEndpoint;
+export const POST = retiredLegacyEditorEndpoint;
+export const PUT = retiredLegacyEditorEndpoint;
+export const PATCH = retiredLegacyEditorEndpoint;
+export const DELETE = retiredLegacyEditorEndpoint;
+export const HEAD = retiredLegacyEditorEndpoint;
+export const OPTIONS = retiredLegacyEditorEndpoint;
