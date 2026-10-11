@@ -23,8 +23,8 @@ function safeList(value:unknown,limit:number):OwnedCmsDraftList|null{
   if(typeof item.id!=='string'||!UUID.test(item.id)||ids.has(item.id)||typeof item.resource!=='string'||!OWNED_DRAFT_RESOURCES.includes(item.resource as OwnedDraftResource)||
    !Number.isSafeInteger(item.version)||(item.version as number)<1||typeof item.title!=='string'||!item.title.isWellFormed()||!item.title.trim()||[...item.title].length>300||Buffer.byteLength(item.title)>1200||
    typeof item.updatedAt!=='string'||!/^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(item.updatedAt)||!Number.isFinite(Date.parse(item.updatedAt))||new Date(item.updatedAt).toISOString().replace('.000Z','Z')!==item.updatedAt||
-   (item.status!=='draft'&&item.status!=='published'))return null;
-  ids.add(item.id);items.push({id:item.id,resource:item.resource as OwnedDraftResource,version:item.version as number,title:item.title,updatedAt:item.updatedAt,status:item.status});
+   !['draft','published','revoked','scheduled'].includes(item.status as string))return null;
+  ids.add(item.id);items.push({id:item.id,resource:item.resource as OwnedDraftResource,version:item.version as number,title:item.title,updatedAt:item.updatedAt,status:item.status as OwnedCmsDraftList['items'][number]['status']});
  }
  return {items,hasMore:row.hasMore};
 }

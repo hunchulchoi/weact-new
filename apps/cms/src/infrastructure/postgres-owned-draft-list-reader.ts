@@ -13,8 +13,8 @@ function item(value:unknown):OwnedCmsDraftListItem{
  if(typeof row.id!=='string'||!UUID.test(row.id)||typeof resource!=='string'||!OWNED_DRAFT_RESOURCES.includes(resource as OwnedDraftResource)||
   !Number.isSafeInteger(row.version)||(row.version as number)<1||typeof row.title!=='string'||!row.title.isWellFormed()||!row.title.trim()||[...row.title].length>300||Buffer.byteLength(row.title,'utf8')>1200||
   typeof row.updated_at!=='string'||!/^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(row.updated_at)||!Number.isFinite(Date.parse(row.updated_at))||new Date(row.updated_at).toISOString().replace('.000Z','Z')!==row.updated_at||
-  (row.status!=='draft'&&row.status!=='published'))return unavailable();
- return {id:row.id,resource:resource as OwnedDraftResource,version:row.version as number,title:row.title,updatedAt:row.updated_at,status:row.status};
+  !['draft','published','revoked','scheduled'].includes(row.status as string))return unavailable();
+ return {id:row.id,resource:resource as OwnedDraftResource,version:row.version as number,title:row.title,updatedAt:row.updated_at,status:row.status as OwnedCmsDraftListItem['status']};
 }
 function actor(value:unknown):string{
  if(typeof value!=='string'||!value||!value.isWellFormed()||[...value].length>128||Buffer.byteLength(value,'utf8')>512||/[\u0000-\u001f\u007f]/.test(value))return unavailable();return value;
@@ -28,7 +28,10 @@ export class PostgresOwnedDraftListReader{
    const owner=actor(actorId);if(!Number.isSafeInteger(limit)||limit<1||limit>50)return unavailable();
    const result=await this.client.query(`SELECT d.id,d.resource,d.version,d.title,
     to_char(d.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
-    CASE WHEN p.content_id IS NULL THEN 'draft' ELSE 'published' END AS status
+    CASE WHEN p.content_id IS NULL THEN 'draft'
+      WHEN p.status = 'revoked' THEN 'revoked'
+      WHEN p.published_at > statement_timestamp() THEN 'scheduled'
+      ELSE 'published' END AS status
     FROM weact_cms.cms_owned_drafts d
     LEFT JOIN weact_cms.cms_owned_publications p ON p.content_id = d.id AND p.status = 'published'
       AND (p.published_at IS NULL OR p.published_at <= statement_timestamp())

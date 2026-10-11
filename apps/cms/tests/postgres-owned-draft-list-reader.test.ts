@@ -2,8 +2,8 @@ import {describe,expect,it,vi} from 'vitest';
 import {PostgresOwnedDraftListReader} from '../src/infrastructure/postgres-owned-draft-list-reader';
 
 const recent='f2b0c801-5708-4e0d-a242-5ac30103f760';
-const row=(id:string,status:'draft'|'published'='draft')=>({id,resource:'stories.rescue',version:3,title:'구조 기록',updated_at:'2026-10-10T01:00:00Z',status});
-const item=(id:string,status:'draft'|'published'='draft')=>({id,resource:'stories.rescue',version:3,title:'구조 기록',updatedAt:'2026-10-10T01:00:00Z',status});
+const row=(id:string,status:'draft'|'published'|'revoked'|'scheduled'='draft')=>({id,resource:'stories.rescue',version:3,title:'구조 기록',updated_at:'2026-10-10T01:00:00Z',status});
+const item=(id:string,status:'draft'|'published'|'revoked'|'scheduled'='draft')=>({id,resource:'stories.rescue',version:3,title:'구조 기록',updatedAt:'2026-10-10T01:00:00Z',status});
 describe('PostgresOwnedDraftListReader',()=>{
  it('selects only bounded metadata for the exact actor and derives current published status',async()=>{
   const query=vi.fn(async(_sql:string,_values:readonly unknown[]=[])=>({rows:[row(recent,'published'),row('11111111-1111-4111-8111-111111111111'),row('22222222-2222-4222-8222-222222222222')],rowCount:3}));
@@ -29,5 +29,17 @@ describe('PostgresOwnedDraftListReader',()=>{
   const query=vi.fn(async(_sql:string,_values:readonly unknown[]=[])=>({rows:[row(recent)],rowCount:1}));
   const reader=new PostgresOwnedDraftListReader({query});
   await expect(reader.listOwned('actor-17',1)).resolves.toEqual({items:[item(recent)],hasMore:false});
+ });
+ it('preserves revoked publication state so the UI cannot offer an impossible re-publish',async()=>{
+  const query=vi.fn(async(_sql:string,_values:readonly unknown[]=[])=>({rows:[row(recent,'revoked')],rowCount:1}));
+  const reader=new PostgresOwnedDraftListReader({query});
+  await expect(reader.listOwned('actor-17',10)).resolves.toEqual({items:[item(recent,'revoked')],hasMore:false});
+  expect(query.mock.calls[0]![0]).toMatch(/p\.status = 'revoked'/);
+ });
+ it('preserves future publication status without exposing it as public',async()=>{
+  const query=vi.fn(async(_sql:string,_values:readonly unknown[]=[])=>({rows:[row(recent,'scheduled')],rowCount:1}));
+  const reader=new PostgresOwnedDraftListReader({query});
+  await expect(reader.listOwned('actor-17',10)).resolves.toEqual({items:[item(recent,'scheduled')],hasMore:false});
+  expect(query.mock.calls[0]![0]).toMatch(/p\.published_at > statement_timestamp\(\)/);
  });
 });
