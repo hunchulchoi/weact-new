@@ -1,9 +1,11 @@
-import { retiredLegacyEditorEndpoint } from '@/server/legacy-editor-retirement-http';
+import { animalManagementPhotosRequest } from '@/server/animal-management-photos-http';
 export const dynamic = 'force-dynamic';
-export const GET = retiredLegacyEditorEndpoint;
-export const POST = retiredLegacyEditorEndpoint;
-export const PUT = retiredLegacyEditorEndpoint;
-export const PATCH = retiredLegacyEditorEndpoint;
-export const DELETE = retiredLegacyEditorEndpoint;
-export const HEAD = retiredLegacyEditorEndpoint;
-export const OPTIONS = retiredLegacyEditorEndpoint;
+type Context = { params: Promise<{ id: string }> };
+export async function GET(request:Request,{params}:Context){return animalManagementPhotosRequest(request,params);}
+const methodNotAllowed = (request:Request,_context:Context)=>animalManagementPhotosRequest(request,'');
+export const POST = methodNotAllowed;
+export const PUT = methodNotAllowed;
+export const PATCH = methodNotAllowed;
+export const DELETE = methodNotAllowed;
+export const HEAD = methodNotAllowed;
+export const OPTIONS = methodNotAllowed;

@@ -29,7 +29,7 @@ export default async function AnimalPage({searchParams}:{searchParams?:Promise<S
  try{
   const initial=filters(searchParams?await searchParams:{});
   const [initialPage,initialDetail]=await Promise.all([animalManagementRuntime.list(token,initial.filters),initial.id?animalManagementRuntime.detail(token,initial.id):Promise.resolve(null)]);
-  return <AnimalWorkspace actorLabel="CMS 담당자" initialPage={initialPage} initialFilters={initial.filters} initialDetail={initialDetail} photosEnabled={false}/>;
+  return <AnimalWorkspace actorLabel="CMS 담당자" initialPage={initialPage} initialFilters={initial.filters} initialDetail={initialDetail} photosEnabled/>;
  }catch(error){
   if(error instanceof CmsSessionError&&error.code==='AUTH_REQUIRED')return <Entry message="로그인이 필요합니다." login/>;
   if(error instanceof AnimalManagementServiceError&&error.code==='FORBIDDEN')return <Entry message="이 계정에는 개체관리 조회 권한이 없습니다."/>;
