@@ -7,6 +7,7 @@
 # Required Portainer stack variables:
 #   WEACT_CMS_DATABASE_URL                 PostgreSQL URL for database `weact`, sslmode=verify-full
 #   WEACT_CMS_PUBLIC_ORIGIN                https://weact-new.devfor.link
+#   WEACT_CMS_SESSION_TTL_SECONDS           900–86400; defaults to 28800 (8 hours)
 #   WEACT_S3_ACCESS_KEY / WEACT_S3_SECRET_KEY
 #   WEACT_S3_BUCKET_STAGING / WEACT_S3_BUCKET_ORIGINALS / WEACT_S3_BUCKET_DERIVATIVES
 services:
@@ -26,6 +27,7 @@ services:
     environment:
       WEACT_CMS_DATABASE_URL: "${WEACT_CMS_DATABASE_URL:?set verified PostgreSQL URL in stack env}"
       WEACT_CMS_PUBLIC_ORIGIN: "${WEACT_CMS_PUBLIC_ORIGIN:?set public origin in stack env}"
+      WEACT_CMS_SESSION_TTL_SECONDS: "${WEACT_CMS_SESSION_TTL_SECONDS:-28800}"
       WEACT_CMS_SEARCH_BACKEND: native
       WEACT_CMS_NORI_ENDPOINT: "${WEACT_CMS_NORI_ENDPOINT:-http://opensearch-nori:9200}"
       WEACT_CMS_WRITE_ENABLED: "0"

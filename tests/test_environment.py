@@ -25,6 +25,13 @@ class NextOnlyDevelopmentContractTests(unittest.TestCase):
         self.assertIn('WEACT_CMS_LOCAL_HTTP_ORIGIN: "1"', source)
         self.assertIn('WEACT_CMS_PROTOTYPE_ENABLED: "0"', source)
 
+    def test_both_compose_files_configure_the_native_session_ttl(self):
+        for compose in (COMPOSE, ROOT / 'compose.deploy.yaml'):
+            with self.subTest(compose=compose.name):
+                source = compose.read_text()
+                self.assertIn('WEACT_CMS_SESSION_TTL_SECONDS: "${WEACT_CMS_SESSION_TTL_SECONDS:-28800}"', source)
+        self.assertIn('WEACT_CMS_SESSION_TTL_SECONDS=28800', ENV_EXAMPLE.read_text())
+
     def test_dev_launcher_has_no_php_install_or_wp_cli_side_effects(self):
         source = UP.read_text()
         self.assertIn('.env.next', source)

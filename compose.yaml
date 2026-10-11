@@ -19,6 +19,7 @@ services:
     environment:
       WEACT_CMS_DATABASE_URL: "${WEACT_CMS_DATABASE_URL:?set the approved Stage PostgreSQL URL in .env.next}"
       WEACT_CMS_PUBLIC_ORIGIN: "${WEACT_CMS_PUBLIC_ORIGIN:?set the CMS origin in .env.next}"
+      WEACT_CMS_SESSION_TTL_SECONDS: "${WEACT_CMS_SESSION_TTL_SECONDS:-28800}"
       WEACT_CMS_LOCAL_HTTP_ORIGIN: "1"
       WEACT_CMS_SEARCH_BACKEND: native
       WEACT_CMS_NORI_ENDPOINT: "${WEACT_CMS_NORI_ENDPOINT:-http://opensearch-nori:9200}"
