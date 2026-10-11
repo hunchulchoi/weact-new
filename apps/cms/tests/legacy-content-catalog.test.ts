@@ -50,8 +50,15 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
   expect(JSON.stringify(result)).not.toContain('<h2>');
   expect(pool.query.mock.calls[0]?.[0]).toMatch(/NOT EXISTS[\s\S]*cms_owned_publications[\s\S]*cms_owned_drafts/);
  });
+ it('keeps legacy article text available while photo access remains an independent approved manifest',async()=>{
+  const dbRow={content_id:id,source_post_id:row.sourcePostId,source_url:row.sourceUrl,slug:row.slug,kind:row.kind,category:row.category,source_status:row.sourceStatus,publication_status:row.publicationStatus,published_at_source:row.publishedAt,modified_at_source:row.modifiedAt,title:row.title,summary:row.summary,body_html:'<p>기록된 활동</p>',media_references:row.mediaReferences,projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:true};
+  const pool={query:vi.fn(async(_sql:string,_values?:readonly unknown[])=>({rows:[dbRow],rowCount:1})),connect:vi.fn()};
+  const catalog=new PostgresLegacyContentCatalog(pool as never,()=> 'sha256:'+'a'.repeat(64));
+  const result=await catalog.publicArticle(id);
+  expect(result).toMatchObject({publicId:id,document:{type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'기록된 활동'}]}]}});
+  expect(JSON.stringify(result)).not.toContain('cms/derivatives');
+ });
  it.each([
-  ['catalog attachment references',{media_references:row.mediaReferences,body_html:'<p>소식</p>'}],
   ['inline image in legacy HTML',{media_references:[],body_html:'<p>소식</p><img src="https://weactkorea.org/photo.jpg">'}],
  ])('fails closed on %s instead of dropping media or rendering source HTML',async(_label,patch)=>{
   const dbRow={content_id:id,source_post_id:row.sourcePostId,source_url:row.sourceUrl,slug:row.slug,kind:row.kind,category:row.category,source_status:row.sourceStatus,publication_status:row.publicationStatus,published_at_source:row.publishedAt,modified_at_source:row.modifiedAt,title:row.title,summary:row.summary,body_html:'<p>원문</p>',media_references:[],projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:true,...(patch as Record<string,unknown>)};

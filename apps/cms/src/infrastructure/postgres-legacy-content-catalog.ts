@@ -146,14 +146,14 @@ export class PostgresLegacyContentCatalog{
  async detail(id:string):Promise<LegacyContentRecord|null>{
   return (await this.readDetail(id))?.record??null;
  }
- /** Legacy HTML is converted through the bounded structured projection. Any
-  * legacy media reference or embedded media/link omission fails closed until
-  * attachment keys and publication rights have a separately verified grant.
+ /** Legacy HTML is converted through the bounded structured projection.
+  * Catalog media references never become display URLs here; the article page
+  * asks the separate PostgreSQL media reader for a current rights grant.
+  * Embedded media or links inside legacy HTML still fail closed.
   */
  async publicArticle(id:string,renderer=new OwnedDraftHtmlPreviewRenderer()):Promise<PublicRichContentReceipt|null>{
   const loaded=await this.readDetail(id);if(!loaded)return null;
   const {record:value,version}=loaded;
-  if(value.mediaReferences.length!==0)throw unavailable();
   let body;
   try{body=await renderer.render(value.bodyHtml);}catch{throw unavailable();}
   if(body.omittedMedia!==0||body.omittedLinks!==0)throw unavailable();
