@@ -6,7 +6,7 @@ import { NodeSelection, TextSelection, type Transaction, type SelectionBookmark 
 import {getMarkRange} from '@tiptap/core';
 import {publicRichLinkHref} from '@/lib/public-rich-link';
 import type { Node as ProseMirrorNode, Mark } from '@tiptap/pm/model';
-import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhotoAttrs } from '@/lib/editor/cms-photo';
+import { cmsPhotoAttrsFromAsset, moveCmsPhoto, type CmsPhotoAttrs } from '@/lib/editor/cms-photo';
 import { cmsGalleryFromAssets, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
 import {TableSelectionControls} from './TableSelectionControls';
 import {SelectedGalleryOrder} from './SelectedGalleryOrder';
@@ -34,6 +34,7 @@ import {ContentPreview} from './ContentPreview';
 import {EditorHistoryControls,resetEditorHistory} from './EditorHistoryControls';
 import {EditorDiscardChanges} from './EditorDiscardChanges';
 import {SelectedLinkCardDescription} from './SelectedLinkCardDescription';
+import {SelectedPhotoCaption} from './SelectedPhotoCaption';
 import './blog-editor.css';
 
 type BusyKind = 'draft' | 'save' | 'publish' | 'unpublish' | 'preview' | 'upload' | 'conflict' | null;
@@ -572,11 +573,6 @@ export function BlogEditor(props: BlogEditorProps) {
     }catch{setError('대표 사진을 선택할 수 없습니다. 사진과 글을 다시 확인해 주세요.');}
   },[editable,composing,busy,props.featuredToSelect,props.onFeaturedSelected,document.resource,document.id,document.version,bump]);
 
-  const updatePhoto=(key:'alt'|'caption',value:string)=>{
-    if (!editor || !selectedPhoto || !isCmsPhotoPlainText(value,key==='alt'?2000:4000)) return;
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(selectedPhoto.pos,undefined,{...selectedPhoto.attrs,[key]:value}));
-  };
-
   const insertLinkCard=()=>{
     if(!editor || !editable || composing || busyRef.current || editor.view.composing || tableContext || linkCardSubmitted.current)return;
     const card=normalizeLinkCard(linkCardUrl,linkCardTitle);
@@ -954,7 +950,14 @@ export function BlogEditor(props: BlogEditorProps) {
             && metadataAuthority.current.document.resource===document.resource && metadataAuthority.current.document.version===document.version
             && editor.isEditable && !editor.isDestroyed && !busyRef.current && !composingRef.current && !editor.view.composing && !editor.view.dom.closest('[inert]')}
           onComposition={setComposing}/>}
-        <label>사진 설명<textarea maxLength={4000} value={selectedPhoto.attrs.caption} onChange={e=>updatePhoto('caption',e.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
+        {editor && <SelectedPhotoCaption editor={editor} target={selectedPhoto}
+          owner={{resource:document.resource,id:document.id,version:document.version}} scopeToken={props.previewScopeToken??initialDocument}
+          enabled={editable && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable && !composing && busy===null}
+          canAct={()=>editable && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable
+            && metadataAuthority.current.source===initialDocument && metadataAuthority.current.document.id===document.id
+            && metadataAuthority.current.document.resource===document.resource && metadataAuthority.current.document.version===document.version
+            && editor.isEditable && !editor.isDestroyed && !busyRef.current && !composingRef.current && !editor.view.composing && !editor.view.dom.closest('[inert],[aria-disabled="true"]')}
+          onComposition={setComposing}/>}
         <div className="be-photo-actions">
           {!selectedPhoto.gallery&&<button type="button" disabled={selectedPhoto.index===0 || composing} onClick={()=>editor && moveCmsPhoto(editor,-1)}>사진 위로</button>}
           {!selectedPhoto.gallery&&<button type="button" disabled={selectedPhoto.index===selectedPhoto.count-1 || composing} onClick={()=>editor && moveCmsPhoto(editor,1)}>사진 아래로</button>}

@@ -18,6 +18,7 @@ describe('photo editor identity and controls',()=>{
     await userEvent.clear(screen.getByLabelText('사진 대체 텍스트'));await userEvent.type(screen.getByLabelText('사진 대체 텍스트'),'치료 동물 < &');
     await userEvent.click(screen.getByRole('button',{name:'대체 텍스트 적용'}));
     await userEvent.clear(screen.getByLabelText('사진 설명'));await userEvent.type(screen.getByLabelText('사진 설명'),'새 설명 <script>안내</script>');
+    await userEvent.click(screen.getByRole('button',{name:'사진 설명 적용'}));
     await userEvent.click(screen.getByRole('button',{name:'임시 저장'}));await waitFor(()=>expect(save).toHaveBeenCalledTimes(1));
     const payload=save.mock.calls[0]![0];const dom=new DOMParser().parseFromString(payload.html,'text/html');const figure=dom.querySelector('figure')!;
     expect(figure.getAttribute('data-attachment')).toBe('3');expect(figure.getAttribute('data-uuid')).toBe(identity.uuid);expect(figure.querySelector('img')!.getAttribute('alt')).toBe('치료 동물 < &');expect(figure.querySelector('figcaption')!.textContent).toBe('새 설명 <script>안내</script>');expect(figure.querySelector('script')).toBeNull();expect(document.querySelector('.be-status')?.textContent).toContain('저장하지 않은 변경');expect(screen.getByLabelText('사진 설명')).toHaveProperty('value','새 설명 <script>안내</script>');
@@ -30,8 +31,12 @@ describe('photo editor identity and controls',()=>{
     await userEvent.click(screen.getByRole('button',{name:'사진 삭제'}));expect(document.querySelectorAll('.ProseMirror figure')).toHaveLength(1);expect(document.querySelector('.ProseMirror')?.textContent).toContain('기존 본문');
   });
   it('keeps changes made during a save and never remounts or duplicates the photo after a version update',async()=>{
-    let finish!:(document:EditorDocument)=>void;const save=vi.fn((_input:EditorSaveInput)=>new Promise<EditorDocument>(resolve=>{finish=resolve;}));const view=render(<BlogEditor initialDocument={doc} onSave={save} photoToInsert={{token:'one',asset}}/>);await screen.findByLabelText('사진 설명');await userEvent.click(screen.getByRole('button',{name:'임시 저장'}));fireEvent.change(screen.getByLabelText('사진 설명'),{target:{value:'저장 중 추가 설명'}});
+    let finish!:(document:EditorDocument)=>void;const save=vi.fn((_input:EditorSaveInput)=>new Promise<EditorDocument>(resolve=>{finish=resolve;}));const view=render(<BlogEditor initialDocument={doc} onSave={save} photoToInsert={{token:'one',asset}}/>);await screen.findByLabelText('사진 설명');await userEvent.click(screen.getByRole('button',{name:'임시 저장'}));
+    expect(screen.getByLabelText('사진 설명')).toHaveProperty('disabled',true);fireEvent.change(screen.getByLabelText('사진 설명'),{target:{value:'저장 중 추가 설명'}});expect(screen.getByLabelText('사진 설명')).toHaveProperty('value',asset.caption);expect(save.mock.calls[0]![0].html).not.toContain('저장 중 추가 설명');
+    fireEvent.change(screen.getByLabelText('제목'),{target:{value:'저장 중 유지한 제목'}});
     const saved={...doc,version:'sha256:'+'c'.repeat(64),html:save.mock.calls[0]![0].html};await act(async()=>finish(saved));view.rerender(<BlogEditor initialDocument={saved} onSave={save} photoToInsert={{token:'one',asset}}/>);
+    expect(screen.getByLabelText('제목')).toHaveProperty('value','저장 중 유지한 제목');expect(document.querySelector('.be-status')?.textContent).toContain('저장하지 않은 변경');
+    fireEvent.change(screen.getByLabelText('사진 설명'),{target:{value:'저장 중 추가 설명'}});await userEvent.click(screen.getByRole('button',{name:'사진 설명 적용'}));
     expect(document.querySelectorAll('.ProseMirror figure')).toHaveLength(1);expect(screen.getByLabelText('사진 설명')).toHaveProperty('value','저장 중 추가 설명');expect(document.querySelector('.be-status')?.textContent).toContain('저장하지 않은 변경');
   });
   it('does not insert photos into read-only or unapproved owner content',async()=>{
@@ -68,8 +73,9 @@ describe('photo editor identity and controls',()=>{
     render(<BlogEditor initialDocument={{...doc,html:'<ul><li><p>목록 본문</p></li></ul>'}} onSave={save} photoToInsert={{token:'nested',asset}}/>);
     const caption=await screen.findByLabelText('사진 설명');expect(document.querySelector('.ProseMirror')?.children[1]?.tagName).toBe('FIGURE');
     fireEvent.compositionStart(caption);expect(screen.getByRole('button',{name:'임시 저장'})).toHaveProperty('disabled',true);fireEvent.compositionEnd(caption);
-    fireEvent.change(caption,{target:{value:'bad'+String.fromCharCode(0)}});expect(caption).toHaveProperty('value',asset.caption);expect(document.querySelector('.ProseMirror')?.textContent).toContain('목록 본문');
-    for(const value of ['bad\ud800','[gallery]','[/caption]']) {fireEvent.change(caption,{target:{value}});expect(caption).toHaveProperty('value',asset.caption);}
+    const invalid='bad'+String.fromCharCode(0);fireEvent.change(caption,{target:{value:invalid}});fireEvent.click(screen.getByRole('button',{name:'사진 설명 적용'}));expect(caption).toHaveProperty('value',invalid);expect(document.querySelector('.ProseMirror figcaption')?.textContent).toBe(asset.caption);expect(screen.getByRole('alert').textContent).toContain('4,000자');expect(document.querySelector('.ProseMirror')?.textContent).toContain('목록 본문');
+    for(const value of ['bad\ud800','[gallery]','[/caption]']) {fireEvent.change(caption,{target:{value}});fireEvent.click(screen.getByRole('button',{name:'사진 설명 적용'}));expect(caption).toHaveProperty('value',value);expect(document.querySelector('.ProseMirror figcaption')?.textContent).toBe(asset.caption);expect(screen.getByRole('alert').textContent).toContain('4,000자');}
+    fireEvent.click(screen.getByRole('button',{name:'사진 설명 편집 취소'}));expect(caption).toHaveProperty('value',asset.caption);
     const alt=screen.getByLabelText('사진 대체 텍스트');
     for(const value of ['bad\udfff','[gallery]']) {fireEvent.change(alt,{target:{value}});fireEvent.click(screen.getByRole('button',{name:'대체 텍스트 적용'}));expect(alt).toHaveProperty('value',value);expect(document.querySelector('.ProseMirror img')?.getAttribute('alt')).toBe(asset.alt);expect(screen.getByRole('alert').textContent).toContain('2,000자');}
   });

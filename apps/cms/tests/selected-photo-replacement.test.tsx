@@ -33,7 +33,7 @@ describe('Korean selected photo replacement feature',()=>{
  it('replaces selected body identity and persists the original ALT/caption and featured photo unchanged',async()=>{
   vi.stubGlobal('fetch',vi.fn(async()=>Response.json(library)));const save=vi.fn(async(input:EditorSaveInput)=>({...doc,html:input.html}));
   render(<BlogEditor initialDocument={{...doc,featuredPhoto:asset(3)}} onSave={save} photoToInsert={{token:'one',asset:asset(3)}}/>);
-  await screen.findByLabelText('사진 설명');fireEvent.change(screen.getByLabelText('사진 설명'),{target:{value:'내가 쓴 설명 < &'}});fireEvent.change(screen.getByLabelText('사진 대체 텍스트'),{target:{value:'현재 ALT'}});
+  await screen.findByLabelText('사진 설명');fireEvent.change(screen.getByLabelText('사진 설명'),{target:{value:'내가 쓴 설명 < &'}});fireEvent.click(screen.getByRole('button',{name:'사진 설명 적용'}));fireEvent.change(screen.getByLabelText('사진 대체 텍스트'),{target:{value:'현재 ALT'}});
   await userEvent.click(await choose());expect(document.querySelector('.ProseMirror figure')?.getAttribute('data-attachment')).toBe('5');expect(screen.getByLabelText('사진 설명')).toHaveProperty('value','내가 쓴 설명 < &');
   expect(screen.getByRole('region',{name:'대표 사진'}).querySelector('img')?.getAttribute('src')).toContain('attachment=3');
   await userEvent.click(screen.getByRole('button',{name:'임시 저장'}));expect(save.mock.calls[0]![0]).not.toHaveProperty('featuredMedia');const html=save.mock.calls[0]![0].html;expect(html).toContain('data-attachment="5"');expect(html).toContain('기존 본문');expect(html).toContain('내가 쓴 설명 &lt; &amp;');
@@ -75,7 +75,7 @@ describe('Korean selected photo replacement feature',()=>{
   let resolve!:(r:Response)=>void;vi.stubGlobal('fetch',vi.fn(()=>new Promise<Response>(r=>{resolve=r;})));
   render(<BlogEditor initialDocument={doc} photoToInsert={{token:'one',asset:asset(3)}}/>);await screen.findByLabelText('사진 설명');
   await userEvent.click(screen.getByRole('button',{name:'선택한 사진 교체'}));await userEvent.click(screen.getByRole('button',{name:'사진 목록'}));
-  fireEvent.change(screen.getByLabelText('사진 설명'),{target:{value:'조회 중 새로 쓴 설명'}});await act(async()=>resolve(Response.json(library)));
+  fireEvent.change(screen.getByLabelText('사진 설명'),{target:{value:'조회 중 새로 쓴 설명'}});fireEvent.click(screen.getByRole('button',{name:'사진 설명 적용'}));await act(async()=>resolve(Response.json(library)));
   expect(screen.queryByRole('button',{name:'이 사진으로 교체'})).toBeNull();expect(screen.getByLabelText('사진 설명')).toHaveProperty('value','조회 중 새로 쓴 설명');expect(document.querySelector('.ProseMirror figure')?.getAttribute('data-attachment')).toBe('3');
  });
  it('preserves the replacement and caption after an existing save failure',async()=>{

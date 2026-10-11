@@ -23,6 +23,7 @@ it('uploads, acknowledges exact photo insertion, saves without resetting the que
   await userEvent.upload(screen.getByLabelText('사진 파일 선택'),new File([new Uint8Array(12)],'첫사진.png',{type:'image/png'}));
   await userEvent.click(await screen.findByRole('button',{name:'본문에 넣기'}));await screen.findByRole('button',{name:'본문에 넣음'});
   fireEvent.change(screen.getByLabelText('사진 설명'),{target:{value:'새 사진 설명'}});
+  await userEvent.click(screen.getByRole('button',{name:'사진 설명 적용'}));
   await userEvent.click(screen.getByRole('button',{name:'임시 저장'}));await screen.findByText('임시 저장했습니다.');
   expect(savedHTML).toContain('data-attachment="3"');expect(savedHTML).toContain('<figcaption>새 사진 설명</figcaption>');
   expect(screen.getByText('첫사진.png')).toBeTruthy();expect(screen.getByRole('button',{name:'본문에 넣음'})).toHaveProperty('disabled',true);expect(document.querySelectorAll('.ProseMirror figure')).toHaveLength(1);expect(screen.getByLabelText('사진 설명')).toHaveProperty('value','새 사진 설명');
