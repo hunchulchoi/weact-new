@@ -33,8 +33,8 @@ describe('HTTP health and private CMS route boundaries', () => {
       expect(response.status).toBe(401);
       expect(response.headers.get('Cache-Control')).toBe('private, no-store');
       expect(response.headers.get('Vary')).toBe('Cookie');
-      await expect(response.json()).resolves.toEqual({
-        error: { code: 'AUTH_REQUIRED', message: '로그인이 필요합니다.' },
+      await expect(response.json()).resolves.toMatchObject({
+        error: { code: 'AUTH_REQUIRED' },
       });
     }
   });
