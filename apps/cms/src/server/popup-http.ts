@@ -1,32 +1,49 @@
 import 'server-only';
-import type {PopupSaveInput} from '@/contracts/popups';
-import {PopupSource} from './popup-source';
-import {popupInputValue,popupJson} from './popup-input';
-import {CmsSourceError} from './wordpress-source';
-import {selectSourceCookie} from './source-session';
-import {loadConfig} from './config';
-const headers={'Cache-Control':'private, no-store',Vary:'Cookie','X-Content-Type-Options':'nosniff'};
-const invalid=()=>new CmsSourceError('INVALID_REQUEST',400);
-function method(request:Request,allow:string):Response{return new Response(request.method==='HEAD'?null:JSON.stringify({error:{code:'INVALID_REQUEST',message:allow+' 요청만 지원합니다.'}}),{status:405,headers:{...headers,Allow:allow,'Content-Type':'application/json'}});}
+import {CmsSessionError} from '../application/cms-session-resolver';
+import {CmsPopupServiceError} from '../application/owned-cms-popup-service';
+import {ownedCmsPopupRuntime} from './owned-cms-popup-runtime';
+import {readOwnedCmsSessionToken,OWNED_CMS_SESSION_COOKIE} from './owned-cms-session-http';
+import {popupJson} from './popup-input';
+import {popupInputValue} from './popup-input';
+
+const HEADERS={'Cache-Control':'private, no-store','Pragma':'no-cache','Vary':'Cookie','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff'};
+const MAX_BODY=32768;
+type List=(token:string)=>Promise<unknown>;type Save=(token:string,input:unknown)=>Promise<unknown>;
+function response(status:number,code:string,extra:HeadersInit={}):Response{return Response.json({error:{code}},{status,headers:{...HEADERS,...extra}});}
+function originValue(value:string){const url=new URL(value);if(url.username||url.password||url.pathname!=='/'||url.search||url.hash||!(url.protocol==='https:'||url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw new Error('Invalid public origin');return url.origin;}
+function configuredOrigin(){const raw=process.env.WEACT_CMS_PUBLIC_ORIGIN;if(!raw)throw new Error('Missing public origin');return originValue(raw);}
+function bodyObject(value:unknown):value is Record<string,unknown>{return Boolean(value&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype);}
+async function boundedJson(request:Request):Promise<unknown>{
+ if(request.headers.get('content-type')?.split(';',1)[0]?.trim().toLowerCase()!=='application/json')throw new Error('Invalid body');
+ const declared=request.headers.get('content-length');if(declared!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(declared)||Number(declared)>MAX_BODY))throw new Error('Invalid body');
+ const reader=request.body?.getReader();if(!reader)throw new Error('Invalid body');let timer:ReturnType<typeof setTimeout>|undefined,rejectTimeout:((error:unknown)=>void)|undefined;
+ try{const timeout=new Promise<never>((_,reject)=>{rejectTimeout=reject;timer=setTimeout(()=>reject(new Error('body timeout')),5000);});const bytes:Uint8Array[]=[];let size=0;
+  if(request.signal.aborted)throw new Error('aborted');const onAbort=()=>rejectTimeout?.(new Error('aborted'));request.signal.addEventListener('abort',onAbort,{once:true});
+  try{for(;;){const part=await Promise.race([reader.read(),timeout]);if(request.signal.aborted)throw new Error('aborted');if(part.done)break;if(!(part.value instanceof Uint8Array))throw new Error('invalid chunk');size+=part.value.byteLength;if(size>MAX_BODY)throw new Error('too large');bytes.push(part.value);}}finally{request.signal.removeEventListener('abort',onAbort);}
+  if(!size||declared!==null&&Number(declared)!==size)throw new Error('invalid length');const joined=new Uint8Array(size);let at=0;for(const part of bytes){joined.set(part,at);at+=part.byteLength;}return popupJson(joined);
+ }finally{clearTimeout(timer);try{void reader.cancel().catch(()=>{});}catch{/* bounded response wins */}try{reader.releaseLock();}catch{/* do not wait for a stalled body */}}
+}
+function code(error:unknown){if(error instanceof CmsPopupServiceError)return {status:error.status,code:error.code};if(error instanceof CmsSessionError)return {status:error.status,code:error.code};return {status:503,code:'SOURCE_UNAVAILABLE'};}
+function checkOrigin(request:Request,origin:string,write:boolean){const supplied=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');if(write&&supplied!==origin||!write&&supplied!==null&&supplied!==origin||site==='cross-site')return false;return true;}
+export function createPopupHandlers(options:{publicOrigin:string;list:List;save:Save}){
+ const origin=originValue(options.publicOrigin);
+ async function list(request:Request):Promise<Response>{
+  if(request.method!=='GET')return response(405,'METHOD_NOT_ALLOWED',{Allow:'GET'});
+  const url=new URL(request.url);if(url.origin!==origin||url.pathname!=='/api/cms/popups'||url.search||url.hash)return response(400,'INVALID_REQUEST');if(!checkOrigin(request,origin,false))return response(403,'ORIGIN_FORBIDDEN');
+  const token=readOwnedCmsSessionToken(request);if(!token)return response(401,'AUTH_REQUIRED');
+  try{const value=await options.list(token);if(!bodyObject(value))return response(503,'SOURCE_UNAVAILABLE');return Response.json(value,{status:200,headers:HEADERS});}catch(error){const result=code(error);return response(result.status,result.code);}
+ }
+ async function save(request:Request):Promise<Response>{
+  if(request.method!=='POST')return response(405,'METHOD_NOT_ALLOWED',{Allow:'POST'});
+  const url=new URL(request.url);if(url.origin!==origin||url.pathname!=='/api/cms/popups/save'||url.search||url.hash)return response(400,'INVALID_REQUEST');if(!checkOrigin(request,origin,true))return response(403,'ORIGIN_FORBIDDEN');
+  const token=readOwnedCmsSessionToken(request);if(!token)return response(401,'AUTH_REQUIRED');let input:unknown;try{input=popupInputValue(await boundedJson(request));}catch{return response(400,'INVALID_REQUEST');}
+  try{const value=await options.save(token,input);if(!bodyObject(value))return response(503,'SOURCE_UNAVAILABLE');return Response.json(value,{status:200,headers:HEADERS});}catch(error){const result=code(error);return response(result.status,result.code);}
+ }
+ return {list,save};
+}
+function handlers(){return createPopupHandlers({publicOrigin:configuredOrigin(),list:token=>ownedCmsPopupRuntime.list(token),save:(token,input)=>ownedCmsPopupRuntime.save(token,input)});}
+export const popupListRequest=(request:Request)=>{try{return handlers().list(request);}catch{return Promise.resolve(response(503,'SOURCE_UNAVAILABLE'));}};
+export const popupSaveRequest=(request:Request)=>{try{return handlers().save(request);}catch{return Promise.resolve(response(503,'SOURCE_UNAVAILABLE'));}};
 export const popupListMethodNotAllowed=(request:Request)=>method(request,'GET');
 export const popupSaveMethodNotAllowed=(request:Request)=>method(request,'POST');
-async function body(request:Request):Promise<PopupSaveInput>{
- if(!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type')??''))throw invalid();const length=request.headers.get('Content-Length');if(length!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(length)||Number(length)>32768))throw invalid();
- const reader=request.body?.getReader();if(!reader)throw invalid();let timer:ReturnType<typeof setTimeout>|undefined,rejectAbort!:(error:unknown)=>void;
- const deadline=new Promise<never>((_,reject)=>{rejectAbort=reject;timer=setTimeout(()=>reject(new CmsSourceError('SOURCE_UNAVAILABLE',503)),5000);});
- const abort=()=>rejectAbort(new CmsSourceError('SOURCE_UNAVAILABLE',503));request.signal.addEventListener('abort',abort,{once:true});let size=0;const chunks:Uint8Array[]=[];
- try{if(request.signal.aborted)throw new CmsSourceError('SOURCE_UNAVAILABLE',503);for(;;){const part=await Promise.race([reader.read(),deadline]);if(part.done)break;size+=part.value.byteLength;if(size>32768)throw invalid();chunks.push(part.value);}}
- finally{clearTimeout(timer);request.signal.removeEventListener('abort',abort);void reader.cancel().catch(()=>{});try{reader.releaseLock();}catch{/* Pending reads must not delay a fixed error response. */}}
- if(length!==null&&Number(length)!==size)throw invalid();const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}try{return popupInputValue(popupJson(bytes));}catch{throw invalid();}
-}
-async function handle(request:Request,save:boolean):Promise<Response>{
- if(request.method!==(save?'POST':'GET'))return method(request,save?'POST':'GET');
- try{const cookie=selectSourceCookie(request.headers.get('Cookie'));if(!cookie)throw new CmsSourceError('AUTH_REQUIRED',401);
-  const url=new URL(request.url);if(url.pathname!==(save?'/api/cms/popups/save':'/api/cms/popups')||url.search||url.hash)throw invalid();const config=loadConfig();
-  if(save){const site=request.headers.get('Sec-Fetch-Site');if(request.headers.get('Origin')!==config.publicOrigin||(site!==null&&site!=='same-origin'))throw new CmsSourceError('FORBIDDEN',403);}
-  const input=save?await body(request):undefined;request.signal.throwIfAborted();const source=new PopupSource(config.sourceOrigin),{session}=await source.authenticate(cookie);request.signal.throwIfAborted();
-  return Response.json(save?await source.save(session,input!):await source.list(session),{headers});
- }catch(error){const safe=error instanceof CmsSourceError?error:new CmsSourceError('SOURCE_UNAVAILABLE',503);return Response.json({error:{code:safe.code,message:safe.message}},{status:safe.status,headers});}
-}
-export const popupListRequest=(request:Request)=>handle(request,false);
-export const popupSaveRequest=(request:Request)=>handle(request,true);
+function method(request:Request,allow:string):Response{return request.method==='GET'&&allow==='GET'||request.method==='POST'&&allow==='POST'?response(400,'INVALID_REQUEST'):request.method==='HEAD'?new Response(null,{status:405,headers:{...HEADERS,Allow:allow}}):response(405,'METHOD_NOT_ALLOWED',{Allow:allow});}

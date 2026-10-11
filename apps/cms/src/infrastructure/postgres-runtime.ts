@@ -8,6 +8,7 @@ import {PostgresOwnedCmsAccessRepository} from './postgres-owned-cms-access-repo
 import {PostgresOwnedPublicationRepository,type OwnedPublicationSqlClient,type OwnedPublicationSqlPool,type OwnedPublicationSqlResult} from './postgres-owned-publication-repository';
 import {PostgresOwnedDraftListReader} from './postgres-owned-draft-list-reader';
 import {PostgresLegacyCmsReadRepository} from './postgres-legacy-cms-read-repository';
+import {PostgresOwnedPopupRepository,type OwnedPopupSqlClient,type OwnedPopupSqlPool} from './postgres-owned-popup-repository';
 
 const DATABASE_ENV='WEACT_CMS_DATABASE_URL';
 const DATABASE_NAME='weact';
@@ -101,6 +102,9 @@ function sessionClient(pool:CmsPool):SessionSqlClient{
   return {rows:result.rows,rowCount:result.rowCount};
  }};
 }
+function popupPool(pool:CmsPool):OwnedPopupSqlPool{return {async connect():Promise<OwnedPopupSqlClient>{
+ const client=await pool.connect();return {async query(sql:string,values:readonly unknown[]=[]){const result=await client.query<Record<string,unknown>&QueryResultRow>(sql,[...values]);return {rows:result.rows,rowCount:result.rowCount};},release(){client.release();}};
+}};}
 
 export type CmsPostgresRuntime={
  /** The concrete node-postgres pool used by every repository in this runtime. */
@@ -114,6 +118,7 @@ export type CmsPostgresRuntime={
  publications:PostgresOwnedPublicationRepository;
  ownedDraftList:PostgresOwnedDraftListReader;
  legacyCmsReads:PostgresLegacyCmsReadRepository;
+ popups:PostgresOwnedPopupRepository;
  close():Promise<void>;
 };
 
@@ -139,6 +144,7 @@ export function createCmsPostgresRuntime(options:{env?:NodeJS.ProcessEnv|Record<
   publications:new PostgresOwnedPublicationRepository(publicationPool(pool)),
   ownedDraftList:new PostgresOwnedDraftListReader(queryClient),
   legacyCmsReads:new PostgresLegacyCmsReadRepository(pool,new PostgresOwnedCmsAccessRepository(queryClient)),
+  popups:new PostgresOwnedPopupRepository(popupPool(pool)),
   close:()=>pool.end(),
  };
 }

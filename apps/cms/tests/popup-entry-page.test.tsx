@@ -1,20 +1,19 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {render,screen} from '@testing-library/react';
 import PopupPage from '../src/app/admin/popups/page';
-import {CmsSourceError} from '../src/server/wordpress-source';
-const h=vi.hoisted(()=>({headers:vi.fn(),authenticate:vi.fn(),list:vi.fn()}));
+import {CmsPopupServiceError} from '../src/application/owned-cms-popup-service';
+import {CmsSessionError} from '../src/application/cms-session-resolver';
+const h=vi.hoisted(()=>({headers:vi.fn(),list:vi.fn()}));
 vi.mock('next/headers',()=>({headers:h.headers}));
-vi.mock('../src/server/config',()=>({loadConfig:()=>({sourceOrigin:'https://weact-new.devfor.link',publicOrigin:'https://weact-new.devfor.link'})}));
-vi.mock('../src/server/popup-source',()=>({PopupSource:class{authenticate=h.authenticate;list=h.list;}}));
+vi.mock('../src/server/owned-cms-popup-runtime',()=>({ownedCmsPopupRuntime:{list:h.list}}));
 vi.mock('../src/components/PopupWorkspace',()=>({PopupWorkspace:(props:Record<string,unknown>)=><div data-testid="popup-props">{JSON.stringify(props)}</div>}));
-const cookie='wordpress_logged_in_'+'a'.repeat(32)+'=popup-private-cookie';
-const session={actorId:9,cookie,restNonce:'nonce12345',expiresAt:Date.now()+60000};
-const page={items:[],operations:{view:true,create:false,edit:false,stop:false},asOf:'2026-10-10T06:00:00Z'};
-beforeEach(()=>{h.headers.mockResolvedValue(new Headers({cookie}));h.authenticate.mockResolvedValue({session,actorLabel:'팝업 담당자'});h.list.mockResolvedValue(page);});
+const token='a'.repeat(64),page={items:[],operations:{view:true,create:false,edit:false,stop:false},asOf:'2026-10-10T06:00:00Z'};
+beforeEach(()=>{h.headers.mockResolvedValue(new Headers({cookie:`__Host-weact-cms=${token}`}));h.list.mockResolvedValue(page);});
 afterEach(()=>{vi.clearAllMocks();vi.restoreAllMocks();});
-describe('popup management server entry',()=>{
- it('authenticates before reading and passes only label and permitted records',async()=>{const tree=await PopupPage();render(tree);expect(h.authenticate).toHaveBeenCalledWith(cookie);expect(h.list).toHaveBeenCalledWith(session);expect(JSON.parse(screen.getByTestId('popup-props').textContent!)).toEqual({actorLabel:'팝업 담당자',initialPage:page});expect(JSON.stringify(tree)).not.toContain('popup-private-cookie');expect(JSON.stringify(tree)).not.toContain('nonce12345');});
- it.each([['AUTH_REQUIRED',401,'로그인이 필요합니다.'],['FORBIDDEN',403,'팝업 관리 권한이 없습니다.']] as const)('discards data after %s and offers logout for a present native cookie',async(code,status,message)=>{h.list.mockRejectedValueOnce(new CmsSourceError(code,status));render(await PopupPage());expect(screen.getByRole('status').textContent).toBe(message);expect(screen.queryByTestId('popup-props')).toBeNull();expect(screen.getByRole('button',{name:'로그아웃'})).toBeTruthy();});
- it('does not offer logout to an anonymous visitor',async()=>{h.headers.mockResolvedValueOnce(new Headers());h.authenticate.mockRejectedValueOnce(new CmsSourceError('AUTH_REQUIRED',401));render(await PopupPage());expect(screen.queryByRole('button',{name:'로그아웃'})).toBeNull();expect(h.list).not.toHaveBeenCalled();});
- it('redacts unexpected upstream errors',async()=>{h.authenticate.mockRejectedValueOnce(new Error('secret popup-private-cookie'));render(await PopupPage());expect(screen.getByRole('status').textContent).toBe('팝업 관리 연결을 확인해 주세요.');expect(document.body.innerHTML).not.toContain('secret');});
+describe('Next popup management entry',()=>{
+ it('resolves the native session and passes only permitted popup records',async()=>{const tree=await PopupPage();render(tree);expect(h.list).toHaveBeenCalledWith(token);expect(JSON.parse(screen.getByTestId('popup-props').textContent!)).toEqual({actorLabel:'CMS 관리자',initialPage:page});expect(JSON.stringify(tree)).not.toContain(token);});
+ it('sends expired native sessions to the native login',async()=>{h.list.mockRejectedValueOnce(new CmsSessionError('AUTH_REQUIRED'));render(await PopupPage());expect(screen.getByText('로그인이 필요합니다.')).toBeTruthy();expect(screen.queryByTestId('popup-props')).toBeNull();});
+ it('hides popup data when explicit view permission is missing',async()=>{h.list.mockRejectedValueOnce(new CmsPopupServiceError('FORBIDDEN'));render(await PopupPage());expect(screen.getByRole('alert').textContent).toContain('조회 권한');expect(screen.queryByTestId('popup-props')).toBeNull();});
+ it('redacts storage failures',async()=>{h.list.mockRejectedValueOnce(new Error('private database secret'));render(await PopupPage());expect(screen.getByRole('alert').textContent).toContain('불러오지 못했습니다');expect(document.body.innerHTML).not.toContain('private database secret');});
+ it('does not query without the native cookie',async()=>{h.headers.mockResolvedValueOnce(new Headers());render(await PopupPage());expect(h.list).not.toHaveBeenCalled();expect(screen.getByRole('link',{name:'CMS 계정으로 로그인'})).toBeTruthy();});
 });

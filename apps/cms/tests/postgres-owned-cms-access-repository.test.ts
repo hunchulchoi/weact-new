@@ -17,6 +17,10 @@ describe('PostgresOwnedCmsAccessRepository',()=>{
   expect(sql).toContain('i.disabled=false');
   expect(sql).not.toContain('a.disabled');
  });
+ it('resolves popup permissions only from the exact migrated popups policy',async()=>{
+  const popupAccount={...account,cms_policy:{version:1,resources:{popups:{view:true,create:true,edit:false}}}};
+  await expect(source([popupAccount]).repository.resolve('weact:staff-17','popups')).resolves.toEqual({actorId:'weact:staff-17',resource:'popups',view:true,fullRead:false,create:true,edit:false,delete:false,publish:false});
+ });
  it('denies absent, disabled, identity-stale, or unconfigured accounts without inferring from roles',async()=>{
   await expect(source([{...account,disabled:true}]).repository.resolve('weact:staff-17','stories.rescue')).rejects.toThrow();
   await expect(source([]).repository.resolve('weact:staff-17','stories.rescue')).resolves.toBeNull();

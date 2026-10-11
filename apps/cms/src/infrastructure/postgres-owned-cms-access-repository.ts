@@ -1,6 +1,6 @@
 import 'server-only';
 
-const RESOURCES = ['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report'] as const;
+const RESOURCES = ['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report','popups'] as const;
 export type OwnedCmsAccessResource = typeof RESOURCES[number];
 export type OwnedCmsAccessGrant = Readonly<{
  actorId:string;resource:OwnedCmsAccessResource;view:boolean;fullRead:boolean;create:boolean;edit:boolean;delete:boolean;publish:boolean;
