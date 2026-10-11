@@ -76,7 +76,7 @@ async function legacyCatalogRead(request: Request, url: URL): Promise<Response> 
 }
 
 async function legacyArticleSave(request:Request,url:URL):Promise<Response>{
- const expectedOrigin=ownedCmsPublicOrigin(process.env.WEACT_CMS_PUBLIC_ORIGIN??'https://weact-new.devfor.link');
+ let expectedOrigin:string;try{expectedOrigin=ownedCmsPublicOrigin(process.env.WEACT_CMS_PUBLIC_ORIGIN??'https://weact-new.devfor.link');}catch{return error(503,'SOURCE_UNAVAILABLE');}
  if(url.origin!==expectedOrigin||url.pathname!=='/api/cms/save'||url.search||url.hash||request.headers.get('origin')!==expectedOrigin||request.headers.get('sec-fetch-site')==='cross-site')return error(403,'INVALID_REQUEST');
  if(request.headers.get('content-type')?.split(';',1)[0]?.trim().toLowerCase()!=='application/json')return error(400,'INVALID_REQUEST');
  const length=request.headers.get('content-length');if(length!==null&&(!/^(0|[1-9][0-9]*)$/.test(length)||Number(length)>2_200_000))return error(413,'INVALID_REQUEST');
