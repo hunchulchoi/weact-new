@@ -124,5 +124,38 @@ class LegacyContentCatalogPreflightTests(unittest.TestCase):
      self.assertEqual(batch['records'][0]['publicId'],UUID)
 
 
+ def test_audit_reports_unmatched_collection_records_and_title_drift_without_import_payload(self):
+    identities, collection = inputs()
+    other_url=URL.replace('idx=70','idx=71')
+    identities['records'][0]['source_title']='기존 제목'
+    collection['records'][0]['title']='수정된 제목'
+    collection['records'].append({**collection['records'][0],'source_url':other_url,'title':'새 수집 글'})
+    report=MODULE.audit(identities,collection)
+    self.assertEqual(report,{
+        'type':'mapping_audit','identity_records':1,'collection_records':2,
+        'matched_records':1,'exact_title_matches':0,'title_drift_records':1,
+        'identity_without_collection':[],
+        'collection_without_identity':[{'board':'19','idx':'71'}],
+    })
+
+
+ def test_cli_audit_emits_one_report_line_and_never_emits_import_batch(self):
+    identities, collection = inputs()
+    collection['records'].append({**collection['records'][0], 'source_url':URL.replace('idx=70','idx=71')})
+    with tempfile.TemporaryDirectory() as directory:
+     tmp_path=pathlib.Path(directory)
+     identity_path, collection_path = tmp_path / 'identities.json', tmp_path / 'collection.json'
+     identity_path.write_text(json.dumps(identities), encoding='utf-8')
+     collection_path.write_text(json.dumps(collection), encoding='utf-8')
+     result=subprocess.run([sys.executable,str(SCRIPT),'--audit','--identities',str(identity_path),'--collection',str(collection_path)],capture_output=True,text=True)
+     self.assertEqual(result.returncode,0,result.stderr)
+     lines=result.stdout.splitlines()
+     self.assertEqual(len(lines),1)
+     report=json.loads(lines[0])
+     self.assertEqual(report['type'],'mapping_audit')
+     self.assertEqual(report['collection_without_identity'],[{'board':'19','idx':'71'}])
+     self.assertNotIn('records',report)
+
+
 if __name__=='__main__':
  unittest.main()
