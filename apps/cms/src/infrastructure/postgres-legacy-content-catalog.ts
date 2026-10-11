@@ -1,6 +1,8 @@
 import 'server-only';
 import {createHash} from 'node:crypto';
 import {PublicContentSourceError} from '../server/public-content-source';
+import {publicStoriesQuery,publicStoriesValue} from '../server/public-stories-value';
+import type {PublicStoriesPage,PublicStoriesQuery} from '../contracts/public-stories';
 
 export type LegacyContentCategory='rescue'|'animal_updates'|'press'|'notice'|'report';
 export type LegacyContentStatus='published'|'draft'|'private'|'pending'|'future'|'archived'|'hidden';
@@ -23,6 +25,7 @@ const categories:Record<string,{board:string;category:LegacyContentCategory}>={
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const statusMap:Record<string,LegacyContentStatus>={publish:'published',published:'published',draft:'draft',private:'private',pending:'pending',future:'future',trash:'archived',archived:'archived',hidden:'hidden'};
 const datePattern=/^(?!0000)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-](?:0\d|1\d|2[0-3]):[0-5]\d)$/;
+const layouts={rescue:'gallery',animal_updates:'feed',press:'feed',notice:'board',report:'board'} as const;
 function invalid():never{throw unavailable();}
 function object(value:unknown):value is Record<string,unknown>{return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;}
 function text(value:unknown,max:number,allowEmpty=false):string{if(typeof value!=='string'||!value.isWellFormed()||new TextEncoder().encode(value).length>max||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)||(!allowEmpty&&value.trim()===''))return invalid();return value;}
@@ -87,6 +90,12 @@ function canonical(value:unknown):string{
  return JSON.stringify(value);
 }
 function digest(value:unknown):string{return 'sha256:'+createHash('sha256').update(canonical(value)).digest('hex');}
+function publicDate(value:string|null):string|null{return value===null?null:new Date(value).toISOString().slice(0,19)+'Z';}
+function teaser(value:string):string{
+ let output='',bytes=0,count=0;
+ for(const scalar of value){const size=new TextEncoder().encode(scalar).byteLength;if(count===300||bytes+size>1200)break;output+=scalar;bytes+=size;count++;}
+ return output;
+}
 function dbRecord(row:Record<string,unknown>):LegacyContentRecord{
  let media=row.media_references;if(typeof media==='string'){try{media=JSON.parse(media) as unknown;}catch{return invalid();}}
  return record({publicId:row.content_id,sourcePostId:row.source_post_id,sourceUrl:row.source_url,slug:row.slug,kind:row.kind,category:row.category,sourceStatus:row.source_status,publicationStatus:row.publication_status,publishedAt:row.published_at_source,modifiedAt:row.modified_at_source,title:row.title,summary:row.summary,bodyHtml:row.body_html,mediaReferences:media});
@@ -125,5 +134,27 @@ export class PostgresLegacyContentCatalog{
   }catch{throw unavailable();}
   if(rows.length===0)return null;if(rows.length!==1)return invalid();
   const value=dbRecord(rows[0]!);if(value.publicId!==id||value.publicationStatus!=='published'||rows[0]!.source_dates_consistent!==true||rows[0]!.projection_sha256!==this.projectionDigest(value))return invalid();return value;
+ }
+ async list(input:PublicStoriesQuery):Promise<PublicStoriesPage>{
+  let query:PublicStoriesQuery;
+  try{query=publicStoriesQuery(input);}catch{throw new PublicContentSourceError('INVALID_REQUEST',400);}
+  const offset=(query.page-1)*24;
+  let rows:Record<string,unknown>[];
+  try{
+   const result=await this.pool.query(`SELECT content_id::text AS content_id,source_post_id,source_url,slug,kind,category,source_status,publication_status,published_at_source,modified_at_source,projection_sha256,
+    (published_at IS NOT DISTINCT FROM published_at_source::timestamptz AND modified_at IS NOT DISTINCT FROM modified_at_source::timestamptz) AS source_dates_consistent,
+    title,summary,body_html,media_references FROM weact_cms.cms_legacy_content_catalog
+    WHERE category=$1 AND publication_status='published' AND (published_at IS NULL OR published_at<=statement_timestamp())
+    ORDER BY published_at DESC NULLS LAST, modified_at DESC, content_id ASC LIMIT 25 OFFSET $2`,[query.category,offset]);
+   rows=result.rows;
+  }catch{throw unavailable();}
+  if(rows.length>25)return invalid();
+  const selected=rows.slice(0,24).map(row=>{
+   const value=dbRecord(row);
+   if(value.category!==query.category||value.publicationStatus!=='published'||row.source_dates_consistent!==true||row.projection_sha256!==this.projectionDigest(value))return invalid();
+   const item={publicId:value.publicId,version:row.projection_sha256,kind:value.kind,category:value.category,title:value.title,summary:teaser(value.summary),publishedAt:publicDate(value.publishedAt),modifiedAt:publicDate(value.modifiedAt),publication:'published'};
+   return item;
+  });
+  try{return publicStoriesValue({category:query.category,layout:layouts[query.category],page:query.page,perPage:24,hasMore:rows.length>24,items:selected},query);}catch{throw unavailable();}
  }
 }

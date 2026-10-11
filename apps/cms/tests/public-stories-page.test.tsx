@@ -4,17 +4,17 @@ import PublicStoriesPageRoute,{generateMetadata,dynamic} from '@/app/public/stor
 import {parsePublicStoriesPageQuery,loadPublicStoriesPage} from '@/server/public-stories-page';
 import {PublicContentSourceError} from '@/server/public-content-source';
 import type {PublicStoriesPage} from '@/contracts/public-stories';
-const h=vi.hoisted(()=>({list:vi.fn(),config:vi.fn(),notFound:vi.fn(),request:0}));
+const h=vi.hoisted(()=>({list:vi.fn(),runtime:vi.fn(),notFound:vi.fn(),request:0}));
 // Tests verify wiring against a renderer-request cache mock, not real HTTP/RSC.
 vi.mock('react',async original=>{const actual=await original<typeof import('react')>();return {...actual,cache:(fn:(...args:unknown[])=>unknown)=>{const entries=new Map<string,unknown>();return (...args:unknown[])=>{const key=JSON.stringify([h.request,...args]);if(!entries.has(key))entries.set(key,fn(...args));return entries.get(key);};}};});
-vi.mock('@/server/config',()=>({loadConfig:h.config}));
-vi.mock('@/server/public-stories-source',()=>({PublicStoriesSource:class{list=h.list;}}));
+vi.mock('@/server/cms-postgres-runtime',()=>({cmsPostgresRuntime:h.runtime}));
+vi.mock('@/infrastructure/postgres-legacy-content-catalog',()=>({PostgresLegacyContentCatalog:class{list=h.list;}}));
 vi.mock('next/navigation',()=>({notFound:h.notFound}));
 // CP120 view is qualified separately; this suite observes only safe route props.
 vi.mock('@/components/PublicStoriesView',()=>({PublicStoriesView:({page,pilotLinks}:{page:PublicStoriesPage;pilotLinks?:boolean})=><div data-testid="public-stories-props" data-pilot-links={String(pilotLinks===true)}>{JSON.stringify(page)}</div>}));
 const id='abcdef12-1234-4234-8234-123456789012';
 const page=():PublicStoriesPage=>({category:'rescue',layout:'gallery',page:1,perPage:24,hasMore:false,items:[{publicId:id,version:'sha256:'+'a'.repeat(64),kind:'story',category:'rescue',title:'공개 구조 소식',summary:'현장 이야기',publishedAt:null,modifiedAt:'2026-10-11T00:00:00Z',publication:'published',url:'/?content='+id,textOnly:true}]});
-beforeEach(()=>{++h.request;h.config.mockReturnValue({sourceOrigin:'https://weact-new.devfor.link'});h.list.mockResolvedValue(page());h.notFound.mockImplementation(()=>{throw new Error('NEXT_HTTP_ERROR_FALLBACK;404');});});
+beforeEach(()=>{++h.request;h.runtime.mockReturnValue({pool:{}});h.list.mockResolvedValue(page());h.notFound.mockImplementation(()=>{throw new Error('NEXT_HTTP_ERROR_FALLBACK;404');});});
 afterEach(()=>{vi.clearAllMocks();});
 describe('public list SSR pilot decoded Next searchParams contract',()=>{
  it('selects explicit rescue/page1 defaults and calls the anonymous source once',async()=>{
@@ -28,7 +28,7 @@ describe('public list SSR pilot decoded Next searchParams contract',()=>{
   const decoded=Object.fromEntries(new URLSearchParams('category=%72escue&page=1'));expect(parsePublicStoriesPageQuery(decoded)).toEqual({category:'rescue',page:1});
  });
  it.each([{category:'all'},{category:''},{category:'Rescue'},{category:['rescue','press']},{page:['1','2']},{page:'01'},{page:'0'},{page:'10001'},{page:'1.0'},{page:'1e0'},{page:'+1'},{page:' 1'},{page:1},{category:'%72escue'},{category:'https://evil/'},{preview:'1'},{actor:'PRIVATE'},{tab:'rescue'},{page:undefined}])('rejects malformed decoded query before config/source %j',async query=>{
-  await expect(PublicStoriesPageRoute({searchParams:Promise.resolve(query as never)})).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');expect(h.list).not.toHaveBeenCalled();expect(h.config).not.toHaveBeenCalled();
+  await expect(PublicStoriesPageRoute({searchParams:Promise.resolve(query as never)})).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');expect(h.list).not.toHaveBeenCalled();expect(h.runtime).not.toHaveBeenCalled();
  });
  it('reuses one current receipt for metadata and body with primitive cache keys',async()=>{
   h.list.mockResolvedValueOnce(page()).mockRejectedValueOnce(new Error('second fetch would differ'));const query={category:'rescue',page:'1'};const metadata=await generateMetadata({searchParams:Promise.resolve(query)});render(await PublicStoriesPageRoute({searchParams:Promise.resolve({...query})}));expect(h.list).toHaveBeenCalledTimes(1);expect(metadata.title).toEqual({absolute:'구조 소식 · 위액트'});expect(screen.getByTestId('public-stories-props').textContent).toContain('공개 구조 소식');
@@ -49,7 +49,7 @@ describe('public list SSR pilot decoded Next searchParams contract',()=>{
   h.list.mockRejectedValue(new Error('PRIVATE SQL Cookie token'));const metadata=await generateMetadata({});render(await PublicStoriesPageRoute());expect(document.body.innerHTML+JSON.stringify(metadata)).not.toMatch(/PRIVATE|SQL|Cookie|token|공개 구조 소식|현장 이야기/);
  });
  it('fails closed on missing server configuration without contacting any source',async()=>{
-  h.config.mockImplementationOnce(()=>{throw new Error('PRIVATE config');});expect(await loadPublicStoriesPage('rescue',1)).toEqual({kind:'unavailable'});expect(h.list).not.toHaveBeenCalled();
+  h.runtime.mockImplementationOnce(()=>{throw new Error('PRIVATE config');});expect(await loadPublicStoriesPage('rescue',1)).toEqual({kind:'unavailable'});expect(h.list).not.toHaveBeenCalled();
  });
 });
 

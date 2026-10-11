@@ -1,8 +1,8 @@
 import 'server-only';
 import {cache} from 'react';
 import type {PublicStoriesCategory,PublicStoriesPage,PublicStoriesQuery} from '@/contracts/public-stories';
-import {loadConfig} from './config';
-import {PublicStoriesSource} from './public-stories-source';
+import {PostgresLegacyContentCatalog} from '@/infrastructure/postgres-legacy-content-catalog';
+import {cmsPostgresRuntime} from './cms-postgres-runtime';
 import {PublicContentSourceError} from './public-content-source';
 import {parsePublicStoriesQuery,publicStoriesQuery} from './public-stories-value';
 export type PublicStoriesPageResult={kind:'ready';page:PublicStoriesPage}|{kind:'not-found'}|{kind:'changed'}|{kind:'unavailable'};
@@ -22,7 +22,7 @@ export function parsePublicStoriesPageQuery(value:Record<string,string|string[]|
 export const loadPublicStoriesPage=cache(async(category:PublicStoriesCategory,page:number):Promise<PublicStoriesPageResult>=>{
  let query:PublicStoriesQuery;try{query=publicStoriesQuery({category,page});}catch{return {kind:'not-found'};}
  try{
-  const result=await new PublicStoriesSource(loadConfig().sourceOrigin).list(query);
+  const result=await new PostgresLegacyContentCatalog(cmsPostgresRuntime().pool).list(query);
   result.items.forEach(item=>Object.freeze(item));Object.freeze(result.items);
   return {kind:'ready',page:Object.freeze(result)};
  }catch(error){

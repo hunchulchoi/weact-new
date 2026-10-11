@@ -12,7 +12,7 @@
 
 현재 브랜치는 WordPress 제거 상태가 아니다. `/admin`과 기존 관리자 하위 화면, 기존 공개 UUID 콘텐츠·고정 페이지·동물·미디어·검색은 WordPress 서비스에 의존한다. `/admin/owned-drafts`는 Next 자체 로그인과 owner-only 초안 목록·편집·게시/철회 경로다. Next 초안 게시 스냅샷 reader는 별도 PostgreSQL backend 선택 시 새 Next 콘텐츠만 읽으며 기존 WordPress UUID나 URL을 가져오지 않는다.
 
-Next 전용 기반으로 PostgreSQL 초안·세션·계정 자격 증명, 자체 로그인, 초안 create/update/preview, owner-only publish/revoke, 초안 목록/수정, MinIO S3 adapter·비공개 업로드 manifest가 연결돼 있다. 이들은 새 Next 초안용이다. 기존 `public_id`/쿼리 URL, 게시판 원천 `(board, idx)`, 기존 CMS 첨부 UUID/키, 작성자 권한을 PostgreSQL로 보존·대사하는 전체 이관기는 아직 없다. 이미지 편집기 연결 및 권리 상태에 따른 공개 서빙도 별도 후속 경로다. 검색 결과 페이지는 Next UI여도 native backend가 현재 PHP/Nginx/OpenSearch 경유에 의존한다.
+Next 전용 기반으로 PostgreSQL 초안·세션·계정 자격 증명, 자체 로그인, 초안 create/update/preview, owner-only publish/revoke, 초안 목록/수정, MinIO S3 adapter, 초안용 비공개 이미지 업로드·전달이 연결돼 있다. Next 검색의 SSR·자동완성은 PostgreSQL 카탈로그와 OpenSearch Nori를 직접 사용하며, 검색 문서용 PostgreSQL catalog migration/import seam과 소식 목록 reader도 추가됐다. 공개 소식 목록은 `/?view=stories&tab=...&page=...`와 `/?content=<UUID>` 링크를 유지하지만, 실제 레거시 corpus import는 아직 없다. 공개 기사 rich body, 고정 페이지, 동물 데이터, 기존 CMS 미디어 서빙, 기존 관리자 기능의 Next 이전과 계정/역할 전체 이관은 남아 있다.
 
 2026-10-11 read-only Stage PostgreSQL 관찰은 앱 `weact` DB/schema가 준비되지 않았음을 보여 준다. CP500 manifest는 고정된 구 코드에서 오프라인 43개 검사를 통과시켰지만 `actualStageCalls=0`, `actualHttpAcceptance=false`, `actualDatabaseWrites=0`이다. 선행 CP498 영수증은 Portainer에서 fixture 복사 컨테이너와 볼륨 조회가 404여서 `sourceUnavailable`로 종료했고, fixture 생성·세션 발급·HTTP 초안 실행은 시도하지 않았다. 따라서 CP500은 Stage 정리 증거나 실제 Stage 수용시험이 아니다. DDL·DB/MinIO 쓰기 및 배포는 이 증거를 근거로 하지 않는다.
 

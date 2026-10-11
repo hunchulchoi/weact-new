@@ -41,6 +41,25 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
   await expect(catalog.detail(id)).resolves.toEqual(parseLegacyContentBatch(batch).records[0]);
   expect(pool.query.mock.calls[0]?.[0]).toMatch(/publication_status\s*=\s*'published'[\s\S]*published_at\s*<=\s*statement_timestamp\(\)/);
  });
+ it('serves the existing public story list contract directly from PostgreSQL with stable order and layout',async()=>{
+  const makeDbRow=(sourcePostId:number,category:'press'|'rescue'='press')=>{
+   const sourceUrl=category==='press'?`https://weactkorea.org/base/board/press_read.php?com_board_basic=read_form&com_board_idx=${sourcePostId}&com_board_id=19`:`https://weactkorea.org/base/board/act_read.php?com_board_basic=read_form&com_board_idx=${sourcePostId}&com_board_id=16`;
+   const content={...row,publicId:sourcePostId===812?id:`d1f25310-f478-4e61-9bc7-e3b120fd${String(sourcePostId).padStart(4,'0')}`,sourcePostId,sourceUrl,category,kind:'story' as const};
+   return {content_id:content.publicId,source_post_id:sourcePostId,source_url:sourceUrl,slug:content.slug,kind:content.kind,category:content.category,source_status:content.sourceStatus,publication_status:content.publicationStatus,published_at_source:content.publishedAt,modified_at_source:content.modifiedAt,title:content.title+' '+sourcePostId,summary:content.summary,body_html:content.bodyHtml,media_references:content.mediaReferences,projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:true};
+  };
+  const first=makeDbRow(812),second=makeDbRow(813);
+  const pool={query:vi.fn(async(_sql:string,_values?:readonly unknown[])=>({rows:[first,second] as Record<string,unknown>[],rowCount:2})),connect:vi.fn()};
+  const catalog=new PostgresLegacyContentCatalog(pool as never,()=> 'sha256:'+'a'.repeat(64));
+  await expect(catalog.list({category:'press',page:2})).resolves.toEqual({category:'press',layout:'feed',page:2,perPage:24,hasMore:false,items:[first,second].map(item=>({publicId:item.content_id,version:item.projection_sha256,kind:'story',category:'press',title:item.title,summary:item.summary,publishedAt:'2026-08-01T15:00:00Z',modifiedAt:'2026-10-08T22:21:20Z',publication:'published',url:'/?content='+item.content_id,textOnly:true}))});
+  expect(pool.query.mock.calls[0]?.[1]).toEqual(['press',24]);
+  expect(pool.query.mock.calls[0]?.[0]).toMatch(/ORDER BY published_at DESC NULLS LAST, modified_at DESC, content_id ASC[\s\S]*LIMIT 25 OFFSET \$2/);
+  expect(pool.query.mock.calls[0]?.[0]).toMatch(/category=\$1[\s\S]*publication_status='published'[\s\S]*published_at<=statement_timestamp\(\)/);
+ });
+ it('fails closed on a malformed row returned by the public story reader',async()=>{
+  const pool={query:vi.fn(async(_sql:string,_values?:readonly unknown[])=>({rows:[{content_id:id,source_post_id:812,source_url:row.sourceUrl,slug:row.slug,kind:'story',category:'press',source_status:'publish',publication_status:'published',published_at_source:row.publishedAt,modified_at_source:row.modifiedAt,title:row.title,summary:row.summary,body_html:row.bodyHtml,media_references:row.mediaReferences,projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:false}],rowCount:1})),connect:vi.fn()};
+  const catalog=new PostgresLegacyContentCatalog(pool as never,()=> 'sha256:'+'a'.repeat(64));
+  await expect(catalog.list({category:'press',page:1})).rejects.toMatchObject({code:'SOURCE_UNAVAILABLE'});
+ });
  it('fails closed if the additive migration is absent or does not preserve UUID/source/media fields',()=>{
   const sql=readFileSync(resolve(process.cwd(),'../../db/migrations/20261011_006_legacy_content_catalog.sql'),'utf8');
   expect(sql).toMatch(/CREATE TABLE weact_cms\.cms_legacy_content_catalog/);

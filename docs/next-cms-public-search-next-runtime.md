@@ -4,9 +4,7 @@ The default Next public search source reads live, published rows from the
 legacy import catalog and `weact_cms.cms_owned_publications` in PostgreSQL, and calls the private
 OpenSearch Nori analyzer directly at `http://opensearch-nori:9200/_analyze`.
 Neither public result rendering nor autocomplete uses `/native-search` or
-`/wp-json`. The legacy HTTP adapter is selected only when
-`WEACT_CMS_SEARCH_BACKEND=wordpress` is explicitly configured; remove that
-setting during the WordPress runtime cutover.
+`/wp-json`. Configuration rejects `WEACT_CMS_SEARCH_BACKEND=wordpress`.
 
 The response retains the existing public contract: `query`, `mode`, `page`,
 `hasMore`, `terms`, and title/excerpt text segments; content URLs remain
@@ -33,3 +31,11 @@ authority for fixed pages if those pages must remain searchable.
 
 No Stage database, MinIO, OpenSearch index, or deployment resource was changed
 by this checkpoint.
+
+The public stories listing now reads this same PostgreSQL legacy catalog
+directly. It preserves the existing category query and canonical links,
+selects only published, non-future rows, and uses stable date/UUID ordering.
+The old `/wp-json/weact/v1/public-cms/stories` adapter is no longer used by
+that Next page. Rich article bodies, legacy photo delivery, animal records,
+and remaining administration screens still need Next-native readers before
+the WordPress services can be removed.
