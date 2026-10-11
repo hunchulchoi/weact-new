@@ -2,7 +2,7 @@
 declare(strict_types=1);
 namespace Weact;
 
-/** Atomic fixture writer. Publication has a separate server grant until customer cutover. */
+/** Atomic CMS writer with separate fixture, pilot and existing-content save scopes. */
 final class CmsMutation
 {
     private static int $writing = 0;
@@ -11,6 +11,36 @@ final class CmsMutation
         global $wpdb;
         return getenv('WEACT_NEXT_CMS_BRIDGE_ENABLED')==='1' && getenv('WEACT_NEXT_CMS_WRITE_SCOPE')==='fixture'
             && getenv('WEACT_DATA_SCOPE')==='weact-new' && wp_get_environment_type()==='staging' && $wpdb->prefix==='weactnew_';
+    }
+    /** Dedicated existing-content save scope; never opens the fixture/global writer. */
+    public static function ordinaryEnabled(): bool
+    {
+        global $wpdb;
+        return getenv('WEACT_NEXT_CMS_CONTENT_WRITE_ENABLED')==='1' && getenv('WEACT_NEXT_CMS_CONTENT_WRITE_SCOPE')==='cms'
+            && getenv('WEACT_NEXT_CMS_BRIDGE_ENABLED')==='1' && getenv('WEACT_NEXT_CMS_WRITE_SCOPE')==='disabled'
+            && in_array(getenv('WEACT_NEXT_CMS_DRAFT_PILOT_ALLOW'),[false,'0'],true)
+            && in_array(getenv('WEACT_WORKER_ENABLED'),[false,'0'],true)
+            && getenv('WEACT_DATA_SCOPE')==='weact-new' && wp_get_environment_type()==='staging' && $wpdb->prefix==='weactnew_';
+    }
+    private static function ordinaryEditable(\WP_Post $post): bool
+    {
+        if(!self::ordinaryEnabled() || !in_array($post->post_status,['draft','publish'],true) || $post->post_password!=='')return false;
+        $scope=self::scopeAuthority();
+        if($scope===false || (is_array($scope) && ($scope['present']??true)))return false;
+        if(get_post_meta($post->ID,'_weact_next_cms_fixture_run',false)!==[])return false;
+        $uuid=get_post_meta($post->ID,'_weact_public_id',false);
+        if(!is_array($uuid) || !array_is_list($uuid) || count($uuid)!==1 || !is_string($uuid[0])
+            || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D',$uuid[0]))return false;
+        if($post->post_type==='weact_story'){
+            $tab=get_post_meta($post->ID,'_weact_board_tab',false);
+            if(!is_array($tab) || !array_is_list($tab) || count($tab)!==1 || !is_string($tab[0]) || !isset(CmsCategory::TABS[$tab[0]]))return false;
+            $resource='stories.'.$tab[0];
+        }elseif($post->post_type==='weact_page'){
+            $resource=$post->post_name==='stories'?'stories.intro':$post->post_name;
+            if(!in_array($resource,['about','volunteer','donate','stories.intro'],true))return false;
+        }else return false;
+        $owner=CmsBridge::postFor($resource,$post->ID,'edit');
+        return $owner instanceof \WP_Post && $owner->ID===$post->ID && self::scopeMatches($owner,$scope);
     }
     /** Read restrictions remain restrictions: an absent scope supplies no write grant. */
     private static function scopeAuthority(): array|false|null
@@ -39,6 +69,7 @@ final class CmsMutation
     }
     public static function editable(\WP_Post $post): bool
     {
+        if(self::ordinaryEnabled())return self::ordinaryEditable($post);
         if(!self::enabled())return class_exists(CmsDraftPilot::class)&&CmsDraftPilot::allowsPost($post);
         if(!(($post->post_status==='draft' || ($post->post_status==='publish' && class_exists(CmsLifecycle::class) && !(CmsLifecycle::authorize($post,'editPublished') instanceof \WP_Error))
             || (in_array($post->post_status,['private','future'],true) && class_exists(CmsVisibility::class) && !(CmsVisibility::authorize($post,$post->post_status==='private'?'editPrivate':'editScheduled') instanceof \WP_Error)))
@@ -108,12 +139,14 @@ final class CmsMutation
         }
         return $id;
     }
-    private static function verifyProjection(\WP_Post $post,string $canonical,array $target): void
+    private static function verifyProjection(\WP_Post $post,string $canonical,array $target,bool $ordinary=false): void
     {
         global $wpdb;$uuid=get_post_meta($post->ID,'_weact_public_id',true);$wpdb->last_error='';
         $row=$wpdb->get_row($wpdb->prepare("SELECT public_id,title,body_html,publication_status,source_published_at,author_ref FROM {$wpdb->prefix}weact_contents WHERE public_id=%s",$uuid),ARRAY_A);
+        $date=$ordinary?(get_post_meta($post->ID,'_weact_cms_imported',true)?(get_post_meta($post->ID,'_weact_source_published_at',true)?:null):($target['dateGmt']==='0000-00-00 00:00:00'?null:$target['dateGmt'])):$target['dateGmt'];
+        $dateMatches=$date===null?($row && $row['source_published_at']===null):($row && is_string($date) && CmsLifecycle::projectionDateMatches($row['source_published_at'],$date));
         if($wpdb->last_error!=='' || !$row || $row['public_id']!==$uuid || $row['title']!==$post->post_title || $row['body_html']!==$canonical
-            || $row['publication_status']!==($target['status']==='publish'?'published':($target['status']==='trash'?'archived':'draft')) || !CmsLifecycle::projectionDateMatches($row['source_published_at'],$target['dateGmt'])
+            || $row['publication_status']!==($target['status']==='publish'?'published':($target['status']==='trash'?'archived':'draft')) || !$dateMatches
             || $row['author_ref']!=='wp:'.$post->post_author)throw new \RuntimeException('Lifecycle projection changed');
     }
     private static function identity(\WP_Post $post): array
@@ -140,11 +173,17 @@ final class CmsMutation
     }
     private static function write(array $raw,bool $restoring,?string $trashAction=null,bool $visibility=false): array|\WP_Error
     {
-        $pilot=!self::enabled();
+        $ordinary=self::ordinaryEnabled();
+        if($ordinary && ($restoring || $trashAction!==null || $visibility))return self::error('WRITE_DISABLED',503);
+        $pilot=!self::enabled() && !$ordinary;
         if($pilot && ($restoring || $trashAction!==null || $visibility || !class_exists(CmsDraftPilot::class) || !CmsDraftPilot::configured()))return self::error('WRITE_DISABLED',503);
         $trashing=$trashAction!==null;
         $input=$visibility?CmsVisibility::input($raw):($trashing?CmsTrash::input($raw):($restoring?CmsRevision::input($raw):CmsMutationInput::validate($raw)));if($input instanceof \WP_Error)return$input;
         if(!isset($input['mutationId']))return self::error('INVALID_REQUEST',400);
+        if($ordinary){
+            if($input['intent']!=='save')return self::error('FORBIDDEN',403);
+            if(array_key_exists('featuredMedia',$input))return self::error('UNSUPPORTED_CONTENT',422);
+        }
         $pilotAuthority=null;
         if($pilot){
             $pilotAuthority=CmsDraftPilot::authority();if($pilotAuthority instanceof \WP_Error)return $pilotAuthority;
@@ -159,7 +198,7 @@ final class CmsMutation
         $restoreAuthority=$restoring?CmsRevision::authorize($post):null;if($restoreAuthority instanceof \WP_Error)return $restoreAuthority;
         $visibilityAction=$visibility?$input['intent']:(in_array($post->post_status,['private','future'],true)?($post->post_status==='private'?'editPrivate':'editScheduled'):null);
         $visibilityAuthority=$visibilityAction!==null?CmsVisibility::authorize($post,$visibilityAction):null;if($visibilityAuthority instanceof \WP_Error)return $visibilityAuthority;
-        $action=($trashing || $visibility || $visibilityAction!==null)?null:(!$restoring && in_array($input['intent'],['publish','unpublish'],true)?$input['intent']:($post->post_status==='publish'?'editPublished':null));
+        $action=($ordinary || $trashing || $visibility || $visibilityAction!==null)?null:(!$restoring && in_array($input['intent'],['publish','unpublish'],true)?$input['intent']:($post->post_status==='publish'?'editPublished':null));
         $authority=null;
         if($action!==null){
             if(!class_exists(CmsLifecycle::class))return self::error('UNSUPPORTED_CONTENT',422);
@@ -209,7 +248,7 @@ final class CmsMutation
             if($post->post_status==='future'){$oldPlan=CmsVisibility::plan($post);if($oldPlan instanceof \WP_Error)return self::rollback($oldPlan,$id);}
             elseif(class_exists(CmsVisibility::class) && get_post_meta($id,CmsVisibility::PLAN,false)!==[])return self::rollback(self::error('UNSUPPORTED_CONTENT',422),$id);
             $nextPlan=$oldPlan;
-            $before=clone$post;$current=CmsBridge::version($post);$identity=$authority!==null || $restoring || $trashing || $visibilityAction!==null?self::identity($post):null;
+            $before=clone$post;$current=CmsBridge::version($post);$identity=$ordinary || $authority!==null || $restoring || $trashing || $visibilityAction!==null?self::identity($post):null;
             $hash=hash('sha256',serialize($visibility?['action'=>'visibility','input'=>$input]:($trashing?['action'=>$trashAction,'input'=>$input]:$input)));$receipts=get_post_meta($id,'_weact_next_cms_mutation_receipts',true);if(!is_array($receipts))$receipts=[];
             if(isset($receipts[$input['mutationId']])){
                 $receipt=$receipts[$input['mutationId']];
@@ -241,6 +280,7 @@ final class CmsMutation
                 (self::basicSupported($input['html']) && (!$restoring || $restoreRecord['featuredId']===0)?['html'=>$input['html'],'photos'=>[],'pendingIds'=>[],'featuredId'=>$restoring?0:null]:self::error('UNSUPPORTED_CONTENT',422))));
             if($prepared instanceof \WP_Error)return self::rollback($prepared,$id);
             $canonical=$prepared['html'];
+            if($ordinary && (($prepared['pendingIds']??[])!==[] || ($prepared['featuredId']??null)!==null))return self::rollback(self::error('UNSUPPORTED_CONTENT',422),$id);
             if($pilot && (!CmsDraftPilot::bodySupported($canonical)||($prepared['photos']??[])!==[]||($prepared['pendingIds']??[])!==[]||($prepared['featuredId']??null)!==null))return self::rollback(self::error('UNSUPPORTED_CONTENT',422),$id);
             $featuredBefore=(int)get_post_meta($id,'_thumbnail_id',true);
             $writesFeatured=$restoring || array_key_exists('featuredMedia',$input);
@@ -257,7 +297,7 @@ final class CmsMutation
             self::$writing=$id;
             if(!$trashing && !$visibility && class_exists(CmsEditorBody::class))CmsEditorBody::promote($prepared);
             if(get_post_meta($id,'_weact_next_cms_original_snapshot',true)==='')self::meta($id,'_weact_next_cms_original_snapshot',['version'=>2,'title'=>$post->post_title,'html'=>$post->post_content,'excerpt'=>$post->post_excerpt,'featuredId'=>$featuredBefore]);
-            if(($authority!==null || $restoring || $trashing || $visibilityAction!==null) && get_post_meta($id,'_weact_next_cms_original_lifecycle',true)==='')self::meta($id,'_weact_next_cms_original_lifecycle',CmsLifecycle::state($before));
+            if(($ordinary || $authority!==null || $restoring || $trashing || $visibilityAction!==null) && get_post_meta($id,'_weact_next_cms_original_lifecycle',true)==='')self::meta($id,'_weact_next_cms_original_lifecycle',CmsLifecycle::state($before));
             $originalLifecycle=get_post_meta($id,'_weact_next_cms_original_lifecycle',true);
             $originalBody=get_post_meta($id,'_weact_next_cms_original_snapshot',true);
             if(function_exists('add_action')){
@@ -357,8 +397,9 @@ final class CmsMutation
             if($identity!==null){
                 if(self::identity($fresh)!==$identity || get_post_meta($id,'_weact_next_cms_original_lifecycle',true)!==$originalLifecycle
                     || get_post_meta($id,'_weact_next_cms_original_snapshot',true)!==$originalBody)throw new \RuntimeException('Lifecycle identity or original changed');
-                self::verifyProjection($fresh,$canonical,$target);
+                self::verifyProjection($fresh,$canonical,$target,$ordinary);
             }
+            if($ordinary && !self::ordinaryEditable($fresh))return self::rollback(self::error('FORBIDDEN',403),$id);
             // Metadata/body validation hooks can change a scoped actor after postFor().
             if(get_current_user_id()!==$actor || !self::scopeMatches($fresh,$scopeAuthority) || ($pilot&&(!CmsDraftPilot::matches($pilotAuthority)||!CmsDraftPilot::allowsPost($fresh))))return self::rollback(self::error('FORBIDDEN',403),$id);
             if($wpdb->query('COMMIT')===false)throw new \RuntimeException('Commit failed');$transaction=false;$committed=true;

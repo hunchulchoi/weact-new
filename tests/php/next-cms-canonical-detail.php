@@ -31,7 +31,7 @@ function denied($result,int $status){check($result instanceof WP_Error&&$result-
 namespace Weact {
 class CmsMedia {function featuredForBridge($p,$r){return null;}static function renderBody($html,$id,$unused){++$GLOBALS['renderCalls'];return '<picture>responsive display</picture>';}}
 class Cms {static function isPublicPost($p){return $p->post_status==='publish';}}
-class CmsMutation {static function enabled(){return false;}static function editable($p){return false;}static function supported($html,$p){return true;}}
+class CmsMutation {static function ordinaryEnabled(){return false;}static function enabled(){return false;}static function editable($p){return false;}static function supported($html,$p){return true;}}
 class CmsVisibility {static function workerActive(){return false;}static function workerOwns($r,$id){return true;}static function flags($p){if($GLOBALS['lateHook']){$h=$GLOBALS['lateHook'];$GLOBALS['lateHook']=null;$h();}return ['private'=>false,'draft'=>false,'schedule'=>false,'cancelSchedule'=>false];}static function scheduledAt($p){return null;}}
 class Storage {function __construct(){throw new \RuntimeException('No storage access allowed');}}
 }

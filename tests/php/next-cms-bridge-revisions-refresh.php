@@ -35,7 +35,7 @@ function resetFixture($own=false,$edit=true){
 }
 }
 namespace Weact {
-class CmsMutation {
+class CmsMutation {static function ordinaryEnabled(){return false;}
  static function enabled(){return true;}
  static function editable($p){return $p->post_author===\get_current_user_id() && in_array($p->post_status,['draft','publish'],true);}
  static function supported($html,$p){return true;}

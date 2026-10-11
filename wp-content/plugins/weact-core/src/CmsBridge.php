@@ -237,7 +237,8 @@ final class CmsBridge
             'policy'=>$personal instanceof \WP_Error?$personal:$personal['policy'],
             'disabled'=>$personal instanceof \WP_Error?$personal:$personal['disabled'],
             'draftPilot'=>class_exists(CmsDraftPilot::class)&&CmsDraftPilot::configured()?CmsDraftPilot::authority():null,
-            'demoScope'=>class_exists(CmsDemoScope::class)?CmsDemoScope::authority():null];
+            'demoScope'=>class_exists(CmsDemoScope::class)?CmsDemoScope::authority():null,
+            'contentWriteScope'=>class_exists(CmsMutation::class)&&CmsMutation::ordinaryEnabled()?'cms':null];
     }
     private static function workspaceResources(): array
     {
@@ -254,7 +255,8 @@ final class CmsBridge
         // session again after that read, and fail closed on a changed menu/ops.
         $session=self::refreshSession();if($session instanceof \WP_Error)return $session;
         if(self::readAuthority()!==$authority || $freshResources!==$resources)return self::error('FORBIDDEN',403);
-        return ['actor'=>$session['actor'],'resources'=>$resources,'writesEnabled'=>(class_exists(CmsMutation::class) && CmsMutation::enabled()) || isset($session['draftPilot'])];
+        return ['actor'=>$session['actor'],'resources'=>$resources,'writesEnabled'=>(class_exists(CmsMutation::class) && CmsMutation::enabled()) || isset($session['draftPilot'])]
+            + (class_exists(CmsMutation::class) && CmsMutation::ordinaryEnabled()?['contentWriteScope'=>'cms']:[]);
     }
     private static function resource(\WP_Post $p): ?string
     {
