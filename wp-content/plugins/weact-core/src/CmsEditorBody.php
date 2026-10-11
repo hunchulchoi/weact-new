@@ -114,7 +114,18 @@ final class CmsEditorBody
             $rebuilt='';$prose='';$count=0;$cards=0;$structured=false;
             foreach(parse_blocks($html)as$block){
                 if(($block['blockName']??null)===null){$part=$block['innerHTML']??'';$rebuilt.=$part;$prose.=$part;continue;}
-                if(($block['blockName']??null)==='core/html'){
+                if(($block['blockName']??null)==='core/paragraph'){
+                    // CmsImport stores basic paragraphs in native block wrappers.
+                    // Accept only the same plain prose the editor can preserve;
+                    // never flatten attributes, nested blocks or embedded media.
+                    $part=$block['innerHTML']??null;
+                    if(($block['attrs']??null)!==[] || ($block['innerBlocks']??null)!==[] || !is_string($part)
+                        || ($block['innerContent']??null)!==[$part]
+                        || !preg_match('~^<p>(.*)</p>$~Ds',trim($part),$paragraph)
+                        || preg_match('~</?(?:p|h[1-6]|ul|ol|li|blockquote|hr)\b~i',$paragraph[1])
+                        || !CmsMutation::basicSupported($part))return false;
+                    $prose.=$part;$canonical=serialize_block($block);
+                }elseif(($block['blockName']??null)==='core/html'){
                     if(!self::atTopLevel($prose) || !class_exists(CmsEditorLinkCard::class) || !CmsEditorLinkCard::supportedBlock($block,$owner) || ++$cards>100)return false;
                     $thumbnail=CmsEditorLinkCard::thumbnail($block,$owner);if($thumbnail!==null)$count++;
                     $canonical=serialize_block($block);
