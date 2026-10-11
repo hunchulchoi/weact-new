@@ -1,0 +1,59 @@
+<?php
+declare(strict_types=1);
+define('WEACT_PRIVATE_DRAFT_HTTP_LIBRARY_ONLY',true);
+require __DIR__.'/../../scripts/fixtures/next-cms-private-draft-http.php';
+require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsEditorBody.php';
+require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsEditorTable.php';
+$assertions=0;
+function check(bool $ok,string $label):void{global $assertions;$assertions++;if(!$ok)throw new RuntimeException($label);}
+function context():array{static $expires=null;$expires??=time()+600;return['run'=>'11111111-1111-4111-8111-111111111111','origin'=>'http://weact-cms-fixture-11111111-1111-4111-8111-111111111111-next:3000','publicOrigin'=>'https://weact-new.devfor.link','cookieName'=>'wordpress_logged_in_'.str_repeat('a',32),'cookieValue'=>'nextcms_write_11111111111141118111111111111111|'.$expires.'|CREDENTIAL_CANARY|'.str_repeat('a',64),'actorId'=>7,'rootId'=>10,'publicId'=>'22222222-2222-4222-8222-222222222222','expiresAt'=>$expires];}
+function document(int $id=10):array{return['id'=>'wp:'.$id,'source'=>'wordpress','sourceId'=>$id,'publicId'=>$id===10?context()['publicId']:'33333333-3333-4333-8333-333333333333','resource'=>'stories.rescue','title'=>'합성 CMS 초안','status'=>'draft','category'=>'rescue','author'=>'합성 CMS 작성 계정','createdAt'=>'2026-10-10T06:00:00Z','modifiedAt'=>'2026-10-10T06:00:00Z','publishedAt'=>null,'publicUrl'=>null,'version'=>'sha256:'.str_repeat('a',64),'operations'=>['view'=>true,'create'=>true,'edit'=>true,'delete'=>false],'html'=>'<p>합성 CMS 작성 검수</p>','compatibility'=>['editable'=>true,'warnings'=>[]],'featuredPhoto'=>null,'lifecycle'=>['publish'=>false,'unpublish'=>false],'trash'=>['trash'=>false,'untrash'=>false],'visibility'=>['private'=>false,'draft'=>false,'schedule'=>false,'cancelSchedule'=>false],'scheduledAt'=>null];}
+function response(array $value,array $extra=[]):array{return['status'=>200,'headers'=>['content-type'=>'application/json; charset=utf-8','cache-control'=>'private, no-store','vary'=>'Cookie','x-content-type-options'=>'nosniff']+$extra,'body'=>json_encode($value,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)];}
+function adapter(array &$calls,?callable $transform=null):callable{
+ $root=document();$created=null;
+ return static function(array $request)use(&$calls,&$created,$root,$transform):array{
+  $calls[]=$request;$path=parse_url($request['url'],PHP_URL_PATH);$body=$request['body']===null?null:json_decode($request['body'],true,32,JSON_THROW_ON_ERROR);
+  if($path==='/api/cms/workspace')$value=['actor'=>['id'=>7,'label'=>'합성 CMS 작성 계정'],'writesEnabled'=>true,'resources'=>[['id'=>'stories.rescue','label'=>'구조 소식','group'=>'소식','type'=>'stories','placement'=>'소식','publicUrl'=>'https://weact-new.devfor.link/?view=stories&tab=rescue','bulkPublication'=>false,'operations'=>['view'=>true,'create'=>true,'edit'=>true,'delete'=>false]]]];
+  elseif($path==='/api/cms/items'){$docs=$created===null?[$root]:[$root,$created];$value=['items'=>array_map(static function($d){foreach(['html','compatibility','featuredPhoto','lifecycle','trash','visibility','scheduledAt']as$k)unset($d[$k]);return$d;},$docs),'total'=>count($docs),'page'=>1,'perPage'=>20,'hasMore'=>false];}
+  elseif($path==='/api/cms/detail')$value=str_contains($request['url'],'wp%3A10')?$root:$created;
+  elseif($path==='/api/cms/create'){$created=document(11);$created['title']=$body['title'];$value=$created;}
+  elseif($path==='/api/cms/save'){$created['title']=$body['title'];$created['html']=$body['html'];$created['version']='sha256:'.str_repeat('b',64);$value=$created;}
+  elseif($path==='/api/cms/content/wp%3A11/preview'){$value=array_intersect_key($created,array_flip(['resource','id','version','title','html']));$value['html']=str_replace(' data-weact-table="1"','',$value['html']);}
+  else throw new RuntimeException('CREDENTIAL_CANARY');
+  $result=response($value,$path==='/api/cms/content/wp%3A11/preview'?['x-robots-tag'=>'noindex, nofollow, noarchive']:[]);
+  return$transform?$transform($result,$request,count($calls)):$result;
+ };
+}
+function refused(array $ctx,?callable $change=null):void{$calls=[];try{NextCmsPrivateDraftHttp::qualify($ctx,adapter($calls,$change));check(false,'invalid workflow accepted');}catch(Throwable $e){check($e->getMessage()==='Private CMS draft HTTP refused'&&$e->getPrevious()===null,'fixed safe error');}if($change===null)check($calls===[],'invalid context refuses before HTTP');check(!str_contains(json_encode($calls?array_keys($calls):[]),'CREDENTIAL_CANARY'),'proof contains no credentials');}
+$calls=[];$result=NextCmsPrivateDraftHttp::qualify(context(),adapter($calls));
+check($result['result']==='PASS'&&$result['mockWorkflowVerified']===true&&$result['actualHttpAcceptance']===false,'synthetic scope explicit');
+check(count($calls)===9&&$result['createRequests']===1&&$result['draftSaveRequests']===1&&$result['publishRequests']===0,'fixed nine request sequence');
+check(!str_contains(json_encode($result),'CREDENTIAL_CANARY')&&!str_contains(json_encode($result),'합성 CMS'),'safe output no credential or title/body');
+foreach($calls as$r){check(str_starts_with($r['url'],context()['origin'].'/api/cms/'),'only own Next origin');check($r['headers']['Cookie']===context()['cookieName'].'='.context()['cookieValue'],'current cookie only');check($r['timeoutMs']>0&&$r['timeoutMs']<=15000&&$r['maxBytes']===65536,'bounded wire contract');}
+$posts=array_values(array_filter($calls,fn($r)=>$r['method']==='POST'));check(count($posts)===3,'create save preview only');$saved=json_decode($posts[1]['body'],true);check($saved['intent']==='draft'&&$saved['version']==='sha256:'.str_repeat('a',64),'actual BlogEditor draft input CAS');check(str_contains($saved['html'],'data-weact-table="1"'),'validated marked table payload');check($posts[0]['headers']['Origin']==='https://weact-new.devfor.link','public CSRF origin');check($saved['mutationId']!==json_decode($posts[0]['body'],true)['mutationId'],'independent operation UUIDs');
+$table=substr($saved['html'],strpos($saved['html'],'<table'));$native=Weact\CmsEditorTable::fromWire($table);check(is_array($native)&&$native['blockName']==='core/table'&&$native['attrs']===['weactNextCms'=>1],'actual native table validator accepts exact payload');check($native['innerHTML']==="\n".'<figure class="wp-block-table">'.str_replace(' data-weact-table="1"','',$table).'</figure>'."\n",'actual native marked table bytes unchanged');
+foreach([
+ ['origin','https://foreign.invalid'],['origin','http://weact-cms-fixture-other-next:3000'],['run',strtoupper(context()['run'])],['publicOrigin','https://foreign.invalid'],['rootId',0],['actorId',1.0],['publicId','invalid'],['expiresAt',time()-1],['cookieName','wordpress_logged_in_bad'],['cookieValue',"a\r\nInjected: yes"]
+]as[$key,$bad]){if($key==='run'&&$bad===context()['run'])$bad='11111111-1111-4111-8111-11111111111A';refused(array_replace(context(),[$key=>$bad]));}
+refused(context()+['password'=>'CREDENTIAL_CANARY']);
+foreach([
+ static fn($r,$q,$n)=>$n===1?array_replace($r,['status'=>302,'headers'=>$r['headers']+['location'=>'https://foreign.invalid']]):$r,
+ static fn($r,$q,$n)=>$n===1?array_replace($r,['body'=>str_repeat('x',65537)]):$r,
+ static fn($r,$q,$n)=>$n===1?array_replace($r,['body'=>"\xef\xbb\xbf".$r['body']]):$r,
+ static fn($r,$q,$n)=>$n===1?array_replace($r,['body'=>str_replace('"id":7','"id":7,"id":7',$r['body'])]):$r,
+ static fn($r,$q,$n)=>$n===1?array_replace($r,['body'=>str_replace('"id":7','"id":7,"\\u0069d":7',$r['body'])]):$r,
+ static fn($r,$q,$n)=>$n===1?array_replace($r,['body'=>str_replace('"id":7','"id":7.0',$r['body'])]):$r,
+ static fn($r,$q,$n)=>$n===2?array_replace($r,['body'=>str_replace('22222222-2222-4222-8222-222222222222','44444444-4444-4444-8444-444444444444',$r['body'])]):$r,
+ static fn($r,$q,$n)=>$n===4?array_replace($r,['body'=>str_replace('"draft"','"publish"',$r['body'])]):$r,
+ static fn($r,$q,$n)=>$n===7?array_replace($r,['body'=>str_replace(str_repeat('b',64),str_repeat('a',64),$r['body'])]):$r,
+ static fn($r,$q,$n)=>$n===8?array_replace($r,['body'=>str_replace('"version":"sha256:'.str_repeat('b',64).'"','"version":"sha256:'.str_repeat('c',64).'"',$r['body'])]):$r,
+ static function($r,$q,$n){if($n===9){$v=json_decode($r['body'],true);$v['html']='<img src="https://foreign.invalid">';$r['body']=json_encode($v);}return$r;},
+]as$change)refused(context(),$change);
+$calls=[];$wire=adapter($calls,static fn($r)=>array_replace($r,['headers'=>$r['headers']+['content-encoding'=>'gzip','content-length'=>'32']]));check(NextCmsPrivateDraftHttp::qualify(context(),$wire)['result']==='PASS','compressed wire length separate from decoded');
+refused(context(),static fn($r)=>array_replace($r,['headers'=>$r['headers']+['content-length'=>'1']]));
+refused(context(),static fn($r)=>array_replace($r,['headers'=>$r['headers']+['content-encoding'=>'Identity','content-length'=>'1']]));
+foreach([401,403,409,503]as$status){$failedCalls=[];try{NextCmsPrivateDraftHttp::qualify(context(),adapter($failedCalls,static fn($r,$q,$n)=>$n===7?array_replace($r,['status'=>$status,'body'=>'CREDENTIAL_CANARY']):$r));check(false,'failed save accepted');}catch(Throwable $e){check($e->getMessage()==='Private CMS draft HTTP refused','save error safe');}check(count($failedCalls)===7,'failed save not retried or followed by reads');check(count(array_filter($failedCalls,fn($q)=>$q['method']==='POST'))===2,'only create and one attempted save');}
+$failedCalls=[];try{NextCmsPrivateDraftHttp::qualify(context(),static function($q)use(&$failedCalls){$failedCalls[]=$q;throw new RuntimeException('CREDENTIAL_CANARY');});check(false,'callback exception accepted');}catch(Throwable $e){check($e->getMessage()==='Private CMS draft HTTP refused'&&$e->getPrevious()===null,'callback exception sanitized');}check(count($failedCalls)===1,'callback no retry');
+$expiring=context();$expiring['expiresAt']=time()+1;$parts=explode('|',$expiring['cookieValue']);$parts[1]=(string)$expiring['expiresAt'];$expiring['cookieValue']=implode('|',$parts);$expiryCalls=[];$expiryWire=adapter($expiryCalls);try{NextCmsPrivateDraftHttp::qualify($expiring,static function($q)use($expiryWire){usleep(1100000);return$expiryWire($q);});check(false,'late expired session accepted');}catch(Throwable $e){check($e->getMessage()==='Private CMS draft HTTP refused','late response refused');}check(count($expiryCalls)===1,'expiry stops next request');
+ob_start();$code=NextCmsPrivateDraftHttp::main();$safe=ob_get_clean();check($code===1&&!str_contains($safe,'CREDENTIAL_CANARY')&&!str_contains($safe,'cookie'),'ordinary CLI refuses safe output');
+echo 'Private CMS draft HTTP '.$assertions." assertions passed\n";
