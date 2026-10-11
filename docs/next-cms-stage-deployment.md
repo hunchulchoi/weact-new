@@ -8,7 +8,7 @@ The Next application has PostgreSQL-backed account and permission reads/writes, 
 
 ### Content migration evidence
 
-The latest read-only comparison against the Stage WordPress identity metadata found 655 existing article identities matched to the Agy collection, preserving their current UUIDs and URLs. There are 26 title differences to reconcile. Another 200 Agy collection records have no matching WordPress identity row (81 board 16, 21 board 7, and 98 board 8); assign stable new native UUIDs from canonical source URLs only after the import policy is reviewed. Do not invent WordPress post IDs or MinIO object keys for these records. The current manifest schema requires affirmative media rights and existing derivative object keys before an image can be published.
+The latest read-only comparison against the Stage WordPress identity metadata found 655 existing article identities matched to the Agy collection, preserving their current UUIDs and URLs. There are 26 title differences to reconcile. Another 200 Agy collection records have no matching WordPress identity row (81 board 16, 21 board 7, and 98 board 8). These unmatched rows are prepared with UUIDv5 identifiers derived from their canonical source URLs, no WordPress post ID, and draft status. Collected image URLs stay as pending references; no WordPress post IDs, MinIO keys, or media rights are invented. The current manifest schema requires affirmative media rights and existing derivative object keys before an image can be published.
 
 ## Required Portainer stack environment
 
