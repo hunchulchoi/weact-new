@@ -1,170 +1,78 @@
-# weact-new — Portainer 스택 배포용 compose (devfor.link 공용 인프라)
+# Canonical Stage deployment for weact-new.devfor.link.
+# Portainer builds the Next.js CMS image from apps/cms; no legacy CMS runtime or
+# local database/object-store services are part of this stack.
+# Keep the existing Traefik, Stage PostgreSQL, MinIO, OpenSearch and Sablier
+# networks. Do not add image: or source bind mounts: Portainer builds from Git.
 #
-# 배포: Portainer > Stacks > Git repo(이 리포) + compose 파일 경로 `compose.deploy.yaml`
-#       + Environment variables (아래 변수 참조)
-# CD:   git tag push → Forgejo repo webhook → Portainer stack webhook → 리빌드/재배포
-#
-# 공용 컨테이너: mariadb(mariadb_default), minio(minio_default),
-#               traefik(traefik_default), sablier
-# 로컬 개발은 compose.yaml 사용 (이 파일은 stage 배포 전용).
-#
-# 주의: Portainer 리모트 빌드에서는 리포 바인드 마운트가 호스트에 존재하지
-# 않으므로 모든 소스는 이미지에 베이크한다(루트 Dockerfile, docker/*/Dockerfile).
-# image: 선언 금지 — 선언하면 Portainer의 compose pull이 레지스트리를 조회해
-# pull denied로 배포가 실패한다. build만 두면 로컬 빌드로 해결된다.
-#
-# 필수 변수 (스택 env, 미설정 시 배포 즉시 실패):
-#   DB_NAME / DB_USER / DB_PASSWORD       — 공용 mariadb의 weact 계정
-#   S3_ENDPOINT / S3_BUCKET / S3_ACCESS_KEY / S3_SECRET_KEY — 기존 stage MinIO
-# 선택 변수:
-#   WP_URL (기본 https://weact-new.devfor.link), WP_ADMIN_* (wpcli 설치용)
-
-x-wordpress-config-extra: &wordpress-config-extra |
-  if (isset($$_SERVER['HTTP_X_FORWARDED_PROTO']) && strpos($$_SERVER['HTTP_X_FORWARDED_PROTO'], 'https') !== false) {
-      $$_SERVER['HTTPS'] = 'on';
-  }
-  if (getenv('WP_URL')) {
-      define('WP_HOME', getenv('WP_URL'));
-      define('WP_SITEURL', getenv('WP_URL'));
-  }
-  define('WP_ENVIRONMENT_TYPE', 'staging');
-  define('DISALLOW_FILE_EDIT', true);
-  define('FS_METHOD', 'direct');
-
-x-weact-env: &weact-env
-  WORDPRESS_DB_HOST: "${DB_HOST:-mariadb}:${DB_PORT:-3306}"
-  WORDPRESS_DB_NAME: "${DB_NAME:?set in stack env}"
-  WORDPRESS_DB_USER: "${DB_USER:?set in stack env}"
-  WORDPRESS_DB_PASSWORD: "${DB_PASSWORD:?set in stack env}"
-  WORDPRESS_TABLE_PREFIX: weactnew_
-  WORDPRESS_CONFIG_EXTRA: *wordpress-config-extra
-  WP_URL: "${WP_URL:-https://weact-new.devfor.link}"
-  WEACT_WORKER_ENABLED: "${WEACT_WORKER_ENABLED:-0}"
-  WEACT_DATA_SCOPE: weact-new
-  WEACT_SEARCH_ENDPOINT: "${SEARCH_ENDPOINT:?set in stack env}"
-  WEACT_SCHEMA_PATH: /workspace/db/schema.sql
-  WEACT_HTTP_PORT: "${WEACT_HTTP_PORT:-80}"
-  # Pin this in Portainer stack Environment (stage: http://minio:9000).
-  # Missing configuration must fail rather than silently select another endpoint.
-  WEACT_S3_ENDPOINT: "${S3_ENDPOINT:?set in stack env}"
-  WEACT_S3_REGION: "${S3_REGION:-us-east-1}"
-  WEACT_S3_FORCE_PATH_STYLE: "${S3_FORCE_PATH_STYLE:-true}"
-  WEACT_S3_ACCESS_KEY: "${S3_ACCESS_KEY:?set in stack env}"
-  WEACT_S3_SECRET_KEY: "${S3_SECRET_KEY:?set in stack env}"
-  WEACT_S3_BUCKET: "${S3_BUCKET:?set in stack env}"
-  WEACT_S3_BUCKET_STAGING: "${S3_BUCKET:?}"
-  WEACT_S3_BUCKET_ORIGINALS: "${S3_BUCKET:?}"
-  WEACT_S3_BUCKET_DERIVATIVES: "${S3_BUCKET:?}"
-  WEACT_S3_KEY_PREFIX: weact-new/
-  WEACT_ALLOW_STAGE_HTTP: "1"
-  WEACT_ALLOW_STAGE_INTERNAL_S3: "1"
-
+# Required Portainer stack variables:
+#   WEACT_CMS_DATABASE_URL                 PostgreSQL URL for database `weact`, sslmode=verify-full
+#   WEACT_CMS_PUBLIC_ORIGIN                https://weact-new.devfor.link
+#   WEACT_S3_ACCESS_KEY / WEACT_S3_SECRET_KEY
+#   WEACT_S3_BUCKET_STAGING / WEACT_S3_BUCKET_ORIGINALS / WEACT_S3_BUCKET_DERIVATIVES
 services:
-  wordpress:
+  next-cms:
     build:
-      context: .
+      context: ./apps/cms
       dockerfile: Dockerfile
-    restart: "no"            # sablier가 stop/start 관리 — unless-stopped 금지
+    restart: "no" # Sablier owns the lifecycle for this Stage stack.
     init: true
     stop_grace_period: 30s
-    # traefik 네트워크는 프로젝트를 가로질러 공유되므로 서비스명 별칭
-    # `wordpress`가 다른 스택(stock-cafe 등)과 충돌한다 — 고유 별칭 필수.
     networks:
       traefik:
-        aliases: ["weact-new-php"]
-      mariadb:
-      minio:
-      opensearch:
-    labels:
-      sablier.enable: "true"
-      sablier.group: weact-new
-    environment: *weact-env
-    volumes:
-      - wp_data:/var/www/html
-    healthcheck:
-      test: ["CMD-SHELL", "php -r 'exit(fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-      start_period: 20s
-
-  nginx:
-    build:
-      context: ./docker/nginx
-      dockerfile: Dockerfile
-    restart: "no"            # sablier가 stop/start 관리
-    init: true
-    depends_on:
-      wordpress:
-        condition: service_started
-    # default(프로젝트) 네트워크를 만들지 않는다 — 이 호스트는 docker 브리지
-    # IPv4 풀이 고갈돼 있어 신규 네트워크 생성이 실패한다. 외부 네트워크만 사용.
-    # wordpress와 같은 traefik 네트워크에서 fastcgi_pass wordpress:9000 해석.
-    networks:
-      - traefik
+        aliases: [weact-new-next-cms]
+      postgres: {}
+      minio: {}
+      opensearch: {}
+    environment:
+      WEACT_CMS_DATABASE_URL: "${WEACT_CMS_DATABASE_URL:?set verified PostgreSQL URL in stack env}"
+      WEACT_CMS_PUBLIC_ORIGIN: "${WEACT_CMS_PUBLIC_ORIGIN:?set public origin in stack env}"
+      WEACT_CMS_SEARCH_BACKEND: native
+      WEACT_CMS_NORI_ENDPOINT: "${WEACT_CMS_NORI_ENDPOINT:-http://opensearch-nori:9200}"
+      WEACT_CMS_WRITE_ENABLED: "0"
+      WEACT_CMS_WRITE_SCOPE: disabled
+      WEACT_CMS_PROTOTYPE_ENABLED: "1"
+      WEACT_S3_ENDPOINT: http://minio:9000
+      WEACT_S3_ACCESS_KEY: "${WEACT_S3_ACCESS_KEY:?set scoped Stage MinIO access key in stack env}"
+      WEACT_S3_SECRET_KEY: "${WEACT_S3_SECRET_KEY:?set scoped Stage MinIO secret key in stack env}"
+      WEACT_S3_REGION: "${WEACT_S3_REGION:-us-east-1}"
+      WEACT_S3_FORCE_PATH_STYLE: "true"
+      WEACT_S3_BUCKET_STAGING: "${WEACT_S3_BUCKET_STAGING:?set Stage staging bucket in stack env}"
+      WEACT_S3_BUCKET_ORIGINALS: "${WEACT_S3_BUCKET_ORIGINALS:?set Stage originals bucket in stack env}"
+      WEACT_S3_BUCKET_DERIVATIVES: "${WEACT_S3_BUCKET_DERIVATIVES:?set Stage derivatives bucket in stack env}"
+      WEACT_S3_KEY_PREFIX: weact-new/
+      WEACT_DATA_SCOPE: weact-new
+      WEACT_ALLOW_STAGE_HTTP: "1"
+      WEACT_ALLOW_STAGE_INTERNAL_S3: "1"
     labels:
       sablier.enable: "true"
       sablier.group: weact-new
       traefik.enable: "true"
       traefik.docker.allownonrunning: "true"
-      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik_default}
-      traefik.http.routers.weact-new.rule: Host(`${TRAEFIK_HOST:-weact-new.devfor.link}`)
-      traefik.http.routers.weact-new.entrypoints: ${TRAEFIK_ENTRYPOINTS:-web,websecure}
+      traefik.docker.network: "${TRAEFIK_NETWORK:-traefik_default}"
+      traefik.http.routers.weact-new.rule: "Host(`${TRAEFIK_HOST:-weact-new.devfor.link}`)"
+      traefik.http.routers.weact-new.entrypoints: "${TRAEFIK_ENTRYPOINTS:-web,websecure}"
       traefik.http.routers.weact-new.tls: "true"
-      traefik.http.routers.weact-new.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.routers.weact-new.tls.certresolver: "${TRAEFIK_CERTRESOLVER:-letsencrypt}"
       traefik.http.routers.weact-new.service: weact-new
       traefik.http.routers.weact-new.middlewares: crowdsec-bouncer@file,global-ratelimit@file,sablier-weact-new@file
-      traefik.http.services.weact-new.loadbalancer.server.port: "80"
-    volumes:
-      - wp_data:/var/www/html:ro
+      traefik.http.services.weact-new.loadbalancer.server.port: "3000"
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/healthz || exit 1"]
-      interval: 10s
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
       timeout: 5s
-      retries: 12
-      start_period: 10s
+      retries: 3
+      start_period: 15s
 
-  # 운영용 WP-CLI (설치/점검). 1회성 명령 후 종료 — restart no.
-  # 사용: Portainer console 또는 `docker compose -f compose.deploy.yaml run --rm wpcli ...`
-  wpcli:
-    build:
-      context: .
-      dockerfile: docker/wpcli/Dockerfile
-    restart: "no"
-    init: true
-    depends_on:
-      wordpress:
-        condition: service_started
-    networks:
-      - mariadb
-      - minio
-      - opensearch
-    environment:
-      <<: *weact-env
-      WP_ADMIN_USER: "${WP_ADMIN_USER:-}"
-      WP_ADMIN_PASSWORD: "${WP_ADMIN_PASSWORD:-}"
-      WP_ADMIN_EMAIL: "${WP_ADMIN_EMAIL:-}"
-    volumes:
-      - wp_data:/var/www/html
-    working_dir: /var/www/html
-    entrypoint: ["wp"]
-    command: ["--info"]
-
-volumes:
-  wp_data:
-
-# 공용 인프라 외부 네트워크 — 신규 브리지 생성 금지(IPv4 풀 고갈)
 networks:
   traefik:
     external: true
-    name: traefik_default
-  mariadb:
+    name: "${TRAEFIK_NETWORK:-traefik_default}"
+  postgres:
     external: true
-    name: mariadb_default
+    name: "${POSTGRES_NETWORK:-postgres_default}"
   minio:
     external: true
-    name: minio_default
-
+    name: "${MINIO_NETWORK:-minio_default}"
   opensearch:
     external: true
-    name: opensearch_opensearch-net
+    name: "${OPENSEARCH_NETWORK:-opensearch_opensearch-net}"
