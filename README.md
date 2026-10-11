@@ -1,22 +1,24 @@
 # WEACT 신규 사이트
 
-WordPress 관리 화면과 개체·상태·사진을 관리하는 독립 도메인 플러그인을 개발하고 있다.
-크림/녹색 테마 시안, 공개 목록·상세 API, 비공개 이미지 저장·WebP 변환을 구현했다.
-관리자 UI와 이전·캐시·부하 검증은 진행 중이다.
+Next.js로 CMS를 이전하고 있다. 최종 구조에서는 Next.js가 관리자와 공개 콘텐츠를 제공하고,
+승인된 Stage PostgreSQL과 MinIO를 사용한다. WordPress 전체 기능을 복제하지 않고 필요한 CMS 기능만 구현한다.
 
-## Next.js CMS 전환
+## 전환 상태
 
-Plane M10 / WK158999-50–65에 따라 `feat/next-cms` 브랜치에서 Next.js 커스텀 CMS로 전환 중이다.
+전환 결정과 작업 순서는 [Next.js 단독 CMS ADR](docs/adr/002-next-only-cms.md)에 기록했다.
 [CMS 실행·검증 방법](apps/cms/README.md), [전환 설계](docs/next-cms/architecture.md),
-[Stage 원천 조사](docs/next-cms/inventory.md)를 참고한다.
-현재 한국어 목록과 블로그 편집기의 합성 예시 화면을 구현했다. 실제 계정·저장·사진 연결은 후속 작업이며
-기존 운영 서비스는 WordPress를 정본으로 유지한다.
+[Stage 원천 조사](docs/next-cms/inventory.md)도 참고한다.
+
+현재 Next 앱은 아직 독립 운영 상태가 아니다. Stage Next overlay는 일부 경로만 Next로 라우팅하며,
+나머지 페이지와 Next의 로그인·콘텐츠·미디어 경로는 WordPress/PHP에 의존한다.
+Stage PostgreSQL에는 CMS 전용 DB가 확인되지 않아 Next 저장소 연결과 데이터 이관은 완료되지 않았다.
+로컬 compose 역시 기존 PHP/WordPress 개발 스택이다.
 
 ## 실행 환경
 
-DB와 MinIO는 **stage.devfor.link**의 기존 프로젝트 자원을 사용한다.
-현재 제공된 DB는 MariaDB 11.4이다. 로컬 compose에는 앱용 WordPress/nginx/WP-CLI만 있다.
-DB prefix는 `weactnew_`, S3 객체 경로는 `weact-new/`이다.
+기존 사이트는 **stage.devfor.link**의 MariaDB 11.4와 MinIO를 사용한다. 이 자원은 현재 Next 전용 저장소가 아니다.
+PostgreSQL CMS 데이터베이스는 아직 확인되지 않았으며 Stage에 생성하거나 변경하지 않았다.
+로컬 compose에는 기존 WordPress/nginx/WP-CLI만 있다. DB prefix는 `weactnew_`, S3 객체 경로는 `weact-new/`이다.
 
 ```sh
 bash scripts/dev/up.sh
