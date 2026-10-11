@@ -15,6 +15,7 @@ import {PostgresOwnedPopupRepository,type OwnedPopupSqlClient,type OwnedPopupSql
 import {PostgresOwnedScheduleRepository,type OwnedScheduleSqlClient,type OwnedScheduleSqlPool} from './postgres-owned-schedule-repository';
 import {PostgresOwnedAnimalRepository,type OwnedAnimalSqlClient,type OwnedAnimalSqlPool} from './postgres-owned-animal-repository';
 import {PostgresBoardLayoutRepository,type BoardLayoutSqlClient,type BoardLayoutSqlPool} from './postgres-board-layout-repository';
+import {PostgresClientManagementRepository} from './postgres-client-management-repository';
 
 type CmsPool=Pick<Pool,'connect'|'query'|'end'>;
 function draftPool(pool:CmsPool):DraftSqlPool{
@@ -88,6 +89,7 @@ export type CmsPostgresRuntime={
  schedules:PostgresOwnedScheduleRepository;
  animals:PostgresOwnedAnimalRepository;
  boardLayouts:PostgresBoardLayoutRepository;
+ clientManagement:PostgresClientManagementRepository;
  close():Promise<void>;
 };
 
@@ -117,6 +119,7 @@ export function createCmsPostgresRuntime(options:{env?:NodeJS.ProcessEnv|Record<
   schedules:new PostgresOwnedScheduleRepository(schedulePool(pool)),
   animals:new PostgresOwnedAnimalRepository(animalPool(pool)),
   boardLayouts:new PostgresBoardLayoutRepository(boardLayoutPool(pool)),
+  clientManagement:new PostgresClientManagementRepository(pool as unknown as import('./postgres-client-management-repository').ClientManagementSqlClient),
   close:()=>pool.end(),
  };
 }

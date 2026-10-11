@@ -1,3 +1,3 @@
-import { NativeAdminSection } from '../native-admin-section';
+import {clientManagementEntry} from '@/server/client-management-entry';
 export const dynamic='force-dynamic';
-export default async function ClientPermissionsPage(_props?:{searchParams?:Promise<Record<string,string|string[]|undefined>>}){return await NativeAdminSection({title:'메뉴 권한',description:'CMS 관리 메뉴 접근 권한을 설정합니다.'});}
+export default async function ClientPermissionsPage(props:{searchParams?:Promise<Record<string,string|string[]|undefined>>}={}){return await clientManagementEntry('permissions',props.searchParams);}
