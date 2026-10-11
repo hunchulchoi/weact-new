@@ -30,7 +30,7 @@ def evidence():
         'WEACT_S3_SECRET_KEY':SECRET,'WEACT_S3_KEY_PREFIX':'weact-new/',
         'WEACT_ALLOW_STAGE_INTERNAL_S3':'1','WEACT_ALLOW_STAGE_HTTP':'1',
     }
-    envs={'wordpress':wp_env,'nginx':{},'next-cms':{'WEACT_CMS_WRITE_ENABLED':'0','WEACT_CMS_WRITE_SCOPE':'disabled','WEACT_CMS_SEARCH_BACKEND':'wordpress'}}
+    envs={'wordpress':wp_env,'nginx':{},'next-cms':{'WEACT_CMS_WRITE_ENABLED':'0','WEACT_CMS_WRITE_SCOPE':'disabled','WEACT_CMS_SEARCH_BACKEND':'native'}}
     cmds={'wordpress':['php-fpm'],'nginx':['nginx','-g','daemon off;'],'next-cms':['node','server.js']}
     entries={'wordpress':['/usr/local/bin/weact-entrypoint.sh'],'nginx':['/docker-entrypoint.sh'],'next-cms':['docker-entrypoint.sh']}
     containers={}

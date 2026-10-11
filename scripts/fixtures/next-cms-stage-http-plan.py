@@ -129,7 +129,7 @@ def closed_environment(envs):
               'WEACT_ALLOW_STAGE_INTERNAL_S3':'1','WEACT_ALLOW_STAGE_HTTP':'1'}
     if any(w.get(k)!=v for k,v in expected.items()) or w.get('WEACT_SEARCH_HTTP_SERVE_ALLOW','0')!='0':fail()
     if w.get('WORDPRESS_DB_HOST') not in ('mariadb:3306','mariadb') or not all(w.get(k) for k in ('WORDPRESS_DB_NAME','WORDPRESS_DB_USER','WORDPRESS_DB_PASSWORD','WEACT_S3_BUCKET','WEACT_S3_ACCESS_KEY','WEACT_S3_SECRET_KEY','WORDPRESS_CONFIG_EXTRA')):fail()
-    if n.get('WEACT_CMS_WRITE_ENABLED')!='0' or n.get('WEACT_CMS_WRITE_SCOPE')!='disabled' or n.get('WEACT_CMS_SEARCH_BACKEND','wordpress')!='wordpress':fail()
+    if n.get('WEACT_CMS_WRITE_ENABLED')!='0' or n.get('WEACT_CMS_WRITE_SCOPE')!='disabled' or n.get('WEACT_CMS_SEARCH_BACKEND','native')!='native':fail()
     # Exact observed process env is retained only in private RAM. The runtime has
     # not demonstrated wp-config dynamic getenv or cron disable; blockers remain.
     return True
@@ -168,7 +168,7 @@ def configuration(images,envs,volume,names,run,commit,now):
     n={'NODE_ENV':'production','NEXT_TELEMETRY_DISABLED':'1','HOSTNAME':'127.0.0.1','PORT':'18082',
        'WEACT_API_BASE_URL':'http://weact-new-nginx-1','WEACT_CMS_ALLOW_STAGE_HTTP':'1',
        'WEACT_CMS_PUBLIC_ORIGIN':'http://127.0.0.1:18082','WEACT_CMS_PROTOTYPE_ENABLED':'0',
-       'WEACT_CMS_WRITE_ENABLED':'1','WEACT_CMS_WRITE_SCOPE':'fixture','WEACT_CMS_SEARCH_BACKEND':'wordpress'}
+       'WEACT_CMS_WRITE_ENABLED':'1','WEACT_CMS_WRITE_SCOPE':'fixture','WEACT_CMS_SEARCH_BACKEND':'native'}
     next_c=container('next-cms',images['next-cms'],['node'],['server.js'],n,host(network),endpoints([(network,[])]))
     # This configuration cannot be treated as a ready Portainer request.
     return {'executionAllowed':False,'endpointId':3,'sourceStackId':38,'qualifiedCommit':commit,

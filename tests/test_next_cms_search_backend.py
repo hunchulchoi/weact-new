@@ -5,7 +5,7 @@ from tests import test_next_cms_deployment_contract as deployment
 class NextCmsSearchBackendTests(unittest.TestCase):
     def test_default_backend_and_trusted_portainer_override(self):
         fixture = deployment.NextCmsDeploymentContractTests()
-        for supplied, expected in [({}, 'wordpress'), ({'WEACT_CMS_SEARCH_BACKEND':'native'}, 'native')]:
+        for supplied, expected in [({}, 'native'), ({'WEACT_CMS_SEARCH_BACKEND':'native'}, 'native')]:
             config = fixture.config(supplied)
             env = config['services']['next-cms']['environment']
             self.assertEqual(env.get('WEACT_CMS_SEARCH_BACKEND'), expected)
