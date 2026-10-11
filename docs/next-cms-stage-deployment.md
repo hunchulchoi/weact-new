@@ -34,4 +34,4 @@ Do not publish the expanded `config` output: it includes injected secrets. Befor
 
 ## Migration artifacts
 
-Older `compose.next-cms*.deploy.yaml` overlays and their Portainer planning scripts describe the previous WordPress-plus-Next transition. They are not part of the canonical stack and must not be layered over this file. Retire/update those artifacts before using automated Portainer planning again.
+`compose.deploy.yaml` is the only supported WEACT application stack file. Configure the existing Portainer stack from this file alone, with no additional Compose files. The former WordPress-plus-Next transition overlays and Portainer planners have been removed so they cannot restore the retired PHP/nginx path or route traffic through the old service.

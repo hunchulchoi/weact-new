@@ -7,6 +7,22 @@ COMPOSE = ROOT / 'compose.deploy.yaml'
 
 
 class NextCmsDeploymentContractTests(unittest.TestCase):
+    def test_transition_overlays_and_portainer_planners_are_retired(self):
+        retired = (
+            'compose.next-cms.deploy.yaml',
+            'compose.next-cms-draft-pilot.deploy.yaml',
+            'scripts/deploy/next-cms-stage-plan.py',
+            'scripts/deploy/next-cms-draft-pilot-plan.py',
+            'docs/next-cms-stage-plan.md',
+            'docs/next-cms-draft-pilot-stage-plan.md',
+        )
+        for relative in retired:
+            with self.subTest(path=relative):
+                self.assertFalse((ROOT / relative).exists())
+
+        guide = (ROOT / 'docs/next-cms-stage-deployment.md').read_text()
+        self.assertNotIn('compose.next-cms', guide)
+
     def test_canonical_compose_contains_no_php_wordpress_or_legacy_proxy_services(self):
         source = COMPOSE.read_text()
         for token in ('wordpress:', 'wpcli:', 'nginx:', 'php-fpm', 'fastcgi_pass', 'WORDPRESS_DB_'):
