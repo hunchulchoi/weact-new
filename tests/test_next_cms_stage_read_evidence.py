@@ -97,6 +97,69 @@ class FakeGet:
 
 
 class ReadEvidence(unittest.TestCase):
+    def test_original_services_with_dedicated_pilot_flags_are_not_closed(self):
+        for kind, prefix in [('wordpress', 'WEACT_NEXT_CMS_'), ('next-cms', 'WEACT_CMS_')]:
+            for flag in ['1', '', 'true', '2', '01', ' 0']:
+                with self.subTest(kind=kind, flag=flag):
+                    get, manifest = fixture()
+                    path = e.inspect_path(kind)
+                    row = json.loads(get.responses[path])
+                    row['Config']['Env'].append(prefix + 'DRAFT_PILOT_ALLOW=' + flag)
+                    get.responses[path] = json.dumps(row).encode()
+                    with self.assertRaises(e.EvidenceError) as caught:
+                        e.collect_read_evidence(get, manifest)
+                    self.assertEqual(str(caught.exception), 'closedGateMismatch')
+                    self.assertNotIn(SECRET, str(caught.exception))
+                    self.assertFalse(any('/archive?' in p for p in get.paths))
+
+    def test_original_services_disabled_pilot_run_tuple_is_conservatively_refused(self):
+        for kind, prefix in [('wordpress', 'WEACT_NEXT_CMS_'), ('next-cms', 'WEACT_CMS_')]:
+            for allow in [None, '0']:
+                for run in ['', 'a1421946-9047-4c01-b648-994433365967', SECRET]:
+                    with self.subTest(kind=kind, allow=allow, run=run):
+                        get, _ = fixture(); path = e.inspect_path(kind)
+                        row = json.loads(get.responses[path])
+                        row['Config']['Env'].append(prefix + 'DRAFT_PILOT_RUN=' + run)
+                        if allow is not None:
+                            row['Config']['Env'].append(prefix + 'DRAFT_PILOT_ALLOW=' + allow)
+                        get.responses[path] = json.dumps(row).encode()
+                        with self.assertRaises(e.EvidenceError) as caught:
+                            e.read_snapshot(get)
+                        self.assertEqual(str(caught.exception), 'closedGateMismatch')
+                        self.assertNotIn(SECRET, str(caught.exception))
+
+    def test_explicit_zero_dedicated_flags_without_runs_stay_closed(self):
+        get, manifest = fixture()
+        for kind, prefix in [('wordpress', 'WEACT_NEXT_CMS_'), ('next-cms', 'WEACT_CMS_')]:
+            path = e.inspect_path(kind); row = json.loads(get.responses[path])
+            row['Config']['Env'].append(prefix + 'DRAFT_PILOT_ALLOW=0')
+            get.responses[path] = json.dumps(row).encode()
+        result = e.collect_read_evidence(get, manifest)
+        self.assertTrue(result['observed']['closedProcessEnvironment'])
+        self.assertFalse(result['executionAllowed']); self.assertFalse(result['acceptanceCompleted'])
+
+    def test_late_original_pilot_activation_cannot_emit_closed_observation(self):
+        for kind, prefix in [('wordpress', 'WEACT_NEXT_CMS_'), ('next-cms', 'WEACT_CMS_')]:
+            with self.subTest(kind=kind):
+                get, manifest = fixture(); path = e.inspect_path(kind)
+                def change(p, n, raw):
+                    if p == path and n == 2:
+                        row = json.loads(raw)
+                        row['Config']['Env'].append(prefix + 'DRAFT_PILOT_ALLOW=1')
+                        return json.dumps(row).encode()
+                    return raw
+                get.change = change
+                with self.assertRaises(e.EvidenceError) as caught:
+                    e.collect_read_evidence(get, manifest)
+                self.assertEqual(str(caught.exception), 'sourceChanged')
+                # Direct snapshot preserves the specific gate refusal; collector
+                # intentionally maps all failures of its final frame to drift.
+                direct, _ = fixture(); direct.change = change
+                e.read_snapshot(direct)
+                with self.assertRaises(e.EvidenceError) as direct_error:
+                    e.read_snapshot(direct)
+                self.assertEqual(str(direct_error.exception), 'closedGateMismatch')
+
     def test_real_collector_compares_baked_live_and_fixture_bytes_but_never_accepts(self):
         get, manifest = fixture(); result = e.collect_read_evidence(get, manifest)
         self.assertTrue(result['observed']['qualifiedCodeMatches'])

@@ -114,3 +114,41 @@ index/commit/push와 실제 network 호출은0이다.
 최종 관련 read-evidence/owned-copy/stage-plan 회귀82개 PASS와 Python py_compile을 확인했다.
 CP385 후속 owned-copy 작업은 이 관련 결과 이후의 독립 변경이며 Root가 통합 재검증한다.
 소유 경로는 이 script, 기존 read-evidence test, 이 문서 **3개뿐**이다.
+
+
+## CP392 — 원본 서비스의 전용 초안 파일럿 게이트
+
+`read_snapshot`는 원래 `wordpress`, `nginx`, `next-cms` 서비스만 관찰한다. 격리된
+private clone의 전용 파일럿 허용 설정을 원본의 닫힌 환경 증거로 혼합하지 않는다.
+일반 `WRITE_SCOPE=disabled` / Next `WRITE_ENABLED=0`만으로 전용 draft pilot까지
+닫혔다고 판단할 수 없으므로 다음 추가 조건을 시작/끝 스냅샷 모두에서 검사한다.
+
+- 원본 wordpress: `WEACT_NEXT_CMS_DRAFT_PILOT_ALLOW`가 없거나 정확한 문자열 `0`.
+- 원본 next-cms: `WEACT_CMS_DRAFT_PILOT_ALLOW`가 없거나 정확한 문자열 `0`.
+- 각 서비스의 대응 `DRAFT_PILOT_RUN` 키도 없어야 한다. 빈 문자열 키도 허용하지 않는다.
+  Native의 run-only/ALLOW0은 실제로 비활성이지만 collector는 보수적으로 거절한다.
+  NextConfig도 ALLOW0+RUN present를 불완전 tuple로 거절한다. 이는 active 권한이 있다고
+  주장하는 것이 아니라 `closedProcessEnvironment` 증명을 반환하지 않는 경계다.
+- `1`, 빈 allow, `true`, `2`, `01`, whitespace 등의 비정규 값은 고정
+  `closedGateMismatch`로 실패한다. 원문 환경값이나 private run을 출력하지 않는다.
+- 조회 도중 전용 허용 플래그가 활성화되어도 닫힌 결과를 반환하지 않는다. 직접
+  read_snapshot의 원인은 closedGateMismatch이며, collector 최종 프레임은 기존
+  drift 오류 규칙대로 sourceChanged를 반환한다. 허용값이
+  absent→0처럼 변해 양쪽이 닫힌 상태여도 기존 전체 private Config 비교가 drift를 잡는다.
+
+API signature, context issuer/class, Git manifest 경로, 실제 archive 비교 및 실행 권한은
+변경하지 않았다. 모든 정상 수집 결과도 계속 executionAllowed/acceptanceCompleted=false다.
+실제 Stage/API/환경/계정/DB/객체 변경은 없다. 테스트는 synthetic GET 응답만 사용한다.
+
+TDD: 원본 collector의 잘못된 closed 관찰을 신규 4 methods의 26 subcases에서 실제 RED로
+재현했다(`artifacts/next-cms-cp392-closed-pilot-red.log`). 기존 26 tests를 유지하며
+정상 explicit0, Native/Next ALLOW1·비정규값·RUN-only 및 lateactivation을 검증한다.
+GREEN과 qualified-context owned-copy 회귀는
+`artifacts/next-cms-cp392-closed-pilot-green.log` 및
+`artifacts/next-cms-cp392-copy-related.log`에 기록한다.
+
+최종 CP392: **30 focused tests PASS / qualified-context owned-copy·plan 포함91 tests PASS /
+AST2 PASS**. baseline RED의 26 실패는 실제 누락이며, 초기 신규 lateactivation 테스트의
+오류 원인 기대값2개는 기존 collector의 sourceChanged 규칙에 맞춰 수정했다. 제품의
+final-frame 오류 매핑은 변경하지 않았다. 직접 read_snapshot은 late closedGateMismatch를
+별도로 검증한다. Source/API/issuer signature와 manifest paths 변경0, 소유3paths 동결.

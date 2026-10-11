@@ -299,6 +299,12 @@ def read_snapshot(get, *, context=None):
                                'WEACT_DATA_SCOPE': 'weact-new', 'WORDPRESS_TABLE_PREFIX': 'weactnew_'},
                   'next-cms': {'WEACT_CMS_WRITE_ENABLED': '0', 'WEACT_CMS_WRITE_SCOPE': 'disabled'}, 'nginx': {}}[kind]
         if any(env.get(k) != v for k, v in closed.items()) or (kind == 'wordpress' and env.get('WEACT_SEARCH_HTTP_SERVE_ALLOW', '0') != '0'): fail('closedGateMismatch')
+        # This collector observes the original services, never an allowed clone.
+        # A disabled general scope does not close the independent draft pilot.
+        if kind in ('wordpress', 'next-cms'):
+            prefix = 'WEACT_NEXT_CMS_' if kind == 'wordpress' else 'WEACT_CMS_'
+            if env.get(prefix + 'DRAFT_PILOT_ALLOW', '0') != '0' or prefix + 'DRAFT_PILOT_RUN' in env:
+                fail('closedGateMismatch')
         # Keep all private Config/Env and runtime wiring, not just actor labels.
         # No hashes of secrets are returned. Volatile State timestamps are excluded.
         containers[kind] = {k: row[k] for k in ('Id', 'Image', 'Name', 'Config', 'Mounts', 'HostConfig', 'NetworkSettings')}
