@@ -76,3 +76,9 @@ session envelope와 HTTP workflow의 private 값은 이 실패 decoder에 들어
 unknown outer/cookie 필드가 있으면 진단을 포함한 전체 전달이 거절된다.
 합성 Docker model과 실제 pinned PHP main offline 증거만 추가했으며 실제
 Stage/API/Exec를 실행하거나 CP446 원인을 해결했다고 주장하지 않는다.
+
+## CP474 — HTTP 드라이버의 별도 실패 envelope
+
+`bounded_http_failure(row)`는 `result:FAIL`, `code:SOURCE_UNAVAILABLE`, `actualHttpAcceptance:false`, `cleanupVerified:false` exact envelope와 optional `diagnostic:{phase,reason,status}`만 받는다. phase는 HTTP entry/context와 고정 9단계, reason은 context/transport/status/headers/json/dto/deadline, status는 null 또는 int100..599이다. bool/float/string status, 알 수 없는 enum/필드와 raw payload는 진단에서 제외한다. 잘못된 diagnostic은 기존 generic HTTP FAIL로 축약하며 outer 추가 필드는 전체 거절한다. 반환은 독립 복사이다.
+
+Provisioning의 `bounded_failure()`는 HTTP envelope를 받지 않고 이전 계약을 유지한다. `ExecError`는 두 별도 decoder 중 맞는 실패만 `boundedFailure`에 담으며 generic exception 메시지는 바뀌지 않는다. HTTP stdout marker를 completed 검사 전에 검증하여 nonzero 종료의 고정 실패 단계도 보존한다. 이것이 완료 확인을 대신하지 않는다. ExitCode0/Runningfalse/ProcessConfig/current source·runtime 검증, attached deadline/cap, inherited ENV, uncertainty와 cleanup 정책은 그대로이다. HTTP 진단은 실제 mutation 실패/미반영이나 Exec 종료, 성공 acceptance를 뜻하지 않는다.

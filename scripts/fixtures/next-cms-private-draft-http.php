@@ -11,6 +11,20 @@ final class NextCmsPrivateDraftHttp
     private const VERSION='/^sha256:[a-f0-9]{64}$/D';
     private const RESOURCE='stories.rescue';
     private const MAX=65536;
+    private const PHASES=['entry','context','workspace','items','root-detail','create','created-items','created-detail','save','reopen','preview'];
+    private const REASONS=['context','transport','status','headers','json','dto','deadline'];
+    private static string $phase='entry',$reason='context';
+    private static ?int $status=null;
+    private static int $requestNumber=0;
+    private static function reset(string $phase):void{self::$phase=$phase;self::$reason='context';self::$status=null;self::$requestNumber=0;}
+    /** Fixed failure metadata only; never a request, response body or acceptance. */
+    public static function failure():array{
+        $base=['result'=>'FAIL','code'=>'SOURCE_UNAVAILABLE','actualHttpAcceptance'=>false,'cleanupVerified'=>false];
+        if(getenv('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS')!=='1')return$base;
+        if(!in_array(self::$phase,self::PHASES,true)||!in_array(self::$reason,self::REASONS,true)
+            ||(self::$status!==null&&(self::$status<100||self::$status>599)))return$base;
+        return$base+['diagnostic'=>['phase'=>self::$phase,'reason'=>self::$reason,'status'=>self::$status]];
+    }
     private const SUMMARY=['id','source','sourceId','publicId','resource','title','status','category','author','createdAt','modifiedAt','publishedAt','publicUrl','version','operations'];
     private static function demand(bool $ok):void{if(!$ok)throw new RuntimeException(self::ERROR);}
     private static function keys(array $row,array $expected):void{$actual=array_keys($row);sort($actual);sort($expected);self::demand($actual===$expected);}
@@ -27,7 +41,7 @@ final class NextCmsPrivateDraftHttp
         $parts=explode('|',$c['cookieValue']);self::demand(count($parts)===4&&$parts[0]==='nextcms_write_'.str_replace('-','',$run)&&$parts[1]===(string)$c['expiresAt']&&$parts[2]!==''&&preg_match('/^[a-f0-9]{64}$/D',$parts[3])===1);return$c;
     }
     private static function monotonic():float{return hrtime(true)/1000000000;}
-    private static function fresh(array $c,float $deadline):void{self::demand($c['expiresAt']>time()&&self::monotonic()<$deadline);}
+    private static function fresh(array $c,float $deadline):void{if($c['expiresAt']<=time()||self::monotonic()>=$deadline){self::$reason='deadline';self::demand(false);}}
     private static function mutation():string{$h=bin2hex(random_bytes(16));return substr($h,0,8).'-'.substr($h,8,4).'-4'.substr($h,13,3).'-'.dechex((hexdec($h[16])&3)|8).substr($h,17,3).'-'.substr($h,20);}
     /** Strict raw JSON before trusting PHP's duplicate-key/coercion behavior. */
     private static function decode(string $raw):array{
@@ -71,10 +85,11 @@ final class NextCmsPrivateDraftHttp
         }finally{curl_close($curl);}
     }
     private static function request(array $c,string $path,?array $payload,?callable $adapter,float $deadline,bool $preview=false):array{
+        self::$requestNumber++;self::demand(self::$requestNumber>=1&&self::$requestNumber<=9);self::$phase=self::PHASES[self::$requestNumber+1];self::$reason='transport';self::$status=null;
         self::fresh($c,$deadline);$headers=['Accept'=>'application/json','Cookie'=>$c['cookieName'].'='.$c['cookieValue'],'Origin'=>$c['publicOrigin'],'Sec-Fetch-Site'=>'same-origin'];$body=null;if($payload!==null){$headers['Content-Type']='application/json';$body=json_encode($payload,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);self::demand(strlen($body)<=8192);}
         $q=['method'=>$payload===null?'GET':'POST','url'=>$c['origin'].$path,'headers'=>$headers,'body'=>$body,'timeoutMs'=>max(1,min(15000,(int)floor(($deadline-self::monotonic())*1000))),'maxBytes'=>self::MAX];
-        $callDeadline=self::monotonic()+$q['timeoutMs']/1000;$r=$adapter?$adapter($q):self::wire($q);self::fresh($c,$deadline);self::demand(self::monotonic()<$callDeadline&&is_array($r));self::keys($r,['status','headers','body']);self::demand($r['status']===200&&is_array($r['headers'])&&is_string($r['body']));$h=self::headers($r['headers'],$preview);
-        if(isset($h['content-length'])&&($h['content-encoding']??'identity')==='identity')self::demand((int)$h['content-length']===strlen($r['body']));return self::decode($r['body']);
+        $callDeadline=self::monotonic()+$q['timeoutMs']/1000;$r=$adapter?$adapter($q):self::wire($q);self::fresh($c,$deadline);if(self::monotonic()>=$callDeadline){self::$reason='deadline';self::demand(false);}self::$reason='status';self::$status=is_array($r)&&is_int($r['status']??null)&&$r['status']>=100&&$r['status']<=599?$r['status']:null;self::demand(is_array($r));self::keys($r,['status','headers','body']);self::demand($r['status']===200&&is_array($r['headers'])&&is_string($r['body']));self::$reason='headers';$h=self::headers($r['headers'],$preview);
+        if(isset($h['content-length'])&&($h['content-encoding']??'identity')==='identity')self::demand((int)$h['content-length']===strlen($r['body']));self::$reason='json';$decoded=self::decode($r['body']);self::$reason='dto';return$decoded;
     }
     private static function summary(array $d,int $id,string $uuid):void{
         self::demand($d['id']==='wp:'.$id&&$d['source']==='wordpress'&&$d['sourceId']===$id&&$d['publicId']===$uuid&&$d['resource']===self::RESOURCE&&$d['category']==='rescue'&&$d['status']==='draft'&&$d['publicUrl']===null&&$d['publishedAt']===null);
@@ -93,6 +108,7 @@ final class NextCmsPrivateDraftHttp
     private static function detailPath(int $id):string{return'/api/cms/detail?resource=stories.rescue&id=wp%3A'.$id;}
     /** Credentials stay in caller RAM; injected callbacks do not prove real HTTP. */
     public static function qualify(array $context,?callable $http=null):array{
+        self::reset('context');
         try{
             $c=self::context($context);$deadline=self::monotonic()+120;$workspace=self::request($c,'/api/cms/workspace',null,$http,$deadline);self::keys($workspace,['actor','resources','writesEnabled']);self::demand(is_array($workspace['actor']));self::keys($workspace['actor'],['id','label']);self::demand($workspace['actor']['id']===$c['actorId']);self::text($workspace['actor']['label'],800);self::demand($workspace['writesEnabled']===true&&is_array($workspace['resources'])&&array_is_list($workspace['resources'])&&count($workspace['resources'])===1);
             $r=$workspace['resources'][0];self::demand(is_array($r));self::keys($r,['id','label','group','type','placement','publicUrl','operations','bulkPublication']);self::demand($r['id']===self::RESOURCE&&$r['type']==='stories'&&$r['bulkPublication']===false&&self::same($r['operations'],['view'=>true,'create'=>true,'edit'=>true,'delete'=>false]));foreach(['label','group','placement']as$key)self::text($r[$key],2000);self::demand($r['publicUrl']==='https://weact-new.devfor.link/?view=stories&tab=rescue');
@@ -108,13 +124,13 @@ final class NextCmsPrivateDraftHttp
     }
     private static function integerEnvironment(string $key):int{$v=getenv($key);self::demand(is_string($v)&&preg_match('/^[1-9][0-9]{0,15}$/D',$v)===1&&(strlen($v)<16||strcmp($v,'9007199254740991')<=0));return(int)$v;}
     public static function main():int{
-        ini_set('display_errors','0');ini_set('log_errors','0');error_reporting(0);
+        ini_set('display_errors','0');ini_set('log_errors','0');error_reporting(0);self::reset('entry');
         try{
             self::demand(PHP_SAPI==='cli'&&($_SERVER['SCRIPT_FILENAME']??null)===self::ENTRY&&($_SERVER['argv']??null)===[self::ENTRY]&&($_SERVER['argc']??null)===1&&realpath(self::ENTRY)===self::ENTRY&&is_file(self::ENTRY)&&is_readable(self::ENTRY)&&!is_writable(self::ENTRY));
             self::demand(getenv('WEACT_NEXT_CMS_PRIVATE_SESSION_CHANNEL')==='exec-ram'&&getenv('WEACT_NEXT_CMS_PRIVATE_FIXTURE')==='1');
             $c=['run'=>getenv('WEACT_NEXT_CMS_PRIVATE_FIXTURE_RUN'),'origin'=>getenv('WEACT_NEXT_CMS_PRIVATE_NEXT_ORIGIN'),'publicOrigin'=>'https://weact-new.devfor.link','cookieName'=>getenv('WEACT_NEXT_CMS_PRIVATE_COOKIE_NAME'),'cookieValue'=>getenv('WEACT_NEXT_CMS_PRIVATE_COOKIE_VALUE'),'actorId'=>self::integerEnvironment('WEACT_NEXT_CMS_PRIVATE_ACTOR_ID'),'rootId'=>self::integerEnvironment('WEACT_NEXT_CMS_PRIVATE_ROOT_ID'),'publicId'=>getenv('WEACT_NEXT_CMS_PRIVATE_ROOT_PUBLIC_ID'),'expiresAt'=>self::integerEnvironment('WEACT_NEXT_CMS_PRIVATE_SESSION_EXPIRES_AT')];
             echo 'WEACT_PRIVATE_DRAFT_HTTP_JSON='.json_encode(self::qualify($c),JSON_THROW_ON_ERROR)."\n";return 0;
-        }catch(Throwable $ignored){echo "WEACT_PRIVATE_DRAFT_HTTP_JSON={\"result\":\"FAIL\",\"code\":\"SOURCE_UNAVAILABLE\",\"actualHttpAcceptance\":false,\"cleanupVerified\":false}\n";return 1;}
+        }catch(Throwable $ignored){echo 'WEACT_PRIVATE_DRAFT_HTTP_JSON='.json_encode(self::failure(),JSON_THROW_ON_ERROR)."\n";return 1;}
     }
 }
 if(!defined('WEACT_PRIVATE_DRAFT_HTTP_LIBRARY_ONLY'))exit(NextCmsPrivateDraftHttp::main());

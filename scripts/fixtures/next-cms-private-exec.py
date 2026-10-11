@@ -23,6 +23,7 @@ class ExecError(Exception):
         super().__init__('Private CMS execution refused')
         self.execution_uncertain=uncertain is True
         self.boundedFailure=bounded_failure(failure)
+        if self.boundedFailure is None:self.boundedFailure=bounded_http_failure(failure)
 
 def _require(value):
     if not value:raise ExecError() from None
@@ -46,6 +47,22 @@ def bounded_failure(row):
         if type(readonly.get('stage')) is not str or readonly['stage']not in {'idle','register','context','pin','transaction','query-filter','readable','finish'}:return base
         if type(readonly.get('reason')) is not str or readonly['reason']not in {'syntax','verb','variable','function','context','driver','transaction'}:return base
         if 'function'in readonly and (readonly['reason']!='function' or type(readonly['function']) is not str or readonly['function']not in {'version','utc_timestamp','other'}):return base
+    return {**base,'diagnostic':copy.deepcopy(value)}
+
+def bounded_http_failure(row):
+    """Separate fixed HTTP CLI failure; invalid diagnostic retains generic FAIL.
+
+    No status/phase grants acceptance or proves that an Exec has terminated.
+    """
+    base={'result':'FAIL','code':'SOURCE_UNAVAILABLE','actualHttpAcceptance':False,'cleanupVerified':False}
+    if type(row) is not dict or set(row) not in (set(base),set(base)|{'diagnostic'}):return None
+    if row.get('result')!='FAIL' or row.get('code')!='SOURCE_UNAVAILABLE' or row.get('actualHttpAcceptance') is not False or row.get('cleanupVerified') is not False:return None
+    if 'diagnostic'not in row:return base
+    value=row['diagnostic']
+    if type(value) is not dict or set(value)!={'phase','reason','status'}:return base
+    if type(value.get('phase')) is not str or value['phase']not in {'entry','context','workspace','items','root-detail','create','created-items','created-detail','save','reopen','preview'}:return base
+    if type(value.get('reason')) is not str or value['reason']not in {'context','transport','status','headers','json','dto','deadline'}:return base
+    if value['status'] is not None and (type(value['status']) is not int or not 100<=value['status']<=599):return base
     return {**base,'diagnostic':copy.deepcopy(value)}
 
 def _positive(value):return type(value) is int and 1<=value<=9007199254740991
@@ -174,6 +191,9 @@ def _execute(handle,api,path,environment,decoder,context,now,monotonic,issued_ne
         _require(type(result) is tuple and len(result)==2 and type(result[0]) is int and result[0]==200 and type(result[1]) is bytes and len(result[1])<=WIRE_LIMIT)
         if path==PROVISION_PATH:
             try:failure=bounded_failure(_output(result[1],'WEACT_PRIVATE_PROVISION_JSON'))
+            except Exception:pass
+        if path==HTTP_PATH:
+            try:failure=bounded_http_failure(_output(result[1],'WEACT_PRIVATE_DRAFT_HTTP_JSON'))
             except Exception:pass
         _inspect(request,identifier,ns,path,completed=True);fresh()
         value=decoder(result[1],ns,int(now+monotonic()-start))

@@ -56,4 +56,32 @@ foreach([401,403,409,503]as$status){$failedCalls=[];try{NextCmsPrivateDraftHttp:
 $failedCalls=[];try{NextCmsPrivateDraftHttp::qualify(context(),static function($q)use(&$failedCalls){$failedCalls[]=$q;throw new RuntimeException('CREDENTIAL_CANARY');});check(false,'callback exception accepted');}catch(Throwable $e){check($e->getMessage()==='Private CMS draft HTTP refused'&&$e->getPrevious()===null,'callback exception sanitized');}check(count($failedCalls)===1,'callback no retry');
 $expiring=context();$expiring['expiresAt']=time()+1;$parts=explode('|',$expiring['cookieValue']);$parts[1]=(string)$expiring['expiresAt'];$expiring['cookieValue']=implode('|',$parts);$expiryCalls=[];$expiryWire=adapter($expiryCalls);try{NextCmsPrivateDraftHttp::qualify($expiring,static function($q)use($expiryWire){usleep(1100000);return$expiryWire($q);});check(false,'late expired session accepted');}catch(Throwable $e){check($e->getMessage()==='Private CMS draft HTTP refused','late response refused');}check(count($expiryCalls)===1,'expiry stops next request');
 ob_start();$code=NextCmsPrivateDraftHttp::main();$safe=ob_get_clean();check($code===1&&!str_contains($safe,'CREDENTIAL_CANARY')&&!str_contains($safe,'cookie'),'ordinary CLI refuses safe output');
+
+$baseFailure=['result'=>'FAIL','code'=>'SOURCE_UNAVAILABLE','actualHttpAcceptance'=>false,'cleanupVerified'=>false];
+foreach(['0','yes','',false]as$flag){putenv($flag===false?'WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS':'WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS='.$flag);check(NextCmsPrivateDraftHttp::failure()===$baseFailure,'diagnostics default and noncanonical flags remain generic');}
+putenv('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS=1');
+$phases=['workspace','items','root-detail','create','created-items','created-detail','save','reopen','preview'];
+foreach($phases as$index=>$phase){
+ $n=$index+1;$dc=[];try{NextCmsPrivateDraftHttp::qualify(context(),adapter($dc,static fn($r,$q,$at)=>$at===$n?array_replace($r,['status'=>503,'body'=>'CREDENTIAL_CANARY']):$r));check(false,'status failure accepted');}catch(Throwable $e){check($e->getMessage()==='Private CMS draft HTTP refused','status exception generic');}
+ check(NextCmsPrivateDraftHttp::failure()===$baseFailure+['diagnostic'=>['phase'=>$phase,'reason'=>'status','status'=>503]],'each fixed HTTP phase and safe numeric status');check(count($dc)===$n,'diagnostic does not retry failed step');
+}
+foreach([
+ ['transport',null,static function($r){throw new RuntimeException('CREDENTIAL_CANARY');}],
+ ['headers',200,static fn($r)=>array_replace($r,['headers'=>$r['headers']+['location'=>'https://foreign.invalid/CREDENTIAL_CANARY']])],
+ ['json',200,static fn($r)=>array_replace($r,['body'=>'CREDENTIAL_CANARY'])],
+ ['dto',200,static function($r){$v=json_decode($r['body'],true);$v['actor']['id']=999;$r['body']=json_encode($v);return$r;}],
+ ['status',null,static fn($r)=>array_replace($r,['status'=>true])],
+ ['status',null,static fn($r)=>array_replace($r,['status'=>600])],
+]as[$reason,$status,$change]){
+ $dc=[];try{NextCmsPrivateDraftHttp::qualify(context(),adapter($dc,$change));check(false,'bad HTTP response accepted');}catch(Throwable $e){}
+ $safe=NextCmsPrivateDraftHttp::failure();check($safe===$baseFailure+['diagnostic'=>['phase'=>'workspace','reason'=>$reason,'status'=>$status]],'only known reason and bounded status');check(!str_contains(json_encode($safe),'CREDENTIAL_CANARY')&&!str_contains(json_encode($safe),'foreign.invalid'),'no cause URL body cookie or exception in diagnostics');
+}
+$bad=context();$bad['cookieValue']='CREDENTIAL_CANARY';$dc=[];try{NextCmsPrivateDraftHttp::qualify($bad,adapter($dc));check(false,'bad cookie accepted');}catch(Throwable $e){}
+check(NextCmsPrivateDraftHttp::failure()===$baseFailure+['diagnostic'=>['phase'=>'context','reason'=>'context','status'=>null]],'context failure has no HTTP status');check($dc===[],'diagnostics never authorizes request');
+$late=context();$late['expiresAt']=time()+1;$parts=explode('|',$late['cookieValue']);$parts[1]=(string)$late['expiresAt'];$late['cookieValue']=implode('|',$parts);$dc=[];$dw=adapter($dc);try{NextCmsPrivateDraftHttp::qualify($late,static function($q)use($dw){usleep(1100000);return$dw($q);});check(false,'expired diagnostic response accepted');}catch(Throwable $e){}
+check(NextCmsPrivateDraftHttp::failure()===$baseFailure+['diagnostic'=>['phase'=>'workspace','reason'=>'deadline','status'=>null]],'deadline failure enum no rejected body');
+$dc=[];NextCmsPrivateDraftHttp::qualify(context(),adapter($dc));check(!str_contains(json_encode(NextCmsPrivateDraftHttp::failure()),'CREDENTIAL_CANARY'),'success cannot retain private data');
+ob_start();$exit=NextCmsPrivateDraftHttp::main();$line=ob_get_clean();$envelope=json_decode(substr($line,strlen('WEACT_PRIVATE_DRAFT_HTTP_JSON=')),true);check($exit===1&&$envelope===$baseFailure+['diagnostic'=>['phase'=>'entry','reason'=>'context','status'=>null]],'main resets diagnostic after previous workflow');
+putenv('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS=0');
+
 echo 'Private CMS draft HTTP '.$assertions." assertions passed\n";

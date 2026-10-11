@@ -91,6 +91,37 @@ class PrivateExec(unittest.TestCase):
   self.api.output=frame(('WEACT_PRIVATE_PROVISION_JSON='+json.dumps({**row,'cookie':'PRIVATE_SESSION_CANARY'})+'\n').encode())
   with self.assertRaises(x.ExecError)as caught:self.provision('setup')
   self.assertIsNone(caught.exception.boundedFailure)
+ def test_http_failure_decoder_is_separate_exact_and_password_free(self):
+  base_failure={'result':'FAIL','code':'SOURCE_UNAVAILABLE','actualHttpAcceptance':False,'cleanupVerified':False}
+  diagnostic={'phase':'workspace','reason':'status','status':503}
+  good={**base_failure,'diagnostic':diagnostic}
+  safe=x.bounded_http_failure(good);self.assertEqual(safe,good);safe['diagnostic']['status']=200;self.assertEqual(good['diagnostic']['status'],503)
+  self.assertIsNone(x.bounded_failure(good));self.assertIsNone(x.bounded_http_failure({'result':'FAIL','code':'SOURCE_UNAVAILABLE','httpValidated':False}))
+  for bad in ({'phase':'PRIVATE_SESSION_CANARY','reason':'status','status':503},
+              {'phase':'workspace','reason':'sql','status':503}, {'phase':'workspace','reason':'status','status':True},
+              {'phase':'workspace','reason':'status','status':99},{'phase':'workspace','reason':'status','status':600},
+              {'phase':'workspace','reason':'status','status':'503'}, {'phase':'workspace','reason':'status','status':503,'body':'PRIVATE_SESSION_CANARY'},
+              {'phase':'workspace','reason':'status'},None,[],True):
+   self.assertEqual(x.bounded_http_failure({**base_failure,'diagnostic':bad}),base_failure)
+  for bad in ({**good,'cookie':'PRIVATE_SESSION_CANARY'},{**good,'actualHttpAcceptance':True},{**good,'cleanupVerified':True},{**good,'result':'PASS'}):
+   self.assertIsNone(x.bounded_http_failure(bad))
+  error=x.ExecError(True,good);self.assertEqual(error.boundedFailure,good);self.assertTrue(error.execution_uncertain)
+  self.assertNotIn('diagnostic',str(error));self.assertNotIn('503',str(error))
+ def test_nonzero_http_exit_captures_bounded_failure_without_relaxing_completion(self):
+  issued=self.provision('issue_session');next_handle=x.next_runtime.start_next(self.handle,self.api,qualified_context=self.context,now=base.NOW,monotonic=self.clock.monotonic)
+  root={'id':10,'publicId':'22222222-2222-4222-8222-222222222222'}
+  good={'result':'FAIL','code':'SOURCE_UNAVAILABLE','actualHttpAcceptance':False,'cleanupVerified':False,
+        'diagnostic':{'phase':'save','reason':'status','status':503}}
+  self.api.output=frame(('WEACT_PRIVATE_DRAFT_HTTP_JSON='+json.dumps(good)+'\n').encode());self.api.exit_code=1
+  args={'qualified_context':self.context,'now':base.NOW,'monotonic':self.clock.monotonic}
+  with self.assertRaises(x.ExecError)as caught:x.draft_http(self.handle,next_handle,self.api,issued,root,**args)
+  self.assertTrue(caught.exception.execution_uncertain);self.assertEqual(caught.exception.boundedFailure,good)
+  self.api.output=frame(('WEACT_PRIVATE_DRAFT_HTTP_JSON='+json.dumps({**good,'body':'PRIVATE_SESSION_CANARY'})+'\n').encode())
+  with self.assertRaises(x.ExecError)as caught:x.draft_http(self.handle,next_handle,self.api,issued,root,**args)
+  self.assertIsNone(caught.exception.boundedFailure)
+  self.api.output=frame(('WEACT_PRIVATE_DRAFT_HTTP_JSON='+json.dumps(good)+'\n').encode());self.api.exit_code=0
+  with self.assertRaises(x.ExecError)as caught:x.draft_http(self.handle,next_handle,self.api,issued,root,**args)
+  self.assertEqual(caught.exception.boundedFailure,good);self.assertTrue(caught.exception.execution_uncertain)
  def test_fixed_commands_environment_and_safe_counts(self):
   for mode in ('setup','inspect','cleanup'):
    result=self.provision(mode);self.assertEqual(result['mode'],mode);self.assertFalse(result['actualHttpAcceptance']);self.assertFalse(result['customerConservationVerified']);self.assertNotIn(fixtures.SECRET,json.dumps(result))
