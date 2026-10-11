@@ -5,7 +5,7 @@ import {EMPTY_ANIMAL_FILTERS} from '@/contracts/domain-animals';
 import {readAnimalStateJson,cancelAnimalStateBody} from './animal-state-json';
 import {readOwnedCmsSessionToken} from './owned-cms-session-http';
 import {animalManagementRuntime} from './animal-management-runtime';
-import {loadConfig} from './config';
+import {loadNativeCmsConfig} from './native-cms-config';
 
 const HEADERS={'Cache-Control':'private, no-store','Pragma':'no-cache','Vary':'Cookie','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff'};
 const UUID='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -33,7 +33,7 @@ function filters(request:Request){
  return raw;
 }
 function token(request:Request){const value=readOwnedCmsSessionToken(request);if(!value)throw new AnimalManagementServiceError('AUTH_REQUIRED');return value;}
-function verifyUrl(request:Request,expectedPath?:string){const config=loadConfig(),url=new URL(request.url);if(url.origin!==config.publicOrigin||expectedPath&&url.pathname!==expectedPath||url.hash)throw new AnimalManagementServiceError('INVALID_REQUEST');return config;}
+function verifyUrl(request:Request,expectedPath?:string){const config=loadNativeCmsConfig(),url=new URL(request.url);if(url.origin!==config.publicOrigin||expectedPath&&url.pathname!==expectedPath||url.hash)throw new AnimalManagementServiceError('INVALID_REQUEST');return config;}
 function writeOrigin(request:Request,origin:string){return request.headers.get('Origin')===origin&&(request.headers.get('Sec-Fetch-Site')===null||request.headers.get('Sec-Fetch-Site')==='same-origin');}
 function responseError(cause:unknown){if(cause instanceof CmsSessionError)return error(cause.status,cause.code);if(cause instanceof AnimalManagementServiceError)return error(cause.status,cause.code);return error(503,'SOURCE_UNAVAILABLE');}
 

@@ -19,7 +19,7 @@ cp .env.next.example .env.next
 bash scripts/dev/up.sh
 ```
 
-필수 서버 환경 변수는 `WEACT_CMS_DATABASE_URL`, `WEACT_CMS_PUBLIC_ORIGIN`, MinIO 자격 증명과 버킷 이름입니다. 검색은 `WEACT_CMS_NORI_ENDPOINT`를 사용합니다. DB URL은 서버 인증서를 검증하는 `sslmode=verify-full`이어야 합니다. WordPress API 주소를 설정하지 않습니다. Compose는 쓰기 제한과 prototype 비활성 상태로 앱을 시작합니다.
+필수 서버 환경 변수는 `WEACT_CMS_DATABASE_URL`, `WEACT_CMS_PUBLIC_ORIGIN`, MinIO 자격 증명과 버킷 이름입니다. 검색은 `WEACT_CMS_NORI_ENDPOINT`를 사용합니다. DB URL은 서버 인증서를 검증하는 `sslmode=verify-full`이어야 합니다. WordPress API 주소를 설정하지 않습니다. Compose는 쓰기 제한과 prototype 비활성 상태로 앱을 시작합니다. 네이티브 클라이언트 계정 변경은 `WEACT_CMS_NATIVE_CLIENT_WRITES_ENABLED=1`을 별도로 지정해야 하며, 값이 없거나 유효하지 않으면 닫혀 있습니다.
 
 환경을 설정한 뒤 `apps/cms`에서 실행합니다.
 

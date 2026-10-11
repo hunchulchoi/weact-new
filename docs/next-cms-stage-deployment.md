@@ -23,7 +23,7 @@ The latest read-only comparison against the Stage WordPress identity metadata fo
 
 The app receives the in-network MinIO endpoint `http://minio:9000`, path style, `weact-new/` key prefix, and the explicit Stage HTTP allowance. PostgreSQL uses the externally supplied connection URL. The Compose file creates no databases, buckets, volumes, or Docker bridges. Search uses the shared OpenSearch network and defaults to `http://opensearch-nori:9200`.
 
-The app's generic write gate is literal `WEACT_CMS_WRITE_ENABLED=0` and `WEACT_CMS_WRITE_SCOPE=disabled`; these values do not follow Portainer overrides. No DB or MinIO credentials are exposed to the browser.
+The app's generic write gate is literal `WEACT_CMS_WRITE_ENABLED=0` and `WEACT_CMS_WRITE_SCOPE=disabled`; these values do not follow Portainer overrides. Native client-account mutations have a separate `WEACT_CMS_NATIVE_CLIENT_WRITES_ENABLED` gate and remain disabled unless explicitly set to `1`. No DB or MinIO credentials are exposed to the browser.
 
 ## Routing and runtime
 
