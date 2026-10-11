@@ -65,6 +65,32 @@ class PrivateExec(unittest.TestCase):
   self.handle=x.native.start_native(handle,self.api,qualified_context=self.context,now=base.NOW,monotonic=self.clock.monotonic)
   self.kw={'qualified_context':self.context,'now':base.NOW,'monotonic':self.clock.monotonic,'provision_s3_endpoint':'https://stage.devfor.link'}
  def provision(self,mode='inspect',**kw):return x.provision(self.handle,self.api,mode,**{**self.kw,**kw})
+ def test_bounded_failure_diagnostic_exact_safe_copy_and_invalid_discard(self):
+  basefailure={'result':'FAIL','code':'SOURCE_UNAVAILABLE','httpValidated':False}
+  diag={'phase':'bootstrap','readonly':{'stage':'readable','reason':'function','function':'version'}}
+  good={**basefailure,'diagnostic':diag}
+  result=x.bounded_failure(good);self.assertEqual(result,good)
+  result['diagnostic']['phase']='changed';self.assertEqual(good['diagnostic']['phase'],'bootstrap')
+  self.assertEqual(x.bounded_failure(basefailure),basefailure)
+  for bad in ({'phase':'PRIVATE_SESSION_CANARY'},{'phase':'bootstrap','raw':'PRIVATE_SESSION_CANARY'},
+              {'phase':'bootstrap','readonly':{'stage':'readable','reason':'function','function':'PRIVATE_SESSION_CANARY'}},
+              {'phase':'bootstrap','readonly':{'stage':'readable','reason':'syntax','function':'version'}},
+              {'phase':'bootstrap','readonly':{'stage':'readable','reason':'syntax','sql':'PRIVATE_SESSION_CANARY'}},
+              None,[],True):
+   self.assertEqual(x.bounded_failure({**basefailure,'diagnostic':bad}),basefailure)
+  for bad in ({**good,'cookie':'PRIVATE_SESSION_CANARY'},{**good,'httpValidated':True},
+              {**good,'result':'PASS'},{**good,'code':'PRIVATE_SESSION_CANARY'},{}):
+   self.assertIsNone(x.bounded_failure(bad))
+ def test_nonzero_provision_exit_preserves_only_bounded_failure(self):
+  row={'result':'FAIL','code':'SOURCE_UNAVAILABLE','httpValidated':False,
+       'diagnostic':{'phase':'readonly-release','readonly':{'stage':'finish','reason':'transaction'}}}
+  self.api.output=frame(('WEACT_PRIVATE_PROVISION_JSON='+json.dumps(row)+'\n').encode());self.api.exit_code=1
+  with self.assertRaises(x.ExecError)as caught:self.provision('setup')
+  self.assertTrue(caught.exception.execution_uncertain);self.assertEqual(caught.exception.boundedFailure,row)
+  self.assertNotIn('diagnostic',str(caught.exception))
+  self.api.output=frame(('WEACT_PRIVATE_PROVISION_JSON='+json.dumps({**row,'cookie':'PRIVATE_SESSION_CANARY'})+'\n').encode())
+  with self.assertRaises(x.ExecError)as caught:self.provision('setup')
+  self.assertIsNone(caught.exception.boundedFailure)
  def test_fixed_commands_environment_and_safe_counts(self):
   for mode in ('setup','inspect','cleanup'):
    result=self.provision(mode);self.assertEqual(result['mode'],mode);self.assertFalse(result['actualHttpAcceptance']);self.assertFalse(result['customerConservationVerified']);self.assertNotIn(fixtures.SECRET,json.dumps(result))

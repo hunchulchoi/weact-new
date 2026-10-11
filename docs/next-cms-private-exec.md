@@ -51,3 +51,28 @@ missing-module RED를 `artifacts/next-cms-cp401-private-exec-red.log`에 보존�
 ## CP415 — 생성된 Exec의 실제 Docker 상태
 
 Root의 CP414 safe 진단에서 attach start 전 신설 Exec 두 개가 `Running:false, ExitCode:null`을 반환했다. 기존 검증이 이 상태를 정수 0으로만 제한하여 provisioning과 cleanup을 실행 전에 거절한 실제 호환 오류였다. CP415는 실행 전 상태만 위 규칙으로 구분한다. 완료 후 null은 성공으로 인정하지 않으며 실행 불확실 상태로 거절한다. 새 synthetic 모델은 생성 시 null, start 완료 시 0으로 전환한다. 기존 0 생성 상태도 회귀로 검증한다. absent/nonzero/boolean/float/string 사례와 start 전 거절·start 후 거절의 실행 불확실 표시는 유지한다. 고정 명령·환경·출력·issuer·물리적 HTTP 증거 계약에는 변경이 없다. RED 로그는 `artifacts/next-cms-cp415-private-exec-red.log`이며 이 변경의 Stage 재실행은 Root가 별도로 수행한다.
+
+## CP456 — 실패 진단의 제한된 RAM 전달
+
+고정 provisioning marker의 실패 envelope만 `bounded_failure(row)`가 검증한다.
+정확한 기존 FAIL/SOURCE_UNAVAILABLE/httpValidated:false 필드를 요구한다.
+알 수 없는 outer 필드는 envelope 전체를 거절하여 `None`을 반환한다.
+진단의 잘못된 타입·추가 필드·고정 enum 위반은 diagnostic 전체를 폐기하고
+기존 세 필드만 반환한다. 허용된 phase와 readonly 진단만 깊은 복사본으로
+돌려주며 raw exception/SQL/path/Env/credential을 보존하지 않는다.
+
+`ExecError.boundedFailure`는 이 검증된 optional 실패 복사본이다. attached
+start가 실패하고 completed inspect에서 nonzero를 거절하기 **전**에 bounded
+stdout marker를 읽어 실패 관측을 보존한다. 오류 문자열은 그대로 고정되어
+있고 종료코드 0·closed process·현재 소유/source 검증 조건은 바꾸지 않는다.
+실패 receipt는 권한이나 성공·cleanup·customer conservation 증명이 아니다.
+외부 Root driver는 이 필드 또는 동일 함수의 반환값만 안전한 진단으로
+수용해야 하며 raw attached stdout을 로그에 복사하면 안 된다. 기존
+`execution_uncertain` 의미와 자동 retry 금지는 유지한다.
+
+session envelope와 HTTP workflow의 private 값은 이 실패 decoder에 들어가지
+않는다. Docker framing/strict UTF-8/JSON/32KiB 출력 cap 및 fixed PHP marker가
+먼저 통과해야 한다. malformed diagnostic은 기존 일반 오류가 남고,
+unknown outer/cookie 필드가 있으면 진단을 포함한 전체 전달이 거절된다.
+합성 Docker model과 실제 pinned PHP main offline 증거만 추가했으며 실제
+Stage/API/Exec를 실행하거나 CP446 원인을 해결했다고 주장하지 않는다.

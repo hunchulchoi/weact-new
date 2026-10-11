@@ -63,4 +63,30 @@ provisionSetup();provisionRefused(fn()=>NextCmsPrivateProvision::execute(),'miss
 provisionSetup();$_SERVER['SCRIPT_FILENAME']='/app/tests/php/next-cms-private-provision.php';provisionRefused(fn()=>NextCmsPrivateProvision::execute(),'entry path');check($wpdb->executed===[],'no arbitrary entry');
 foreach([false,'','stdout','exec-ram-extra','1']as$channel){provisionSetup('issue_session');if($channel===false)putenv('WEACT_NEXT_CMS_PRIVATE_SESSION_CHANNEL');else putenv('WEACT_NEXT_CMS_PRIVATE_SESSION_CHANNEL='.$channel);ob_start();check(NextCmsPrivateProvision::main()===1,'CLI session refused');$printed=ob_get_clean();check($printed==='WEACT_PRIVATE_PROVISION_JSON={"result":"FAIL","code":"SOURCE_UNAVAILABLE","httpValidated":false}'.PHP_EOL,'CLI session fixed secret-free envelope');check($wpdb->executed===[],'CLI session never created');}
 provisionSetup();G::register();ready();putenv('WEACT_NEXT_CMS_PRIVATE_SESSION_CHANNEL=exec-ram');refused(fn()=>G::releaseForProvisioning(),'late private session channel');check($wpdb->tx===0,'session channel replacement rollback');
+// Diagnostics are fixed observations, never a raw caught exception or authority.
+$failureMethod=new ReflectionMethod(NextCmsPrivateProvision::class,'failure');
+$phaseProperty=new ReflectionProperty(NextCmsPrivateProvision::class,'phase');
+$guardFailure=new ReflectionProperty(G::class,'failure');
+$base=['result'=>'FAIL','code'=>'SOURCE_UNAVAILABLE','httpValidated'=>false];
+provisionSetup();putenv('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS=1');$guardFailure->setValue(null,null);
+provisionRefused(fn()=>NextCmsPrivateProvision::execute(),'diagnostic missing readonly root');
+check(($failureMethod->invoke(null)['diagnostic']['phase']??null)==='pre-core','physical pre-core rejection reports fixed phase');
+provisionSetup();putenv('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS=1');G::register();
+refused(fn()=>$wpdb->query('UPDATE synthetic_fixture SET value=1'),'diagnostic actual guard rejection');
+$guard=G::diagnostic();check($guard===['stage'=>'readable','reason'=>'verb'],'actual first SQL rejection retained');
+foreach(['entry-context','pre-core','bootstrap','post-bootstrap-context','readonly-release','fixture-load','fixture-execute','result-validation','session-validation']as$phase){
+ $phaseProperty->setValue(null,$phase);check($failureMethod->invoke(null)===$base+['diagnostic'=>['phase'=>$phase,'readonly'=>$guard]],'fixed phase '.$phase);
+}
+foreach(['0','true','']as$flag){putenv('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS='.$flag);check($failureMethod->invoke(null)===$base,'diagnostic not exact opt-in');}
+putenv('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS');check($failureMethod->invoke(null)===$base,'absent diagnostic unchanged');
+putenv('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS=1');$phaseProperty->setValue(null,'private-canary');check($failureMethod->invoke(null)===$base,'unknown phase discarded');$phaseProperty->setValue(null,'bootstrap');
+foreach([['stage'=>'readable','reason'=>'function','function'=>'version'],['stage'=>'readable','reason'=>'function','function'=>'utc_timestamp'],['stage'=>'readable','reason'=>'function','function'=>'other']]as$value){$guardFailure->setValue(null,$value);check($failureMethod->invoke(null)===$base+['diagnostic'=>['phase'=>'bootstrap','readonly'=>$value]],'known public function classification');}
+foreach([[],['stage'=>'private-canary','reason'=>'verb'],['stage'=>'readable','reason'=>'private-canary'],['stage'=>'readable','reason'=>'function','function'=>'private-canary'],['stage'=>'readable','reason'=>'verb','function'=>'version'],['stage'=>'readable','reason'=>'verb','sql'=>'private-canary'],['stage'=>0,'reason'=>'verb']]as$value){$guardFailure->setValue(null,$value);$safe=$failureMethod->invoke(null);check($safe===$base,'malformed guard diagnostic retains generic base');check(!str_contains(json_encode($safe),'private-canary'),'private diagnostic canary never reflected');}
+// main() catches Throwable itself, before PHP's global uncaught handler.
+provisionSetup();putenv('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS=1');$guardFailure->setValue(null,['stage'=>'finish','reason'=>'transaction']);$_SERVER['SCRIPT_FILENAME']='invalid';
+$uncaughtCalled=false;set_exception_handler(static function(Throwable $ignored)use(&$uncaughtCalled):void{$uncaughtCalled=true;});
+ob_start();$exit=NextCmsPrivateProvision::main();$safe=ob_get_clean();restore_exception_handler();
+check($exit===1&&!$uncaughtCalled,'caught callback failure does not invoke uncaught handler');
+check($safe==='WEACT_PRIVATE_PROVISION_JSON='.json_encode($base+['diagnostic'=>['phase'=>'entry-context','readonly'=>['stage'=>'finish','reason'=>'transaction']]]).PHP_EOL,'main catch exact fixed diagnostic');
+putenv('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS');
 echo 'Private CMS provisioning '.$checks." assertions passed\n";

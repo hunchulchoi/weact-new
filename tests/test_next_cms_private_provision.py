@@ -65,18 +65,18 @@ unset($issued,$result);echo 'Private RAM bridge passed';
         with tempfile.TemporaryDirectory(prefix='weact-private-provision-main-', dir=root/'artifacts') as directory:
             fixtures=pathlib.Path(directory)
             for name,code in {
-                'wp-load.php': "<?php namespace Weact {final class CmsPrivateFixtureReadonly{static function releaseForProvisioning():void{}}} namespace {function wp_get_environment_type(){return 'staging';} $_SERVER=array_merge(['SERVER_SOFTWARE'=>'','REQUEST_URI'=>''],$_SERVER);}",
+                'wp-load.php': "<?php namespace Weact {final class CmsPrivateFixtureReadonly{static function diagnostic():array{return json_decode(getenv('WEACT_SYNTHETIC_DIAGNOSTIC')?:'{\"stage\":\"readable\",\"reason\":\"verb\"}',true);}static function releaseForProvisioning():void{if(getenv('WEACT_SYNTHETIC_FAIL')==='release')throw new \\RuntimeException('private-canary');}}} namespace {set_exception_handler(function($e){echo 'private-canary';}); if(getenv('WEACT_SYNTHETIC_FAIL')==='bootstrap')throw new RuntimeException('private-canary'); function wp_get_environment_type(){return getenv('WEACT_SYNTHETIC_FAIL')==='context'?'production':'staging';} $_SERVER=array_merge(['SERVER_SOFTWARE'=>'','REQUEST_URI'=>''],$_SERVER);}",
                 'wp-config.php':'<?php // synthetic config, no secrets',
                 'wp-content/mu-plugins/next-cms-private-bootstrap.php':'<?php // synthetic port',
                 'wp-content/plugins/weact-core/src/CmsPrivateFixtureReadonly.php':'<?php // synthetic port',
             }.items():
                 path=fixtures/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(code)
             synthetic=fixtures/'fixture.php'
-            synthetic.write_text("<?php final class NextCmsWritePilotFixture {static function execute(string $mode):array{return json_decode(getenv('WEACT_SYNTHETIC_RECEIPT'),true,512,JSON_THROW_ON_ERROR);}}")
+            synthetic.write_text("<?php if(getenv('WEACT_SYNTHETIC_FAIL')==='load')throw new RuntimeException('private-canary'); final class NextCmsWritePilotFixture {static function issueSession():array{return [];} static function execute(string $mode):array{if(getenv('WEACT_SYNTHETIC_FAIL')==='execute')throw new RuntimeException('private-canary');return json_decode(getenv('WEACT_SYNTHETIC_RECEIPT'),true,512,JSON_THROW_ON_ERROR);}}")
             fixtures.chmod(0o755)
             for path in fixtures.rglob('*'):
                 path.chmod(0o755 if path.is_dir() else 0o644)
-            def invoke(mode,receipt):
+            def invoke(mode,receipt,extra=None):
                 env={'WEACT_PROVISION_MAIN_TEST':'1','WEACT_SYNTHETIC_RECEIPT':json.dumps(receipt),
                     'WEACT_NEXT_CMS_PRIVATE_PROVISION_MODE':mode,'WEACT_NEXT_CMS_PRIVATE_FIXTURE':'1',
                     'WEACT_NEXT_CMS_PRIVATE_FIXTURE_RUN':run,'WEACT_NEXT_CMS_PRIVATE_FIXTURE_ORIGIN':'http://127.0.0.1:18082',
@@ -84,6 +84,7 @@ unset($issued,$result);echo 'Private RAM bridge passed';
                     'WEACT_DEMO':'0','WEACT_SEARCH_HTTP_SERVE_ALLOW':'0','WEACT_NEXT_CMS_WRITE_SCOPE':'disabled',
                     'WEACT_NEXT_CMS_DRAFT_PILOT_ALLOW':'1','WEACT_NEXT_CMS_DRAFT_PILOT_RUN':run,
                     'WEACT_NEXT_CMS_WRITE_PILOT_ALLOW':'1','WEACT_NEXT_CMS_WRITE_PILOT_RUN':run,'WEACT_STAGE_TEST_ALLOW':'1'}
+                env.update(extra or {})
                 args=['docker','run','--rm','--network','none','--read-only','--user','33:33','--entrypoint','php']
                 for key,value in env.items():args+=['-e',key+'='+value]
                 args+=['-v',str(root)+':/app:ro','-v',str(root)+':/workspace:ro',
@@ -124,6 +125,22 @@ unset($issued,$result);echo 'Private RAM bridge passed';
                 self.assertEqual(emitted,receipt)
                 self.assertNotIn('root',emitted)
 
+            base={'result':'FAIL','code':'SOURCE_UNAVAILABLE','httpValidated':False}
+            guard={'stage':'readable','reason':'verb'}
+            for cause,phase in [('bootstrap','bootstrap'),('context','post-bootstrap-context'),('release','readonly-release'),('load','fixture-load'),('execute','fixture-execute')]:
+                code,emitted=invoke('inspect',{}, {'WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS':'1','WEACT_SYNTHETIC_FAIL':cause})
+                self.assertEqual(code,1)
+                self.assertEqual(emitted,base|{'diagnostic':{'phase':phase,'readonly':guard}})
+            code,emitted=invoke('inspect',{}, {'WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS':'1'})
+            self.assertEqual(code,1)
+            self.assertEqual(emitted,base|{'diagnostic':{'phase':'result-validation','readonly':guard}})
+            code,emitted=invoke('issue_session',{}, {'WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS':'1','WEACT_NEXT_CMS_PRIVATE_SESSION_CHANNEL':'exec-ram'})
+            self.assertEqual(code,1)
+            self.assertEqual(emitted,base|{'diagnostic':{'phase':'session-validation','readonly':guard}})
+            for invalid in [None, {}, {'stage':'private-canary','reason':'verb'}, {'stage':'readable','reason':'verb','sql':'private-canary'}]:
+                code,emitted=invoke('inspect',{}, {'WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS':'1','WEACT_SYNTHETIC_DIAGNOSTIC':json.dumps(invalid)})
+                self.assertEqual(code,1);self.assertEqual(emitted,base)
+
     def test_direct_cli_never_issues_without_private_channel(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         for channel in (None,'','stdout','exec-ram-extra'):
@@ -139,3 +156,19 @@ unset($issued,$result);echo 'Private RAM bridge passed';
                 self.assertEqual(result.returncode,1)
                 self.assertEqual(result.stdout,'WEACT_PRIVATE_PROVISION_JSON={"result":"FAIL","code":"SOURCE_UNAVAILABLE","httpValidated":false}\n')
                 self.assertEqual(result.stderr,'')
+
+
+    def test_diagnostics_opt_in_actual_main_context_failure_is_fixed(self):
+        root = pathlib.Path(__file__).resolve().parents[1]
+        for flag in (None, '0', '1', 'true', ''):
+            args=['docker','run','--rm','--network','none','--read-only','--user','33:33','--entrypoint','php']
+            if flag is not None:args+=['-e','WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS='+flag]
+            args+=['-v',str(root)+':/workspace:ro',
+                'wordpress@sha256:fd1015ead5cdb1d982be497f8ad74e2c25dc91dcc83155330016da0550cea75a',
+                '/workspace/scripts/fixtures/next-cms-private-provision.php']
+            result=subprocess.run(args,capture_output=True,text=True,timeout=30)
+            self.assertEqual(result.returncode,1);self.assertEqual(result.stderr,'')
+            row=json.loads(result.stdout.removeprefix('WEACT_PRIVATE_PROVISION_JSON='))
+            expected={'result':'FAIL','code':'SOURCE_UNAVAILABLE','httpValidated':False}
+            if flag=='1':expected['diagnostic']={'phase':'entry-context'}
+            self.assertEqual(row,expected)

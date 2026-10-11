@@ -19,12 +19,34 @@ WIRE_LIMIT=131072
 _sessions=weakref.WeakKeyDictionary()
 
 class ExecError(Exception):
-    def __init__(self,uncertain=False):
+    def __init__(self,uncertain=False,failure=None):
         super().__init__('Private CMS execution refused')
         self.execution_uncertain=uncertain is True
+        self.boundedFailure=bounded_failure(failure)
 
 def _require(value):
     if not value:raise ExecError() from None
+
+def bounded_failure(row):
+    """Only the fixed failed CLI envelope, never private response extensions.
+
+    Invalid diagnostic drops the whole diagnostic while retaining generic FAIL.
+    Unknown outer fields reject the envelope; a failed receipt is no acceptance.
+    """
+    base={'result':'FAIL','code':'SOURCE_UNAVAILABLE','httpValidated':False}
+    if type(row) is not dict or set(row) not in (set(base),set(base)|{'diagnostic'}):return None
+    if row.get('result')!='FAIL' or row.get('code')!='SOURCE_UNAVAILABLE' or row.get('httpValidated') is not False:return None
+    if 'diagnostic'not in row:return base
+    value=row['diagnostic']
+    phases={'entry-context','pre-core','bootstrap','post-bootstrap-context','readonly-release','fixture-load','fixture-execute','result-validation','session-validation'}
+    if type(value) is not dict or set(value) not in ({'phase'},{'phase','readonly'}) or type(value.get('phase')) is not str or value['phase']not in phases:return base
+    if 'readonly'in value:
+        readonly=value['readonly']
+        if type(readonly) is not dict or set(readonly) not in ({'stage','reason'},{'stage','reason','function'}):return base
+        if type(readonly.get('stage')) is not str or readonly['stage']not in {'idle','register','context','pin','transaction','query-filter','readable','finish'}:return base
+        if type(readonly.get('reason')) is not str or readonly['reason']not in {'syntax','verb','variable','function','context','driver','transaction'}:return base
+        if 'function'in readonly and (readonly['reason']!='function' or type(readonly['function']) is not str or readonly['function']not in {'version','utc_timestamp','other'}):return base
+    return {**base,'diagnostic':copy.deepcopy(value)}
 
 def _positive(value):return type(value) is int and 1<=value<=9007199254740991
 
@@ -127,7 +149,7 @@ def _fresh(request,ns,context,now,next_state,path):
     return e.private_env(row['Config'])
 
 def _execute(handle,api,path,environment,decoder,context,now,monotonic,issued_next):
-    uncertain=False
+    uncertain=False;failure=None
     try:
         ns=native._state(handle);native._copy_state(ns['copy'],context,now)
         next_state=next_runtime._state(issued_next) if issued_next is not None else None
@@ -150,10 +172,13 @@ def _execute(handle,api,path,environment,decoder,context,now,monotonic,issued_ne
         result=api.request('POST',native.PREFIX+'/exec/'+identifier+'/start',{'Detach':False,'Tty':False},limit=WIRE_LIMIT,timeout=remaining)
         _require(monotonic()<request.deadline and monotonic()-start<180 and monotonic()-call_start<remaining)
         _require(type(result) is tuple and len(result)==2 and type(result[0]) is int and result[0]==200 and type(result[1]) is bytes and len(result[1])<=WIRE_LIMIT)
+        if path==PROVISION_PATH:
+            try:failure=bounded_failure(_output(result[1],'WEACT_PRIVATE_PROVISION_JSON'))
+            except Exception:pass
         _inspect(request,identifier,ns,path,completed=True);fresh()
         value=decoder(result[1],ns,int(now+monotonic()-start))
         return value
-    except Exception:raise ExecError(uncertain) from None
+    except Exception:raise ExecError(uncertain,failure) from None
 
 def provision(issued_native,trusted_api,mode,*,qualified_context,issued_next=None,provision_s3_endpoint=None,now=None,monotonic=time.monotonic):
     """Only the fixed four provisioning modes; no arbitrary env or command API."""

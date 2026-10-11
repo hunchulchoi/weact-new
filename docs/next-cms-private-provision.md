@@ -63,3 +63,37 @@ kept separately as harness evidence, not counted as product RED. No database,
 Stage provisioning or real credential is involved.
 
 Evidence: `artifacts/next-cms-cp406-private-provision-root-{red,green}.log`.
+
+## CP456 — 선택적인 실패 단계 진단
+
+`WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS=1`인 경우에만 main catch의 기존
+`{result:'FAIL',code:'SOURCE_UNAVAILABLE',httpValidated:false}` 응답에
+`diagnostic`을 추가한다. 성공·세션 응답, 실행 권한, SQL fence, transaction
+handoff는 변경하지 않는다. 진단이 없거나 정확히 `1`이 아니면 기존 응답이다.
+
+`diagnostic.phase`는 다음 고정 문자열 중 하나다:
+`entry-context`, `pre-core`, `bootstrap`, `post-bootstrap-context`,
+`readonly-release`, `fixture-load`, `fixture-execute`, `result-validation`,
+`session-validation`. 로드된 guard가 제공한 진단은 선택적인
+`diagnostic.readonly:{stage,reason,function?}`에만 보존한다. stage는
+`idle/register/context/pin/transaction/query-filter/readable/finish`, reason은
+`syntax/verb/variable/function/context/driver/transaction`으로 제한한다.
+function은 reason이 `function`일 때 `version/utc_timestamp/other`만 허용한다.
+
+추가 필드, 알 수 없는 값, 잘못된 타입 또는 진단 callback 예외가 있으면
+**diagnostic 전체를 폐기하고 기존 일반 FAIL 응답을 보존**한다. exception,
+SQL, 원문, 환경, 경로, 쿠키 및 오류 메시지는 읽어서 출력하지 않는다.
+상태 표기는 실패 위치 관측이며 transaction closure나 원인 해결 증명이 아니다.
+
+Guard의 query callback이 던진 Throwable은 `main()`의 try/catch 안에서
+잡히므로 PHP의 전역 uncaught exception handler를 호출하지 않는다. 실제
+main synthetic bootstrap callback 예외에서도 이 동작을 검증한다. `exit`,
+`wp_die`에 의한 종료, catch 밖의 fatal 및 shutdown 실패를 이 진단으로
+포착한다고 주장하지 않는다. 새로운 error/shutdown handler는 등록하지 않는다.
+
+DB-free pinned PHP 테스트는 실제 main의 단계별 실패, opt-in/off, 기존 정상
+receipt·root·RAM session 계약, guard의 실제 UPDATE 거절 진단 및 악성 진단
+canary 미반사를 검증한다. `next-cms-cp456-private-provision-red.log`에는
+missing diagnostic/decoder의 실제 RED를, 후속 green 로그에는 합성 port와
+기존 guard 회귀를 보존한다. 실제 CP446 실패 원인은 아직 이 변경으로
+확정되지 않았으며 Stage/API/DB/Exec 실행은 이 체크포인트에서 하지 않았다.
