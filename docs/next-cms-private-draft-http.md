@@ -78,3 +78,27 @@ Pinned PHP synthetic callback은 9단계 상태 오류와 transport/header/JSON/
 ## Native menu and object operations
 
 The workspace resource has no selected post: native `CmsBridge::ops(null, resource)` reports `edit: false`. The fixed driver requires that exact resource shape while retaining `create: true` for the dedicated synthetic draft flow. Individual draft summaries/details independently require view/edit true and create/delete false. The previous oracle incorrectly required menu-level edit true. A production native method test now checks the null-owner behavior, and malformed menu/object grants remain rejected. This corrects the expected DTO; it does not add write permission or prove which step the earlier Stage attempt reached.
+
+
+## Draft date oracle correction
+
+`CmsCreate` supplies `post_date_gmt` when creating a draft. The existing native
+`CmsBridge::summary` projects that date as `publishedAt` for a non-imported post,
+and `WordPressSource` preserves the supplied nullable UTC date. A non-null date
+is therefore not evidence of publication. The HTTP driver accepts null or a
+strict valid UTC seconds date for a draft; it still requires `status: draft`,
+`publicUrl: null`, no publication/lifecycle grant, and date equality through
+create, fresh detail, save and reopen. Product date semantics are unchanged.
+
+The original driver incorrectly required `publishedAt: null`. The offline
+actual `CmsCreate`/`CmsBridge` memory harness supplies its real date to the fixed
+nine-request HTTP fixture, which reproduced rejection before this correction.
+The separate artifacts-only reproduction also runs the real Next document
+projector before the same driver check. Pinned tests retain the nullable case
+and reject impossible dates, non-UTC formats, year zero, non-string dates,
+published status, public URLs and a date changed by save. No actual HTTP,
+account provisioning, database or storage write is performed by these tests.
+
+A HTTP 200 followed by oracle rejection does not mean create did not execute.
+Root must independently recover and verify the owned fixture; the driver does
+not declare cleanup, conservation or actual Stage acceptance.

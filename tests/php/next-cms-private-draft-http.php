@@ -1,5 +1,13 @@
 <?php
 declare(strict_types=1);
+// Exercise actual native creation in a separate, in-memory harness namespace.
+// Only date/grant observations cross the child boundary; no session bytes do.
+if (($argv[1]??'')==='--native-create-date') {
+ $argv[1]='create';ob_start();require __DIR__.'/next-cms-draft-pilot.php';ob_end_clean();
+ resetPilot();$native=Weact\CmsCreate::create(createInput());
+ if(!is_array($native)||$inserts!==1||$wpdb->active!==0)throw new RuntimeException('Synthetic native create failed');
+ echo json_encode(['publishedAt'=>$native['publishedAt'],'status'=>$native['status'],'publicUrl'=>$native['publicUrl'],'operations'=>$native['operations']],JSON_THROW_ON_ERROR);exit;
+} else {
 define('WEACT_PRIVATE_DRAFT_HTTP_LIBRARY_ONLY',true);
 require __DIR__.'/../../scripts/fixtures/next-cms-private-draft-http.php';
 require __DIR__.'/../../wp-content/plugins/weact-core/src/CmsEditorBody.php';
@@ -89,4 +97,30 @@ $dc=[];NextCmsPrivateDraftHttp::qualify(context(),adapter($dc));check(!str_conta
 ob_start();$exit=NextCmsPrivateDraftHttp::main();$line=ob_get_clean();$envelope=json_decode(substr($line,strlen('WEACT_PRIVATE_DRAFT_HTTP_JSON=')),true);check($exit===1&&$envelope===$baseFailure+['diagnostic'=>['phase'=>'entry','reason'=>'context','status'=>null]],'main resets diagnostic after previous workflow');
 putenv('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS=0');
 
+// CmsCreate sets post_date_gmt and CmsBridge projects it even for a draft.
+$pipes=[];$child=proc_open([PHP_BINARY,__FILE__,'--native-create-date'],[['pipe','r'],['pipe','w'],['pipe','w']],$pipes);
+check(is_resource($child),'actual native date harness started');fclose($pipes[0]);$raw=stream_get_contents($pipes[1]);$errors=stream_get_contents($pipes[2]);fclose($pipes[1]);fclose($pipes[2]);
+check(proc_close($child)===0&&$errors==='','actual native create completed offline');$nativeDate=json_decode($raw,true,16,JSON_THROW_ON_ERROR);
+check($nativeDate['status']==='draft'&&$nativeDate['publicUrl']===null&&is_string($nativeDate['publishedAt']),'actual draft has date but no public URL');
+check($nativeDate['operations']===['view'=>true,'create'=>false,'edit'=>true,'delete'=>false],'actual object grants remain narrow');
+$dated=function($r,$q,$n)use($nativeDate){
+ $v=json_decode($r['body'],true);
+ if($n===5){foreach($v['items']as&$item)if($item['sourceId']===11)$item['publishedAt']=$nativeDate['publishedAt'];unset($item);}
+ elseif(in_array($n,[4,6,7,8],true))$v['publishedAt']=$nativeDate['publishedAt'];
+ $r['body']=json_encode($v,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);return$r;
+};
+$datedCalls=[];try{$datedResult=NextCmsPrivateDraftHttp::qualify(context(),adapter($datedCalls,$dated));}catch(Throwable $e){echo "Actual native draft date rejected by HTTP oracle\n";throw$e;}
+check($datedResult['result']==='PASS'&&count($datedCalls)===9,'native draft date accepted across create list save reopen');
+check($datedResult['createRequests']===1&&$datedResult['publishRequests']===0,'dated draft causes no extra mutation');
+foreach(['2026-02-30T00:00:00Z','2026-10-11T24:00:00Z','2026-10-11T00:00:00+00:00','0000-01-01T00:00:00Z',123,true]as$badDate){
+ $dc=[];try{NextCmsPrivateDraftHttp::qualify(context(),adapter($dc,static function($r,$q,$n)use($badDate){if($n===4){$v=json_decode($r['body'],true);$v['publishedAt']=$badDate;$r['body']=json_encode($v);}return$r;}));check(false,'invalid draft date accepted');}catch(Throwable $e){check($e->getMessage()==='Private CMS draft HTTP refused','invalid date has fixed error');}
+ check(count($dc)===4,'invalid create date stops after one create response');
+}
+foreach(['status'=>'publish','publicUrl'=>'https://weact-new.devfor.link/?content=33333333-3333-4333-8333-333333333333']as$key=>$bad){
+ refused(context(),static function($r,$q,$n)use($dated,$key,$bad){$r=$dated($r,$q,$n);if($n===4){$v=json_decode($r['body'],true);$v[$key]=$bad;$r['body']=json_encode($v);}return$r;});
+}
+$dc=[];try{NextCmsPrivateDraftHttp::qualify(context(),adapter($dc,static function($r,$q,$n)use($dated){$r=$dated($r,$q,$n);if($n===7){$v=json_decode($r['body'],true);$v['publishedAt']='2026-10-12T00:00:00Z';$r['body']=json_encode($v);}return$r;}));check(false,'save changed original date accepted');}catch(Throwable $e){check($e->getMessage()==='Private CMS draft HTTP refused','changed saved date has fixed error');}
+check(count($dc)===7,'date-changing save does not reopen or retry');
+
 echo 'Private CMS draft HTTP '.$assertions." assertions passed\n";
+}

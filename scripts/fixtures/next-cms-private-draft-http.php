@@ -92,7 +92,7 @@ final class NextCmsPrivateDraftHttp
         if(isset($h['content-length'])&&($h['content-encoding']??'identity')==='identity')self::demand((int)$h['content-length']===strlen($r['body']));self::$reason='json';$decoded=self::decode($r['body']);self::$reason='dto';return$decoded;
     }
     private static function summary(array $d,int $id,string $uuid):void{
-        self::demand($d['id']==='wp:'.$id&&$d['source']==='wordpress'&&$d['sourceId']===$id&&$d['publicId']===$uuid&&$d['resource']===self::RESOURCE&&$d['category']==='rescue'&&$d['status']==='draft'&&$d['publicUrl']===null&&$d['publishedAt']===null);
+        self::demand($d['id']==='wp:'.$id&&$d['source']==='wordpress'&&$d['sourceId']===$id&&$d['publicId']===$uuid&&$d['resource']===self::RESOURCE&&$d['category']==='rescue'&&$d['status']==='draft'&&$d['publicUrl']===null);
         self::version($d['version']);self::text($d['title'],1200);if($d['author']!==null)self::text($d['author'],800);foreach(['createdAt','modifiedAt','publishedAt']as$key)self::date($d[$key]);self::demand(is_array($d['operations']));self::keys($d['operations'],['view','create','edit','delete']);foreach($d['operations']as$v)self::demand(is_bool($v));self::demand($d['operations']['view']&&$d['operations']['edit']&&!$d['operations']['create']&&!$d['operations']['delete']);
     }
     private static function document(array $d,int $id,string $uuid):array{
