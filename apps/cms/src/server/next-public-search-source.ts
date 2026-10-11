@@ -9,7 +9,7 @@ export interface NextPublicSearchPool{
  query(sql:string,values?:readonly unknown[]):Promise<{rows:NextPublicSearchRow[];rowCount:number|null}>;
 }
 type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
-const ENDPOINT='http://opensearch-nori:9200/_analyze',MAX_ROWS=1000,MAX_FIELD_BYTES=262144,MAX_RESPONSE=2_097_152;
+const DEFAULT_ENDPOINT='http://opensearch-nori:9200',MAX_ROWS=1000,MAX_FIELD_BYTES=262144,MAX_RESPONSE=2_097_152;
 const UNAVAILABLE=()=>new PublicContentSourceError('SOURCE_UNAVAILABLE',503);
 const LABEL:Record<string,string>={'stories.rescue':'구조 소식','stories.animal_updates':'구조 동물 소식','stories.press':'언론 보도','stories.notice':'공지사항','stories.report':'활동 보고','rescue':'구조 소식','animal_updates':'구조 동물 소식','press':'언론 보도','notice':'공지사항','report':'활동 보고'};
 const encoder=new TextEncoder();
@@ -56,6 +56,12 @@ function queryText(value:unknown):string{
  const bytes=encode(body);if(bytes.byteLength>32768)return fail();return JSON.stringify(body);
 }
 function words(text:string):string[]{return(text.toLocaleLowerCase('ko').match(/[\p{L}\p{N}]+/gu)??[]).filter(word=>[...word].length>=2);}
+function noriEndpoint(value:string):string{
+ let parsed:URL;try{parsed=new URL(value);}catch{return fail();}
+ if(parsed.protocol!=='http:'||parsed.username||parsed.password||parsed.pathname!=='/'||parsed.search||parsed.hash||
+  (parsed.port!==''&&parsed.port!=='9200')||!/^opensearch-nori$/.test(parsed.hostname))return fail();
+ return parsed.origin;
+}
 
 /**
  * Next-only public search over the PostgreSQL migration catalog. Nori is called
@@ -63,9 +69,12 @@ function words(text:string):string[]{return(text.toLocaleLowerCase('ko').match(/
  * content are read from PostgreSQL on every request. No PHP or WP HTTP source.
  */
 export class NextPublicSearchSource{
- constructor(private readonly pool:NextPublicSearchPool,private readonly fetcher:Fetcher=fetch){}
+ private readonly endpoint:string;
+ constructor(private readonly pool:NextPublicSearchPool,private readonly fetcher:Fetcher=fetch,endpoint=DEFAULT_ENDPOINT){
+  this.endpoint=noriEndpoint(endpoint);
+ }
  private async analyze(query:string,signal:AbortSignal):Promise<string[]>{
-  let response:Response;try{response=await this.fetcher(ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:queryText(query),cache:'no-store',redirect:'error',signal});}catch{return fail();}
+  let response:Response;try{response=await this.fetcher(this.endpoint+'/_analyze',{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:queryText(query),cache:'no-store',redirect:'error',signal});}catch{return fail();}
   if(response.status!==200||response.redirected||!/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type')??''))return fail();
   const reader=response.body?.getReader();if(!reader)return fail();let size=0,bytes:number[]=[];
   try{for(;;){const item=await reader.read();if(item.done)break;size+=item.value.byteLength;if(size>MAX_RESPONSE)return fail();for(const byte of item.value)bytes.push(byte);}}

@@ -22,6 +22,7 @@ services:
         aliases: [weact-new-next-cms]
       postgres: {}
       minio: {}
+      opensearch: {}
     environment:
       WEACT_CMS_DATABASE_URL: "${WEACT_CMS_DATABASE_URL:?set verified PostgreSQL URL in stack env}"
       WEACT_S3_ENDPOINT: http://minio:9000
@@ -37,6 +38,7 @@ services:
       WEACT_API_BASE_URL: "${WEACT_CMS_API_BASE_URL:?set in stack env}"
       WEACT_CMS_PUBLIC_ORIGIN: "${WEACT_CMS_PUBLIC_ORIGIN:?set in stack env}"
       WEACT_CMS_SEARCH_BACKEND: "${WEACT_CMS_SEARCH_BACKEND:-native}"
+      WEACT_CMS_NORI_ENDPOINT: "${WEACT_CMS_NORI_ENDPOINT:-http://opensearch-nori:9200}"
       WEACT_CMS_ALLOW_STAGE_HTTP: "1"
       WEACT_ALLOW_STAGE_HTTP: "1"
       WEACT_ALLOW_STAGE_INTERNAL_S3: "1"
@@ -70,3 +72,6 @@ networks:
   minio:
     external: true
     name: ${MINIO_NETWORK:-minio_default}
+  opensearch:
+    external: true
+    name: ${OPENSEARCH_NETWORK:-opensearch_opensearch-net}

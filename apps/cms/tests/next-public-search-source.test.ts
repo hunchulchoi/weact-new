@@ -9,6 +9,17 @@ const analyzer=vi.fn(async(_url:string,_init:RequestInit):Promise<Response>=>Res
 afterEach(()=>{vi.restoreAllMocks();query.mockReset().mockImplementation(async()=>({rows:[row()],rowCount:1}));vi.useRealTimers();});
 
 describe('Next-owned public search source',()=>{
+ it('allows configuration only for the private OpenSearch Nori service',()=>{
+  expect(()=>new NextPublicSearchSource(pool,analyzer,'https://opensearch-nori:9200')).toThrow();
+  expect(()=>new NextPublicSearchSource(pool,analyzer,'http://user:pass@opensearch-nori:9200')).toThrow();
+  expect(()=>new NextPublicSearchSource(pool,analyzer,'http://opensearch-nori:9201')).toThrow();
+  expect(()=>new NextPublicSearchSource(pool,analyzer,'http://attacker.example:9200')).toThrow();
+  expect(()=>new NextPublicSearchSource(pool,analyzer,'http://opensearch-nori:9200/private')).toThrow();
+ });
+ it('uses the configured private Nori service endpoint',async()=>{
+  const source=new NextPublicSearchSource(pool,analyzer,'http://opensearch-nori:9200');await source.search({q:'구조',page:1,mode:'suggest'});
+  expect(analyzer.mock.calls[0]![0]).toBe('http://opensearch-nori:9200/_analyze');
+ });
  it('reads only live PostgreSQL publications and sends a fixed Nori analysis request directly to OpenSearch',async()=>{
   const source=new NextPublicSearchSource(pool,analyzer);const result=await source.search({q:'구조',page:1,mode:'results'});
   expect(query).toHaveBeenCalledOnce();expect(query.mock.calls[0]![0]).toContain('weact_cms.cms_owned_publications');expect(query.mock.calls[0]![0]).toContain('weact_cms.cms_legacy_content_catalog');expect(query.mock.calls[0]![0]).toContain("publication_status = 'published'");expect(query.mock.calls[0]![0]).toContain('published_at <= statement_timestamp()');

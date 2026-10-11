@@ -18,6 +18,7 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
                    S3_BUCKET='synthetic', S3_ACCESS_KEY='synthetic', S3_SECRET_KEY='synthetic',
                    WEACT_CMS_API_BASE_URL='http://weact-new-nginx-1',
                    WEACT_CMS_PUBLIC_ORIGIN='https://weact-new.devfor.link',
+                   WEACT_CMS_NORI_ENDPOINT='http://opensearch-nori:9200',
                    WEACT_CMS_DATABASE_URL='postgresql://weact:synthetic@postgres:5432/weact?sslmode=verify-full',
                    WEACT_S3_ACCESS_KEY='synthetic-access', WEACT_S3_SECRET_KEY='synthetic-secret',
                    WEACT_S3_BUCKET_STAGING='weact-staging', WEACT_S3_BUCKET_ORIGINALS='weact-originals',
@@ -42,7 +43,7 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
         self.assertEqual(set(config['networks']), {'traefik', 'mariadb', 'minio', 'opensearch', 'postgres'})
         self.assertTrue(all(network['external'] for network in config['networks'].values()))
         next_service = config['services']['next-cms']
-        self.assertEqual(set(next_service['networks']), {'traefik', 'postgres', 'minio'})
+        self.assertEqual(set(next_service['networks']), {'traefik', 'postgres', 'minio', 'opensearch'})
         self.assertEqual(next_service['networks']['traefik']['aliases'], ['weact-new-next-cms'])
         self.assertFalse(next_service.get('volumes'))
         self.assertFalse(next_service.get('ports'))
@@ -63,6 +64,7 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
         env = config['services']['next-cms']['environment']
         self.assertEqual(env['WEACT_CMS_WRITE_ENABLED'], '0')
         self.assertEqual(env['WEACT_CMS_WRITE_SCOPE'], 'disabled')
+        self.assertEqual(env['WEACT_CMS_NORI_ENDPOINT'], 'http://opensearch-nori:9200')
         self.assertEqual(env['WEACT_CMS_ALLOW_STAGE_HTTP'], '1')
         self.assertEqual(env['WEACT_CMS_PROTOTYPE_ENABLED'], '1')
         self.assertEqual(env['WEACT_API_BASE_URL'], 'http://weact-new-nginx-1')
