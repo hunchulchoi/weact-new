@@ -28,7 +28,8 @@ export async function cmsRequest(request: Request, mutation = false): Promise<Re
     const session = await source.authenticate(request.headers.get('Cookie'));
     if (mutation) {
       const pilot=['/api/cms/save','/api/cms/create'].includes(url.pathname) && source.allowsDraftPilot(session);
-      if (!config.writesEnabled && !pilot) throw new CmsSourceError('WRITE_DISABLED',503);
+      const ordinary=config.contentWriteScope==='cms' && url.pathname==='/api/cms/save';
+      if (!config.writesEnabled && !pilot && !ordinary) throw new CmsSourceError('WRITE_DISABLED',503);
       queryParams(url, []);
       if (!['/api/cms/save','/api/cms/create','/api/cms/restore','/api/cms/trash','/api/cms/untrash','/api/cms/visibility'].includes(url.pathname) || request.method !== 'POST') throw new CmsSourceError('NOT_FOUND',404);
       if (!/^application\/json(?:;|$)/i.test(request.headers.get('Content-Type') ?? '')) throw new CmsSourceError('INVALID_REQUEST',400);

@@ -73,15 +73,21 @@ describe('ordinary content transport configuration is independent of generic wri
   try{loadConfig({...ordinary(),WEACT_API_BASE_URL:'https://PRIVATE_USER:PRIVATE_PASS@foreign.example',WEACT_CMS_CONTENT_WRITE_SCOPE:'PRIVATE_SCOPE'});expect.fail('must refuse');}
   catch(error){expect(error).toBeInstanceOf(ConfigError);expect(String(error)).toBe('ConfigError: CMS 서버 설정을 확인해 주세요.');}
  });
- it('still refuses save/create/restore before network without native authority integration',async()=>{
+ it('still refuses native-readonly save and leaves create/restore disabled without native writes',async()=>{
   configured();
-  const fetcher=vi.fn(async(_url:string,_init:RequestInit)=>{throw new Error('must not call native');});
+  const actor={id:7,label:'현재 담당자'},operations={view:true,edit:false,create:false,delete:false};
+  const detail={id:'wp:10',source:'wordpress',sourceId:10,publicId:run,resource:'stories.rescue',title:'일반 글',status:'draft',category:'rescue',author:'다른 작성자',createdAt:null,modifiedAt:null,publishedAt:null,publicUrl:null,version:'sha256:'+'a'.repeat(64),operations,html:'<p>원문</p>'};
+  const fetcher=vi.fn(async(url:string,_init:RequestInit)=>Response.json(url.includes('admin-post.php')
+   ?{actor,restNonce:'abcd123456',expiresAt:Date.now()+300000}
+   :url.endsWith('/workspace')?{actor,resources:[],writesEnabled:false,contentWriteScope:'cms'}:detail));
   const source=new WordPressSource(origin,fetcher);
   expect(loadConfig()).toHaveProperty('contentWriteScope','cms');
-  for(const operation of [()=>source.save({}),()=>source.create({}),()=>source.restore({})])await expect(operation()).rejects.toMatchObject({code:'WRITE_DISABLED',status:503});
-  expect(fetcher).not.toHaveBeenCalled();
+  for(const operation of [()=>source.create({}),()=>source.restore({})])await expect(operation()).rejects.toMatchObject({code:'WRITE_DISABLED',status:503});
+  expect(fetcher).not.toHaveBeenCalled();const session=await source.authenticate('wordpress_logged_in_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=user%7C1800000000%7Ctoken%7Chmac');
+  await expect(source.save({id:detail.id,resource:detail.resource,version:detail.version,title:'수정',html:'<p>변경</p>',category:'rescue',intent:'save',mutationId:run},session)).rejects.toMatchObject({code:'FORBIDDEN',status:403});
+  expect(fetcher.mock.calls.some(([,init])=>init.method==='POST')).toBe(false);
  });
- it('keeps authenticated workspace/detail readonly and never returns the server setting in browser DTOs',async()=>{
+ it('keeps workspace/detail readonly without a native ordinary declaration and never leaks credentials',async()=>{
   configured();const actor={id:7,label:'콘텐츠 담당자'},operations={view:true,create:true,edit:true,delete:true};
   const resource={id:'stories.rescue',label:'구조 소식',group:'활동 소식',type:'stories',placement:'활동 소식',operations};
   const detail={id:'wp:10',source:'wordpress',sourceId:10,publicId:run,resource:resource.id,title:'가져온 일반 글',
@@ -98,6 +104,6 @@ describe('ordinary content transport configuration is independent of generic wri
   expect(Object.values(document.visibility!)).toEqual([false,false,false,false]);
   expect(document.author).toBe(detail.author);expect(document.html).toBe(detail.html);
   expect(JSON.stringify({workspace,document})).not.toMatch(/contentWriteScope|WEACT_CMS_CONTENT|restNonce|cookie|token|expiresAt/);
-  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(fetcher).toHaveBeenCalledTimes(4);
  });
 });
