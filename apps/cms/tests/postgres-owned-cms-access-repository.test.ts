@@ -13,6 +13,9 @@ describe('PostgresOwnedCmsAccessRepository',()=>{
   const {repository,query}=source();
   await expect(repository.resolve('weact:staff-17','stories.rescue')).resolves.toEqual({actorId:'weact:staff-17',resource:'stories.rescue',view:true,create:false,edit:true,delete:false,publish:false});
   expect(query).toHaveBeenCalledWith(expect.stringContaining('cms_policy'),['weact:staff-17']);
+  const sql=query.mock.calls[0]?.[0] as string;
+  expect(sql).toContain('i.disabled=false');
+  expect(sql).not.toContain('a.disabled');
  });
  it('denies absent, disabled, identity-stale, or unconfigured accounts without inferring from roles',async()=>{
   await expect(source([{...account,disabled:true}]).repository.resolve('weact:staff-17','stories.rescue')).rejects.toThrow();

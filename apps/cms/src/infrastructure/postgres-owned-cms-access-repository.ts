@@ -12,10 +12,10 @@ export class CmsAccessRepositoryError extends Error {
  constructor(){super('CMS access policy is unavailable');this.name='CmsAccessRepositoryError';}
 }
 
-const SQL=`SELECT a.actor_id,a.identity_version,a.disabled,a.capabilities,a.cms_policy
+const SQL=`SELECT a.actor_id,i.identity_version,i.disabled,a.capabilities,a.cms_policy
  FROM weact_cms.cms_owned_accounts a
- JOIN weact_cms.cms_owned_identities i ON i.actor_id=a.actor_id AND i.identity_version=a.identity_version
- WHERE a.actor_id=$1 COLLATE "C" AND a.disabled=false LIMIT 2`;
+ JOIN weact_cms.cms_owned_identities i ON i.actor_id=a.actor_id
+ WHERE a.actor_id=$1 COLLATE "C" AND i.disabled=false LIMIT 2`;
 const empty=(actorId:string,resource:OwnedCmsAccessResource):OwnedCmsAccessGrant=>({actorId,resource,view:false,create:false,edit:false,delete:false,publish:false});
 function unavailable():never{throw new CmsAccessRepositoryError();}
 function actor(value:string):string{
