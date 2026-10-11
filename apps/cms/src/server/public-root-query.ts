@@ -1,16 +1,21 @@
 import 'server-only';
 import type {PublicStoriesCategory} from '@/contracts/public-stories';
 import {publicStoriesQuery} from './public-stories-value';
+import {publicRichContentId} from './public-rich-content-value';
 
-export type PublicRootQuery={kind:'home'}|{kind:'stories';category:PublicStoriesCategory;page:number};
+export type PublicRootQuery={kind:'home'}|{kind:'article';id:string}|{kind:'stories';category:PublicStoriesCategory;page:number};
 
 /** Parse the legacy root query form without changing its public URL. */
 export function publicRootQuery(value:unknown):PublicRootQuery{
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype)throw new Error('Invalid public root query');
  const keys=Reflect.ownKeys(value);
  if(keys.length===0)return {kind:'home'};
- if(keys.some(key=>typeof key!=='string'||!['view','tab','page'].includes(key)))throw new Error('Invalid public root query');
+ if(keys.some(key=>typeof key!=='string'||!['content','view','tab','page'].includes(key)))throw new Error('Invalid public root query');
  const row=value as Record<string,unknown>;
+ if(Object.hasOwn(row,'content')){
+  if(keys.length!==1||typeof row.content!=='string'||!publicRichContentId(row.content))throw new Error('Invalid public root query');
+  return {kind:'article',id:row.content};
+ }
  if(row.view!=='stories'||keys.length!==Object.keys(row).length||Object.keys(row).some(key=>!Object.hasOwn(row,key)))throw new Error('Invalid public root query');
  const tab=Object.hasOwn(row,'tab')?row.tab:'rescue',page=Object.hasOwn(row,'page')?row.page:'1';
  if(typeof tab!=='string'||typeof page!=='string')throw new Error('Invalid public root query');

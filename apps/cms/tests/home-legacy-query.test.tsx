@@ -1,8 +1,9 @@
 import {describe,expect,it,vi} from 'vitest';
 import HomePage,{generateMetadata} from '@/app/page';
 
-const h=vi.hoisted(()=>({page:vi.fn(),metadata:vi.fn()}));
+const h=vi.hoisted(()=>({page:vi.fn(),metadata:vi.fn(),article:vi.fn(),articleMetadata:vi.fn()}));
 vi.mock('@/app/public/stories/page',()=>({default:h.page,generateMetadata:h.metadata}));
+vi.mock('@/app/public/content/[id]/page',()=>({default:h.article,generateMetadata:h.articleMetadata}));
 
 describe('home route preserves the canonical root stories query',()=>{
  it('renders the Next stories route internally and keeps the legacy category and page',async()=>{
@@ -14,5 +15,18 @@ describe('home route preserves the canonical root stories query',()=>{
   h.metadata.mockResolvedValueOnce({alternates:{canonical:'https://weact-new.devfor.link/?view=stories&tab=press&page=3'}});
   await expect(generateMetadata({searchParams:Promise.resolve({view:'stories',tab:'press',page:'3'})})).resolves.toEqual({alternates:{canonical:'https://weact-new.devfor.link/?view=stories&tab=press&page=3'}});
   expect(h.metadata).toHaveBeenCalledWith({searchParams:expect.any(Promise)});
+ });
+ it('renders the existing public UUID article URL internally with the unchanged UUID',async()=>{
+  const id='c1f25310-f478-4e61-9bc7-e3b120f153fd';
+  const result=await HomePage({searchParams:Promise.resolve({content:id})});
+  expect(result.type).toBe(h.article);
+  await expect(result.props.params).resolves.toEqual({id});
+  await expect(result.props.searchParams).resolves.toEqual({});
+ });
+ it('keeps canonical article metadata for the original UUID URL',async()=>{
+  const id='c1f25310-f478-4e61-9bc7-e3b120f153fd';
+  h.articleMetadata.mockResolvedValueOnce({alternates:{canonical:'https://weact-new.devfor.link/?content='+id}});
+  await expect(generateMetadata({searchParams:Promise.resolve({content:id})})).resolves.toEqual({alternates:{canonical:'https://weact-new.devfor.link/?content='+id}});
+  expect(h.articleMetadata).toHaveBeenCalledWith({params:expect.any(Promise),searchParams:expect.any(Promise)});
  });
 });

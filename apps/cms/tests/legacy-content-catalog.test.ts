@@ -41,6 +41,24 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
   await expect(catalog.detail(id)).resolves.toEqual(parseLegacyContentBatch(batch).records[0]);
   expect(pool.query.mock.calls[0]?.[0]).toMatch(/publication_status\s*=\s*'published'[\s\S]*published_at\s*<=\s*statement_timestamp\(\)/);
  });
+ it('projects legacy detail into the Next public article contract without HTML or unverified media',async()=>{
+  const dbRow={content_id:id,source_post_id:row.sourcePostId,source_url:row.sourceUrl,slug:row.slug,kind:row.kind,category:row.category,source_status:row.sourceStatus,publication_status:row.publicationStatus,published_at_source:row.publishedAt,modified_at_source:row.modifiedAt,title:row.title,summary:row.summary,body_html:'<h2>현장 소식</h2><p><strong>안전하게</strong> 구조했습니다.</p>',media_references:[],projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:true};
+  const pool={query:vi.fn(async(_sql:string,_values?:readonly unknown[])=>({rows:[dbRow],rowCount:1})),connect:vi.fn()};
+  const catalog=new PostgresLegacyContentCatalog(pool as never,()=> 'sha256:'+'a'.repeat(64));
+  const result=await catalog.publicArticle(id);
+  expect(result).toMatchObject({publicId:id,version:'sha256:'+'a'.repeat(64),title:'기사',category:'press',document:{type:'doc',content:[{type:'heading',attrs:{level:2},content:[{type:'text',text:'현장 소식'}]},{type:'paragraph',content:[{type:'text',text:'안전하게',marks:[{type:'bold'}]},{type:'text',text:' 구조했습니다.'}]}]},omittedMedia:0,omittedLinks:0});
+  expect(JSON.stringify(result)).not.toContain('<h2>');
+  expect(pool.query.mock.calls[0]?.[0]).toMatch(/NOT EXISTS[\s\S]*cms_owned_publications[\s\S]*cms_owned_drafts/);
+ });
+ it.each([
+  ['catalog attachment references',{media_references:row.mediaReferences,body_html:'<p>소식</p>'}],
+  ['inline image in legacy HTML',{media_references:[],body_html:'<p>소식</p><img src="https://weactkorea.org/photo.jpg">'}],
+ ])('fails closed on %s instead of dropping media or rendering source HTML',async(_label,patch)=>{
+  const dbRow={content_id:id,source_post_id:row.sourcePostId,source_url:row.sourceUrl,slug:row.slug,kind:row.kind,category:row.category,source_status:row.sourceStatus,publication_status:row.publicationStatus,published_at_source:row.publishedAt,modified_at_source:row.modifiedAt,title:row.title,summary:row.summary,body_html:'<p>원문</p>',media_references:[],projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:true,...(patch as Record<string,unknown>)};
+  const pool={query:vi.fn(async(_sql:string,_values?:readonly unknown[])=>({rows:[dbRow],rowCount:1})),connect:vi.fn()};
+  const catalog=new PostgresLegacyContentCatalog(pool as never,()=> 'sha256:'+'a'.repeat(64));
+  await expect(catalog.publicArticle(id)).rejects.toMatchObject({code:'SOURCE_UNAVAILABLE'});
+ });
  it('serves the existing public story list contract directly from PostgreSQL with stable order and layout',async()=>{
   const makeDbRow=(sourcePostId:number,category:'press'|'rescue'='press')=>{
    const sourceUrl=category==='press'?`https://weactkorea.org/base/board/press_read.php?com_board_basic=read_form&com_board_idx=${sourcePostId}&com_board_id=19`:`https://weactkorea.org/base/board/act_read.php?com_board_basic=read_form&com_board_idx=${sourcePostId}&com_board_id=16`;

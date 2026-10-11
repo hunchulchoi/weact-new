@@ -1,6 +1,9 @@
 import 'server-only';
 import {createHash} from 'node:crypto';
 import {PublicContentSourceError} from '../server/public-content-source';
+import type {PublicRichContentReceipt} from '../contracts/public-rich-content';
+import {OwnedDraftHtmlPreviewRenderer} from './owned-draft-html-preview-renderer';
+import {publicRichContentValue} from '../server/public-rich-content-value';
 import {publicStoriesQuery,publicStoriesValue} from '../server/public-stories-value';
 import type {PublicStoriesPage,PublicStoriesQuery} from '../contracts/public-stories';
 
@@ -124,16 +127,36 @@ export class PostgresLegacyContentCatalog{
    await client.query('COMMIT');return {inserted,replayed};
   }catch{try{await client.query('ROLLBACK');}catch{}throw unavailable();}finally{client.release();}
  }
- async detail(id:string):Promise<LegacyContentRecord|null>{
+ private async readDetail(id:string):Promise<{record:LegacyContentRecord;version:string}|null>{
   if(typeof id!=='string'||!uuid.test(id))throw new PublicContentSourceError('INVALID_REQUEST',400);
   let rows:Record<string,unknown>[];
   try{const result=await this.pool.query(`SELECT content_id::text AS content_id,source_post_id,source_url,slug,kind,category,source_status,publication_status,published_at_source,modified_at_source,projection_sha256,
     (published_at IS NOT DISTINCT FROM published_at_source::timestamptz AND modified_at IS NOT DISTINCT FROM modified_at_source::timestamptz) AS source_dates_consistent,
     title,summary,body_html,media_references FROM weact_cms.cms_legacy_content_catalog
-    WHERE content_id=$1::uuid AND publication_status='published' AND (published_at IS NULL OR published_at<=statement_timestamp())`,[id]);rows=result.rows;
+    WHERE content_id=$1::uuid AND publication_status='published' AND (published_at IS NULL OR published_at<=statement_timestamp())
+      AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_publications owned WHERE owned.content_id=$1::uuid)
+      AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_drafts draft WHERE draft.id=$1::uuid)`,[id]);rows=result.rows;
   }catch{throw unavailable();}
   if(rows.length===0)return null;if(rows.length!==1)return invalid();
-  const value=dbRecord(rows[0]!);if(value.publicId!==id||value.publicationStatus!=='published'||rows[0]!.source_dates_consistent!==true||rows[0]!.projection_sha256!==this.projectionDigest(value))return invalid();return value;
+  const value=dbRecord(rows[0]!);if(value.publicId!==id||value.publicationStatus!=='published'||rows[0]!.source_dates_consistent!==true||rows[0]!.projection_sha256!==this.projectionDigest(value))return invalid();
+  return {record:value,version:rows[0]!.projection_sha256 as string};
+ }
+ async detail(id:string):Promise<LegacyContentRecord|null>{
+  return (await this.readDetail(id))?.record??null;
+ }
+ /** Legacy HTML is converted through the bounded structured projection. Any
+  * legacy media reference or embedded media/link omission fails closed until
+  * attachment keys and publication rights have a separately verified grant.
+  */
+ async publicArticle(id:string,renderer=new OwnedDraftHtmlPreviewRenderer()):Promise<PublicRichContentReceipt|null>{
+  const loaded=await this.readDetail(id);if(!loaded)return null;
+  const {record:value,version}=loaded;
+  if(value.mediaReferences.length!==0)throw unavailable();
+  let body;
+  try{body=await renderer.render(value.bodyHtml);}catch{throw unavailable();}
+  if(body.omittedMedia!==0||body.omittedLinks!==0)throw unavailable();
+  const candidate={publicId:value.publicId,version,kind:value.kind,category:value.category,title:value.title,summary:value.summary,document:body.document,omittedMedia:0,omittedLinks:0,publishedAt:publicDate(value.publishedAt),modifiedAt:publicDate(value.modifiedAt),publication:'published'};
+  try{return publicRichContentValue(candidate,id);}catch{throw unavailable();}
  }
  async list(input:PublicStoriesQuery):Promise<PublicStoriesPage>{
   let query:PublicStoriesQuery;

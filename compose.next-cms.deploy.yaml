@@ -34,7 +34,7 @@ services:
       traefik.enable: "true"
       traefik.docker.allownonrunning: "true"
       traefik.docker.network: ${TRAEFIK_NETWORK:-traefik_default}
-      traefik.http.routers.weact-new-next-cms.rule: Host(`${TRAEFIK_HOST:-weact-new.devfor.link}`) && (PathPrefix(`/admin`) || PathPrefix(`/api/cms`) || PathPrefix(`/_next`) || PathPrefix(`/brand`) || Path(`/favicon.ico`) || PathPrefix(`/public/content/`) || PathPrefix(`/public/photos/`) || Path(`/public/stories`) || Path(`/public/stories/`) || Path(`/public/animals`) || PathPrefix(`/public/animals/`) || PathPrefix(`/public/pages/`) || PathPrefix(`/public/animal-photos/`) || PathPrefix(`/public/search/`) || Path(`/public/search`) || Query(`view`,`stories`))
+      traefik.http.routers.weact-new-next-cms.rule: Host(`${TRAEFIK_HOST:-weact-new.devfor.link}`) && (PathPrefix(`/admin`) || PathPrefix(`/api/cms`) || PathPrefix(`/_next`) || PathPrefix(`/brand`) || Path(`/favicon.ico`) || PathPrefix(`/public/content/`) || PathPrefix(`/public/photos/`) || Path(`/public/stories`) || Path(`/public/stories/`) || Path(`/public/animals`) || PathPrefix(`/public/animals/`) || PathPrefix(`/public/pages/`) || PathPrefix(`/public/animal-photos/`) || PathPrefix(`/public/search/`) || Path(`/public/search`) || Query(`view`,`stories`) || Query(`content`))
       traefik.http.routers.weact-new-next-cms.priority: "200"
       traefik.http.routers.weact-new-next-cms.entrypoints: ${TRAEFIK_ENTRYPOINTS:-web,websecure}
       traefik.http.routers.weact-new-next-cms.tls: "true"

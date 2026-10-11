@@ -14,7 +14,9 @@
 
 Next 전용 기반으로 PostgreSQL 초안·세션·계정 자격 증명, 자체 로그인, 초안 create/update/preview, owner-only publish/revoke, 초안 목록/수정, MinIO S3 adapter, 초안용 비공개 이미지 업로드·전달이 연결돼 있다. Next 검색의 SSR·자동완성은 PostgreSQL 카탈로그와 OpenSearch Nori를 직접 사용하며, 검색 문서용 PostgreSQL catalog migration/import seam과 소식 목록 reader도 추가됐다. 공개 소식 목록은 `/?view=stories&tab=...&page=...`와 `/?content=<UUID>` 링크를 유지하지만, 실제 레거시 corpus import는 아직 없다. 공개 기사 rich body, 고정 페이지, 동물 데이터, 기존 CMS 미디어 서빙, 기존 관리자 기능의 Next 이전과 계정/역할 전체 이관은 남아 있다.
 
-2026-10-11 read-only Stage PostgreSQL 관찰은 앱 `weact` DB/schema가 준비되지 않았음을 보여 준다. CP500 manifest는 고정된 구 코드에서 오프라인 43개 검사를 통과시켰지만 `actualStageCalls=0`, `actualHttpAcceptance=false`, `actualDatabaseWrites=0`이다. 선행 CP498 영수증은 Portainer에서 fixture 복사 컨테이너와 볼륨 조회가 404여서 `sourceUnavailable`로 종료했고, fixture 생성·세션 발급·HTTP 초안 실행은 시도하지 않았다. 따라서 CP500은 Stage 정리 증거나 실제 Stage 수용시험이 아니다. DDL·DB/MinIO 쓰기 및 배포는 이 증거를 근거로 하지 않는다.
+CP500 manifest는 고정된 구 코드에서 오프라인 43개 검사를 통과시켰지만 `actualStageCalls=0`, `actualHttpAcceptance=false`, `actualDatabaseWrites=0`이다. 선행 CP498 영수증은 Portainer에서 fixture 복사 컨테이너와 볼륨 조회가 404여서 `sourceUnavailable`로 종료했고, fixture 생성·세션 발급·HTTP 초안 실행은 시도하지 않았다. 따라서 CP500은 Stage 정리 증거나 실제 Stage 수용시험이 아니다.
+
+2026-10-11 추가 read-only 확인에서 Portainer의 `/postgres` 컨테이너는 TLS를 제공하지 않는 것으로 응답했다. PostgreSQL 호스트 포트 5432는 전체 인터페이스에 바인딩되어 있고, 컨테이너는 다른 앱도 연결된 비격리 `postgres_default` 브리지에 있다. Next `parseCmsPostgresConfig`는 `sslmode`를 요구하므로 현재 확인된 접속 경로는 앱에서 사용할 수 없다. TLS 설정이나 분리·검증된 DB 네트워크 경로를 먼저 제공해야 한다. TLS handshake만 시도했고 DB 비밀번호는 보내지 않았으며, Portainer 상태 조회 외 DB/MinIO 쓰기·DDL·배포는 없었다. 앱 DB/schema의 현재 존재 상태는 이 검사로 확인하지 못했다.
 
 ## 전환 순서
 
@@ -26,7 +28,7 @@ Next 전용 기반으로 PostgreSQL 초안·세션·계정 자격 증명, 자체
 6. credentialed migration을 하기 전에 독립 Stage DB와 사전·사후 전체 UUID/행수/hash/URL/미디어키 census, 롤백 가능한 단일-writer cutover runbook, 실제 파일럿 격리/정리 증거를 확보한다. CP500 현재 증거는 이 gate를 충족하지 않는다.
 7. 승인된 Next-only compose로 호스트 라우팅을 전환하고 WordPress, nginx FastCGI, wp-cli, PHP 플러그인/저장/API 경로와 WP 데이터 의존을 제거한다. 이 경로를 실제 HTTPS에서 acceptance 한 뒤에만 전환 완료로 본다.
 
-현재 `feat/next-cms`는 TDD 체크포인트로 커밋·push한다. migration 파일은 저장소에만 있고 Stage 적용은 관찰되지 않았다. CP500 실제 호출 0이 cleanup 결과를 증명하지 않으므로 Stage DB/MinIO 쓰기와 배포는 하지 않는다. 합성/오프라인 검사 결과를 Stage 검증으로 표현하지 않는다.
+현재 `feat/next-cms`는 TDD 체크포인트로 커밋·push한다. migration 파일은 저장소에만 있고 Stage 적용은 관찰되지 않았다. CP500 실제 호출 0이 cleanup 결과를 증명하지 않으며 현재 Stage PostgreSQL TLS 경로도 수용되지 않았으므로 Stage DB/MinIO 쓰기와 배포는 하지 않는다. 합성/오프라인 검사 결과를 Stage 검증으로 표현하지 않는다.
 
 ## 임시 코드 경계
 

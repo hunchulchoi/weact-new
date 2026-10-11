@@ -28,7 +28,7 @@ export async function generateMetadata(props:Props):Promise<Metadata>{
  */
 export default async function PublicContentPage(props:Props){
  const {id,result}=await receipt(props);
- if(result.kind==='ready')return <main id="main"><PublicRichContentArticle content={result.content} showPhoto/></main>;
+ if(result.kind==='ready')return <main id="main"><PublicRichContentArticle content={result.content} showPhoto={result.showPhoto}/></main>;
  const message=result.kind==='changed'?'글이 변경되었습니다. 다시 불러와 주세요.':'공개된 글을 잠시 불러올 수 없습니다. 다시 시도해 주세요.';
  return <main id="main" className="entry"><h1>활동 소식</h1><p role="status">{message}</p><a className="button" href={'/public/content/'+id}>다시 불러오기</a><p><a href="/public/stories?category=rescue&page=1">활동 소식으로 돌아가기</a></p></main>;
 }
