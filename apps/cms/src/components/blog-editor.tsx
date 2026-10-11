@@ -10,6 +10,7 @@ import { cmsPhotoAttrsFromAsset, isCmsPhotoPlainText, moveCmsPhoto, type CmsPhot
 import { cmsGalleryFromAssets, removeSelectedCmsPhoto } from '@/lib/editor/cms-gallery';
 import {TableSelectionControls} from './TableSelectionControls';
 import {SelectedGalleryOrder} from './SelectedGalleryOrder';
+import {SelectedPhotoAlt} from './SelectedPhotoAlt';
 import {replaceSelectedCmsPhoto} from '@/lib/editor/cms-photo-replacement';
 import {SelectedPhotoReplacement} from './SelectedPhotoReplacement';
 import {SelectedLinkCardUrl} from './SelectedLinkCardUrl';
@@ -945,7 +946,14 @@ export function BlogEditor(props: BlogEditorProps) {
 
       {selectedPhoto && <aside className="be-photo-controls" aria-label="사진 편집">
         <strong>선택한 사진</strong>
-        <label>사진 대체 텍스트<input maxLength={2000} value={selectedPhoto.attrs.alt} onChange={e=>updatePhoto('alt',e.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
+        {editor && <SelectedPhotoAlt editor={editor} target={selectedPhoto}
+          owner={{resource:document.resource,id:document.id,version:document.version}} scopeToken={props.previewScopeToken??initialDocument}
+          enabled={editable && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable && !composing && busy===null}
+          canAct={()=>editable && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable
+            && metadataAuthority.current.source===initialDocument && metadataAuthority.current.document.id===document.id
+            && metadataAuthority.current.document.resource===document.resource && metadataAuthority.current.document.version===document.version
+            && editor.isEditable && !editor.isDestroyed && !busyRef.current && !composingRef.current && !editor.view.composing && !editor.view.dom.closest('[inert]')}
+          onComposition={setComposing}/>}
         <label>사진 설명<textarea maxLength={4000} value={selectedPhoto.attrs.caption} onChange={e=>updatePhoto('caption',e.target.value)} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/></label>
         <div className="be-photo-actions">
           {!selectedPhoto.gallery&&<button type="button" disabled={selectedPhoto.index===0 || composing} onClick={()=>editor && moveCmsPhoto(editor,-1)}>사진 위로</button>}

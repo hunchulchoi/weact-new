@@ -16,6 +16,7 @@ describe('photo editor identity and controls',()=>{
     await waitFor(()=>expect(document.querySelector('.ProseMirror figure[data-weact-photo="1"]')).toBeTruthy());expect(consumed).toHaveBeenCalledWith('photo-1');
     view.rerender(<BlogEditor initialDocument={doc} onSave={save} photoToInsert={{token:'photo-1',asset}} onPhotoInserted={consumed}/>);expect(document.querySelectorAll('.ProseMirror figure[data-weact-photo]')).toHaveLength(1);
     await userEvent.clear(screen.getByLabelText('사진 대체 텍스트'));await userEvent.type(screen.getByLabelText('사진 대체 텍스트'),'치료 동물 < &');
+    await userEvent.click(screen.getByRole('button',{name:'대체 텍스트 적용'}));
     await userEvent.clear(screen.getByLabelText('사진 설명'));await userEvent.type(screen.getByLabelText('사진 설명'),'새 설명 <script>안내</script>');
     await userEvent.click(screen.getByRole('button',{name:'임시 저장'}));await waitFor(()=>expect(save).toHaveBeenCalledTimes(1));
     const payload=save.mock.calls[0]![0];const dom=new DOMParser().parseFromString(payload.html,'text/html');const figure=dom.querySelector('figure')!;
@@ -70,7 +71,7 @@ describe('photo editor identity and controls',()=>{
     fireEvent.change(caption,{target:{value:'bad'+String.fromCharCode(0)}});expect(caption).toHaveProperty('value',asset.caption);expect(document.querySelector('.ProseMirror')?.textContent).toContain('목록 본문');
     for(const value of ['bad\ud800','[gallery]','[/caption]']) {fireEvent.change(caption,{target:{value}});expect(caption).toHaveProperty('value',asset.caption);}
     const alt=screen.getByLabelText('사진 대체 텍스트');
-    for(const value of ['bad\udfff','[gallery]']) {fireEvent.change(alt,{target:{value}});expect(alt).toHaveProperty('value',asset.alt);}
+    for(const value of ['bad\udfff','[gallery]']) {fireEvent.change(alt,{target:{value}});fireEvent.click(screen.getByRole('button',{name:'대체 텍스트 적용'}));expect(alt).toHaveProperty('value',value);expect(document.querySelector('.ProseMirror img')?.getAttribute('alt')).toBe(asset.alt);expect(screen.getByRole('alert').textContent).toContain('2,000자');}
   });
   it('waits for acknowledged insertion and retains pending upload identity after a document version change',async()=>{
     const onInsert=vi.fn();let mutationId='';vi.stubGlobal('fetch',vi.fn(async(url:string)=>{const p=new URL(url,'https://cms.example.test').searchParams;mutationId=p.get('mutationId')!;return Response.json({resource:doc.resource,id:doc.id,mutationId,expiresAt:Date.now()+900000,pending:true,asset});}));const view=render(<PendingMediaUploads resource={doc.resource} id={doc.id} version={doc.version} enabled onInsert={onInsert} insertedTokens={[]}/>);
