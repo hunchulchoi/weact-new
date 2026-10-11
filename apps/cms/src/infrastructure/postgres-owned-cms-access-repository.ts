@@ -1,6 +1,7 @@
 import 'server-only';
 
 const RESOURCES = ['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report','popups','animals','schedules','board_layouts'] as const;
+const LEGACY_CONTENT_RESOURCES = new Set<string>(['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report']);
 export type OwnedCmsAccessResource = typeof RESOURCES[number];
 export type OwnedCmsAccessGrant = Readonly<{
  actorId:string;resource:OwnedCmsAccessResource;view:boolean;fullRead:boolean;create:boolean;edit:boolean;delete:boolean;publish:boolean;
@@ -30,10 +31,12 @@ function object(value:unknown):Record<string,unknown>|null{
  return value as Record<string,unknown>;
 }
 function validPolicy(value:unknown):Record<string,unknown>|null{
- const policy=object(value);if(!policy||policy.version!==1||Object.keys(policy).some(key=>!['version','resources','accounts'].includes(key)))return null;
- const resources=object(policy.resources);if(!resources||Object.keys(resources).length>RESOURCES.length)return null;
+ const policy=object(value);if(!policy||policy.version!==1||Object.keys(policy).some(key=>!['version','resources','accounts','donations'].includes(key))||(Object.hasOwn(policy,'donations')&&typeof policy.donations!=='boolean'))return null;
+ const resources=object(policy.resources);if(!resources||Object.keys(resources).length>100)return null;
  for(const [resource,grantValue] of Object.entries(resources)){
-  if(!RESOURCES.includes(resource as OwnedCmsAccessResource))return null;
+  // Keep the source policy's unrelated entries intact during migration.
+  // Only resolve()'s fixed native resource argument can ever turn one into a grant.
+  if(!/^[a-z][a-z0-9_.-]{0,127}$/.test(resource))return null;
   const grant=object(grantValue);if(!grant||Object.keys(grant).some(key=>!['view','fullRead','create','edit','delete','publish'].includes(key)))return null;
   if(Object.values(grant).some(value=>typeof value!=='boolean'))return null;
  }
@@ -44,11 +47,17 @@ function map(value:unknown,actorId:string,resource:OwnedCmsAccessResource):Owned
  if(row.actor_id!==actorId||typeof row.disabled!=='boolean'||typeof row.identity_version!=='string'||!/^sha256:[a-f0-9]{64}$/.test(row.identity_version))return unavailable();
  if(row.disabled)return unavailable();
  const capabilities=object(row.capabilities);if(!capabilities||Object.values(capabilities).some(flag=>typeof flag!=='boolean'))return unavailable();
+ if(capabilities.read!==true)return empty(actorId,resource);
+ if(row.cms_policy===null){
+  if(!LEGACY_CONTENT_RESOURCES.has(resource)||capabilities.edit_weact_contents!==true)return empty(actorId,resource);
+  const story=resource.startsWith('stories.')&&resource!=='stories.intro';
+  return {actorId,resource,view:true,fullRead:capabilities.read_private_weact_contents===true,create:story,edit:true,delete:capabilities.delete_weact_contents===true,publish:story&&capabilities.publish_weact_contents===true};
+ }
  const resources=validPolicy(row.cms_policy);if(!resources)return empty(actorId,resource);
  const policy=object(resources[resource]);
  // A migrated `read` capability is the account-level prerequisite. Per-resource
  // grants come only from the reviewed v1 policy; roles never imply permissions.
- if(capabilities.read!==true||!policy||policy.view!==true)return empty(actorId,resource);
+ if(!policy||policy.view!==true)return empty(actorId,resource);
  return {actorId,resource,view:true,fullRead:policy.fullRead===true,create:policy.create===true,edit:policy.edit===true,delete:policy.delete===true,publish:policy.publish===true};
 }
 
