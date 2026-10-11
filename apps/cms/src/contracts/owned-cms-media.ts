@@ -11,10 +11,13 @@ export type OwnedCmsMediaManifest={
 /** Names and capabilities are deliberately absent: there is no verified admin/media grant yet. */
 export type OwnedCmsMediaDraftOwner={id:string;resource:OwnedDraftResource;authorId:string;status:'draft'};
 export type OwnedCmsMediaReceipt={actorId:string;draftId:string;mutationId:string;requestHash:string;assetId:string};
+export type OwnedCmsMediaLibraryItem={assetId:string;assetVersion:1;createdAt:string;rightsStatus:'pending';variants:Record<OwnedCmsMediaVariant,{sha256:string;width:number;height:number;byteSize:number}>};
+export type OwnedCmsMediaLibrary={draftId:string;items:OwnedCmsMediaLibraryItem[];hasMore:boolean};
 export interface OwnedCmsMediaTransaction{
  lockDraft(id:string):Promise<OwnedCmsMediaDraftOwner|null>;
  readReceipt(actorId:string,mutationId:string):Promise<OwnedCmsMediaReceipt|null>;
  readManifest(assetId:string):Promise<OwnedCmsMediaManifest|null>;
+ listManifests(draftId:string,ownerActorId:string,limit:number):Promise<OwnedCmsMediaManifest[]>;
  insert(manifest:OwnedCmsMediaManifest,receipt:OwnedCmsMediaReceipt):Promise<boolean>;
 }
 export interface OwnedCmsMediaRepository{

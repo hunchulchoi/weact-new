@@ -121,27 +121,11 @@ describe('private library source',()=>{
   });
 });
 
-describe('private GET/HEAD library route',()=>{
-  it.each([GET,HEAD])('returns anonymous401 before config/network and a bodyless HEAD',async handler=>{
-    vi.stubEnv('WEACT_API_BASE_URL','');const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
-    const result=await handler(request(handler===HEAD,null));expect(result.status).toBe(401);expect(fetcher).not.toHaveBeenCalled();
-    expect(result.headers.get('Cache-Control')).toBe('private, no-store');expect(result.headers.get('Vary')).toBe('Cookie');expect(result.headers.get('X-Content-Type-Options')).toBe('nosniff');
-    if(handler===HEAD)expect(await result.text()).toBe('');
-  });
-  it.each([GET,HEAD])('online-authenticates and exposes only the clean owner-bound JSON contract',async handler=>{
-    vi.stubEnv('WEACT_API_BASE_URL',origin);const fetcher=vi.fn().mockResolvedValueOnce(auth()).mockResolvedValueOnce(Response.json({...page(),secret:cookie},{headers:{'Set-Cookie':'secret=1','X-Storage-Key':'private'}}));vi.stubGlobal('fetch',fetcher);
-    const result=await handler(request(handler===HEAD,`analytics=secret; ${cookie}`));expect(result.status).toBe(200);expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(fetcher.mock.calls[0][0]).toBe(origin+'/wp-admin/admin-post.php?action=weact_cms_session');expect(fetcher.mock.calls[1][1].headers.Cookie).toBe(cookie);
-    expect(Object.fromEntries(result.headers)).toEqual({'cache-control':'private, no-store','content-type':'application/json',vary:'Cookie','x-content-type-options':'nosniff'});
-    if(handler===HEAD)expect(await result.text()).toBe('');else expect(await result.json()).toEqual(page());
-  });
-  it('rejects malformed query before network and keeps revoked sessions forbidden',async()=>{
-    vi.stubEnv('WEACT_API_BASE_URL',origin);const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);const p=params();p.append('actor','7');
-    expect((await GET(request(false,cookie,p))).status).toBe(400);expect(fetcher).not.toHaveBeenCalled();
-    fetcher.mockResolvedValueOnce(Response.json({secret:cookie},{status:403}));const result=await GET(request());expect(result.status).toBe(403);expect(fetcher).toHaveBeenCalledTimes(1);expect(await result.text()).not.toMatch(/signed|secret/);
-  });
-  it('returns a safe unavailable error for invalid configuration',async()=>{
-    vi.stubEnv('WEACT_API_BASE_URL','https://secret@evil.test');const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
-    const result=await GET(request());expect(result.status).toBe(503);expect(fetcher).not.toHaveBeenCalled();expect(await result.text()).not.toMatch(/secret|evil/);
+describe('legacy GET/HEAD library route',()=>{
+  it('fails closed until the legacy attachment manifest is imported',async()=>{
+    const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
+    const get=await GET();expect(get.status).toBe(503);expect(await get.json()).toEqual({error:{code:'SOURCE_UNAVAILABLE'}});
+    const head=await HEAD();expect(head.status).toBe(503);expect(await head.text()).toBe('');
+    expect(get.headers.get('Cache-Control')).toBe('private, no-store');expect(fetcher).not.toHaveBeenCalled();
   });
 });

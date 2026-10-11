@@ -12,10 +12,8 @@ vi.mock('react',async original=>{
  const actual=await original<typeof import('react')>();
  return {...actual,cache:(fn:(...args:string[])=>unknown)=>{const entries=new Map<string,unknown>();return (...args:string[])=>{const key=JSON.stringify([h.request,...args]);if(!entries.has(key))entries.set(key,fn(...args));return entries.get(key);};}};
 });
-vi.mock('@/server/config',()=>({loadConfig:h.config}));
-vi.mock('@/server/public-rich-page-source',async original=>{
- const actual=await original<typeof import('@/server/public-rich-page-source')>();return {...actual,PublicRichPageSource:class{detail=h.detail;}};
-});
+vi.mock('@/server/cms-postgres-runtime',()=>({cmsPostgresRuntime:()=>({pool:{}})}));
+vi.mock('@/infrastructure/postgres-legacy-public-read-repository',()=>({PostgresLegacyPublicReadRepository:class{page=h.detail;}}));
 vi.mock('next/navigation',()=>({notFound:h.notFound}));
 const id='about';
 const content=():PublicRichPageReceipt=>({page:'about',version:'sha256:'+'a'.repeat(64),title:'위액트 소개',summary:'위액트 안내',document:{type:'doc',content:[{type:'paragraph',attrs:{textAlign:null},content:[{type:'text',text:'안전한 본문'}]}]},omittedMedia:1,omittedLinks:2,publishedAt:null,modifiedAt:'2026-10-11T00:00:00Z',publication:'published'});
@@ -53,8 +51,8 @@ describe('public native page SSR pilot, without root routing cutover',()=>{
  it('keeps private exception text out of metadata and friendly retry HTML',async()=>{
   h.detail.mockRejectedValue(new Error('PRIVATE body SQL token password'));const metadata=await generateMetadata(props());const tree=await PublicPagePage(props());render(tree);expect(document.body.innerHTML+JSON.stringify(metadata)).not.toMatch(/PRIVATE|SQL|token|password/);
  });
- it('treats invalid server config as a safe unavailable result without source requests',async()=>{
-  h.config.mockImplementationOnce(()=>{throw new Error('PRIVATE configuration');});const result=await loadPublicRichPagePage(id);expect(result).toEqual({kind:'unavailable'});expect(h.detail).not.toHaveBeenCalled();
+ it('treats PostgreSQL connection failures as safe unavailable results',async()=>{
+  h.detail.mockRejectedValueOnce(new Error('PRIVATE configuration SQL'));const result=await loadPublicRichPagePage(id);expect(result).toEqual({kind:'unavailable'});expect(h.detail).toHaveBeenCalledOnce();
  });
  it('escapes source text instead of executing arbitrary markup or image links',async()=>{
   h.detail.mockResolvedValue({...content(),title:'<img src="https://evil/">',document:{type:'doc',content:[{type:'paragraph',attrs:{textAlign:null},content:[{type:'text',text:'<script>PRIVATE</script>'}]}]}});render(await PublicPagePage(props()));expect(screen.getByRole('heading',{level:1}).textContent).toBe('<img src="https://evil/">');expect(document.querySelectorAll('script,iframe')).toHaveLength(0);expect(document.querySelectorAll('img,a[href^="https://evil"]')).toHaveLength(0);

@@ -97,25 +97,10 @@ describe('fixture-only bounded upload source',()=>{
   });
 });
 
-describe('raw upload POST boundary',()=>{
-  it('rejects anonymous before configuration/network',async()=>{vi.stubEnv('WEACT_API_BASE_URL','');const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);const r=await POST(request({headers:{Origin:publicOrigin,'Content-Type':'image/png'}}));expect(r.status).toBe(401);expect(fetcher).not.toHaveBeenCalled();});
-  it.each([null,'null','https://evil.test',publicOrigin+'/','https://localhost:18082'])('requires exact Origin %s',async value=>{
-    configure();const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);const headers:Record<string,string>={Cookie:cookie,'Content-Type':'image/png'};if(value!==null)headers.Origin=value;const r=await POST(request({headers}));expect(r.status).toBe(403);expect(fetcher).not.toHaveBeenCalled();
+describe('legacy upload route',()=>{
+  it('fails closed until legacy upload ownership is mapped',async()=>{
+    const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
+    const post=await POST();expect(post.status).toBe(503);expect(await post.json()).toEqual({error:{code:'SOURCE_UNAVAILABLE'}});
+    expect(fetcher).not.toHaveBeenCalled();
   });
-  it('fails closed when writes are disabled before auth/source requests',async()=>{configure();vi.stubEnv('WEACT_CMS_WRITE_ENABLED','0');const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);expect((await POST(request())).status).toBe(503);expect(fetcher).not.toHaveBeenCalled();});
-  it('validates online then sends raw file bytes without a filename or browser credentials in JSON',async()=>{
-    configure();const data=result();const fetcher=vi.fn().mockResolvedValueOnce(auth()).mockResolvedValueOnce(Response.json({...data,secret:cookie},{headers:{'Set-Cookie':'secret=1'}}));vi.stubGlobal('fetch',fetcher);const r=await POST(request({headers:{Origin:publicOrigin,Cookie:`analytics=secret; ${cookie}`,'Content-Type':'image/png','Content-Length':String(bytes.length)}}));expect(r.status).toBe(200);expect(await r.json()).toEqual(data);expect(fetcher).toHaveBeenCalledTimes(2);expect(fetcher.mock.calls[1][1].headers.Cookie).toBe(cookie);expect(new Uint8Array(fetcher.mock.calls[1][1].body)).toEqual(bytes);expect(Object.fromEntries(r.headers)).toEqual({'cache-control':'private, no-store','content-type':'application/json',vary:'Cookie','x-content-type-options':'nosniff'});
-  });
-  it('does not forward bodies for revoked sessions, malformed identity or unsafe MIME',async()=>{
-    configure();const fetcher=vi.fn().mockResolvedValueOnce(Response.json({private:cookie},{status:403}));vi.stubGlobal('fetch',fetcher);expect((await POST(request())).status).toBe(403);expect(fetcher).toHaveBeenCalledTimes(1);fetcher.mockClear();const p=params();p.append('filename','secret.jpg');expect((await POST(request({},p))).status).toBe(400);expect(fetcher).not.toHaveBeenCalled();
-    for(const mime of ['multipart/form-data','image/png; charset=UTF-8','image/svg+xml']){const r=await POST(request({headers:{Cookie:cookie,Origin:publicOrigin,'Content-Type':mime}}));expect(r.status).toBe(400);expect(fetcher).not.toHaveBeenCalled();}
-  });
-  it('rejects short/oversized/mismatched raw bodies with safe 400',async()=>{
-    configure();for(const body of [new Uint8Array(11),new Uint8Array(20971521)]){const fetcher=vi.fn().mockResolvedValueOnce(auth());vi.stubGlobal('fetch',fetcher);const r=await POST(request({body:body.buffer}));expect(r.status).toBe(400);expect(fetcher).toHaveBeenCalledTimes(1);}
-    for(const length of ['0','01','-1','20971521','13']){const fetcher=vi.fn().mockResolvedValueOnce(auth());vi.stubGlobal('fetch',fetcher);const r=await POST(request({headers:{Cookie:cookie,Origin:publicOrigin,'Content-Type':'image/png','Content-Length':length}}));expect(r.status).toBe(400);expect(fetcher.mock.calls.length).toBeLessThanOrEqual(1);}
-  });
-  it('cancels incoming stalled stream and never sends an upstream upload',async()=>{
-    configure();const abort=new AbortController();const fetcher=vi.fn().mockResolvedValueOnce(auth());vi.stubGlobal('fetch',fetcher);let cancelled=false;const body=new ReadableStream<Uint8Array>({cancel(){cancelled=true;}});const req=request({body,signal:abort.signal,duplex:'half'} as RequestInit);const promise=POST(req);await new Promise(resolve=>setTimeout(resolve,0));abort.abort();const r=await promise;expect(r.status).toBe(503);expect(fetcher).toHaveBeenCalledTimes(1);expect(cancelled).toBe(true);
-  });
-  it.each([GET,HEAD])('rejects non-POST methods without contacting source',async handler=>{vi.stubEnv('WEACT_API_BASE_URL','');const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);const r=await handler();expect(r.status).toBe(405);expect(r.headers.get('Allow')).toBe('POST');expect(r.headers.get('Cache-Control')).toBe('private, no-store');expect(fetcher).not.toHaveBeenCalled();if(handler===HEAD)expect(await r.text()).toBe('');});
 });

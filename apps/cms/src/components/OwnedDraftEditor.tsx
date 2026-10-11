@@ -5,7 +5,7 @@ import StarterKit from '@tiptap/starter-kit';
 import TextAlign from '@tiptap/extension-text-align';
 import {Table,TableCell,TableHeader,TableRow} from '@tiptap/extension-table';
 import {PublicRichBody} from './PublicRichBody';
-import {OwnedCmsPhoto,ownedCmsPhotoAttrs} from '@/lib/owned-cms-photo';
+import {OwnedCmsPhoto,ownedCmsMediaUrl,ownedCmsPhotoAttrs,ownedCmsUploadResult,type OwnedCmsMediaUploadResult} from '@/lib/owned-cms-photo';
 import './owned-draft-editor.css';
 
 const RESOURCES=[['stories.rescue','구조 소식'],['stories.animal_updates','구조 동물 소식'],['stories.press','언론 보도'],['stories.notice','공지사항'],['stories.report','활동 보고']] as const;
@@ -13,16 +13,25 @@ type Resource=typeof RESOURCES[number][0];
 type Saved={id:string;version:number};
 type Stored={id:string;resource:Resource;version:number;title:string;body:string;createdAt:string;updatedAt:string};
 type Preview={title:string;document:unknown;omittedMedia:number;omittedLinks:number};
+function libraryResults(value:unknown,draftId:string):OwnedCmsMediaUploadResult[]{
+ if(!value||typeof value!=='object'||Array.isArray(value))return[];const row=value as Record<string,unknown>;
+ if(row.draftId!==draftId||!Array.isArray(row.items)||typeof row.hasMore!=='boolean'||row.items.length>50)return[];
+ const results:OwnedCmsMediaUploadResult[]=[];for(const item of row.items){if(!item||typeof item!=='object'||Array.isArray(item))return[];const media=item as Record<string,unknown>;
+  const checked=ownedCmsUploadResult({assetId:media.assetId,assetVersion:media.assetVersion,processingStatus:'ready',rightsStatus:media.rightsStatus,replayed:false,variants:media.variants});if(!checked||typeof media.createdAt!=='string'||!Number.isFinite(Date.parse(media.createdAt)))return[];results.push(checked);}
+ if(new Set(results.map(item=>item.assetId)).size!==results.length)return[];return results;
+}
 function saved(value:unknown):Saved|null{if(!value||typeof value!=='object')return null;const row=(value as {draft?:unknown}).draft;if(!row||typeof row!=='object')return null;const draft=row as Record<string,unknown>;return typeof draft.id==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(draft.id)&&Number.isSafeInteger(draft.version)&&(draft.version as number)>0?{id:draft.id,version:draft.version as number}:null;}
 function stored(value:unknown,id:string,resource:Resource):Stored|null{if(!value||typeof value!=='object'||Array.isArray(value))return null;const row=(value as {draft?:unknown}).draft;if(!row||typeof row!=='object'||Array.isArray(row))return null;const item=row as Record<string,unknown>;return item.id===id&&item.resource===resource&&Number.isSafeInteger(item.version)&&typeof item.title==='string'&&typeof item.body==='string'&&typeof item.createdAt==='string'&&typeof item.updatedAt==='string'?item as unknown as Stored:null;}
 
 export function OwnedDraftEditor({draftId=null,initialResource='stories.rescue'}:{draftId?:string|null;initialResource?:Resource}){
  const editor=useEditor({immediatelyRender:false,extensions:[StarterKit,TextAlign.configure({types:['heading','paragraph']}),Table.configure({resizable:false}),TableRow,TableHeader,TableCell,OwnedCmsPhoto],content:'<p></p>',onUpdate:()=>setDirty(true)});
  const fileRef=useRef<HTMLInputElement>(null);
- const [title,setTitle]=useState(''),[resource,setResource]=useState<Resource>(initialResource),[current,setCurrent]=useState<Saved|null>(null),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(draftId!==null),[uploading,setUploading]=useState(false),[message,setMessage]=useState(''),[preview,setPreview]=useState<Preview|null>(null);
+ const [title,setTitle]=useState(''),[resource,setResource]=useState<Resource>(initialResource),[current,setCurrent]=useState<Saved|null>(null),[dirty,setDirty]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(draftId!==null),[uploading,setUploading]=useState(false),[message,setMessage]=useState(''),[preview,setPreview]=useState<Preview|null>(null),[mediaLibrary,setMediaLibrary]=useState<OwnedCmsMediaUploadResult[]>([]);
  const errorMessage=useCallback((status:number)=>status===401?'로그인 세션이 만료되었습니다. 다시 로그인해 주세요.':status===409?'다른 저장 내용이 확인됐습니다. 새로고침 후 다시 확인해 주세요.':'저장하지 못했습니다. 입력 내용을 확인하고 다시 시도해 주세요.',[]);
  useEffect(()=>{if(!draftId||!editor)return;let active=true;setLoading(true);setMessage('');
-  void (async()=>{try{const response=await fetch(`/api/cms/owned-drafts/${draftId}?resource=${resource}`,{method:'GET',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(!response.ok)throw Object.assign(new Error(),{status:response.status});const item=stored(await response.json(),draftId,resource);if(!item)throw new Error();if(!active)return;setTitle(item.title);setResource(item.resource);setCurrent({id:item.id,version:item.version});editor.commands.setContent(item.body,{emitUpdate:false});setDirty(false);}
+  void (async()=>{try{const response=await fetch(`/api/cms/owned-drafts/${draftId}?resource=${resource}`,{method:'GET',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(!response.ok)throw Object.assign(new Error(),{status:response.status});const item=stored(await response.json(),draftId,resource);if(!item)throw new Error();if(!active)return;setTitle(item.title);setResource(item.resource);setCurrent({id:item.id,version:item.version});editor.commands.setContent(item.body,{emitUpdate:false});setDirty(false);
+   try{const libraryResponse=await fetch(`/api/cms/owned-drafts/${draftId}/media`,{method:'GET',credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});if(libraryResponse.ok){const library=libraryResults(await libraryResponse.json(),draftId);if(active)setMediaLibrary(library);}}
+   catch{/* The saved draft remains usable when its optional media list is unavailable. */}}
    catch(error){if(!active)return;setMessage(error&&typeof error==='object'&&'status'in error?errorMessage(Number((error as {status:unknown}).status)):'초안을 불러오지 못했습니다. 작성자와 분류를 확인해 주세요.');}
    finally{if(active)setLoading(false);}})();return()=>{active=false;};
  },[draftId,editor,errorMessage,resource]);
@@ -42,12 +51,14 @@ export function OwnedDraftEditor({draftId=null,initialResource='stories.rescue'}
   try{
    const response=await fetch(`/api/cms/owned-drafts/${current.id}/media`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':file.type,'X-CMS-Mutation-Id':crypto.randomUUID()},body:file});
    if(!response.ok)throw Object.assign(new Error(),{status:response.status});
-   const attrs=ownedCmsPhotoAttrs(await response.json());if(!attrs)throw new Error();
+   const uploaded=await response.json(),attrs=ownedCmsPhotoAttrs(uploaded),result=ownedCmsUploadResult(uploaded);if(!attrs||!result)throw new Error();
+   setMediaLibrary(items=>[result,...items.filter(item=>item.assetId!==result.assetId)].slice(0,50));
    if(!editor?.chain().focus().insertContent({type:'ownedCmsPhoto',attrs}).run())throw new Error();
    setMessage('사진을 본문에 넣었습니다. 초안을 저장해 주세요.');
   }catch(error){setMessage(error&&typeof error==='object'&&'status'in error?errorMessage(Number((error as {status:unknown}).status)):'사진을 업로드하지 못했습니다. 파일을 확인하고 다시 시도해 주세요.');}
   finally{setUploading(false);}
  }
+ function insertSavedPhoto(item:OwnedCmsMediaUploadResult){const attrs=ownedCmsPhotoAttrs(item);if(!attrs||!editor?.chain().focus().insertContent({type:'ownedCmsPhoto',attrs}).run())return;setMessage('저장된 사진을 본문에 넣었습니다. 초안을 저장해 주세요.');}
  const command=(run:()=>void)=>()=>run();
  return <main id="main" className="owned-editor">
   <header className="owned-editor__header"><a href="/admin/owned-drafts">위액트 CMS</a><a href="/api/cms/logout" onClick={async event=>{event.preventDefault();try{await fetch('/api/cms/logout',{method:'POST',credentials:'same-origin'});}finally{location.assign('/admin/login');}}}>로그아웃</a></header>
@@ -66,6 +77,7 @@ export function OwnedDraftEditor({draftId=null,initialResource='stories.rescue'}
    <button type="button" disabled={!editor} onClick={command(()=>editor?.chain().focus().undo().run())}>실행 취소</button>
    <button type="button" disabled={!editor} onClick={command(()=>editor?.chain().focus().redo().run())}>다시 실행</button>
   </div>
+  {current&&mediaLibrary.length>0&&<section className="owned-editor__library" aria-label="이 초안의 저장된 사진"><h2>저장된 사진</h2><ul>{mediaLibrary.map(item=><li key={item.assetId}><button type="button" disabled={loading||busy||uploading} onClick={()=>insertSavedPhoto(item)}><img src={ownedCmsMediaUrl(item.assetId,'card_320',item.variants.card_320.sha256)} alt="" width="120" height="120"/><span>본문에 넣기</span></button></li>)}</ul></section>}
   <div className="owned-editor__body"><EditorContent editor={editor}/></div>
   <input ref={fileRef} className="owned-editor__file" type="file" accept="image/jpeg,image/png,image/webp" aria-label="본문 사진" disabled={loading||busy||uploading} onChange={event=>{const file=event.target.files?.[0];event.target.value='';if(file)void uploadPhoto(file);}}/>
   <p className="owned-editor__media-note">본문 사진은 비공개 MinIO 저장소에 원본과 320·640·960·1600px WebP 파생본으로 저장됩니다. 업로드한 사진을 공개하려면 초안 저장 후 권리 확인이 필요합니다.</p>

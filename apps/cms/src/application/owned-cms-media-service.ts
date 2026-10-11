@@ -9,6 +9,7 @@ import {
   OWNED_CMS_MEDIA_VARIANTS,
   type OwnedCmsMediaDraftOwner,
   type OwnedCmsMediaManifest,
+  type OwnedCmsMediaLibrary,
   type OwnedCmsMediaMime,
   type OwnedCmsMediaReceipt,
   type OwnedCmsMediaRepository,
@@ -481,6 +482,12 @@ function readInput(value:unknown):{token:string;assetId:string;variant:OwnedCmsM
  if(!['token','assetId','variant','sha256'].every(key=>Object.hasOwn(row,key))||typeof row.token!=='string'||!TOKEN.test(row.token)||typeof row.assetId!=='string'||!UUID.test(row.assetId)||!OWNED_CMS_MEDIA_VARIANTS.includes(row.variant as OwnedCmsMediaVariant)||typeof row.sha256!=='string'||!SHA.test(row.sha256))return fail('INVALID_REQUEST');
  return {token:row.token,assetId:row.assetId,variant:row.variant as OwnedCmsMediaVariant,sha256:row.sha256};
 }
+function listInput(value:unknown):{token:string;draftId:string}{
+ if(!value||typeof value!=='object'||Array.isArray(value)||Reflect.ownKeys(value).length!==2)return fail('INVALID_REQUEST');
+ const row=value as Record<string,unknown>;
+ if(!['token','draftId'].every(key=>Object.hasOwn(row,key))||typeof row.token!=='string'||!TOKEN.test(row.token)||typeof row.draftId!=='string'||!UUID.test(row.draftId))return fail('INVALID_REQUEST');
+ return {token:row.token,draftId:row.draftId};
+}
 export class OwnedCmsMediaService {
   constructor(private readonly ports: Ports) {}
   private async authorize(
@@ -663,6 +670,27 @@ export class OwnedCmsMediaService {
       });
       await this.authorize(command.token,manifest.draftId,initial);
       return {bytes:clean,mimeType:'image/webp',sha256:selected.sha256,width:selected.width,height:selected.height};
+    }catch(error){if(error instanceof OwnedCmsMediaError)throw error;fail('SOURCE_UNAVAILABLE');}
+  }
+  async list(value:unknown):Promise<OwnedCmsMediaLibrary>{
+    const command=listInput(value),initial=await this.authorize(command.token,command.draftId);
+    try{
+      const rows=await this.ports.repository.transaction(initial.actorId,randomUUID(),async tx=>{
+        owner(await tx.lockDraft(command.draftId),command.draftId,initial.actorId);
+        const listed=await tx.listManifests(command.draftId,initial.actorId,51);
+        if(!Array.isArray(listed)||listed.length>51)fail();
+        const ids=new Set<string>();
+        return listed.map(raw=>{
+          const manifest=storedManifest(raw,command.draftId,initial.actorId);
+          if(ids.has(manifest.assetId))fail();ids.add(manifest.assetId);return manifest;
+        });
+      });
+      await this.authorize(command.token,command.draftId,initial);
+      const hasMore=rows.length>50,items=rows.slice(0,50).map(manifest=>({
+        assetId:manifest.assetId,assetVersion:manifest.assetVersion,createdAt:manifest.createdAt,rightsStatus:'pending' as const,
+        variants:Object.fromEntries(OWNED_CMS_MEDIA_VARIANTS.map(name=>{const variant=manifest.variants[name];return [name,{sha256:variant.sha256,width:variant.width,height:variant.height,byteSize:variant.byteSize}];})) as OwnedCmsMediaLibrary['items'][number]['variants'],
+      }));
+      return {draftId:command.draftId,items,hasMore};
     }catch(error){if(error instanceof OwnedCmsMediaError)throw error;fail('SOURCE_UNAVAILABLE');}
   }
 }

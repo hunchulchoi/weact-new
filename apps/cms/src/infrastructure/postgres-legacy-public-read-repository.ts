@@ -1,0 +1,120 @@
+import 'server-only';
+import {createHash} from 'node:crypto';
+import type {PublicRichPageReceipt} from '../contracts/public-rich-page';
+import type {PublicAnimalDetail} from '../contracts/public-animal-detail';
+import type {PublicAnimalGalleryMetadata} from '../contracts/public-animal-gallery';
+import {publicRichPageValue} from '../server/public-rich-page-value';
+import {publicAnimalDetailValue} from '../server/public-animal-detail-value';
+import {publicContentId} from '../server/public-content-value';
+import {publicPageSlug} from '../server/public-page-value';
+import {PublicContentSourceError} from '../server/public-content-error';
+
+export type LegacyPublicSqlResult<Row extends Record<string,unknown>=Record<string,unknown>>={rows:Row[];rowCount:number|null};
+export interface LegacyPublicSqlPool {query<Row extends Record<string,unknown>=Record<string,unknown>>(sql:string,values?:readonly unknown[]):Promise<LegacyPublicSqlResult<Row>>;}
+export type LegacyPublicAnimalMediaRow={
+ position:number;alt_text:string;asset_id:string;asset_version:number;source_object_key:string;
+ object_key_320:string;object_key_640:string;sha256_320:string;sha256_640:string;
+ width_320:number;height_320:number;width_640:number;height_640:number;
+ publication_status:'published';rights_status:'authorized'|'self_created';rights_evidence:string;
+};
+const unavailable=()=>new PublicContentSourceError('SOURCE_UNAVAILABLE',503);
+function json(value:unknown):unknown{if(typeof value!=='string')return value;try{return JSON.parse(value) as unknown;}catch{throw unavailable();}}
+function timestamp(value:unknown):string|null{
+ if(value===null)return null;
+ if(value instanceof Date&&Number.isFinite(value.getTime()))return value.toISOString().replace(/\.\d{3}Z$/,'Z');
+ if(typeof value==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(value)&&Number.isFinite(Date.parse(value)))return value;
+ throw unavailable();
+}
+function exactRows<T extends Record<string,unknown>>(rows:T[],max=1):T[]{if(!Array.isArray(rows)||rows.length>max)throw unavailable();return rows;}
+
+/** Imported, public-only projections. This adapter never contacts the former PHP/WordPress service. */
+export class PostgresLegacyPublicReadRepository {
+ constructor(private readonly pool:LegacyPublicSqlPool){}
+ async page(slug:string):Promise<PublicRichPageReceipt|null>{
+  if(!publicPageSlug(slug))throw new PublicContentSourceError('INVALID_REQUEST',400);
+  let rows:Record<string,unknown>[];
+  try{rows=(await this.pool.query(`SELECT page_slug, version, title, summary, document, omitted_media, omitted_links,
+      to_char(published_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS published_at,
+      to_char(modified_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS modified_at,
+      publication_status
+    FROM weact_cms.cms_legacy_public_pages
+    WHERE page_slug = $1 AND publication_status = 'published'
+      AND (published_at IS NULL OR published_at <= statement_timestamp())`,[slug])).rows;}
+  catch{throw unavailable();}
+  const [row]=exactRows(rows);if(!row)return null;
+  try{return publicRichPageValue({page:row.page_slug,version:row.version,title:row.title,summary:row.summary,document:json(row.document),omittedMedia:row.omitted_media,omittedLinks:row.omitted_links,publishedAt:timestamp(row.published_at),modifiedAt:timestamp(row.modified_at),publication:row.publication_status},slug);}
+  catch{throw unavailable();}
+ }
+ async animalDetail(id:string):Promise<PublicAnimalDetail|null>{
+  if(!publicContentId(id))throw new PublicContentSourceError('INVALID_REQUEST',400);
+  let rows:Record<string,unknown>[];
+  try{rows=(await this.pool.query(`SELECT jsonb_build_object(
+      'public_id', public_id::text, 'slug', slug, 'name', name, 'species_code', species_code,
+      'sex', sex, 'neuter_status', neuter_status, 'breed_label', breed_label, 'size_label', size_label,
+      'birth_date', CASE WHEN birth_date IS NULL THEN NULL ELSE to_char(birth_date,'YYYY-MM-DD') END,
+      'birth_precision', birth_precision, 'age_months', age_months, 'weight_kg', weight_kg,
+      'adoption_status', adoption_status, 'application_status', application_status,
+      'adoption_changed_at', to_char(adoption_changed_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),
+      'is_hall_of_fame', is_hall_of_fame,
+      'can_apply', (application_status = 'open' AND adoption_status = 'available' AND adoption_application_url IS NOT NULL),
+      'can_foster', (application_status = 'open' AND adoption_status = 'available' AND foster_application_url IS NOT NULL),
+      'health_text', health_text, 'personality_text', personality_text, 'care_notes', care_notes,
+      'rescue_background', rescue_background,
+      'rescue_date', CASE WHEN rescue_date IS NULL THEN NULL ELSE to_char(rescue_date,'YYYY-MM-DD') END,
+      'rescue_location', rescue_location, 'rescue_project', rescue_project,
+      'related_contents', related_contents, 'videos', videos, 'gallery', '[]'::jsonb
+    ) || CASE WHEN application_status = 'open' AND adoption_status = 'available' AND adoption_application_url IS NOT NULL
+      THEN jsonb_build_object('adoption_application_url', adoption_application_url) ELSE '{}'::jsonb END
+      || CASE WHEN application_status = 'open' AND adoption_status = 'available' AND foster_application_url IS NOT NULL
+      THEN jsonb_build_object('foster_application_url', foster_application_url) ELSE '{}'::jsonb END AS payload
+    FROM weact_cms.cms_legacy_public_animals
+    WHERE public_id = $1::uuid AND publication_status = 'published'`,[id])).rows;}
+  catch{throw unavailable();}
+  const [row]=exactRows(rows);if(!row)return null;
+  try{return publicAnimalDetailValue(json(row.payload),id);}catch{throw unavailable();}
+ }
+ private async animalMedia(id:string):Promise<{rows:LegacyPublicAnimalMediaRow[];galleryVersion:string}|null>{
+  if(!publicContentId(id))throw new PublicContentSourceError('INVALID_REQUEST',400);
+  let rows:Record<string,unknown>[];
+  try{rows=(await this.pool.query(`SELECT a.public_id::text AS owner_id,
+      m.position, m.alt_text, m.asset_id::text AS asset_id, m.asset_version,
+      m.source_object_key, m.object_key_320, m.object_key_640, m.sha256_320, m.sha256_640,
+      m.width_320, m.height_320, m.width_640, m.height_640,
+      m.publication_status, m.rights_status, m.rights_evidence
+    FROM weact_cms.cms_legacy_public_animals AS a
+    LEFT JOIN weact_cms.cms_legacy_public_animal_media AS m ON m.public_id = a.public_id
+      AND m.publication_status = 'published'
+      AND m.rights_status IN ('authorized','self_created') AND m.rights_evidence IS NOT NULL
+    WHERE a.public_id = $1::uuid AND a.publication_status = 'published'
+    ORDER BY m.position ASC`,[id])).rows;}
+  catch{throw unavailable();}
+  if(rows.length>40)throw unavailable();
+  try{
+   if(rows.length===0)return null;
+   if(rows.some(row=>row.owner_id!==id))throw unavailable();
+   const media=rows.filter(row=>row.position!==null) as unknown as LegacyPublicAnimalMediaRow[];
+   if(media.some(row=>row.publication_status!=='published'||!['authorized','self_created'].includes(row.rights_status)||typeof row.rights_evidence!=='string'||row.rights_evidence.length===0))throw unavailable();
+   const photos=media.map((row,position)=>{
+    if(row.position!==position)throw unavailable();
+    const width=Number(row.width_640),height=Number(row.height_640),alt=row.alt_text;
+    if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||typeof alt!=='string')throw unavailable();
+    return {position,alt,width,height};
+   });
+   const galleryVersion=createHash('sha256').update(JSON.stringify(media)).digest('hex');
+   return {rows:media,galleryVersion};
+  }catch{throw unavailable();}
+ }
+ async animalGallery(id:string):Promise<PublicAnimalGalleryMetadata|null>{
+  const current=await this.animalMedia(id);if(!current)return null;
+  return {publicId:id,galleryVersion:current.galleryVersion,photos:current.rows.map(row=>({position:row.position,alt:row.alt_text,width:Number(row.width_640),height:Number(row.height_640)}))};
+ }
+ async animalPhoto(id:string,position:number,variant:'card_320'|'card_640',galleryVersion?:string):Promise<{objectKey:string;sha256:string;width:number;height:number;alt:string}|null>{
+  if(!Number.isSafeInteger(position)||position<0||position>39)throw new PublicContentSourceError('INVALID_REQUEST',400);
+  const current=await this.animalMedia(id);if(!current)return null;
+  if(galleryVersion!==undefined&&galleryVersion!==current.galleryVersion)throw new PublicContentSourceError('CONFLICT',409);
+  const row=current.rows[position];if(!row)return null;
+  return variant==='card_320'
+   ?{objectKey:row.object_key_320,sha256:row.sha256_320,width:Number(row.width_320),height:Number(row.height_320),alt:row.alt_text}
+   :{objectKey:row.object_key_640,sha256:row.sha256_640,width:Number(row.width_640),height:Number(row.height_640),alt:row.alt_text};
+ }
+}

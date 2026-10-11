@@ -140,45 +140,11 @@ describe('fixed-origin private WebP transport', () => {
   });
 });
 
-describe('same-origin GET and HEAD media route', () => {
-  it.each([GET,HEAD])('rejects anonymous requests before reading config or contacting a source', async handler => {
-    vi.stubEnv('WEACT_API_BASE_URL','');const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
-    const result=await handler(request(handler===HEAD?'HEAD':'GET',params(),null));
-    expect(result.status).toBe(401);expect(fetcher).not.toHaveBeenCalled();
-    expect(result.headers.get('Cache-Control')).toBe('private, no-store');expect(result.headers.get('Vary')).toBe('Cookie');
-    expect(result.headers.get('X-Content-Type-Options')).toBe('nosniff');
-    if(handler===HEAD)expect(await result.text()).toBe('');
-  });
-  it('rejects malformed query before any authenticated network request', async () => {
-    vi.stubEnv('WEACT_API_BASE_URL',origin);const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
-    const query=params();query.append('nonce','secret');
-    expect((await GET(request('GET',query))).status).toBe(400);expect(fetcher).not.toHaveBeenCalled();
-  });
-  it.each([GET,HEAD])('authenticates online and returns only verified binary response headers', async handler => {
-    vi.stubEnv('WEACT_API_BASE_URL',origin);
-    const fetcher=vi.fn().mockResolvedValueOnce(auth()).mockResolvedValueOnce(webp(bytes,{
-      'Content-Length':String(bytes.length),'Set-Cookie':'private=secret',Location:'https://evil.test','X-Storage-Key':'secret',ETag:'source-secret',
-    }));vi.stubGlobal('fetch',fetcher);
-    const result=await handler(request(handler===HEAD?'HEAD':'GET',params(),`analytics=secret; ${cookie}`));
-    expect(result.status).toBe(200);expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(fetcher.mock.calls[0][0]).toBe(origin+'/wp-admin/admin-post.php?action=weact_cms_session');
-    expect(fetcher.mock.calls[1][1].headers.Cookie).toBe(cookie);
-    expect(Object.fromEntries(result.headers)).toEqual({'cache-control':'private, no-store','content-length':String(bytes.length),
-      'content-type':'image/webp',vary:'Cookie','x-content-type-options':'nosniff'});
-    expect(new Uint8Array(await result.arrayBuffer())).toEqual(handler===HEAD?new Uint8Array():bytes);
-  });
-  it.each([GET,HEAD])('keeps revoked sessions forbidden and does not make a media request', async handler => {
-    vi.stubEnv('WEACT_API_BASE_URL',origin);
-    const fetcher=vi.fn().mockResolvedValue(Response.json({secret:cookie},{status:403}));vi.stubGlobal('fetch',fetcher);
-    const result=await handler(request(handler===HEAD?'HEAD':'GET'));
-    expect(result.status).toBe(403);expect(fetcher).toHaveBeenCalledTimes(1);
-    expect(await result.text()).not.toMatch(/signed|abc1234567|secret/);
-  });
-  it('returns safe errors for invalid configuration and failed media integrity', async () => {
-    vi.stubEnv('WEACT_API_BASE_URL','https://secret@evil.test');const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
-    const invalid=await GET(request());expect(invalid.status).toBe(503);expect(fetcher).not.toHaveBeenCalled();
-    expect(await invalid.text()).not.toMatch(/evil|secret/);
-    vi.stubEnv('WEACT_API_BASE_URL',origin);fetcher.mockResolvedValueOnce(auth()).mockResolvedValueOnce(webp(new Uint8Array(12)));
-    const broken=await GET(request());expect(broken.status).toBe(503);expect(await broken.text()).not.toMatch(/signed|abc1234567/);
+describe('legacy media route',()=>{
+  it('fails closed until the legacy attachment manifest is imported',async()=>{
+    const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
+    const get=await GET();expect(get.status).toBe(503);expect(await get.json()).toEqual({error:{code:'SOURCE_UNAVAILABLE'}});
+    const head=await HEAD();expect(head.status).toBe(503);expect(await head.text()).toBe('');
+    expect(get.headers.get('Cache-Control')).toBe('private, no-store');expect(fetcher).not.toHaveBeenCalled();
   });
 });

@@ -1,74 +1,71 @@
 import 'server-only';
 import sharp from 'sharp';
 import {createHash} from 'node:crypto';
+import {GetObjectCommand,S3Client} from '@aws-sdk/client-s3';
 import type {PublicAnimalPhotoInput,PublicAnimalPhotoResult} from '@/contracts/public-animal-photo';
 import type {PublicAnimalGalleryMetadata} from '@/contracts/public-animal-gallery';
-import {publicAnimalGalleryValue} from './public-animal-gallery-value';
-import {loadConfig} from './config';
-import {publicAnimalDetailJson,publicAnimalDetailValue} from './public-animal-detail-value';
-import {publicPhotoWebpStructure} from './public-content-photo-source';
+import {cmsPostgresRuntime} from './cms-postgres-runtime';
+import {PostgresLegacyPublicReadRepository,type LegacyPublicSqlPool} from '@/infrastructure/postgres-legacy-public-read-repository';
+import {parseS3ObjectStoreConfig,type S3ObjectResponse} from '@/infrastructure/s3-object-store';
 import {PublicContentSourceError} from './public-content-error';
-type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
-const UUID='[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}',idPattern=new RegExp('^'+UUID+'$');
-const JSON_LIMIT=20*1024*1024+64*1024,IMAGE_LIMIT=20*1024*1024;
+import {publicPhotoWebpStructure} from './public-content-photo-source';
+
+const MAX_BYTES=20*1024*1024,UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+type ObjectReader=(input:{bucket:string;key:string;signal:AbortSignal})=>Promise<S3ObjectResponse>;
+type Dependencies={pool?:LegacyPublicSqlPool;readObject?:ObjectReader;env?:Record<string,string|undefined>};
 const unavailable=()=>new PublicContentSourceError('SOURCE_UNAVAILABLE',503);
-function integer(value:string):boolean{return /^[1-9][0-9]{0,15}$/.test(value)&&Number.isSafeInteger(Number(value));}
-function input(value:PublicAnimalPhotoInput):PublicAnimalPhotoInput{
- if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype||Reflect.ownKeys(value).length!==(2+Number(Object.hasOwn(value,'position'))+Number(Object.hasOwn(value,'galleryVersion')))||!Object.hasOwn(value,'publicId')||!Object.hasOwn(value,'variant')||typeof value.publicId!=='string'||!idPattern.test(value.publicId)||!['card_320','card_640'].includes(value.variant)||(Object.hasOwn(value,'position')&&(typeof value.position!=='number'||!Number.isSafeInteger(value.position)||Object.is(value.position,-0)||value.position<0||value.position>39))||(Object.hasOwn(value,'galleryVersion')&&(!Object.hasOwn(value,'position')||typeof value.galleryVersion!=='string'||!/^[a-f0-9]{64}$/.test(value.galleryVersion))))throw new PublicContentSourceError('INVALID_REQUEST',400);
- return {...value};
+function keyValid(key:string):boolean{return key.startsWith('weact-new/')&&key.length<=1024&&!/[\\\u0000-\u0020\u007f?#%]/.test(key)&&key.split('/').every(part=>part!==''&&part!=='.'&&part!=='..');}
+async function bytesOf(body:S3ObjectResponse['body'],signal:AbortSignal):Promise<Uint8Array>{
+ if(signal.aborted)throw unavailable();
+ if(body instanceof Uint8Array){if(body.byteLength>MAX_BYTES)throw unavailable();return Uint8Array.from(body);}
+ const chunks:Uint8Array[]=[];let size=0;
+ for await(const chunk of body){if(signal.aborted||!(chunk instanceof Uint8Array))throw unavailable();size+=chunk.byteLength;if(size>MAX_BYTES)throw unavailable();chunks.push(chunk);}
+ const out=new Uint8Array(size);let offset=0;for(const chunk of chunks){out.set(chunk,offset);offset+=chunk.byteLength;}return out;
 }
-/** Separate current-photo authority; plain animal DTOs do not carry photo grants. */
-export class PublicAnimalPhotoSource{
- private readonly origin:string;
- constructor(origin:string,private readonly fetcher:Fetcher=fetch){this.origin=loadConfig({...process.env,WEACT_API_BASE_URL:origin}).sourceOrigin;}
- private async buffer(path:string,binary:boolean,signal:AbortSignal):Promise<Uint8Array>{
-  let response:Response|undefined,reader:ReadableStreamDefaultReader<Uint8Array>|undefined,target:object|undefined,released=false;
-  const cleanup=()=>{const current=reader??response?.body;if(current&&current!==target){target=current;try{void current.cancel().catch(()=>{});}catch{/* Bounded cleanup. */}}if(reader&&!released){released=true;try{reader.releaseLock();}catch{/* Ignored producer reads cannot hold the caller. */}}};
-  signal.addEventListener('abort',cleanup,{once:true});
-  try{
-   if(signal.aborted)throw unavailable();response=await this.fetcher(this.origin+path,{method:'GET',headers:{Accept:binary?'image/webp':'application/json'},credentials:'omit',cache:'no-store',redirect:'error',signal});if(signal.aborted)throw unavailable();
-   if([401,403,404].includes(response.status))throw new PublicContentSourceError('NOT_FOUND',404);if([400,422].includes(response.status))throw new PublicContentSourceError('INVALID_REQUEST',400);if(response.status===409)throw new PublicContentSourceError('CONFLICT',409);
-   if(response.status!==200||response.redirected||!(binary?/^image\/webp(?:;|$)/i:/^application\/json(?:;|$)/i).test(response.headers.get('Content-Type')??''))throw unavailable();
-   const max=binary?IMAGE_LIMIT:JSON_LIMIT,length=response.headers.get('Content-Length');if(length!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(length)||Number(length)>max))throw unavailable();
-   reader=response.body?.getReader();if(!reader)throw unavailable();const chunks:Uint8Array[]=[];let size=0;
-   for(;;){const chunk=await reader.read();if(signal.aborted)throw unavailable();if(chunk.done)break;if(!(chunk.value instanceof Uint8Array))throw unavailable();size+=chunk.value.byteLength;if(size>max||(length!==null&&size>Number(length)))throw unavailable();chunks.push(chunk.value.slice());}
-   if(length!==null&&size!==Number(length)||binary&&size<12)throw unavailable();const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}return bytes;
-  }finally{signal.removeEventListener('abort',cleanup);cleanup();}
+function defaultReader(config:ReturnType<typeof parseS3ObjectStoreConfig>):ObjectReader{
+ const client=new S3Client({endpoint:config.endpoint,region:config.region,forcePathStyle:true,maxAttempts:2,credentials:{accessKeyId:config.accessKeyId,secretAccessKey:config.secretAccessKey}});
+ return async input=>{
+  const value=await client.send(new GetObjectCommand({Bucket:input.bucket,Key:input.key}),{abortSignal:input.signal});
+  if(!value.Body)throw unavailable();
+  return {body:value.Body.transformToWebStream() as unknown as AsyncIterable<Uint8Array>,contentType:value.ContentType,contentLength:value.ContentLength};
+ };
+}
+
+/** Reads only a currently public animal's rights-granted DB manifest, then fetches its exact scoped S3 object key. */
+export class PublicAnimalPhotoSource {
+ private readonly repository:PostgresLegacyPublicReadRepository;
+ private readonly config:ReturnType<typeof parseS3ObjectStoreConfig>;
+ private readonly readObject:ObjectReader;
+ constructor(_legacyOrigin?:string,deps:Dependencies={}){
+  this.config=parseS3ObjectStoreConfig(deps.env??process.env);
+  if(this.config.keyPrefix!=='weact-new/')throw unavailable();
+  this.repository=new PostgresLegacyPublicReadRepository(deps.pool??cmsPostgresRuntime().pool);
+  this.readObject=deps.readObject??defaultReader(this.config);
  }
- private descriptor(raw:string,owner:string){
-  const url=new URL(raw),match=new RegExp('^/wp-json/weact/v1/media/animal/('+UUID+')/([1-9][0-9]{0,15})/('+UUID+')/v([1-9][0-9]{0,15})/([a-f0-9]{64})/(card_320|card_640)\\.webp$').exec(url.pathname);
-  if(![this.origin,'https://weact-new.devfor.link'].includes(url.origin)||url.username||url.password||url.search||url.hash||raw!==url.origin+url.pathname||!match||match[1]!==owner||!integer(match[2])||!integer(match[4]))throw unavailable();
-  return {path:url.pathname,revision:match[2],asset:match[3],version:match[4],sha:match[5],variant:match[6]};
- }
- private async metadata(value:PublicAnimalPhotoInput,signal:AbortSignal){
-  const wire=publicAnimalDetailJson(await this.buffer('/wp-json/weact/v1/animals/'+value.publicId,false,signal));publicAnimalDetailValue(wire,value.publicId);
-  if(value.galleryVersion!==undefined&&createHash('sha256').update(JSON.stringify(wire)).digest('hex')!==value.galleryVersion)throw new PublicContentSourceError('CONFLICT',409);
-  const gallery=(wire as {gallery:{url:string;width:number;height:number;alt:string;srcset:string}[]}).gallery,first=gallery[value.position??0];if(!first)throw new PublicContentSourceError('NOT_FOUND',404);
-  const main=this.descriptor(first.url,value.publicId);if(main.variant!=='card_640'||first.width>640)throw unavailable();
-  const candidates=first.srcset===''?[]:first.srcset.split(', ').map(entry=>{const match=/^(\S+) ([1-9][0-9]*)w$/.exec(entry);if(!match)throw unavailable();const descriptor=this.descriptor(match[1],value.publicId);if(descriptor.asset!==main.asset||descriptor.revision!==main.revision||descriptor.version!==main.version||Number(match[2])!==(descriptor.variant==='card_320'?Math.min(320,first.width):first.width))throw unavailable();return descriptor;});
-  const selected=value.variant==='card_640'?main:candidates.find(item=>item.variant==='card_320');if(!selected)throw new PublicContentSourceError('NOT_FOUND',404);
-  if(new Set(candidates.map(item=>item.variant)).size!==candidates.length)throw unavailable();
-  return {wire,selected,width:value.variant==='card_640'?first.width:Math.min(320,first.width),height:value.variant==='card_640'?first.height:Math.min(320,first.width),alt:first.alt};
- }
- async gallery(publicId:string,external?:AbortSignal):Promise<PublicAnimalGalleryMetadata>{
-  input({publicId,variant:'card_640'});
-  const controller=new AbortController(),signal=external?AbortSignal.any([controller.signal,external]):controller.signal;
-  let reject!:(error:unknown)=>void;const aborted=new Promise<never>((_,fail)=>{reject=fail;}),abort=()=>reject(unavailable());if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});const timer=setTimeout(()=>controller.abort(),5000);
-  const read=async()=>{const wire=publicAnimalDetailJson(await this.buffer('/wp-json/weact/v1/animals/'+publicId,false,signal));const value=publicAnimalGalleryValue(wire,publicId,this.origin);return {wire,value};};
-  const operation=(async()=>{const before=await read(),after=await read();if(signal.aborted)throw unavailable();if(JSON.stringify(before.wire)!==JSON.stringify(after.wire))throw new PublicContentSourceError('CONFLICT',409);return after.value;})();
-  try{return await Promise.race([operation,aborted]);}catch(error){if(error instanceof PublicContentSourceError)throw error;throw unavailable();}finally{clearTimeout(timer);signal.removeEventListener('abort',abort);controller.abort();}
+ async gallery(publicId:string,signal?:AbortSignal):Promise<PublicAnimalGalleryMetadata>{
+  if(!UUID.test(publicId))throw new PublicContentSourceError('INVALID_REQUEST',400);
+  if(signal?.aborted)throw unavailable();
+  const gallery=await this.repository.animalGallery(publicId);
+  if(!gallery)throw new PublicContentSourceError('NOT_FOUND',404);
+  return gallery;
  }
  async read(value:PublicAnimalPhotoInput,external?:AbortSignal):Promise<PublicAnimalPhotoResult>{
-  const current=input(value),controller=new AbortController(),signal=external?AbortSignal.any([controller.signal,external]):controller.signal;
-  let reject!:(error:unknown)=>void;const aborted=new Promise<never>((_,fail)=>{reject=fail;}),abort=()=>reject(unavailable());if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});const timer=setTimeout(()=>controller.abort(),5000);
-  const operation=(async()=>{
-   const before=await this.metadata(current,signal),bytes=await this.buffer(before.selected.path,true,signal),buffer=Buffer.from(bytes);
-   if(createHash('sha256').update(bytes).digest('hex')!==before.selected.sha||!publicPhotoWebpStructure(buffer))throw unavailable();
-   const decoder=sharp(buffer,{limitInputPixels:40000000,failOn:'error',animated:false});let destroyed=false;const destroy=()=>{if(!destroyed){destroyed=true;try{decoder.destroy();}catch{/* Abort cannot emit data. */}}};signal.addEventListener('abort',destroy,{once:true});
-   try{if(signal.aborted)throw unavailable();const metadata=await decoder.metadata();if(signal.aborted||metadata.format!=='webp'||metadata.width!==before.width||metadata.height!==before.height||metadata.pages!==undefined&&metadata.pages!==1)throw unavailable();const decoded=await decoder.raw().toBuffer({resolveWithObject:true});if(decoded.info.width!==before.width||decoded.info.height!==before.height)throw unavailable();}finally{signal.removeEventListener('abort',destroy);destroy();}
-   if(signal.aborted)throw unavailable();const after=await this.metadata(current,signal);if(signal.aborted)throw unavailable();if(JSON.stringify(before.wire)!==JSON.stringify(after.wire))throw new PublicContentSourceError('CONFLICT',409);
-   return {bytes,mime:'image/webp' as const,width:after.width,height:after.height,alt:after.alt,sha:after.selected.sha};
-  })();
-  try{return await Promise.race([operation,aborted]);}catch(error){if(error instanceof PublicContentSourceError)throw error;throw unavailable();}finally{clearTimeout(timer);signal.removeEventListener('abort',abort);controller.abort();}
+  if(!value||!UUID.test(value.publicId)||!['card_320','card_640'].includes(value.variant)||value.position!==undefined&&(!Number.isSafeInteger(value.position)||value.position<0||value.position>39)||value.galleryVersion!==undefined&&(!Number.isSafeInteger(value.position)||!/^[a-f0-9]{64}$/.test(value.galleryVersion)))throw new PublicContentSourceError('INVALID_REQUEST',400);
+  const before=await this.repository.animalPhoto(value.publicId,value.position??0,value.variant,value.galleryVersion);
+  if(!before)throw new PublicContentSourceError('NOT_FOUND',404);
+  if(!keyValid(before.objectKey)||!/^[a-f0-9]{64}$/.test(before.sha256)||!Number.isSafeInteger(before.width)||before.width<1||before.width>(value.variant==='card_320'?320:640)||!Number.isSafeInteger(before.height)||before.height<1||before.width*before.height>40000000)throw unavailable();
+  const signal=external?AbortSignal.any([external,AbortSignal.timeout(5000)]):AbortSignal.timeout(5000);
+  try{
+   const response=await this.readObject({bucket:this.config.buckets.derivatives,key:before.objectKey,signal});
+   if(response.contentType?.split(';',1)[0]?.trim().toLowerCase()!=='image/webp'||response.contentLength!==undefined&&Number(response.contentLength)>MAX_BYTES)throw unavailable();
+   const bytes=await bytesOf(response.body,signal);
+   if(response.contentLength!==undefined&&Number(response.contentLength)!==bytes.byteLength||!publicPhotoWebpStructure(Buffer.from(bytes))||createHash('sha256').update(bytes).digest('hex')!==before.sha256)throw unavailable();
+   const image=sharp(Buffer.from(bytes),{limitInputPixels:40000000,failOn:'error',animated:false}),metadata=await image.metadata();
+   if(metadata.format!=='webp'||metadata.width!==before.width||metadata.height!==before.height||metadata.pages!==undefined&&metadata.pages!==1)throw unavailable();
+   const after=await this.repository.animalPhoto(value.publicId,value.position??0,value.variant);
+   if(!after)throw new PublicContentSourceError('NOT_FOUND',404);
+   if(after.objectKey!==before.objectKey||after.sha256!==before.sha256||after.width!==before.width||after.height!==before.height)throw new PublicContentSourceError('CONFLICT',409);
+   return {bytes,mime:'image/webp',width:before.width,height:before.height,alt:before.alt,sha:before.sha256};
+  }catch(error){if(error instanceof PublicContentSourceError)throw error;throw unavailable();}
  }
 }

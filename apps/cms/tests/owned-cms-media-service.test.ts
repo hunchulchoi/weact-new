@@ -96,6 +96,7 @@ function fixture(
         lockDraft: async () => currentOwner,
         readReceipt: async () => receipt,
         readManifest: async () => stored,
+        listManifests: async () => stored ? [stored] : [],
         insert: async (manifest, next) => {
           if (stored || receipt) return false;
           stored = manifest;
@@ -162,6 +163,19 @@ function fixture(
   };
 }
 describe("owned CMS media upload and finalization", () => {
+  it("lists only ready media owned by the authenticated draft author", async () => {
+    const f = fixture();
+    await f.service.upload({ token: "a".repeat(64), draftId, mutationId, mimeType: "image/webp", bytes: source });
+    await expect(f.service.list({ token: "a".repeat(64), draftId })).resolves.toEqual({
+      draftId, items: [{ assetId, assetVersion: 1, createdAt: "2026-10-11T00:00:00Z", rightsStatus: "pending", variants: {
+        card_320: { sha256: sha(source), width: 320, height: 320, byteSize: 12 },
+        card_640: { sha256: sha(source), width: 640, height: 640, byteSize: 12 },
+        detail_960: { sha256: sha(source), width: 960, height: 600, byteSize: 12 },
+        detail_1600: { sha256: sha(source), width: 1600, height: 1000, byteSize: 12 },
+      } }], hasMore: false });
+    f.setOwner(null);
+    await expect(f.service.list({ token: "a".repeat(64), draftId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
   it("stores four immutable private variants and returns no keys or URLs", async () => {
     const f = fixture(),
       result = await f.service.upload({

@@ -1,9 +1,9 @@
 import 'server-only';
 import {cache} from 'react';
 import type {PublicAnimalGalleryMetadata} from '@/contracts/public-animal-gallery';
-import {loadConfig} from './config';
 import {publicContentId} from './public-content-value';
-import {PublicAnimalGallerySource} from './public-animal-gallery-source';
+import {cmsPostgresRuntime} from './cms-postgres-runtime';
+import {PostgresLegacyPublicReadRepository} from '@/infrastructure/postgres-legacy-public-read-repository';
 import {PublicContentSourceError} from './public-content-error';
 export type PublicAnimalGalleryPageResult={kind:'ready';metadata:PublicAnimalGalleryMetadata}|{kind:'not-found'}|{kind:'changed'}|{kind:'unavailable'};
 function exact(value:unknown,keys:string[]):value is Record<string,unknown>{return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype&&Reflect.ownKeys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));}
@@ -17,7 +17,8 @@ function valid(value:unknown,id:string):value is PublicAnimalGalleryMetadata{
 export const loadPublicAnimalGalleryPage=cache(async(id:string):Promise<PublicAnimalGalleryPageResult>=>{
  if(!publicContentId(id))return {kind:'not-found'};
  try{
-  const metadata=await new PublicAnimalGallerySource(loadConfig().sourceOrigin).gallery(id);
+  const metadata=await new PostgresLegacyPublicReadRepository(cmsPostgresRuntime().pool).animalGallery(id);
+  if(!metadata)return {kind:'not-found'};
   if(!valid(metadata,id))return {kind:'unavailable'};
   for(const photo of metadata.photos)Object.freeze(photo);Object.freeze(metadata.photos);
   return {kind:'ready',metadata:Object.freeze(metadata)};

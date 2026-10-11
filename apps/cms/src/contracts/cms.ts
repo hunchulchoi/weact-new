@@ -12,7 +12,7 @@ export type { EditorTrashInput } from './cms-trash';
 export type {EditorVisibilityInput,VisibilityFlags} from './cms-visibility';
 /** Serializable CMS contracts; authentication and source credentials stay on the server. */
 export type StoryCategory = 'rescue' | 'animal_updates' | 'press' | 'notice' | 'report';
-export type CmsStatus = 'publish' | 'draft' | 'private' | 'pending' | 'future' | 'trash';
+export type CmsStatus = 'publish' | 'draft' | 'private' | 'pending' | 'future' | 'trash' | 'archived' | 'hidden';
 export type CmsSource = 'wordpress' | 'domain';
 export type Operations = { view: boolean; create: boolean; edit: boolean; delete: boolean };
 export type CmsResource = {
@@ -29,12 +29,13 @@ export type ContentSummary = {
   resource: string; title: string; status: CmsStatus; category: StoryCategory | null;
   author: string | null; createdAt: string | null; modifiedAt: string | null; publishedAt: string | null;
   publicUrl: string | null; version: string; operations: Operations;
+  legacySourceUrl?:string; legacySourceStatus?:string;
 };
 export type ContentPage = {
   items: ContentSummary[]; total: number; page: number; perPage: number; hasMore: boolean;
 };
 export type ContentCompatibility = { editable: boolean; warnings: string[] };
-export type EditorDocument = ContentSummary & { html: string; compatibility: ContentCompatibility; editingScope?:'save-only'; featuredPhoto?:CmsMediaLibraryItem|null; lifecycle?:{publish:boolean;unpublish:boolean};trash?:{trash:boolean;untrash:boolean};visibility?:VisibilityFlags;scheduledAt?:string|null };
+export type EditorDocument = ContentSummary & { html: string; compatibility: ContentCompatibility; editingScope?:'save-only'; legacyMediaReferences?:unknown[]; featuredPhoto?:CmsMediaLibraryItem|null; lifecycle?:{publish:boolean;unpublish:boolean};trash?:{trash:boolean;untrash:boolean};visibility?:VisibilityFlags;scheduledAt?:string|null };
 export type EditorSaveInput = {
   id: string; resource: string; version: string; title: string; html: string;
   category: StoryCategory | null; intent: 'draft' | 'save' | 'publish' | 'unpublish'; mutationId?: string; featuredMedia?:CmsMediaIdentity|null;

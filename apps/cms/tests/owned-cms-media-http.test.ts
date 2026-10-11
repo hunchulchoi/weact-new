@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOwnedCmsMediaReadHandler, createOwnedCmsMediaUploadHandler } from '@/server/owned-cms-media-http';
+import { createOwnedCmsMediaLibraryHandler, createOwnedCmsMediaReadHandler, createOwnedCmsMediaUploadHandler } from '@/server/owned-cms-media-http';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const mutation = '22222222-2222-4222-8222-222222222222';
@@ -15,6 +15,18 @@ function request(pathId = id, headers: Record<string, string> = {}, bytes: Uint8
   });
 }
 describe('owned CMS media HTTP boundary', () => {
+  it('serves the authenticated owner draft library privately and rejects cross-site access', async()=>{
+    const list=vi.fn(async()=>({draftId:id,items:[],hasMore:false}));
+    const handle=createOwnedCmsMediaLibraryHandler({publicOrigin:'https://cms.test',list});
+    const url=`https://cms.test/api/cms/owned-drafts/${id}/media`;
+    const response=await handle(new Request(url,{headers:{cookie:`__Host-weact-cms=${token}`,'sec-fetch-site':'same-origin'}}),id);
+    expect(response.status).toBe(200);expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(await response.json()).toEqual({draftId:id,items:[],hasMore:false});
+    expect(list).toHaveBeenCalledWith({token,draftId:id});
+    expect((await handle(new Request(url),id)).status).toBe(401);
+    expect((await handle(new Request(url,{headers:{cookie:`__Host-weact-cms=${token}`,'sec-fetch-site':'cross-site'}}),id)).status).toBe(403);
+    expect(list).toHaveBeenCalledOnce();
+  });
   it('serves only the exact owner-scoped derivative request as private WebP', async () => {
     const read=vi.fn(async()=>({bytes:body,mimeType:'image/webp' as const,sha256:'c'.repeat(64),width:960,height:600}));
     const handle=createOwnedCmsMediaReadHandler({publicOrigin:'https://cms.test',read});

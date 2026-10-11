@@ -27,6 +27,18 @@ function harness(options: { failCommit?: boolean } = {}) {
   return { calls, client, pool, repository: new PostgresOwnedCmsMediaRepository(pool) };
 }
 describe('Postgres owned media manifest repository', () => {
+  it('lists only pending media for the exact draft and owner, preserving stored keys', async () => {
+    const f = harness();
+    const items = await f.repository.transaction(actor, mutation, async tx => {
+      expect(await tx.lockDraft(draft)).toMatchObject({ id: draft, authorId: actor });
+      return tx.listManifests(draft, actor, 51);
+    });
+    expect(items).toEqual([manifest]);
+    const query = f.calls.find(call => call.sql.includes('ORDER BY created_at DESC,asset_id LIMIT'))!;
+    expect(query.values).toEqual([draft, actor, 51]);
+    expect(query.sql).toContain("rights_status='pending'");
+    expect(query.sql).toContain("owner_actor_id=$2");
+  });
   it('locks mutation, parameterizes owner-scoped draft, inserts manifest and reads exact keys back', async () => {
     const f = harness();
     const result = await f.repository.transaction(actor, mutation, async (tx) => {

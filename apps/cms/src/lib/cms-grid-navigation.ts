@@ -1,7 +1,7 @@
 import {DEFAULT_CMS_FILTERS,type CmsGridNavigation} from '@/contracts/cms-grid-navigation';
 import type {CmsFilters} from '@/contracts/cms';
 const KEYS=['resource','id','q','status','sort','page'];
-const STATUSES=['all','publish','draft','private','pending','future','trash'];
+const STATUSES=['all','publish','draft','private','pending','future','trash','archived','hidden'];
 const SORTS=['modified_desc','modified_asc','published_desc','title_asc','title_desc'];
 const invalid=()=>new Error('Invalid CMS grid navigation');
 function object(value:unknown):value is Record<string,unknown>{return !!value&&typeof value==='object'&&!Array.isArray(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);}

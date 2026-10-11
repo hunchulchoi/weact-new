@@ -1,6 +1,10 @@
 import 'server-only';
 import { loadConfig } from './config';
 import { CmsSourceError, WordPressSource } from './wordpress-source';
+import {CmsSessionError} from '../application/cms-session-resolver';
+import {readOwnedCmsSessionToken} from './owned-cms-session-http';
+import {ownedCmsSessionRuntime} from './owned-cms-session-runtime';
+import {cmsPostgresRuntime} from './cms-postgres-runtime';
 import type { CmsFilters } from '@/contracts/cms';
 import {readCmsRequestBody} from './cms-request-body';
 const HEADERS = { 'Cache-Control': 'private, no-store', Vary: 'Cookie', 'X-Content-Type-Options': 'nosniff' };
@@ -17,12 +21,35 @@ function queryParams(url: URL, allowed: string[]): URLSearchParams {
   }
   return url.searchParams;
 }
+async function legacyCatalogRead(request:Request,url:URL):Promise<Response>{
+ try{
+  const token=readOwnedCmsSessionToken(request);if(!token)throw new CmsSourceError('AUTH_REQUIRED',401);
+  const proof=await ownedCmsSessionRuntime.resolve(token),reader=cmsPostgresRuntime().legacyCmsReads;
+  let data:unknown;
+  switch(url.pathname){
+   case '/api/cms/workspace':queryParams(url,[]);data=await reader.workspace(proof.actorId);break;
+   case '/api/cms/items':{
+    const p=queryParams(url,['resource','page','perPage','q','status','sort']);
+    data=await reader.items(proof.actorId,{resource:p.get('resource')??'',page:integer(p.get('page'),1),perPage:integer(p.get('perPage'),20),q:p.get('q')??'',status:(p.get('status')??'all') as CmsFilters['status'],sort:(p.get('sort')??'modified_desc') as CmsFilters['sort']});break;
+   }
+   case '/api/cms/detail':{
+    const p=queryParams(url,['resource','id']);data=await reader.detail(proof.actorId,p.get('resource')??'',p.get('id')??'');break;
+   }
+   default:throw new CmsSourceError('NOT_FOUND',404);
+  }
+  return Response.json(data,{headers:HEADERS});
+ }catch(error){
+  const safe=error instanceof CmsSourceError?error:error instanceof CmsSessionError?new CmsSourceError(error.code,error.status):new CmsSourceError('SOURCE_UNAVAILABLE',503);
+  return Response.json({error:{code:safe.code,message:safe.message}},{status:safe.status,headers:HEADERS});
+ }
+}
 export async function cmsRequest(request: Request, mutation = false): Promise<Response> {
   try {
+    const url = new URL(request.url);
+    if(!mutation&&request.method==='GET'&&['/api/cms/workspace','/api/cms/items','/api/cms/detail'].includes(url.pathname))return legacyCatalogRead(request,url);
     // Fail anonymous requests without consulting config or the upstream.
     if (!request.headers.get('Cookie')) throw new CmsSourceError('AUTH_REQUIRED', 401);
     const config = loadConfig();
-    const url = new URL(request.url);
     if (mutation && (request.headers.get('Origin') !== config.publicOrigin)) throw new CmsSourceError('FORBIDDEN',403);
     const source = new WordPressSource(config.sourceOrigin);
     const session = await source.authenticate(request.headers.get('Cookie'));

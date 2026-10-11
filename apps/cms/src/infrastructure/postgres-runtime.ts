@@ -7,6 +7,7 @@ import {PostgresOwnedCredentialAccountRepository} from './postgres-credential-re
 import {PostgresOwnedCmsAccessRepository} from './postgres-owned-cms-access-repository';
 import {PostgresOwnedPublicationRepository,type OwnedPublicationSqlClient,type OwnedPublicationSqlPool,type OwnedPublicationSqlResult} from './postgres-owned-publication-repository';
 import {PostgresOwnedDraftListReader} from './postgres-owned-draft-list-reader';
+import {PostgresLegacyCmsReadRepository} from './postgres-legacy-cms-read-repository';
 
 const DATABASE_ENV='WEACT_CMS_DATABASE_URL';
 const DATABASE_NAME='weact';
@@ -112,6 +113,7 @@ export type CmsPostgresRuntime={
  sessionLifecycle:PostgresSessionLifecycleRepository;
  publications:PostgresOwnedPublicationRepository;
  ownedDraftList:PostgresOwnedDraftListReader;
+ legacyCmsReads:PostgresLegacyCmsReadRepository;
  close():Promise<void>;
 };
 
@@ -136,6 +138,7 @@ export function createCmsPostgresRuntime(options:{env?:NodeJS.ProcessEnv|Record<
   sessionLifecycle:new PostgresSessionLifecycleRepository(lifecyclePool(pool)),
   publications:new PostgresOwnedPublicationRepository(publicationPool(pool)),
   ownedDraftList:new PostgresOwnedDraftListReader(queryClient),
+  legacyCmsReads:new PostgresLegacyCmsReadRepository(pool,new PostgresOwnedCmsAccessRepository(queryClient)),
   close:()=>pool.end(),
  };
 }

@@ -1,7 +1,7 @@
 import 'server-only';
 import type { CmsResource, ContentPage, ContentSummary, CmsStatus, StoryCategory, VisibilityFlags } from '@/contracts/cms';
 export const RESOURCE_IDS = ['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report'] as const;
-export const STATUSES = ['publish','draft','private','pending','future','trash'] as const;
+export const STATUSES = ['publish','draft','private','pending','future','trash','archived','hidden'] as const;
 export const SORTS = ['modified_desc','modified_asc','published_desc','title_asc','title_desc'] as const;
 const PUBLIC_ORIGIN = 'https://weact-new.devfor.link';
 export function record(v: unknown): Record<string, unknown> {

@@ -93,6 +93,7 @@ function canonical(value:unknown):string{
  return JSON.stringify(value);
 }
 function digest(value:unknown):string{return 'sha256:'+createHash('sha256').update(canonical(value)).digest('hex');}
+export function legacyContentProjectionDigest(value:LegacyContentRecord):string{return digest(value);}
 function publicDate(value:string|null):string|null{return value===null?null:new Date(value).toISOString().slice(0,19)+'Z';}
 function teaser(value:string):string{
  let output='',bytes=0,count=0;
@@ -101,8 +102,10 @@ function teaser(value:string):string{
 }
 function dbRecord(row:Record<string,unknown>):LegacyContentRecord{
  let media=row.media_references;if(typeof media==='string'){try{media=JSON.parse(media) as unknown;}catch{return invalid();}}
- return record({publicId:row.content_id,sourcePostId:row.source_post_id,sourceUrl:row.source_url,slug:row.slug,kind:row.kind,category:row.category,sourceStatus:row.source_status,publicationStatus:row.publication_status,publishedAt:row.published_at_source,modifiedAt:row.modified_at_source,title:row.title,summary:row.summary,bodyHtml:row.body_html,mediaReferences:media});
+ const sourcePostId=typeof row.source_post_id==='string'&&/^[1-9][0-9]*$/.test(row.source_post_id)?Number(row.source_post_id):row.source_post_id;
+ return record({publicId:row.content_id,sourcePostId,sourceUrl:row.source_url,slug:row.slug,kind:row.kind,category:row.category,sourceStatus:row.source_status,publicationStatus:row.publication_status,publishedAt:row.published_at_source,modifiedAt:row.modified_at_source,title:row.title,summary:row.summary,bodyHtml:row.body_html,mediaReferences:media});
 }
+export function legacyContentRecordFromDatabaseRow(row:Record<string,unknown>):LegacyContentRecord{return dbRecord(row);}
 
 /** Insert-only importer for a separately exported, reviewed WP snapshot. No WP client is used. */
 export class PostgresLegacyContentCatalog{

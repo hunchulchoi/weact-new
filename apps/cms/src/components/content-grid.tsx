@@ -27,6 +27,8 @@ const STATUS_LABEL: Record<CmsStatus, string> = {
   pending: '검토중',
   future: '예약',
   trash: '휴지통',
+  archived: '보관됨',
+  hidden: '숨김',
 };
 
 const CATEGORY_LABEL: Record<StoryCategory, string> = {
@@ -45,6 +47,8 @@ const STATUS_OPTIONS: Array<{ value: CmsFilters['status']; label: string }> = [
   { value: 'pending', label: '검토중' },
   { value: 'future', label: '예약' },
   { value: 'trash', label: '휴지통' },
+  { value: 'archived', label: '보관됨' },
+  { value: 'hidden', label: '숨김' },
 ];
 
 const SORT_OPTIONS: Array<{ value: CmsFilters['sort']; label: string }> = [

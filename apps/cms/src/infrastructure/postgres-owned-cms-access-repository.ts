@@ -3,8 +3,9 @@ import 'server-only';
 const RESOURCES = ['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report'] as const;
 export type OwnedCmsAccessResource = typeof RESOURCES[number];
 export type OwnedCmsAccessGrant = Readonly<{
- actorId:string;resource:OwnedCmsAccessResource;view:boolean;create:boolean;edit:boolean;delete:boolean;publish:boolean;
+ actorId:string;resource:OwnedCmsAccessResource;view:boolean;fullRead:boolean;create:boolean;edit:boolean;delete:boolean;publish:boolean;
 }>;
+export interface OwnedCmsAccessReader{resolve(actorId:string,resource:string):Promise<OwnedCmsAccessGrant|null>}
 export interface CmsAccessSqlClient {
  query(sql:string,values:readonly unknown[]):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;
 }
@@ -16,7 +17,7 @@ const SQL=`SELECT a.actor_id,i.identity_version,i.disabled,a.capabilities,a.cms_
  FROM weact_cms.cms_owned_accounts a
  JOIN weact_cms.cms_owned_identities i ON i.actor_id=a.actor_id
  WHERE a.actor_id=$1 COLLATE "C" AND i.disabled=false LIMIT 2`;
-const empty=(actorId:string,resource:OwnedCmsAccessResource):OwnedCmsAccessGrant=>({actorId,resource,view:false,create:false,edit:false,delete:false,publish:false});
+const empty=(actorId:string,resource:OwnedCmsAccessResource):OwnedCmsAccessGrant=>({actorId,resource,view:false,fullRead:false,create:false,edit:false,delete:false,publish:false});
 function unavailable():never{throw new CmsAccessRepositoryError();}
 function actor(value:string):string{
  if(typeof value!=='string'||!value||!value.isWellFormed()||[...value].length>128||Buffer.byteLength(value)>512||/[\u0000-\u001f\u007f]/.test(value))return unavailable();
@@ -33,7 +34,7 @@ function validPolicy(value:unknown):Record<string,unknown>|null{
  const resources=object(policy.resources);if(!resources||Object.keys(resources).length>RESOURCES.length)return null;
  for(const [resource,grantValue] of Object.entries(resources)){
   if(!RESOURCES.includes(resource as OwnedCmsAccessResource))return null;
-  const grant=object(grantValue);if(!grant||Object.keys(grant).some(key=>!['view','create','edit','delete','publish'].includes(key)))return null;
+  const grant=object(grantValue);if(!grant||Object.keys(grant).some(key=>!['view','fullRead','create','edit','delete','publish'].includes(key)))return null;
   if(Object.values(grant).some(value=>typeof value!=='boolean'))return null;
  }
  return resources;
@@ -48,7 +49,7 @@ function map(value:unknown,actorId:string,resource:OwnedCmsAccessResource):Owned
  // A migrated `read` capability is the account-level prerequisite. Per-resource
  // grants come only from the reviewed v1 policy; roles never imply permissions.
  if(capabilities.read!==true||!policy||policy.view!==true)return empty(actorId,resource);
- return {actorId,resource,view:true,create:policy.create===true,edit:policy.edit===true,delete:policy.delete===true,publish:policy.publish===true};
+ return {actorId,resource,view:true,fullRead:policy.fullRead===true,create:policy.create===true,edit:policy.edit===true,delete:policy.delete===true,publish:policy.publish===true};
 }
 
 /** Reads only explicit migrated capabilities and a versioned per-resource policy. */

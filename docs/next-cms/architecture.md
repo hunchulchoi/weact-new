@@ -48,6 +48,37 @@ G2에서 전수 조사와 역사·충돌·권한 보존을 검증한 뒤 새 정
 
 ## 전환 단계와 남은 범위
 
+### Next 고정 페이지와 동물 공개 조회 전환 상태
+
+`/public/pages/[page]`와 `/public/animals/[id]`의 본문·현재 사진 manifest 조회는 이제
+WordPress HTTP API 대신 PostgreSQL `weact_cms.cms_legacy_public_pages`,
+`cms_legacy_public_animals`, `cms_legacy_public_animal_media`를 읽습니다.
+추가 DDL은 [`20261011_007_legacy_public_read_models.sql`](../../db/migrations/20261011_007_legacy_public_read_models.sql)입니다.
+동물 사진 바이트는 DB의 현재 권한 승인 manifest를 다시 확인한 뒤 MinIO S3 호환 API에서
+정확한 `weact-new/` 객체 키를 읽고 SHA256·WebP 구조·치수를 확인합니다. 공개 사진 목록은
+`authorized`/`self_created` 권리 상태와 증거가 모두 있는 공개 사진만 반환합니다.
+
+이 구현은 데이터 이전이나 Stage 반영 완료를 뜻하지 않습니다. 신규 테이블은 아직 Stage에
+적용·적재되지 않았으며, 미등록 자료는 공개 fallback 없이 404 또는 안전한 503으로 닫힙니다.
+다음 외부 승인 gate를 통과하기 전에는 이 경로를 운영 cutover 완료로 보지 않습니다.
+오프라인 사전 검증은 [prepare_legacy_public_read_models.py](../../scripts/migration/prepare_legacy_public_read_models.py)가
+페이지·동물·사진 identity, 기존 UUID/URL/object key 보존 및 개별 사진의 rights evidence를 검증하고,
+하나라도 모르면 DDL 실행용 batch를 출력하지 않습니다. 현재 수집 파일에는 승인된 identity map이
+없어 preflight가 `blocked`를 반환합니다.
+
+1. 수집 manifest에서 페이지 slug와 원본 URL, 기존 animal UUID·legacy animal id·canonical URL,
+   attachment identity를 1:1 대조하고 중복·충돌·누락을 보고합니다. 원본 UUID·URL·source object key를 재발급하거나 정규화해 덮어쓰지 않습니다.
+2. 각 사진의 `source_object_key`, 새 bucket에서 읽을 `object_key_320/640`, asset UUID/version,
+   SHA256·치수·alt 순서를 검증합니다. MinIO에 대상 객체가 있고 저장 키가 승인된 `weact-new/` scope에
+   속하는지 read-only로 확인합니다.
+3. `rights_status` 기본값 `pending`을 보존합니다. 서면 권리 근거나 자체 제작 확인이 있는
+   개별 자료만 `authorized` 또는 `self_created`로 승인합니다. 애매한 사진은 가져오더라도 비공개로 둡니다.
+4. DDL·import batch를 승인된 절차로 적용한 뒤 실제 데이터/권리 개수와 UUID·URL·객체 키 집합을
+   이중 대조하고 기존 공개/비공개 상태를 검증합니다. 이 작업에서는 Stage DB/S3를 쓰지 않았습니다.
+
+동물 공개 **목록** `/public/animals`는 별도 작업으로, 아직 기존 WP 도메인 API를 읽습니다.
+이 문서의 직접 PostgreSQL 전환 범위는 고정 안내 페이지와 동물 상세/사진입니다.
+
 1. G0: 실제 DDL, WP 정본/읽기 모델 차이, 원문·미디어·계정·리비전 전수 조사를 확정합니다.
 2. G1: 공통 API 계약과 소식/안내 페이지 인증, 개체 전용 읽기 어댑터를 연결했습니다.
    개체 편집·홈·후원·계정/위임 관리 어댑터, 로그인/복구/패스키 검증은 남아 있습니다.

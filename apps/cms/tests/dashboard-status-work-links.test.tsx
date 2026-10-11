@@ -5,7 +5,7 @@ import type {CmsDashboard,DashboardContentMode} from '../src/contracts/dashboard
 import type {CmsStatus,ContentSummary} from '../src/contracts/cms';
 import {parseCmsGridSearch} from '../src/lib/cms-grid-navigation';
 import {DashboardWorkspace} from '../src/components/DashboardWorkspace';
-const resource='stories.rescue',labels:Record<CmsStatus,string>={draft:'초안',publish:'공개',private:'비공개',pending:'검토 대기',future:'예약',trash:'휴지통'};
+const resource='stories.rescue',labels:Record<CmsStatus,string>={draft:'초안',publish:'공개',private:'비공개',pending:'검토 대기',future:'예약',trash:'휴지통',archived:'보관됨',hidden:'숨김'};
 const item:ContentSummary={id:'wp:41',source:'wordpress',sourceId:41,publicId:null,resource,title:'현재 업무 글',status:'draft',category:'rescue',author:'현재 작성자',createdAt:null,modifiedAt:'2026-10-10T06:00:00Z',publishedAt:null,publicUrl:null,version:'sha256:'+'a'.repeat(64),operations:{view:true,create:false,edit:false,delete:false}};
 function dashboard(status:CmsStatus='draft',mode:DashboardContentMode='modified'):CmsDashboard{return {actorLabel:'현재 담당자',asOf:'2026-10-10T06:30:00Z',timeZone:'Asia/Seoul',contentMode:mode,animals:null,content:[{resource,label:'구조 소식',status:'ready',total:1,items:[{...item,status}]}],donations:{status:'not_connected'}};}
 function stateLink(status:CmsStatus){return screen.getByRole('link',{name:'구조 소식 '+labels[status]+' 글 보기'});}

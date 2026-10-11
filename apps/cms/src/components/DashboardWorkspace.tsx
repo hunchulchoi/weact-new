@@ -7,7 +7,7 @@ import {EntryLogout} from './EntryLogout';
 import './dashboard-workspace.css';
 
 const RESOURCES=['stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report'];
-const STATUS_LABELS:Record<CmsStatus,string>={publish:'공개',draft:'초안',private:'비공개',pending:'검토 대기',future:'예약',trash:'휴지통'};
+const STATUS_LABELS:Record<CmsStatus,string>={publish:'공개',draft:'초안',private:'비공개',pending:'검토 대기',future:'예약',trash:'휴지통',archived:'보관됨',hidden:'숨김'};
 const ERROR='대시보드를 불러오지 못했습니다. 다시 시도해 주세요.';
 const TIME=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false});
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;

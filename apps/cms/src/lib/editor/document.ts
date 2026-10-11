@@ -14,5 +14,5 @@ export function isStoryResource(document: EditorDocument): boolean {
 
 /** Text used for the current status chip; status comes from the server document. */
 export function statusLabel(document: EditorDocument): string {
-  return { publish: '공개', draft: '초안', private: '비공개', pending: '검토 대기', future: '예약', trash: '휴지통' }[document.status];
+  return { publish: '공개', draft: '초안', private: '비공개', pending: '검토 대기', future: '예약', trash: '휴지통', archived: '보관됨', hidden: '숨김' }[document.status];
 }

@@ -90,7 +90,7 @@ export function ownedCredentialAccountValue(value: unknown, login: string): Owne
             for (const operations of Object.values(resources)) {
                 if (!operations || typeof operations !== 'object' || Array.isArray(operations))
                     accountUnavailable();
-                for (const op of ['view', 'create', 'edit', 'delete', 'publish'])
+                for (const op of ['view', 'fullRead', 'create', 'edit', 'delete', 'publish'])
                     if (Object.hasOwn(operations, op) && typeof operations[op] !== 'boolean')
                         accountUnavailable();
             }
