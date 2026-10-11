@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useEditor, EditorContent } from '@tiptap/react';
+import { useEditor, useEditorState, EditorContent } from '@tiptap/react';
 import { NodeSelection, TextSelection, type Transaction, type SelectionBookmark } from '@tiptap/pm/state';
 import {getMarkRange} from '@tiptap/core';
 import {publicRichLinkHref} from '@/lib/public-rich-link';
@@ -191,6 +191,7 @@ export function BlogEditor(props: BlogEditorProps) {
     immediatelyRender: false,
     onUpdate: bump,
   });
+  const inlineMarks=useEditorState({editor,selector:({editor:current})=>({underline:current?.isActive('underline')??false,strike:current?.isActive('strike')??false})});
 
   useEffect(()=>{
     if(!editor || editor.isDestroyed)return;
@@ -846,6 +847,8 @@ export function BlogEditor(props: BlogEditorProps) {
 
         <button type="button" disabled={formattingDisabled} aria-pressed={editor?.isActive('bold')} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleBold().run();}}>굵게</button>
         <button type="button" disabled={formattingDisabled} aria-pressed={editor?.isActive('italic')} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleItalic().run();}}>기울임</button>
+        <button type="button" disabled={formattingDisabled} aria-pressed={inlineMarks?.underline??false} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleUnderline().run();}}>밑줄</button>
+        <button type="button" disabled={formattingDisabled} aria-pressed={inlineMarks?.strike??false} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleStrike().run();}}>취소선</button>
         <select
           aria-label="글자 크기"
           disabled={formattingDisabled || !!tableContext}
