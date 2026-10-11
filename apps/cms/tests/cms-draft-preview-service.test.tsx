@@ -96,7 +96,7 @@ describe('private owner-only independently-owned draft preview service',()=>{
   const {authorize,render}=setup(),authority={authorize} as DraftAuthorityPort;
   const unused=async()=>{throw new Error('must not mutate');};const tx:DraftTransaction={read:async()=>({...row(),authorId:'other'}),readRevision:unused,readMutation:unused,insert:unused,compareAndSet:unused,appendRevision:unused,recordMutation:unused};
   const repository:DraftRepositoryPort={transaction:async callback=>callback(tx)};
-  await failure(new OwnedCmsDraftPreviewService({drafts:new OwnedCmsDraftService({authority,repository}),authority,renderer:{render}}).preview(input),'FORBIDDEN');expect(render).not.toHaveBeenCalled();
+  await expect(new OwnedCmsDraftPreviewService({drafts:new OwnedCmsDraftService({authority,repository}),authority,renderer:{render}}).preview(input)).resolves.toBeNull();expect(render).not.toHaveBeenCalled();
  });
  it('reordered canonical structure keys remain valid without changing the display document',async()=>{
   const {service,render}=setup();const value=rendered(),p=value.document.content[0]!;if(p.type!=='paragraph')throw new Error('fixture');render.mockResolvedValue({...value,document:{content:[{content:p.content,attrs:{textAlign:null},type:'paragraph'}],type:'doc'}});await expect(service.preview(input)).resolves.toMatchObject({body:rendered()});

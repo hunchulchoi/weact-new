@@ -45,6 +45,12 @@ describe('WP-independent owned draft application transaction',()=>{
   const row={id,source:'next' as const,status:'draft' as const,resource:'stories.press' as const,version:1,authorId:frame.actorId,title:'private press',body:'secret',createdAt:at,updatedAt:at};repository.drafts.set(id,row);
   expect(await service.read({resource:'stories.rescue',id})).toBeNull();expect(repository.reads).toBe(1);expect(repository.writes).toBe(0);
  });
+ it('does not reveal or mutate another actor\'s draft when its UUID is known',async()=>{
+  const created=await service.create(input()),writes=repository.writes;authorize.mockResolvedValue({...frame,actorId:'actor-2'});
+  expect(await service.read({resource:'stories.rescue',id})).toBeNull();
+  await expect(service.update({...input(),id,mutationId:nextMutation,version:created.draft.version,title:'탈취'})).rejects.toMatchObject({code:'FORBIDDEN'});
+  expect(repository.drafts.get(id)).toEqual(created.draft);expect(repository.writes).toBe(writes);
+ });
  it('rejects malformed read input before authority and repository access',async()=>{
   for(const bad of [null,{resource:'stories.rescue',id:'wp:1'},{resource:'about',id},{resource:'stories.rescue',id,mutationId},{resource:'stories.rescue'}])
    await expect(service.read(bad)).rejects.toMatchObject({code:'INVALID_REQUEST'});
@@ -83,7 +89,7 @@ describe('WP-independent owned draft application transaction',()=>{
   await service.create(input());await service.update({...input(),id,mutationId:nextMutation,version:1});await expect(service.create(input())).rejects.toMatchObject({code:'CONFLICT'});expect(repository.drafts.get(id)?.version).toBe(2);
  });
  it('rejects mutation identity reused with changed input or actor',async()=>{
-  await service.create(input());await expect(service.create({...input(),title:'다른 요청'})).rejects.toMatchObject({code:'CONFLICT'});authorize.mockResolvedValue({...frame,actorId:'actor-2'});await expect(service.create(input())).rejects.toMatchObject({code:'CONFLICT'});
+  await service.create(input());await expect(service.create({...input(),title:'다른 요청'})).rejects.toMatchObject({code:'CONFLICT'});authorize.mockResolvedValue({...frame,actorId:'actor-2'});await expect(service.create(input())).rejects.toMatchObject({code:'FORBIDDEN'});
  });
  it.each(['insert','revision','receipt','commit'])('failure at %s rolls back the draft, revision and receipt together',async phase=>{
   repository.fail=phase;const error=await service.create(input()).catch(error=>error);expect(error).toBeInstanceOf(CmsDraftServiceError);expect(error).toMatchObject({code:'SOURCE_UNAVAILABLE',status:503});expect(error.message).not.toMatch(/PRIVATE|credential/);expect(repository.drafts.size+repository.revisions.size+repository.receipts.size).toBe(0);expect(repository.commits).toBe(0);
@@ -137,9 +143,10 @@ describe('WP-independent owned draft application transaction',()=>{
   await service.create(input());const before=repository.drafts.get(id)!;repository.drafts.set(id,{...before,source:'wordpress'} as unknown as OwnedCmsDraft);const writes=repository.writes;
   await expect(service.update({...input(),id,mutationId:nextMutation,version:1})).rejects.toMatchObject({code:'SOURCE_UNAVAILABLE'});expect(repository.writes).toBe(writes);
  });
- it('requires current object-specific update authority and no inferred author role',async()=>{
-  await service.create(input());authorize.mockResolvedValue({...frame,actorId:'actor-2'});await service.update({...input(),id,version:1,mutationId:nextMutation});
-  expect(authorize).toHaveBeenLastCalledWith('update','stories.rescue',id);expect(repository.drafts.get(id)?.authorId).toBe(frame.actorId);expect(repository.revisions.get(key('actor-2',nextMutation))?.actorId).toBe('actor-2');
+ it('does not infer elevated update authority from a valid session or matching resource',async()=>{
+  await service.create(input());const saved=structuredClone(repository.drafts.get(id)!);authorize.mockResolvedValue({...frame,actorId:'actor-2'});
+  await expect(service.update({...input(),id,version:1,mutationId:nextMutation})).rejects.toMatchObject({code:'FORBIDDEN'});
+  expect(authorize).toHaveBeenLastCalledWith('update','stories.rescue',id);expect(repository.drafts.get(id)).toEqual(saved);expect(repository.revisions.has(key('actor-2',nextMutation))).toBe(false);
  });
  it('stops on authority version drift before committing',async()=>{
   authorize.mockResolvedValueOnce(frame).mockResolvedValueOnce({...frame,version:'sha256:'+'b'.repeat(64)});await expect(service.create(input())).rejects.toMatchObject({code:'FORBIDDEN'});expect(repository.commits).toBe(0);expect(repository.writes).toBe(0);

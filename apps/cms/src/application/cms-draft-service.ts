@@ -79,7 +79,7 @@ export class OwnedCmsDraftService{
     await this.authorize('read',input.resource,input.id,initial);
     const raw=await tx.read(input.id);
     if(raw===null){await this.authorize('read',input.resource,input.id,initial);return null;}
-    const row=draft(raw),matches=row.id===input.id&&row.resource===input.resource;
+    const row=draft(raw),matches=row.id===input.id&&row.resource===input.resource&&row.authorId===initial.actorId;
     await this.authorize('read',input.resource,input.id,initial);
     return matches?structuredClone(row):null;
    });
@@ -102,6 +102,7 @@ export class OwnedCmsDraftService{
     const requestHash=await fingerprint({actorId:initial.actorId,draftId:id,...input});
     if(old&&old.requestHash!==requestHash)fail('CONFLICT');
     const raw=await tx.read(id),before=raw===null?null:draft(raw);if(before&&(before.id!==id||before.resource!==input.resource))fail('CONFLICT');
+    if(before&&before.authorId!==initial.actorId)fail('FORBIDDEN');
     if(old!==null){
      if(before===null||before.version!==old.afterVersion||await fingerprint(before)!==old.draftDigest||(input.operation==='create'&&before.authorId!==initial.actorId))fail('CONFLICT');
      const proof=revision(await tx.readRevision(initial.actorId,input.mutationId));if(proof.mutationId!==input.mutationId||proof.actorId!==initial.actorId||!same(proof.after,before))fail('SOURCE_UNAVAILABLE');
