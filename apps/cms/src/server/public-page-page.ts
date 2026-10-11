@@ -4,7 +4,7 @@ import type {PublicPageReceipt} from '@/contracts/public-page';
 import {loadConfig} from './config';
 import {publicPageSlug} from './public-page-value';
 import {PublicPageSource} from './public-page-source';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 export type PublicPagePageResult=
  |{kind:'ready';content:PublicPageReceipt}
  |{kind:'not-found'}

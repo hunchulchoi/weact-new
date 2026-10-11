@@ -7,7 +7,7 @@ import {publicAnimalGalleryValue} from './public-animal-gallery-value';
 import {loadConfig} from './config';
 import {publicAnimalDetailJson,publicAnimalDetailValue} from './public-animal-detail-value';
 import {publicPhotoWebpStructure} from './public-content-photo-source';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
 const UUID='[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}',idPattern=new RegExp('^'+UUID+'$');
 const JSON_LIMIT=20*1024*1024+64*1024,IMAGE_LIMIT=20*1024*1024;

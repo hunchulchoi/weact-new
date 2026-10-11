@@ -4,7 +4,7 @@ import type {PublicAnimalGalleryMetadata} from '@/contracts/public-animal-galler
 import {loadConfig} from './config';
 import {publicContentId} from './public-content-value';
 import {PublicAnimalGallerySource} from './public-animal-gallery-source';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 export type PublicAnimalGalleryPageResult={kind:'ready';metadata:PublicAnimalGalleryMetadata}|{kind:'not-found'}|{kind:'changed'}|{kind:'unavailable'};
 function exact(value:unknown,keys:string[]):value is Record<string,unknown>{return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype&&Reflect.ownKeys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));}
 function valid(value:unknown,id:string):value is PublicAnimalGalleryMetadata{

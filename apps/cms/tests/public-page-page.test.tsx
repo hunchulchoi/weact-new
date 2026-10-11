@@ -3,7 +3,7 @@ import {render,screen} from '@testing-library/react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import PublicPagePage,{generateMetadata,dynamic} from '@/app/public/pages/[page]/page';
 import {loadPublicRichPagePage} from '@/server/public-rich-page-page';
-import {PublicContentSourceError} from '@/server/public-content-source';
+import {PublicContentSourceError} from '@/server/public-content-error';
 import type {PublicRichPageReceipt} from '@/contracts/public-rich-page';
 const h=vi.hoisted(()=>({detail:vi.fn(),config:vi.fn(),notFound:vi.fn(),request:0}));
 // React cache only memoizes inside a renderer request. This mock tests that the

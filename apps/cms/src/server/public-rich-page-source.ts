@@ -4,7 +4,7 @@ import {loadConfig} from './config';
 import {publicPageSlug} from './public-page-value';
 import {publicRichPageJson,publicRichPageValue,PUBLIC_RICH_PAGE_RESPONSE_LIMIT} from './public-rich-page-value';
 export {PUBLIC_RICH_PAGE_RESPONSE_LIMIT} from './public-rich-page-value';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
 /** A bounded WordPress JSON escaping allowance, separate from text field limits. */
 // Document validation retains its separate 2MiB bound; envelope is 4MiB.

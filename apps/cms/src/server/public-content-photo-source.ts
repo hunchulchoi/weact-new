@@ -3,7 +3,7 @@ import sharp from 'sharp';
 import {createHash} from 'node:crypto';
 import {PUBLIC_CONTENT_PHOTO_MAX_BYTES,type PublicContentPhotoInput,type PublicContentPhotoReceipt,type PublicContentPhotoResult} from '@/contracts/public-content-photo';
 import {loadConfig} from './config';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 import {publicContentPhotoInput,publicContentPhotoJson,publicContentPhotoValue} from './public-content-photo-value';
 type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
 const MAX_JSON_BYTES=64*1024,unavailable=()=>new PublicContentSourceError('SOURCE_UNAVAILABLE',503),conflict=()=>new PublicContentSourceError('CONFLICT',409);

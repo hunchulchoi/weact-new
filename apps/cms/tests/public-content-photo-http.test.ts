@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import {createHash} from 'node:crypto';
 import {createPublicContentPhotoHandler,publicContentPhotoMethodNotAllowed} from '@/server/public-content-photo-http';
 import {GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS} from '@/app/public/photos/[id]/route';
-import {PublicContentSourceError} from '@/server/public-content-source';
+import {PublicContentSourceError} from '@/server/public-content-error';
 const origin='https://weact-new.devfor.link',id='abcdef12-1234-4234-8234-123456789012',documentVersion='sha256:'+'a'.repeat(64);
 const input={publicId:id,documentVersion,variant:'card_320' as const};
 const config=()=>({sourceOrigin:origin,publicOrigin:origin,writesEnabled:false,prototypeEnabled:false});

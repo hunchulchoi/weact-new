@@ -2,7 +2,7 @@ import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest';
 import {render,screen} from '@testing-library/react';
 import PublicStoriesPageRoute,{generateMetadata,dynamic} from '@/app/public/stories/page';
 import {parsePublicStoriesPageQuery,loadPublicStoriesPage} from '@/server/public-stories-page';
-import {PublicContentSourceError} from '@/server/public-content-source';
+import {PublicContentSourceError} from '@/server/public-content-error';
 import type {PublicStoriesPage} from '@/contracts/public-stories';
 const h=vi.hoisted(()=>({list:vi.fn(),runtime:vi.fn(),notFound:vi.fn(),request:0}));
 // Tests verify wiring against a renderer-request cache mock, not real HTTP/RSC.

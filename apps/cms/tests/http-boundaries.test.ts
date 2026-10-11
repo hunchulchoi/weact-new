@@ -9,16 +9,15 @@ import {
   POST as cmsPost,
   PUT as cmsPut,
 } from '../src/app/api/cms/[...path]/route';
+const h=vi.hoisted(()=>({probe:vi.fn()}));
+vi.mock('../src/server/owned-cms-readiness-runtime',()=>({ownedCmsReadinessRuntime:{probe:h.probe}}));
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  vi.clearAllMocks();
 });
-
-function jsonBody(data: unknown, init: ResponseInit = {}): Response {
-  return Response.json(data, init);
-}
 
 describe('HTTP health and private CMS route boundaries', () => {
   it('live returns process liveness without upstream dependency', async () => {
@@ -40,53 +39,41 @@ describe('HTTP health and private CMS route boundaries', () => {
     }
   });
 
-  it('ready returns 503 when source config is malformed', async () => {
-    vi.stubEnv('WEACT_API_BASE_URL', 'https://other.example');
-    vi.stubEnv('NODE_ENV', 'production');
-    const fetcher = vi.fn();
-    vi.stubGlobal('fetch', fetcher);
+  it('ready returns 503 when the PostgreSQL schema is not ready', async () => {
+    h.probe.mockResolvedValue(false);
     const response = await readyGet();
     expect(response.status).toBe(503);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     await expect(response.json()).resolves.toEqual({
       status: 'unavailable',
-      message: '기존 자료 연결을 확인해 주세요.',
+      application: 'weact-cms',
     });
-    expect(fetcher).not.toHaveBeenCalled();
+    expect(h.probe).toHaveBeenCalledOnce();
   });
 
-  it('ready returns 200 when approved origin answers with source JSON', async () => {
-    vi.stubEnv('WEACT_API_BASE_URL', 'https://weact-new.devfor.link');
-    const fetcher = vi.fn(async () => jsonBody({ items: [{ public_id: 'e1421946-9047-4c01-b648-994433365967' }] }));
-    vi.stubGlobal('fetch', fetcher);
+  it('ready returns 200 when the Next-owned PostgreSQL schema is ready', async () => {
+    h.probe.mockResolvedValue(true);
     const response = await readyGet();
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     await expect(response.json()).resolves.toEqual({
       status: 'ready',
-      source: 'wordpress',
-      writesEnabled: false,
+      application: 'weact-cms',
+      storage: 'postgres',
     });
-    expect(fetcher).toHaveBeenCalledOnce();
-    const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('https://weact-new.devfor.link/wp-json/weact/v1/contents?limit=1');
-    expect(init.cache).toBe('no-store');
+    expect(h.probe).toHaveBeenCalledOnce();
   });
 
-  it('ready returns 503 when upstream answers HTML instead of JSON', async () => {
-    vi.stubEnv('WEACT_API_BASE_URL', 'https://weact-new.devfor.link');
-    const fetcher = vi.fn(async () => new Response('<html>startup private-token</html>', {
-      headers: { 'content-type': 'text/html' },
-    }));
-    vi.stubGlobal('fetch', fetcher);
+  it('ready returns 503 when the database probe fails without exposing its error', async () => {
+    h.probe.mockRejectedValue(new Error('private database password'));
     const response = await readyGet();
     expect(response.status).toBe(503);
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     const body = await response.json();
     expect(body).toEqual({
       status: 'unavailable',
-      message: '기존 자료 연결을 확인해 주세요.',
+      application: 'weact-cms',
     });
-    expect(JSON.stringify(body)).not.toContain('private-token');
+    expect(JSON.stringify(body)).not.toContain('private database password');
   });
 });

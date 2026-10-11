@@ -2,7 +2,7 @@ import {afterEach,beforeEach,describe,it,expect,vi} from 'vitest';
 import {render,screen} from '@testing-library/react';
 import Route,{generateMetadata,dynamic} from '@/app/public/search/page';
 import {loadPublicSearchPage,parsePublicSearchPageQuery} from '@/server/public-search-page';
-import {PublicContentSourceError} from '@/server/public-content-source';
+import {PublicContentSourceError} from '@/server/public-content-error';
 import type {PublicSearchPage} from '@/contracts/public-search';
 const h=vi.hoisted(()=>({search:vi.fn(),config:vi.fn(),notFound:vi.fn(),request:0}));
 vi.mock('react',async original=>{const actual=await original<typeof import('react')>();return {...actual,cache:(fn:(...args:unknown[])=>unknown)=>{const entries=new Map<string,unknown>();return (...args:unknown[])=>{const key=JSON.stringify([h.request,...args]);if(!entries.has(key))entries.set(key,fn(...args));return entries.get(key);};}};});

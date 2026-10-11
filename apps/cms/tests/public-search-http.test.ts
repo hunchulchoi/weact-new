@@ -2,7 +2,7 @@
 import {describe,it,expect,vi,afterEach} from 'vitest';
 import {createPublicSearchHandler,publicSearchMethodNotAllowed} from '@/server/public-search-http';
 import {GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS} from '@/app/public/search/suggestions/route';
-import {PublicContentSourceError} from '@/server/public-content-source';
+import {PublicContentSourceError} from '@/server/public-content-error';
 import type {PublicSearchPage,PublicSearchQuery} from '@/contracts/public-search';
 const origin='https://weact-new.devfor.link',id='abcdef12-1234-4234-8234-123456789012';
 const config=()=>({sourceOrigin:origin,publicOrigin:origin,writesEnabled:false,prototypeEnabled:false});

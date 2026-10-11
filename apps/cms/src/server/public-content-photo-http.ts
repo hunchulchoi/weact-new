@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import sharp,{type Sharp} from 'sharp';
 import {loadConfig,type CmsConfig} from './config';
 import {PublicContentPhotoSource} from './public-content-photo-source';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 import {PUBLIC_CONTENT_PHOTO_MAX_BYTES,type PublicContentPhotoInput,type PublicContentPhotoResult} from '@/contracts/public-content-photo';
 const HEADERS={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow, noarchive'};
 const invalid=()=>new PublicContentSourceError('INVALID_REQUEST',400),unavailable=()=>new PublicContentSourceError('SOURCE_UNAVAILABLE',503);

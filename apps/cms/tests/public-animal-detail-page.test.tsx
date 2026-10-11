@@ -3,7 +3,7 @@ import {render,screen} from '@testing-library/react';
 import PublicAnimalDetailPage,{generateMetadata,dynamic} from '@/app/public/animals/[id]/page';
 import {loadPublicAnimalDetailPage} from '@/server/public-animal-detail-page';
 import {PublicAnimalDetailSourceError} from '@/server/public-animal-detail-source';
-import {PublicContentSourceError} from '@/server/public-content-source';
+import {PublicContentSourceError} from '@/server/public-content-error';
 import type {PublicAnimalDetail} from '@/contracts/public-animal-detail';
 const h=vi.hoisted(()=>({detail:vi.fn(),gallery:vi.fn(),config:vi.fn(),notFound:vi.fn(),request:0}));
 // Models renderer-request cache identity. Real RSC/HTTP caching is separate qualification.

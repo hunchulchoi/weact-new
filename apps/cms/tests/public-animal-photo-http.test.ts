@@ -4,7 +4,7 @@ import sharp from 'sharp';
 import {createHash} from 'node:crypto';
 import {createPublicAnimalPhotoHandler,publicAnimalPhotoMethodNotAllowed} from '@/server/public-animal-photo-http';
 import {GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS} from '@/app/public/animal-photos/[id]/route';
-import {PublicContentSourceError} from '@/server/public-content-source';
+import {PublicContentSourceError} from '@/server/public-content-error';
 const id='abcdef12-1234-4234-8234-123456789012',origin='https://weact-new.devfor.link';
 const config=()=>({sourceOrigin:origin,publicOrigin:origin,writesEnabled:false,prototypeEnabled:false});
 const request=(suffix='?variant=card_640',method='GET')=>new Request(origin+'/public/animal-photos/'+id+suffix,{method,headers:{Cookie:'PRIVATE',Authorization:'Bearer PRIVATE'}});

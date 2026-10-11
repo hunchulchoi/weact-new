@@ -1,7 +1,7 @@
 import 'server-only';
 import type {PublicRichContentReceipt} from '../contracts/public-rich-content';
 import {publicRichContentId,publicRichContentValue} from '../server/public-rich-content-value';
-import {PublicContentSourceError} from '../server/public-content-source';
+import {PublicContentSourceError} from '../server/public-content-error';
 
 export type OwnedPublicContentSqlResult<Row extends Record<string,unknown>=Record<string,unknown>>={rows:Row[];rowCount:number|null};
 export interface OwnedPublicContentSqlPool{

@@ -1,6 +1,6 @@
 import 'server-only';
 import {createHash} from 'node:crypto';
-import {PublicContentSourceError} from '../server/public-content-source';
+import {PublicContentSourceError} from '../server/public-content-error';
 import type {PublicRichContentReceipt} from '../contracts/public-rich-content';
 import {OwnedDraftHtmlPreviewRenderer} from './owned-draft-html-preview-renderer';
 import {publicRichContentValue} from '../server/public-rich-content-value';

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {beforeEach,afterEach,describe,it,expect,vi} from 'vitest';
 import {loadPublicRichPagePage} from '@/server/public-rich-page-page';
-import {PublicContentSourceError} from '@/server/public-content-source';
+import {PublicContentSourceError} from '@/server/public-content-error';
 const h=vi.hoisted(()=>({detail:vi.fn(),config:vi.fn(),request:0}));
 vi.mock('react',async original=>{const actual=await original<typeof import('react')>();return{...actual,cache:(fn:(...args:string[])=>unknown)=>{const items=new Map<string,unknown>();return (...args:string[])=>{const key=JSON.stringify([h.request,...args]);if(!items.has(key))items.set(key,fn(...args));return items.get(key);};}};});
 vi.mock('@/server/config',()=>({loadConfig:h.config}));

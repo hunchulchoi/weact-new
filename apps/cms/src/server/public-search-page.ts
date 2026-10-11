@@ -3,7 +3,7 @@ import {cache} from 'react';
 import type {PublicSearchPage,PublicSearchQuery} from '@/contracts/public-search';
 import {loadConfig} from './config';
 import {publicSearchSource} from './public-search-runtime';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 import {publicSearchQuery} from './public-search-value';
 export type PublicSearchPageResult={kind:'ready';page:PublicSearchPage}|{kind:'not-found'}|{kind:'changed'}|{kind:'unavailable'};
 /** Next decoded searchParams cannot reveal raw letter-encoded aliases. Unknown

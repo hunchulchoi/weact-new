@@ -2,7 +2,7 @@ import 'server-only';
 import type {CmsConfig} from './config';
 import {loadConfig} from './config';
 import {publicSearchSource} from './public-search-runtime';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 import {publicSearchQuery,publicSearchUrl,publicSearchValue} from './public-search-value';
 import type {PublicSearchPage,PublicSearchQuery} from '@/contracts/public-search';
 const HEADERS={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow, noarchive'};

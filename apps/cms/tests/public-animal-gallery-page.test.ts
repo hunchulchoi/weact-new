@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
 import {loadPublicAnimalGalleryPage} from '@/server/public-animal-gallery-page';
-import {PublicContentSourceError} from '@/server/public-content-source';
+import {PublicContentSourceError} from '@/server/public-content-error';
 const h=vi.hoisted(()=>({gallery:vi.fn(),config:vi.fn(),request:0}));
 vi.mock('react',async original=>{const actual=await original<typeof import('react')>();return {...actual,cache:(fn:(id:string)=>unknown)=>{const entries=new Map<string,unknown>();return(id:string)=>{const key=h.request+':'+id;if(!entries.has(key))entries.set(key,fn(id));return entries.get(key);};}};});
 vi.mock('@/server/config',()=>({loadConfig:h.config}));

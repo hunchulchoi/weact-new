@@ -3,7 +3,7 @@ import {createHash} from 'node:crypto';
 import sharp,{type Sharp} from 'sharp';
 import {loadConfig,type CmsConfig} from './config';
 import {PublicAnimalPhotoSource} from './public-animal-photo-source';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 import type {PublicAnimalPhotoInput,PublicAnimalPhotoResult} from '@/contracts/public-animal-photo';
 const MAX_BYTES=20*1024*1024;
 const HEADERS={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow, noarchive'};

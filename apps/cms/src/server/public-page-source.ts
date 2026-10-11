@@ -2,7 +2,7 @@ import 'server-only';
 import type {PublicPageReceipt} from '@/contracts/public-page';
 import {loadConfig} from './config';
 import {publicPageSlug,publicPageJson,publicPageValue} from './public-page-value';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
 /** A bounded WordPress JSON escaping allowance, separate from text field limits. */
 export const PUBLIC_PAGE_RESPONSE_LIMIT=2*1024*1024;

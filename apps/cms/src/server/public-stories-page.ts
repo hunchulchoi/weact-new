@@ -3,7 +3,7 @@ import {cache} from 'react';
 import type {PublicStoriesCategory,PublicStoriesPage,PublicStoriesQuery} from '@/contracts/public-stories';
 import {PostgresLegacyContentCatalog} from '@/infrastructure/postgres-legacy-content-catalog';
 import {cmsPostgresRuntime} from './cms-postgres-runtime';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 import {parsePublicStoriesQuery,publicStoriesQuery} from './public-stories-value';
 export type PublicStoriesPageResult={kind:'ready';page:PublicStoriesPage}|{kind:'not-found'}|{kind:'changed'}|{kind:'unavailable'};
 /** Next has already decoded query strings. Letter-encoded aliases therefore

@@ -1,7 +1,7 @@
 import 'server-only';
 import type {PublicSearchPage,PublicSearchQuery,PublicSearchSegment} from '@/contracts/public-search';
 import {publicSearchQuery,publicSearchValue} from './public-search-value';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 import sanitizeHtml from 'sanitize-html';
 
 export type NextPublicSearchRow=Record<string,unknown>;

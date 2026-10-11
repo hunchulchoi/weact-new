@@ -5,7 +5,7 @@ import {loadConfig} from './config';
 import {publicPageSlug} from './public-page-value';
 import {publicRichPageValue} from './public-rich-page-value';
 import {PublicRichPageSource} from './public-rich-page-source';
-import {PublicContentSourceError} from './public-content-source';
+import {PublicContentSourceError} from './public-content-error';
 export type PublicRichPagePageResult={kind:'ready';content:PublicRichPageReceipt}|{kind:'not-found'}|{kind:'changed'}|{kind:'unavailable'};
 /** Renderer-request only primitive slug cache. Each source detail already checks
  * two fresh whole native receipts, without persistent cache or text fallback.
