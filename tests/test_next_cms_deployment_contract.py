@@ -12,6 +12,15 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
         # by the Next-only compose, with no root-level WP/PHP image build.
         self.assertFalse((ROOT / 'Dockerfile').exists())
 
+    def test_cms_does_not_advertise_legacy_wordpress_source_environment(self):
+        legacy_env = ROOT / 'apps' / 'cms' / '.env.example'
+        self.assertFalse(legacy_env.exists())
+        native_env = (ROOT / '.env.next.example').read_text()
+        self.assertIn('WEACT_CMS_DATABASE_URL=', native_env)
+        self.assertIn('WEACT_CMS_PUBLIC_ORIGIN=', native_env)
+        self.assertIn('WEACT_S3_ACCESS_KEY=', native_env)
+        self.assertNotIn('WEACT_API_BASE_URL=', native_env)
+
     def test_transition_overlays_and_portainer_planners_are_retired(self):
         retired = (
             'compose.next-cms.deploy.yaml',
