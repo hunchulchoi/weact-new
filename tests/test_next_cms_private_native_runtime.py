@@ -245,4 +245,43 @@ class NativeRuntime(unittest.TestCase):
   with self.assertRaises(r.RuntimeError) as caught:self.start()
   self.assertEqual(caught.exception.cleanup,'completed');self.assertIsNone(self.api.native);self.assertIsNone(self.api.network)
 
+ def test_network_create_accepts_bounded_optional_portainer_metadata(self):
+  base_request=self.api.request
+  for metadata in ({'ResourceControl':None},{'ResourceControl':{'Id':7,'ResourceId':'synthetic-owned-network','Type':7,'Public':False}}):
+   with self.subTest(kind=type(metadata['ResourceControl']).__name__):
+    def api(method,path,body=None,**kwargs):
+     status,raw=base_request(method,path,body,**kwargs)
+     if method=='POST' and path.endswith('/networks/create'):
+      row=json.loads(raw);row['Portainer']=metadata;return status,json.dumps(row).encode()
+     return status,raw
+    self.api.request=api;native=self.start()
+    self.assertTrue(native.safe_summary()['nativeStarted'])
+    self.assertTrue(r.cleanup_native(native,self.api)['networkRemoved'])
+ def test_network_create_metadata_never_substitutes_ownership(self):
+  base_request=self.api.request
+  def api(method,path,body=None,**kwargs):
+   status,raw=base_request(method,path,body,**kwargs)
+   if method=='POST' and path.endswith('/networks/create'):
+    row=json.loads(raw);row['Portainer']={'ResourceControl':{'Public':True}}
+    self.api.network['Labels']['weact.fixture.owner']='foreign'
+    return status,json.dumps(row).encode()
+   return status,raw
+  self.api.request=api
+  with self.assertRaises(r.RuntimeError) as caught:self.start()
+  self.assertEqual(caught.exception.cleanup,'blocked')
+  self.assertFalse(any(m=='POST' and '/containers/create?' in p for m,p,b in self.api.runtime_calls))
+ def test_network_create_unknown_or_malformed_envelopes_are_refused(self):
+  base_request=self.api.request
+  for extras in ({'Portainer':None},{'Portainer':{'Authorization':fixtures.SECRET}},{'Portainer':{'ResourceControl':[]}}, {'Authorization':fixtures.SECRET}):
+   with self.subTest(kind=repr(list(extras))):
+    def api(method,path,body=None,**kwargs):
+     status,raw=base_request(method,path,body,**kwargs)
+     if method=='POST' and path.endswith('/networks/create'):
+      row=json.loads(raw);row.update(extras);return status,json.dumps(row).encode()
+     return status,raw
+    self.api.request=api
+    with self.assertRaises(r.RuntimeError) as caught:self.start()
+    self.assertEqual(caught.exception.cleanup,'completed');self.assertNotIn(fixtures.SECRET,str(caught.exception));self.assertIsNone(self.api.network)
+    self.assertFalse(any(m=='POST' and '/containers/create?' in p for m,p,b in self.api.runtime_calls))
+
 if __name__=='__main__':unittest.main()

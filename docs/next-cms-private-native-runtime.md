@@ -75,3 +75,23 @@ network/container 생성과 start POST는 각각 한 번이다. 모호한 POST�
 `safe_summary`는 run/qualified commit/`nativeStarted`만 포함하고 `nativeStartupReadOnly:false`, `acceptanceCompleted:false`를 유지한다. 고객 DB 보존이나 DB/S3 write 수에 대한 숫자·성공 claim은 없다. 현재 증거로 bootstrap SQL fence, 실제 draft save/reopen/private preview, 고객 보존, 실제 network/Portainer 직렬화를 수용 완료로 승격하지 않는다. Root가 별도 issued handle을 받아 실제 private HTTP와 cleanup/conservation을 검증한다.
 
 전용 synthetic 테스트는 missing-module RED에서 시작했고 실제 COPY primitive와 issued Git context를 사용한다. 성공 profile/원문 MU/mode, private compose label, forged/cross-module handle/context, expiry, source/COPY drift와 시작 직전 재검사, 기존 이름, RO mount/Env/image/label 변경, readback 실패, 모호한 create/delete, callback deadline, unknown create-response field, foreign network member, PHP 환경 allowlist, private subnet/IPAM drift를 검증한다. 기존 read-evidence/COPY 테스트는 별도로 회귀한다.
+
+## CP397 — 실제 Portainer network 생성 응답 호환성
+
+Root의 실제 run `5a5c3ee8-2534-4b10-a880-58d044712fc4`는 소유 COPY/MU/network까지
+준비됐지만 201 network create 응답의 부가 메타데이터 때문에 `apiFailed`로 거절됐다.
+Native application은 시작하지 않았고 network/COPY container/volume은 정리했다.
+독립적인 fresh404 조회는 Root 별도 증거이며 이 합성 테스트 결과에 포함하지 않는다.
+
+Network 응답은 기존 `{Id, Warning}` 또는 추가 `Portainer` 하나만 허용한다.
+Warning은 빈 문자열이어야 하며 Portainer는 container create와 동일하게
+`{ResourceControl: null | object}` 형식만 받아들인다. 응답 바이트 제한은 기존
+Requests 계약이 적용한다. ResourceControl은 버리고 실제 발급 ID·labels·전체
+network/Native profile을 다시 읽어 확인하므로 이 값이 소유권을 부여하지 않는다.
+알 수 없는 top-level/metadata key, 잘못된 Id/Warning/metadata 값은 계속 거절한다.
+
+새 합성 3개 test methods(정상 metadata2 subcases 포함)는 정상 응답 RED2를 재현한 뒤
+GREEN으로 확인한다. Metadata가 있어도 foreign label은 정리를 차단하고, malformed
+metadata는 exact owned network만 정리하며 Native create/start는 실행하지 않는다.
+로그: `artifacts/next-cms-cp397-network-envelope-{red,green}.log`. 실제 재시도 결과는
+Root qualification 보고로 구분한다.

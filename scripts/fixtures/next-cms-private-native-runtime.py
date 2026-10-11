@@ -1,6 +1,7 @@
 """Explicit DI-only private PHP runtime. No CLI, credentials loader or HTTP probe."""
 import copy as clone
 import io
+import json
 import ipaddress
 import re
 import tarfile
@@ -75,6 +76,15 @@ def _copy_state(handle,context,now):
 
 def _request(api,monotonic,duration):return copy.Requests(api,monotonic,duration=duration)
 def _json(raw):return copy._json(raw)
+def _created_network(raw):
+    row=_json(raw)
+    if type(row) is not dict or set(row) not in ({'Id','Warning'},{'Id','Warning','Portainer'}) or row.get('Warning')!='':_fail('apiFailed')
+    # The same Portainer proxy augments container and network create results.
+    # Ignore only its bounded known metadata envelope, never an ownership grant.
+    candidate={'Id':row.get('Id'),'Warnings':[]}
+    if 'Portainer' in row:candidate['Portainer']=row['Portainer']
+    try:return copy._created_container(json.dumps(candidate).encode())
+    except Exception:_fail('apiFailed')
 def _names(handle):
     name='weact-cms-fixture-'+handle._run+'-native'
     return name,name+'-net'
@@ -278,9 +288,7 @@ def start_native(issued_copy,trustedDockerApi,*,qualified_context,now=None,monot
         network_body={'Name':network,'Driver':'bridge','CheckDuplicate':True,'Internal':False,'Attachable':False,'EnableIPv6':False,'Labels':labels,'Options':{}}
         if network_subnet is not None:network_body['IPAM']={'Driver':'default','Config':[{'Subnet':network_subnet}]}
         _,raw=request('POST',PREFIX+'/networks/create',network_body,statuses=(201,))
-        row=_json(raw)
-        if type(row) is not dict or set(row)!={'Id','Warning'} or not re.fullmatch('[a-f0-9]{64}',str(row.get('Id',''))) or row['Warning']!='':_fail('apiFailed')
-        state['networkId']=row['Id'];_network(request,state)
+        state['networkId']=_created_network(raw);_network(request,state)
         state['containerAttempted']=True
         _,raw=request('POST',PREFIX+'/containers/create?name='+container,body,statuses=(201,))
         state['id']=copy._created_container(raw)
