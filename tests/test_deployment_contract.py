@@ -85,8 +85,13 @@ class DeploymentContractTests(unittest.TestCase):
     def test_healthcheck_is_local_and_host_router_has_no_legacy_path_split(self):
         service = self.config()['services']['next-cms']
         health = ' '.join(service['healthcheck']['test'])
-        self.assertIn('http://127.0.0.1:3000/api/health/live', health)
+        self.assertIn('http://127.0.0.1:3000/api/health/ready', health)
         self.assertEqual(service['labels']['traefik.http.routers.weact-new.rule'], 'Host(`weact-new.devfor.link`)')
+
+    def test_image_healthcheck_uses_storage_readiness(self):
+        dockerfile = (ROOT / 'apps/cms/Dockerfile').read_text()
+        self.assertIn("fetch('http://127.0.0.1:3000/api/health/ready')", dockerfile)
+        self.assertNotIn("fetch('http://127.0.0.1:3000/api/health/live')", dockerfile)
 
 
 if __name__ == '__main__':

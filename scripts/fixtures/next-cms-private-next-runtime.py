@@ -13,7 +13,7 @@ native=importlib.util.module_from_spec(_spec);_spec.loader.exec_module(native)
 e=native.e
 PREFIX=native.PREFIX
 # Exact Dockerfile health profile of the qualified immutable public Next image.
-IMAGE_HEALTHCHECK={'Test':['CMD-SHELL', 'node -e \"fetch(\'http://127.0.0.1:3000/api/health/live\').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"'],
+IMAGE_HEALTHCHECK={'Test':['CMD-SHELL', 'node -e \"fetch(\'http://127.0.0.1:3000/api/health/ready\').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"'],
                    'Interval':15000000000,'Timeout':5000000000,'StartPeriod':15000000000,'Retries':3}
 _nexts=weakref.WeakKeyDictionary()
 

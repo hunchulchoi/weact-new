@@ -9,7 +9,7 @@ from tests import test_next_cms_private_native_runtime as model
 from tests import test_next_cms_stage_owned_copy as base
 from tests import test_next_cms_stage_read_evidence as fixtures
 ROOT=pathlib.Path(__file__).resolve().parents[1]
-IMAGE_HEALTH={'Test':['CMD-SHELL', 'node -e \"fetch(\'http://127.0.0.1:3000/api/health/live\').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"'],'Interval':15000000000,'Timeout':5000000000,'StartPeriod':15000000000,'Retries':3}
+IMAGE_HEALTH={'Test':['CMD-SHELL', 'node -e \"fetch(\'http://127.0.0.1:3000/api/health/ready\').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"'],'Interval':15000000000,'Timeout':5000000000,'StartPeriod':15000000000,'Retries':3}
 spec=importlib.util.spec_from_file_location('private_next_runtime',ROOT/'scripts/fixtures/next-cms-private-next-runtime.py')
 r=importlib.util.module_from_spec(spec);spec.loader.exec_module(r)
 
