@@ -192,7 +192,7 @@ export class PostgresLegacyPublicReadRepository {
     WHERE c.content_id=$1::uuid AND c.publication_status='published'
       AND (c.published_at IS NULL OR c.published_at<=statement_timestamp())
       AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_publications owned WHERE owned.content_id=c.content_id)
-      AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_drafts draft WHERE draft.id=c.content_id)
+      AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_drafts draft WHERE draft.id=c.content_id AND draft.source='next')
       AND m.document_version=c.projection_sha256
       AND m.reference_ordinal < jsonb_array_length(c.media_references)
       AND m.source_reference=(c.media_references -> m.reference_ordinal)
@@ -222,7 +222,7 @@ export class PostgresLegacyPublicReadRepository {
     WHERE ($1::bigint=0 OR m.source_owner_id=$1) AND m.source_attachment_id=$2 AND m.source_asset_uuid=$3::uuid AND m.asset_version=$4 AND m.${selected[1]}=$5
       AND c.publication_status='published' AND (c.published_at IS NULL OR c.published_at<=statement_timestamp())
       AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_publications owned WHERE owned.content_id=c.content_id)
-      AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_drafts draft WHERE draft.id=c.content_id)
+      AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_drafts draft WHERE draft.id=c.content_id AND draft.source='next')
       AND m.document_version=c.projection_sha256 AND m.reference_ordinal < jsonb_array_length(c.media_references)
       AND m.source_reference=(c.media_references -> m.reference_ordinal)
       AND m.publication_status='published' AND m.rights_status IN ('authorized','self_created')

@@ -11,6 +11,7 @@ import {PostgresOwnedCmsAccessRepository} from './postgres-owned-cms-access-repo
 import {PostgresOwnedPublicationRepository,type OwnedPublicationSqlClient,type OwnedPublicationSqlPool,type OwnedPublicationSqlResult} from './postgres-owned-publication-repository';
 import {PostgresOwnedDraftListReader} from './postgres-owned-draft-list-reader';
 import {PostgresLegacyCmsReadRepository} from './postgres-legacy-cms-read-repository';
+import {PostgresLegacyCmsWriteRepository} from './postgres-legacy-cms-write-repository';
 import {PostgresOwnedPopupRepository,type OwnedPopupSqlClient,type OwnedPopupSqlPool} from './postgres-owned-popup-repository';
 import {PostgresOwnedScheduleRepository,type OwnedScheduleSqlClient,type OwnedScheduleSqlPool} from './postgres-owned-schedule-repository';
 import {PostgresOwnedAnimalRepository,type OwnedAnimalSqlClient,type OwnedAnimalSqlPool} from './postgres-owned-animal-repository';
@@ -85,6 +86,7 @@ export type CmsPostgresRuntime={
  publications:PostgresOwnedPublicationRepository;
  ownedDraftList:PostgresOwnedDraftListReader;
  legacyCmsReads:PostgresLegacyCmsReadRepository;
+ legacyCmsWrites:PostgresLegacyCmsWriteRepository;
  popups:PostgresOwnedPopupRepository;
  schedules:PostgresOwnedScheduleRepository;
  animals:PostgresOwnedAnimalRepository;
@@ -115,6 +117,7 @@ export function createCmsPostgresRuntime(options:{env?:NodeJS.ProcessEnv|Record<
   publications:new PostgresOwnedPublicationRepository(publicationPool(pool)),
   ownedDraftList:new PostgresOwnedDraftListReader(queryClient),
   legacyCmsReads:new PostgresLegacyCmsReadRepository(pool,new PostgresOwnedCmsAccessRepository(queryClient)),
+  legacyCmsWrites:new PostgresLegacyCmsWriteRepository(pool,new PostgresOwnedCmsAccessRepository(queryClient)),
   popups:new PostgresOwnedPopupRepository(popupPool(pool)),
   schedules:new PostgresOwnedScheduleRepository(schedulePool(pool)),
   animals:new PostgresOwnedAnimalRepository(animalPool(pool)),
