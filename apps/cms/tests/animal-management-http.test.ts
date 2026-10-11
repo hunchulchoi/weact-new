@@ -21,6 +21,12 @@ describe('native animal management route handlers',()=>{
   expect(list.status).toBe(200);privacy(list);expect(h.list).toHaveBeenCalledWith(token,{q:'나무',offset:24,protection:'in_care',adoption:'',application:'',publication:'',publicTab:''});
   const record=await detail.GET(req(base+'/'+id));expect(record.status).toBe(200);expect(h.detail).toHaveBeenCalledWith(token,id);privacy(record);
  });
+ it('serves native animal management when no WordPress origin is configured',async()=>{
+  vi.stubEnv('WEACT_API_BASE_URL','');
+  const response=await collection.GET(req(base));
+  expect(response.status).toBe(200);
+  expect(h.list).toHaveBeenCalledWith(token,expect.any(Object));
+ });
  it('requires Next-issued actor cookie and rejects malformed query, selectors and duplicate keys before runtime',async()=>{
   expect((await collection.GET(req(base,'GET',undefined,{Cookie:''}))).status).toBe(401);
   expect((await collection.GET(req(base+'?surprise=1'))).status).toBe(400);
