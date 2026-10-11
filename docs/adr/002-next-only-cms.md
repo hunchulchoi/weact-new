@@ -10,23 +10,23 @@
 
 ## 현재 상태
 
-현재 브랜치는 WordPress 제거 상태가 아니다. `/admin`과 기존 관리자 하위 화면, 콘텐츠 조회, 동물/팝업/일정, 미디어, 검색은 여전히 WordPress 서비스에 의존한다. 공개 Next 화면은 일부 pilot route만 제공한다.
+현재 브랜치는 WordPress 제거 상태가 아니다. `/admin`과 기존 관리자 하위 화면, 기존 공개 UUID 콘텐츠·고정 페이지·동물·미디어·검색은 WordPress 서비스에 의존한다. `/admin/owned-drafts`는 Next 자체 로그인과 owner-only 초안 목록·편집·게시/철회 경로다. Next 초안 게시 스냅샷 reader는 별도 PostgreSQL backend 선택 시 새 Next 콘텐츠만 읽으며 기존 WordPress UUID나 URL을 가져오지 않는다.
 
-Next 전용 기반은 추가됐다. PostgreSQL runtime은 초안, 세션, 계정 자격 증명, identity adapter를 만들고 readiness는 WordPress 대신 Stage 전용 `weact` PostgreSQL을 확인한다. Next 로그인은 기존 비밀번호 해시를 검증하고 불투명 세션을 발급한다. 새 UUID 콘텐츠의 초안 생성·수정·미리보기, owner-only 첫 게시·철회 서비스가 연결돼 있다. 공개 스냅샷 reader와 S3 object-store adapter도 구현됐지만 공개 reader route, 게시/철회 HTTP route와 저장 권한, 미디어 manifest·업로드 route는 아직 완성되지 않았다. 기존 WordPress 객체를 자동으로 새 ID나 Next 정본으로 변환하지 않는다.
+Next 전용 기반으로 PostgreSQL 초안·세션·계정 자격 증명, 자체 로그인, 초안 create/update/preview, owner-only publish/revoke, 초안 목록/수정, MinIO S3 adapter·비공개 업로드 manifest가 연결돼 있다. 이들은 새 Next 초안용이다. 기존 `public_id`/쿼리 URL, 게시판 원천 `(board, idx)`, 기존 CMS 첨부 UUID/키, 작성자 권한을 PostgreSQL로 보존·대사하는 전체 이관기는 아직 없다. 이미지 편집기 연결 및 권리 상태에 따른 공개 서빙도 별도 후속 경로다. 검색 결과 페이지는 Next UI여도 native backend가 현재 PHP/Nginx/OpenSearch 경유에 의존한다.
 
-2026-10-11 읽기 전용 Stage PostgreSQL 확인에서 기본 `postgres` DB에 앱 테이블이 없고 DB 목록에 `weact` DB가 없음을 관찰했다. Stage DB 생성·DDL 적용은 하지 않았다. CP500 파일럿 정리 증거도 미확인 상태라 Stage 쓰기는 보류한다.
+2026-10-11 read-only Stage PostgreSQL 관찰은 앱 `weact` DB/schema가 준비되지 않았음을 보여 준다. CP500 manifest는 고정된 구 코드에서 오프라인 43개 검사를 통과시켰지만 `actualStageCalls=0`, `actualHttpAcceptance=false`, `actualDatabaseWrites=0`이다. 선행 CP498 영수증은 Portainer에서 fixture 복사 컨테이너와 볼륨 조회가 404여서 `sourceUnavailable`로 종료했고, fixture 생성·세션 발급·HTTP 초안 실행은 시도하지 않았다. 따라서 CP500은 Stage 정리 증거나 실제 Stage 수용시험이 아니다. DDL·DB/MinIO 쓰기 및 배포는 이 증거를 근거로 하지 않는다.
 
 ## 전환 순서
 
-1. Next-owned draft/publication/session schema와 서비스의 잔여 HTTP/API 연결을 마친다.
-2. Next 미디어 manifest와 업로드·서빙·철회 흐름을 MinIO에 연결한다.
-3. CMS에 필요한 기존 콘텐츠·분류·작성자·날짜·사진 연결을 읽기 전용으로 대사해 PostgreSQL로 옮긴다.
-4. 공개 목록·상세·고정 페이지·검색과 관리자 편집기/콘텐츠 목록을 Next 저장소에 연결한다.
-5. 현재 CMS 사용자를 확인해 계정·역할·콘텐츠 권한을 이관하고 게시 권한 정책을 확정한다.
-6. 공개 URL·SEO 계약, 단일 writer 전환 및 롤백을 검증한다.
-7. 승인된 Next-only compose로 앱 호스트 전체를 전환하고 WordPress 컨테이너·플러그인·PHP 저장/API 경로를 제거한다.
+1. Next 편집기에서 MinIO 업로드와 Next media URL 삽입·서빙을 완성하고 권리 상태를 연결한다.
+2. 기존 WP 정본과 `weact_contents` 읽기 모델을 전수 대사해 PostgreSQL 이관 snapshot/schema/importer를 만든다. UUID, `/?content=`, `/?animal=`, `/?view=`, 5개 레거시 `(board, idx)` 301 매핑, 분류/날짜, 동물 관계, 첨부 UUID/MinIO key, tombstone과 접근 제한을 보존한다.
+3. 기존 계정·역할·콘텐츠별 접근 규칙을 명시적 Next actor/grant로 매핑한다. 이름/역할 추측이나 임의 권한 승격을 금지한다.
+4. Next PostgreSQL public/admin readers, writers, media authorization, redirects 및 기존 정본 URL root dispatcher를 연결한다. 외부/미등록 저장소 fallback 없이 닫히게 한다.
+5. Next에서 필요한 CMS public site, 관리자 기능, Nori 검색/하이라이트를 WordPress/PHP 호출 없이 검증한다. 조회/수정/게시 권한과 HTTP/SEO 상태 계약을 대조한다.
+6. credentialed migration을 하기 전에 독립 Stage DB와 사전·사후 전체 UUID/행수/hash/URL/미디어키 census, 롤백 가능한 단일-writer cutover runbook, 실제 파일럿 격리/정리 증거를 확보한다. CP500 현재 증거는 이 gate를 충족하지 않는다.
+7. 승인된 Next-only compose로 호스트 라우팅을 전환하고 WordPress, nginx FastCGI, wp-cli, PHP 플러그인/저장/API 경로와 WP 데이터 의존을 제거한다. 이 경로를 실제 HTTPS에서 acceptance 한 뒤에만 전환 완료로 본다.
 
-현재 `feat/next-cms`는 각 단계의 TDD 체크포인트로 커밋·push한다. `weact` PostgreSQL schema/migrations는 아직 Stage에 적용되지 않았고 CP500 파일럿 정리 증거도 미확인이다. 따라서 Stage DB/MinIO 쓰기 및 배포는 하지 않았으며, 합성 포트 테스트 결과를 실제 Stage 검증으로 표현하지 않는다.
+현재 `feat/next-cms`는 TDD 체크포인트로 커밋·push한다. migration 파일은 저장소에만 있고 Stage 적용은 관찰되지 않았다. CP500 실제 호출 0이 cleanup 결과를 증명하지 않으므로 Stage DB/MinIO 쓰기와 배포는 하지 않는다. 합성/오프라인 검사 결과를 Stage 검증으로 표현하지 않는다.
 
 ## 임시 코드 경계
 
