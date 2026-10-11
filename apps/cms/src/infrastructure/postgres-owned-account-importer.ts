@@ -6,10 +6,10 @@ import {ownedCredentialAccountValue} from './owned-cms-account-value';
 
 type AccountBatch={version:1;records:OwnedCredentialAccount[]};
 type AccountSqlResult={rows:Record<string,unknown>[];rowCount:number|null};
-export interface AccountImportClient{query(sql:string,values?:readonly unknown[]):Promise<AccountSqlResult>;release():void}
+export interface AccountImportClient{query(sql:string,values?:readonly unknown[]):Promise<AccountSqlResult>;release(discard?:boolean):void}
 export interface AccountImportPool{connect():Promise<AccountImportClient>}
 function unavailable():never{throw new CmsSessionError('SOURCE_UNAVAILABLE');}
-function object(value:unknown):value is Record<string,unknown>{return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;}
+function object(value:unknown):value is Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype)return false;const d=Object.getOwnPropertyDescriptors(value);return Reflect.ownKeys(value).every(key=>typeof key==='string'&&d[key]?.enumerable&&Object.hasOwn(d[key]!,'value'));}
 function canonical(value:unknown):string{
  if(Array.isArray(value))return '['+value.map(canonical).join(',')+']';
  if(object(value))return '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}';
@@ -45,7 +45,7 @@ function sameAccount(row:Record<string,unknown>,item:OwnedCredentialAccount):boo
 export class PostgresOwnedAccountImporter{
  constructor(private readonly pool:AccountImportPool){}
  async import(input:unknown):Promise<{inserted:number;replayed:number}>{
-  const batch=parseOwnedAccountImportBatch(input),client=await this.pool.connect();let inserted=0,replayed=0;
+  const batch=parseOwnedAccountImportBatch(input);let client:AccountImportClient;try{client=await this.pool.connect();}catch{unavailable();}let inserted=0,replayed=0,commitAttempted=false,committed=false;
   try{
    await client.query('BEGIN');
    for(const item of batch.records){
@@ -68,7 +68,7 @@ export class PostgresOwnedAccountImporter{
      if(saved.rows.length!==1||!sameAccount(saved.rows[0]!,item))return unavailable();replayed++;
     }
    }
-   await client.query('COMMIT');return {inserted,replayed};
-  }catch{try{await client.query('ROLLBACK');}catch{}throw unavailable();}finally{client.release();}
+   commitAttempted=true;await client.query('COMMIT');committed=true;return {inserted,replayed};
+  }catch{if(!commitAttempted){try{await client.query('ROLLBACK');}catch{}}return unavailable();}finally{try{client.release(!committed);}catch{/* Do not replace a completed commit with a cleanup failure. */}}
  }
 }

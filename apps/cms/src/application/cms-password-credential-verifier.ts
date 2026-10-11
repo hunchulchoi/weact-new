@@ -14,6 +14,7 @@ export class OwnedCmsPasswordCredentialVerifier implements OwnedCredentialVerifi
     }) { }
     async verify(value: unknown): Promise<{
         actorId: string;
+        identityVersion: string;
     } | null> {
         try {
             let login: string, password: string;
@@ -58,7 +59,7 @@ export class OwnedCmsPasswordCredentialVerifier implements OwnedCredentialVerifi
             const after = await read();
             if (!after || JSON.stringify(before) !== JSON.stringify(after) || !await current())
                 return null;
-            return { actorId: before.actorId };
+            return { actorId: before.actorId, identityVersion: before.identityVersion };
         }
         catch (error) {
             if (error instanceof CmsSessionError)

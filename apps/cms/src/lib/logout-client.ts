@@ -11,6 +11,9 @@ export async function requestLogout(signal?:AbortSignal,fetcher:typeof fetch=fet
  try{
   combined.throwIfAborted();
   const response=await wait(fetcher('/api/cms/logout',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',signal:combined,headers:{'Content-Type':'application/json'},body:'{}'}),combined);
+  combined.throwIfAborted();
+  if(response.redirected)throw new Error();
+  if(response.status===204){if(response.body!==null)throw new Error();return {loggedOut:true};}
   if(response.status!==200)throw new Error();
   const value=await readLinkResponseJson(response,combined,8192);combined.throwIfAborted();
   if(!value || typeof value!=='object' || Array.isArray(value) || Object.keys(value).length!==1 || !Object.hasOwn(value,'loggedOut') || (value as {loggedOut:unknown}).loggedOut!==true)throw new Error();

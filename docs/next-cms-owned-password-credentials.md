@@ -10,7 +10,7 @@ synthetic hashes only; no Stage or local database was used.
 
 `OwnedCmsPasswordCredentialVerifier.verify({login,password})` implements the
 existing trusted session issuer's credential-verifier port. A valid result is
-exactly `{actorId}`. Invalid credentials, disabled accounts, unsupported hash
+exactly `{actorId,identityVersion}`. Invalid credentials, disabled accounts, unsupported hash
 profiles, missing current identities, changed receipts, or absence of explicit
 `capabilities.read === true` return `null`. Malformed/duplicate repository rows
 and query failures throw the existing fixed `CmsSessionError(SOURCE_UNAVAILABLE)`
@@ -104,10 +104,8 @@ JavaScript cannot promise immediate erasure of password strings; no password or
 hash is persisted in receipts, logs or outputs by this implementation.
 
 The two-read fence is a current receipt, not a global transaction or permanent
-grant. The existing issuer accepts only an actor from the verifier and begins
-its identity transaction afterwards. A change after verification but before
-that transaction remains a contract gap: deployment must bind credential
-verification to the same security version/transaction or provide an approved
-coordinated invalidation policy. Subsequent authorization still requires the
-current identity and resource authority checks. No end-to-end login or
+grant. The issuer now requires this verified security version to match the
+locked identity at its first transaction read and final commit check. Identity
+writers must still rotate the version atomically and share the locking protocol.
+Subsequent authorization requires current identity and resource authority checks. No end-to-end login or
 WordPress runtime cutover is claimed by this slice.

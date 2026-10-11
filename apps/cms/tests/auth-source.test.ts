@@ -11,9 +11,8 @@ const resource={id:'stories.rescue',label:'구조 소식',group:'소식과 활�
 const item={id:'wp:10',source:'wordpress',sourceId:10,publicId:'e1421946-9047-4c01-b648-994433365967',resource:'stories.rescue',title:'구조',status:'publish',category:'rescue',author:'운영자',createdAt:'2021-01-01T00:00:00Z',modifiedAt:'2026-01-01T00:00:00Z',publishedAt:null,publicUrl:origin+'/?content=e1421946-9047-4c01-b648-994433365967',version:'sha256:'+'b'.repeat(64),operations:ops};
 describe('online existing-account source boundary',()=>{
  it('keeps internal transport hostnames out of browser login navigation',()=>{
-  const internal=new URL(loginLocation('http://weact-new-nginx-1'));
-  expect(internal.origin).toBe(origin);expect(internal.searchParams.get('redirect_to')).toBe(origin+'/admin');
-  for(const host of ['localhost','127.0.0.1']){const link=new URL(loginLocation(`http://${host}:18080`));expect(link.searchParams.get('redirect_to')).toBe(`http://${host}:18081/admin`);}
+  expect(loginLocation('http://weact-new-nginx-1')).toBe('/admin/login');
+  for(const host of ['localhost','127.0.0.1'])expect(loginLocation(`http://${host}:18080`)).toBe('/admin/login');
  });
  it('forwards only one logged-in cookie and rejects ambiguous or injected headers',()=>{
   expect(selectSourceCookie(`analytics=secret; ${cookie}; session=secret`)).toBe(cookie);
@@ -58,8 +57,5 @@ describe('online existing-account source boundary',()=>{
 });
 
 it('uses the independently configured preview return URL without exposing internal transport',()=>{
- const link=new URL(loginLocation('http://weact-new-nginx-1','http://localhost:18082'));
- expect(link.origin).toBe('http://localhost:18080');expect(link.searchParams.get('redirect_to')).toBe('http://localhost:18082/admin');
- expect(()=>loginLocation('http://weact-new-nginx-1','https://evil.test')).toThrow();
- expect(()=>loginLocation('https://weact-new.devfor.link','http://localhost:18082')).toThrow();
+ for(const source of ['http://weact-new-nginx-1','https://weact-new.devfor.link'])for(const returnOrigin of ['http://localhost:18082','https://evil.test'])expect(loginLocation(source,returnOrigin)).toBe('/admin/login');
 });

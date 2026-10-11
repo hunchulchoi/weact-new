@@ -14,7 +14,7 @@
     "test": "vitest run",
     "db:migrate": "tsx src/scripts/migrate-cms-postgres.ts",
     "import:legacy-content": "tsx src/scripts/import-legacy-content.ts",
-    "import:accounts": "tsx src/scripts/import-owned-accounts.ts"
+    "import:accounts": "node --conditions=react-server --import tsx src/scripts/import-owned-accounts.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1149.0",

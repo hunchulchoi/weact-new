@@ -6,7 +6,7 @@ This framework-independent application service issues new owned sessions and rev
 
 `new OwnedCmsSessionLifecycle({verifier, repository, expiry, now?})` exposes:
 
-- `issue(credential: unknown): Promise<{token, proof}>`: passes the credential only to the trusted verifier. The verifier must authenticate it and return exactly `{actorId}` or null. Client actor IDs are never authority. The locked current independently-owned identity must exist, be enabled and have a canonical security digest.
+- `issue(credential: unknown): Promise<{token, proof}>`: passes the credential only to the trusted verifier. The verifier must authenticate it and return exactly `{actorId,identityVersion}` or null. Client actor IDs are never authority. The locked current independently-owned identity must exist, be enabled and have a canonical security digest.
 - `revoke(bearer: unknown): Promise<{actorId, sessionId, revokedAt}>`: accepts only the current 64-character lowercase hexadecimal bearer. Actor/session come from its exact digest row; no caller target ID or actor-wide revoke is available. Missing, expired, future-issued, already-revoked, disabled or security-version-invalid sessions fail authentication.
 
 `expiry.expiresAt({actorId, identityVersion, issuedAt})` is **required** and returns an explicitly approved epoch-millisecond expiry. There is no guessed TTL or fallback. The clock defaults to `Date.now()` and is injectable for tests; all epochs must be nonnegative safe integers and expiry must exceed issuance. Current validity is checked again immediately before callback completion.
@@ -34,7 +34,7 @@ Unauthenticated current state yields fixed `AUTH_REQUIRED`; malformed frames, un
 
 Remaining inputs include approved identity/account provisioning and security-version policy, password/passkey verification, token issuance/delivery policy approval, migration application, minimal privileges, real PostgreSQL syntax/concurrency/connection/lock/deadline verification, cookie/logout transport, HTTP CSRF and CMS object authorization. There is no local database, Stage access, WP account conversion, credential/secrets acquisition, live runtime activation or cutover proof. Trusted verifier/policy/repository calls are asynchronous application ports: this service does not hard-preempt a hung dependency; transport adapters must supply bounded execution.
 
-The verifier's actor-only result is trusted authentication evidence, not a claim that a password/passkey was checked against a particular stored identity version. Verification happens before the owned identity transaction. A future verifier and identity/security-update implementation must define that credential-to-identity binding and its revocation semantics; these fake ports do not prove credential freshness across that boundary or reauthenticate at COMMIT. The service fences the captured owned identity from its first transaction read through the final check, under the lock contract above.
+The verifier returns the current authenticated actor and its exact identity security version. The issuer requires that version to match the first locked identity read before inserting a session and checks the locked identity again before commit. Security writers must rotate the version atomically and share the locking contract above. This closes the verifier-to-transaction version gap without claiming live credential migration, deployment acceptance or password reauthentication at COMMIT.
 
 ## Offline evidence
 
