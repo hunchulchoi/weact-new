@@ -54,19 +54,33 @@ export function PermissionMatrixWorkspace({initialPage,allowDraftReview=false,re
  const [selection,setSelection]=useState<{owner:ClientPermissionsPage;receiptKey:string;id:number}|null>(null);
  useLayoutEffect(()=>{setSelection(null);},[initialPage,receiptKey]);
  const selected=page&&selection?.owner===initialPage&&selection.receiptKey===receiptKey?page.clients.find(client=>client.id===selection.id):null;
- const scopeToken=useMemo(()=>({receipt:initialPage,receiptKey,actorId:page?.actor.id,version:page?.version,targetId:selected?.id,optIn:allowDraftReview===true}),[initialPage,receiptKey,selected?.id,allowDraftReview]);
+ const scopeToken=useMemo(()=>({receipt:initialPage,receiptKey,actorId:page?.actor.id,version:page?.version,targetId:selected?.id,optIn:allowDraftReview===true,ready,onConfirm}),[initialPage,receiptKey,selected?.id,allowDraftReview,ready,onConfirm]);
  const authority=useRef({scopeToken,epoch:0});if(authority.current.scopeToken!==scopeToken)authority.current={scopeToken,epoch:authority.current.epoch+1};
+ const navigation=useRef({scopeToken,dirty:false,busy:false,composing:false});
+ const [blocked,setBlocked]=useState<{scopeToken:unknown;busy:boolean;composing:boolean}>({scopeToken,busy:false,composing:false});
+ if(navigation.current.scopeToken!==scopeToken)navigation.current={scopeToken,dirty:false,busy:false,composing:false};
+ const callbacks=useMemo(()=>({dirty:(value:boolean)=>{if(authority.current.scopeToken===scopeToken)navigation.current.dirty=value;},busy:(value:boolean)=>{if(authority.current.scopeToken!==scopeToken)return;navigation.current.busy=value;setBlocked({scopeToken,busy:value,composing:navigation.current.composing});}}),[scopeToken]);
+ const navigationBlocked=blocked.scopeToken===scopeToken&&(blocked.busy||blocked.composing);
  const confirmationReady=allowDraftReview===true&&ready===true&&typeof onConfirm==='function';
- return <div className="permission-matrix-workspace">
+ return <div className="permission-matrix-workspace" onCompositionStartCapture={()=>{if(authority.current.scopeToken!==scopeToken)return;navigation.current.composing=true;setBlocked({scopeToken,busy:navigation.current.busy,composing:true});}} onCompositionEndCapture={()=>{if(authority.current.scopeToken!==scopeToken)return;navigation.current.composing=false;setBlocked({scopeToken,busy:navigation.current.busy,composing:false});}}>
   <header className="permission-matrix-workspace__header"><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a><nav aria-label="관리 화면"><a href="/admin/dashboard">대시보드</a><a href="/admin">콘텐츠 관리</a></nav></header>
   <main id="main" className="permission-matrix-workspace__main"><h1>메뉴 권한 확인</h1>
    {!page?<p role="alert">{ERROR}</p>:<>
     <p className="permission-matrix-workspace__actor">{page.actor.label} · 개발자 정책 조회</p>
     <p>{confirmationReady?'현재 메뉴별 권한을 확인하고 변경안을 검토할 수 있습니다. 저장 전에 내 비밀번호를 다시 확인합니다.':'현재 메뉴별 권한 설정을 읽기 전용으로 확인합니다.'}</p>
-    {page.clients.length===0?<p>조회할 클라이언트 계정이 없습니다.</p>:<label className="permission-matrix-workspace__target">권한을 확인할 계정<select value={selected?.id??''} onChange={event=>{
-     if(current.current!==initialPage||JSON.stringify(reviewed(current.current))!==receiptKey||!event.currentTarget.isConnected||event.currentTarget.closest('[inert],[aria-disabled="true"]'))return;
-     const raw=event.currentTarget.value;if(raw===''){setSelection(null);return;}
-     const target=page.clients.find(client=>String(client.id)===raw);if(target&&receiptKey)setSelection({owner:initialPage,receiptKey,id:target.id});
+    {page.clients.length===0?<p>조회할 클라이언트 계정이 없습니다.</p>:<label className="permission-matrix-workspace__target">권한을 확인할 계정<select value={selected?.id??''} disabled={navigationBlocked} onChange={event=>{
+     if(current.current!==initialPage||authority.current.scopeToken!==scopeToken||JSON.stringify(reviewed(current.current))!==receiptKey||!event.currentTarget.isConnected||event.currentTarget.closest('[inert],[aria-disabled="true"]'))return;
+     const raw=event.currentTarget.value,previous=selected?String(selected.id):'';
+     const restore=()=>{event.currentTarget.value=previous;};
+     if(raw===previous)return;
+     if(navigation.current.busy||navigation.current.composing){restore();return;}
+     const target=raw===''?null:page.clients.find(client=>String(client.id)===raw);if(raw!==''&&!target){restore();return;}
+     if(navigation.current.dirty&&!window.confirm('저장하지 않은 권한 변경이 있습니다. 다른 계정을 선택할까요?')){restore();return;}
+     // Recheck the authoritative frame after confirmation before discarding local input.
+     if(current.current!==initialPage||authority.current.scopeToken!==scopeToken||JSON.stringify(reviewed(current.current))!==receiptKey||navigation.current.busy||navigation.current.composing||!event.currentTarget.isConnected||event.currentTarget.closest('[inert],[aria-disabled="true"]')){restore();return;}
+     navigation.current.dirty=false;
+     if(!target){setSelection(null);return;}
+     if(receiptKey)setSelection({owner:initialPage,receiptKey,id:target.id});
     }}><option value="">계정을 선택해 주세요</option>{page.clients.map(client=><option key={client.id} value={client.id}>{clientLabel(client)}{client.disabled?' · 비활성':''}</option>)}</select></label>}
     {!selected&&page.clients.length>0&&<p>계정을 선택하면 메뉴별 권한을 확인할 수 있습니다.</p>}
     {selected&&<section aria-label="선택한 계정 권한" className="permission-matrix-workspace__policy"><h2>{clientLabel(selected)}</h2>{selected.disabled&&<p className="permission-matrix-workspace__disabled">비활성 계정</p>}
@@ -80,7 +94,7 @@ export function PermissionMatrixWorkspace({initialPage,allowDraftReview=false,re
     {selected&&allowDraftReview===true&&!selected.disabled&&selected.id!==page.actor.id&&<section className="permission-matrix-workspace__review" aria-label="로컬 변경안 검토">
      <h2>{confirmationReady?'메뉴 권한 변경':'변경안 검토 · 아직 저장되지 않음'}</h2>
      {ready===true&&typeof onConfirm==='function'?<ClientPermissionWorkflow key={authority.current.epoch} page={initialPage} targetId={selected.id} scopeToken={scopeToken} authorityEpoch={authority.current.epoch}
-      ready onConfirm={onConfirm} onComplete={onComplete}/>:<ClientPermissionEditor key={authority.current.epoch} currentPage={initialPage} targetId={selected.id} scopeToken={scopeToken} authorityEpoch={authority.current.epoch} enabled/>}
+      ready onDirtyChange={callbacks.dirty} onBusyChange={callbacks.busy} onConfirm={onConfirm} onComplete={onComplete}/>:<ClientPermissionEditor key={authority.current.epoch} currentPage={initialPage} targetId={selected.id} scopeToken={scopeToken} authorityEpoch={authority.current.epoch} onDirtyChange={callbacks.dirty} onBusyChange={callbacks.busy} enabled/>}
     </section>}
    </>}
   </main>

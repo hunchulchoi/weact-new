@@ -1,5 +1,5 @@
 'use client';
-import {useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useLayoutEffect,useRef,useState} from 'react';
 import {clientPermissionResourceType,clientPermissionIsPage,CLIENT_PERMISSION_RESOURCES as IDS,type ClientPermissionsPage,type ClientPermissionResourceId} from '@/contracts/client-permissions';
 import type {ClientPermissionPatch,ClientPermissionBooleanOperations} from '@/contracts/client-permission-change';
 import './client-permission-draft.css';
@@ -37,15 +37,15 @@ export function ClientPermissionDraft(props:ClientPermissionDraftProps){
  const values=current&&(draft.key!==key||draft.scope!==scopeToken)?baseline:current?draft.values:null;
  const dirty=!!values&&!!baseline&&valueKey(values)!==valueKey(baseline);
  const locked=enabled!==true||busy!==false||!!client?.disabled;
- useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;composing.current=false;};},[]);
+ useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;composing.current=false;live.current.onDirtyChange?.(false);};},[]);
  useLayoutEffect(()=>{if(anchor.scope!==scopeToken||anchor.page!==currentPage)setAnchor({scope:scopeToken,page:currentPage,stale});},[anchor,currentPage,scopeToken,stale]);
  useLayoutEffect(()=>{if(draft.key!==key||draft.scope!==scopeToken||(!current&&draft.values!==null)||(current&&draft.values===null)){composing.current=false;setDraft({key,scope:scopeToken,values:current?baseline:null,serial:0,reviewed:false});}},[key,scopeToken,current,draft.key,draft.scope,draft.values,baseline]);
  const lastReviewReset=useRef(reviewResetToken);
  useLayoutEffect(()=>{if(!Object.is(lastReviewReset.current,reviewResetToken)){lastReviewReset.current=reviewResetToken;consumed.current=null;setDraft(old=>({...old,reviewed:false}));}},[reviewResetToken]);
  const lastDirty=useRef<boolean|undefined>(undefined);
- useEffect(()=>{if(lastDirty.current!==dirty){lastDirty.current=dirty;if(mounted.current&&live.current.onDirtyChange===onDirtyChange)onDirtyChange?.(dirty);}},[dirty,onDirtyChange]);
+ useLayoutEffect(()=>{if(lastDirty.current!==dirty){lastDirty.current=dirty;if(mounted.current&&live.current.onDirtyChange===onDirtyChange)onDirtyChange?.(dirty);}},[dirty,onDirtyChange]);
  function allowed(node:HTMLElement){const fresh=receipt(live.current.currentPage);const freshClient=fresh?.clients.find(c=>c.id===live.current.targetId);if(!fresh||!freshClient||JSON.stringify({actor:fresh.actor,version:fresh.version,resources:fresh.resources,client:freshClient})!==key||live.current.authorityEpoch!==authorityEpoch)return false;return mounted.current&&live.current===props&&current&&!locked&&!composing.current&&node.isConnected&&!!root.current?.contains(node)&&!node.closest('[inert],[aria-disabled="true"]');}
- function change(node:HTMLElement,update:(old:Values)=>Values){if(!allowed(node)||!values)return;consumed.current=null;setDraft({key,scope:scopeToken,values:update(values),serial:draft.serial+1,reviewed:false});}
+ function change(node:HTMLElement,update:(old:Values)=>Values){if(!allowed(node)||!values)return;consumed.current=null;const next=update(values);lastDirty.current=!!baseline&&valueKey(next)!==valueKey(baseline);live.current.onDirtyChange?.(lastDirty.current);setDraft({key,scope:scopeToken,values:next,serial:draft.serial+1,reviewed:false});}
  const reviewed=draft.key===key&&draft.scope===scopeToken&&draft.reviewed;
  return <section className="client-permission-draft" ref={root} onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}} aria-label="권한 변경 입력">
  {!current||!page||!values||!client?<p role="alert">현재 계정의 권한 정보를 다시 확인해 주세요.</p>:<div key={key}>
@@ -55,7 +55,7 @@ export function ClientPermissionDraft(props:ClientPermissionDraftProps){
  <div className="client-permission-draft__menus">{page.resources.map(r=><fieldset key={r.id} disabled={locked}><legend>{r.label}</legend>{OPS.map(op=>pageResource(r.id)&&(op==='create'||op==='delete')?<span key={op}>{LABELS[op]}: 해당 없음</span>:<label key={op}><input type="checkbox" disabled={locked} aria-label={`${r.label} ${LABELS[op]}`} checked={values.resources[r.id][op]} onChange={event=>{const checked=event.currentTarget.checked;change(event.currentTarget,old=>({...old,resources:{...old.resources,[r.id]:{...old.resources[r.id],[op]:checked}}}));}}/>{LABELS[op]} 허용</label>)}</fieldset>)}</div>
  <fieldset disabled={locked}><legend>계정 관리 위임</legend>{(['create','delete'] as const).map(op=><label key={op}><input type="checkbox" disabled={locked} aria-label={`계정 ${LABELS[op]} 위임`} checked={values.accounts[op]} onChange={event=>{const checked=event.currentTarget.checked;change(event.currentTarget,old=>({...old,accounts:{...old.accounts,[op]:checked}}));}}/>계정 {LABELS[op]} 위임</label>)}</fieldset>
  <p role="status" aria-live="polite">{dirty?'변경한 권한이 있습니다. 검토 후 다음 단계로 진행해 주세요.':'변경한 권한이 없습니다.'}</p>
- <div className="client-permission-draft__actions"><button type="button" disabled={locked||!dirty} onClick={event=>{if(!allowed(event.currentTarget)||!baseline)return;consumed.current=null;setDraft({key,scope:scopeToken,values:baseline,serial:draft.serial+1,reviewed:false});}}>변경 취소</button>
+ <div className="client-permission-draft__actions"><button type="button" disabled={locked||!dirty} onClick={event=>{if(!allowed(event.currentTarget)||!baseline)return;consumed.current=null;lastDirty.current=false;live.current.onDirtyChange?.(false);setDraft({key,scope:scopeToken,values:baseline,serial:draft.serial+1,reviewed:false});}}>변경 취소</button>
  <button type="button" disabled={locked||!dirty||reviewed} onClick={event=>{if(!allowed(event.currentTarget)||!dirty||reviewed||!values||consumed.current?.key===key&&consumed.current.scope===scopeToken&&consumed.current.value===valueKey(values))return;const patch:ClientPermissionPatch={version:page.version,targetId,policyVersion:1,resources:structuredClone(values.resources),accounts:{...values.accounts},mutationId:crypto.randomUUID()};consumed.current={key,scope:scopeToken,value:valueKey(values)};setDraft({...draft,key,scope:scopeToken,values,reviewed:true});onReview(patch,{actorId:page.actor.id,version:page.version,targetId,authorityEpoch});}}>변경 내용 검토</button></div>
  </div>}
  </section>;

@@ -8,7 +8,7 @@ import {ClientPermissionEditor} from './ClientPermissionEditor';
 import type {ClientPermissionReviewProof} from './ClientPermissionChangeReview';
 import {ClientPermissionConfirmation} from './ClientPermissionConfirmation';
 
-export type ClientPermissionWorkflowProps={page:ClientPermissionsPage;targetId:number;scopeToken:unknown;authorityEpoch:number;ready?:boolean;
+export type ClientPermissionWorkflowProps={page:ClientPermissionsPage;targetId:number;scopeToken:unknown;authorityEpoch:number;ready?:boolean;onDirtyChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void;
  onConfirm?:(input:ClientPermissionChangeInput,signal:AbortSignal)=>Promise<ClientPermissionMutationResult>;onComplete?:(result:ClientPermissionMutationResult)=>void};
 type Reviewed={snapshot:ClientPermissionsPage;patch:ClientPermissionPatch};
 const OPS=['view','create','edit','delete'] as const;
@@ -65,7 +65,7 @@ function WorkflowSession(props:ClientPermissionWorkflowProps&{pageStamp:string|n
  const [reviewed,setReviewed]=useState<Reviewed|null>(null),reviewNow=useRef(reviewed);reviewNow.current=reviewed;
  const [returned,setReturned]=useState(false),accepted=useRef<{reviewed:Reviewed;result:ClientPermissionMutationResult}|null>(null);
  const context=useMemo(()=>props,[page,targetId,scopeToken,authorityEpoch,props.ready,props.onConfirm,props.onComplete,props.pageStamp,props.stale,props.live]);
- useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;flight.current=null;};},[]);
+ useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;flight.current=null;props.onBusyChange?.(false);};},[]);
  const active=useCallback(()=>{
   const now=context.live.current;
   if(!mounted.current || !sameFrame(context,now) || context.stale || !context.pageStamp || stamp(now.page)!==context.pageStamp)return false;
@@ -84,12 +84,12 @@ function WorkflowSession(props:ClientPermissionWorkflowProps&{pageStamp:string|n
    || !exact(input,['version','targetId','policyVersion','resources','accounts','mutationId','reauthPassword'])
    || typeof input.reauthPassword!=='string' || !input.reauthPassword || !input.reauthPassword.isWellFormed() || new TextEncoder().encode(input.reauthPassword).byteLength>4096)throw new Error('Confirmation unavailable');
   const {reauthPassword:unused,...patch}=input;void unused;if(JSON.stringify(patch)!==JSON.stringify(current.patch))throw new Error('Confirmation unavailable');
-  const ticket={signal};flight.current=ticket;accepted.current=null;
+  const ticket={signal};flight.current=ticket;accepted.current=null;props.live.current.onBusyChange?.(true);const release=()=>{if(flight.current===ticket)props.live.current.onBusyChange?.(false);};signal.addEventListener('abort',release,{once:true});
   try{
    const response=await props.onConfirm!(input,signal);
    if(!active() || signal.aborted || flight.current!==ticket || reviewNow.current!==current)throw new Error('Confirmation unavailable');
    try{const safe=receipt(response,current);accepted.current={reviewed:current,result:freeze(structuredClone(safe))};return safe;}catch{throw new Error('Confirmation unavailable');}
-  }finally{if(flight.current===ticket)flight.current=null;}
+  }finally{signal.removeEventListener('abort',release);if(flight.current===ticket){release();flight.current=null;}}
  },[active,props.onConfirm,reviewed]);
  const finish=useCallback((result:ClientPermissionMutationResult)=>{
   const current=reviewNow.current;if(!current || current!==reviewed || !active() || flight.current || completed.current || accepted.current?.reviewed!==current)return;
@@ -99,7 +99,7 @@ function WorkflowSession(props:ClientPermissionWorkflowProps&{pageStamp:string|n
  const cancel=useCallback(()=>{
   // The primitive aborts its owned signal before cancel; stopping local UI is not server rollback.
   if(!reviewed || reviewNow.current!==reviewed || !active() || (flight.current && !flight.current.signal.aborted) || completed.current)return;
-  flight.current=null;accepted.current=null;reviewNow.current=null;setReviewed(null);setReturned(true);
+  props.live.current.onBusyChange?.(false);flight.current=null;accepted.current=null;reviewNow.current=null;setReviewed(null);setReturned(true);
  },[active,reviewed]);
  // These callbacks remain stable during credential input; the primitive wipes on callback changes.
  const callbacks=useMemo(()=>({send,finish,cancel}),[send,finish,cancel]);
@@ -108,7 +108,7 @@ function WorkflowSession(props:ClientPermissionWorkflowProps&{pageStamp:string|n
    {returned && <p role="status">재확인을 취소했습니다. 편집으로 돌아가 변경안을 다시 검토할 수 있습니다.</p>}
    <div data-permission-workflow-editor hidden={!!reviewed} inert={reviewed?true:undefined}>
     <ClientPermissionEditor currentPage={page} targetId={targetId} scopeToken={scopeToken} authorityEpoch={authorityEpoch}
-     enabled={props.ready===true && typeof props.onConfirm==='function'} confirmationReady={props.ready===true && typeof props.onConfirm==='function'} onConfirm={receiveReview}/>
+     onDirtyChange={props.onDirtyChange} enabled={props.ready===true && typeof props.onConfirm==='function'} confirmationReady={props.ready===true && typeof props.onConfirm==='function'} onConfirm={receiveReview}/>
    </div>
    {reviewed && <ClientPermissionConfirmation page={page} targetId={targetId} scopeToken={scopeToken} reviewed={reviewed} ready={props.ready===true}
     onConfirm={callbacks.send} onComplete={callbacks.finish} onCancel={callbacks.cancel}/>}
