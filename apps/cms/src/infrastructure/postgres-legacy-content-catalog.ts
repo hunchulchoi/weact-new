@@ -216,7 +216,7 @@ export class PostgresLegacyContentCatalog{
     title,summary,body_html,media_references FROM weact_cms.cms_legacy_content_catalog
     WHERE content_id=$1::uuid AND publication_status='published' AND (published_at IS NULL OR published_at<=statement_timestamp())
       AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_publications owned WHERE owned.content_id=$1::uuid)
-      AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_drafts draft WHERE draft.id=$1::uuid)`,[id]);rows=result.rows;
+      AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_drafts draft WHERE draft.id=$1::uuid AND draft.source='next')`,[id]);rows=result.rows;
   }catch{throw unavailable();}
   if(rows.length===0)return null;if(rows.length!==1)return invalid();
   const value=dbRecord(rows[0]!);if(value.publicId!==id||value.publicationStatus!=='published'||rows[0]!.source_dates_consistent!==true||rows[0]!.projection_sha256!==this.projectionDigest(value))return invalid();

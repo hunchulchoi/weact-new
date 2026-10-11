@@ -89,6 +89,7 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
   expect(result).toMatchObject({publicId:id,version:'sha256:'+'a'.repeat(64),title:'기사',category:'press',document:{type:'doc',content:[{type:'heading',attrs:{level:2},content:[{type:'text',text:'현장 소식'}]},{type:'paragraph',content:[{type:'text',text:'안전하게',marks:[{type:'bold'}]},{type:'text',text:' 구조했습니다.'}]}]},omittedMedia:0,omittedLinks:0});
   expect(JSON.stringify(result)).not.toContain('<h2>');
   expect(pool.query.mock.calls[0]?.[0]).toMatch(/NOT EXISTS[\s\S]*cms_owned_publications[\s\S]*cms_owned_drafts/);
+  expect(pool.query.mock.calls[0]?.[0]).toContain("draft.source='next'");
  });
  it('keeps legacy article text available while photo access remains an independent approved manifest',async()=>{
   const dbRow={content_id:id,source_post_id:row.sourcePostId,source_url:row.sourceUrl,slug:row.slug,kind:row.kind,category:row.category,source_status:row.sourceStatus,publication_status:row.publicationStatus,published_at_source:row.publishedAt,modified_at_source:row.modifiedAt,title:row.title,summary:row.summary,body_html:'<p>기록된 활동</p>',media_references:row.mediaReferences,projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:true};

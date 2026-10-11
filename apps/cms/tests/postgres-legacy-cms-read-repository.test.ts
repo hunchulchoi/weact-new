@@ -1,6 +1,7 @@
 import {describe,expect,it,vi} from 'vitest';
 import {PostgresLegacyCmsReadRepository} from '../src/infrastructure/postgres-legacy-cms-read-repository';
 import {legacyContentProjectionDigest,parseLegacyContentBatch,type LegacyContentRecord} from '../src/infrastructure/postgres-legacy-content-catalog';
+import {legacyCmsEditVersion} from '../src/infrastructure/legacy-cms-edit-version';
 
 const uuid='c1f25310-f478-4e61-9bc7-e3b120f153fd',actorId='weact:staff-17';
 const sourceUrl=`https://weactkorea.org/base/board/act_read.php?com_board_basic=read_form&com_board_idx=812&com_board_id=16`;
@@ -18,10 +19,17 @@ const viewGrant={actorId,resource:'stories.rescue',view:true,fullRead:false,crea
 const fullGrant={...viewGrant,fullRead:true};
 
 describe('PostgresLegacyCmsReadRepository',()=>{
- it('builds a WP-free workspace from current exact resource view grants and exposes no write permissions',async()=>{
+ it('builds a WP-free workspace from current exact resource grants without inventing edits',async()=>{
   const f=fixture();const result=await f.repository.workspace(actorId);
   expect(result).toMatchObject({actor:{id:actorId,label:actorId},writesEnabled:false,resources:[{id:'stories.rescue',operations:{view:true,create:false,edit:false,delete:false}}]});
   expect(f.access.resolve).toHaveBeenCalledWith(actorId,'stories.rescue');expect(f.query).not.toHaveBeenCalled();
+ });
+ it('exposes editing only when the current exact resource grant allows it',async()=>{
+  const grant={...viewGrant,edit:true};const f=fixture({grant,rows:[dbRow()]});
+  const workspace=await f.repository.workspace(actorId);
+  expect(workspace.resources[0]?.operations.edit).toBe(true);
+  const list=await f.repository.items(actorId,{resource:'stories.rescue',page:1,perPage:20,q:'',status:'all',sort:'modified_desc'});
+  expect(list.items[0]?.operations.edit).toBe(true);
  });
  it('reads published rows from the imported catalog and preserves legacy UUID, post ID, source URL and canonical URL',async()=>{
   const f=fixture({grant:viewGrant,rows:[dbRow()]});const result=await f.repository.items(actorId,{resource:'stories.rescue',page:1,perPage:20,q:'',status:'all',sort:'modified_desc'});
@@ -43,8 +51,19 @@ describe('PostgresLegacyCmsReadRepository',()=>{
  });
  it('loads detail only by stable legacy UUID ID and returns read-only editor data with source identity intact',async()=>{
   const f=fixture({grant:viewGrant,rows:[dbRow()]});const result=await f.repository.detail(actorId,'stories.rescue','legacy:'+uuid);
-  expect(result).toMatchObject({id:'legacy:'+uuid,source:'domain',sourceId:812,publicId:uuid,html:record.bodyHtml,compatibility:{editable:false},operations:{view:true,edit:false,delete:false},legacySourceUrl:sourceUrl,legacyMediaReferences:[]});
+  expect(result).toMatchObject({id:'legacy:'+uuid,source:'domain',sourceId:812,publicId:uuid,html:record.bodyHtml,compatibility:{editable:true},operations:{view:true,edit:false,delete:false},legacySourceUrl:sourceUrl,legacyMediaReferences:[],editingScope:'save-only'});
   expect(f.query.mock.calls[0]?.[1]).toEqual([uuid,'rescue']);expect(f.query.mock.calls[0]?.[0]).toContain("publication_status='published'");
+ });
+ it('opens editable legacy rows in save-only mode only with the current edit grant',async()=>{
+  const grant={...viewGrant,edit:true};const f=fixture({grant,rows:[dbRow()]});
+  const result=await f.repository.detail(actorId,'stories.rescue','legacy:'+uuid);
+  expect(result).toMatchObject({source:'domain',id:'legacy:'+uuid,publicId:uuid,editingScope:'save-only',operations:{view:true,edit:true},compatibility:{editable:true,warnings:[]},legacySourceUrl:sourceUrl,legacyMediaReferences:[]});
+ });
+ it('projects legacy-owned draft title, timestamp and CAS version into the CMS list without replacing provenance',async()=>{
+  const grant={...viewGrant,edit:true},draft={...dbRow(),edit_source:'legacy',edit_version:2,edit_title:'편집 초안 제목',edit_body:'<p>편집 초안</p>',edit_source_id:uuid,legacy_source_post_id:812,legacy_source_url:sourceUrl,legacy_media_references:[],legacy_projection_sha256:legacyContentProjectionDigest(canonicalRecord),edit_updated_at:'2026-10-11T10:00:00Z'};
+  const f=fixture({grant,rows:[draft]});const result=await f.repository.items(actorId,{resource:'stories.rescue',page:1,perPage:20,q:'',status:'all',sort:'modified_desc'});
+  expect(result.items[0]).toMatchObject({title:'편집 초안 제목',sourceId:812,legacySourceUrl:sourceUrl,modifiedAt:'2026-10-11T10:00:00Z',version:legacyCmsEditVersion(canonicalRecord,2,'편집 초안 제목','<p>편집 초안</p>')});
+  expect(f.query.mock.calls[0]?.[0]).toContain("d.source='legacy'");
  });
  it('denies absent grants, cross-resource IDs, malformed rows and changed projection hashes closed',async()=>{
   const none=fixture({grant:{...viewGrant,view:false}});await expect(none.repository.items(actorId,{resource:'stories.rescue',page:1,perPage:20,q:'',status:'all',sort:'modified_desc'})).rejects.toMatchObject({code:'FORBIDDEN'});expect(none.query).not.toHaveBeenCalled();
