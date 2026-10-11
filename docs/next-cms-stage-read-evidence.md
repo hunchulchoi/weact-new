@@ -1,12 +1,12 @@
-# CP368 — Stage clone 준비를 위한 GET 읽기 증거
+# CP368 / CP384 — Stage clone 준비를 위한 GET 읽기 증거
 
-이 모듈은 CP362의 차단된 fixture 계획을 실행하지 않는다. 실제 Portainer/Docker **GET만** 사용하여 Stage 360의 코드·환경·기동 구성을 관찰한다. 컨테이너 exec/start/create, DB·객체 변경, fixture 생성, 기존 서비스·환경 변경은 없다.
+이 모듈은 CP362의 차단된 fixture 계획을 실행하지 않는다. 실제 Portainer/Docker **GET만** 사용하여 Root가 고정 SHA로 선택한 Stage 코드·환경·기동 구성을 관찰한다. 기본값은 Stage 360이다. 컨테이너 exec/start/create, DB·객체 변경, fixture 생성, 기존 서비스·환경 변경은 없다.
 
 ## 고정된 정본과 경계
 
 - Stack 38 / endpoint 3 / `weact-new`만 조회한다.
-- 배포 커밋은 `71dbd8fe422d1e613bd7a2ab8a46db1bdeb8832d`로 고정한다. 현재 HEAD나 작업 트리를 증거로 쓰지 않는다.
-- `qualified_git_manifest()`는 고정 커밋의 `git ls-tree`/`git cat-file` 원문만 읽는다. Git의 symlink·submodule은 거절한다.
+- 기본 배포 커밋은 `71dbd8fe422d1e613bd7a2ab8a46db1bdeb8832d`다. CP384부터 Root가 qualified immutable commit의 canonical lowercase40 SHA를 명시할 수 있다. HEAD/태그/uppercase/nonexistent SHA는 거절하며 현재 HEAD나 작업 트리를 증거로 쓰지 않는다.
+- `qualified_git_context(repository, commit=QUALIFIED_COMMIT)`는 해당 Git commit object와 정확한 tree/blob manifest로 immutable `QualifiedGitContext`를 발급한다. Git의 symlink·submodule은 거절한다. 기존 `qualified_git_manifest()`는 같은 blob을 돌려주는 호환 API다.
 - 시작/끝 모두 stack configured hash와 **actual deployment hash**, 현재 세 컨테이너의 ID/image ID/closed process environment/기동 명령/전체 설정·mount·network 구성을 검사한다. 교체·변경이 있으면 결과를 반환하지 않는다. 자동 재시도는 없다.
 - `sourceStable`은 이 조회 전후 **컨테이너 및 배포 구성** 일치다. 파일시스템 전역 잠금이나 DB 정본 CAS 증명이 아니다. 이후 변경까지 보증하지 않는다.
 
@@ -33,7 +33,7 @@ Docker container archive GET으로 아래 원문을 메모리에 읽는다. 추�
 
 ## 입력·아카이브·전송 제한
 
-- 실제 CLI는 외부 evidence JSON이나 `verified:true`를 받지 않는다. `collect_read_evidence(trusted_get, qualified_manifest)`의 의존성 주입은 신뢰된 내부 호출/순수 테스트용이다.
+- 실제 CLI는 외부 evidence JSON이나 `verified:true`를 받지 않는다. `collect_read_evidence(trusted_get, issued_context)`의 의존성 주입은 신뢰된 내부 호출/순수 테스트용이다. 기존 dict manifest 인자는 CP360 default 호환 seam이며 새로운 commit binding은 발급된 context로만 전달한다.
 - API path는 고정 stack/세 container inspect/승인된 archive path만 허용한다. GET 외 메서드, exec/logs/임의 파일 path는 지원하지 않는다. TLS 검증을 유지하고 redirect는 거절한다.
 - inspect JSON 2 MiB, 파일 2 MiB, 설정 256 KiB, TAR 32 MiB/1,000항목, 전체 응답 128 MiB 제한이다. UTF-8/JSON 중복 키·비정규 정수·float/상수는 거절한다.
 - TAR는 비압축 regular file/directory만 읽는다. 절대경로·경로 탈출·중복·symlink/hardlink/device/FIFO·PAX/sparse·대용량 선언·압축·비정상 trailing payload를 거절한다. 실제 디스크 추출은 없다.
@@ -59,3 +59,58 @@ Docker container archive GET으로 아래 원문을 메모리에 읽는다. 추�
 - 실제 설정 원문·환경·자격증명은 로그에 없다. 테스트 데이터는 disposable synthetic byte fixture다.
 
 실제 읽기 실행은 skill의 RAM 자격증명 wrapper로만 수행하며 결과 출력은 모듈의 고정 safe summary다. 컨테이너 상태가 변한 실패 관찰을 성공 로그로 덮어쓰지 않는다.
+
+
+## CP384 — 다음 qualified 배포의 commit binding
+
+Root가 검토한 commit의 고정 SHA를 선택한다. 모듈은 그 검토 자체를 인증하지 않으며,
+존재하는 임의 commit에 대해 `qualified:true`나 실행권한을 만들어 내지 않는다.
+commit 선택은 trusted Root 호출 코드/CLI에만 있고 HTTP payload·loose JSON evidence에서
+받지 않는다. production/customer runtime endpoint는 없다.
+
+```python
+context = evidence.qualified_git_context(repository, qualified_sha)
+observation = evidence.collect_read_evidence(trusted_get, context)
+fresh = evidence.read_snapshot(trusted_get, context=context)
+```
+
+- `qualified_sha`: exact lowercase40 SHA. commit type이 아니면 tag object SHA/blob SHA도
+  거절한다. `git cat-file` 원문 commit과 blob의 Git SHA-1 framing digest를 재계산한다.
+- Git은 `--no-lazy-fetch --no-replace-objects`로 실행한다. 지원하지 않는 Git은 실패하며
+  fallback하지 않는다. 현재 로컬 Git2.54에서 옵션 동작을 확인했다. inherited GIT_DIR/
+  WORK_TREE/config injection 등 GIT_* 환경을 전달하지 않고 prompt/optional lock도 끈다.
+  Git object가 없으면 network fetch/HEAD/tag/currentworktree로 바꾸지 않는다.
+- stdout을 pipe에서 한도+1만큼 읽는다. commit/blob2MiB, listing2MiB, file1000개 및
+  기존 manifest 전체32MiB를 초과하면 실패한다. Git command 최대10초/전체 manifest
+  읽기30초를 검사하고 실패 process는 kill/wait/close한다. stderr를 출력하지 않는다.
+- `QualifiedGitContext`는 해당 module의 private issuer가 생성한 exact class만 받는다.
+  임의 constructor, duck object/subclass, dict와 `verified:true` JSON은 context가 아니다.
+  `.commit`은 수정/삭제 불가, `.manifest`는 private tuple에 보관한 bytes의 fresh dict
+  copy이므로 caller가 copy를 수정해도 다음 비교 정본은 바뀌지 않는다. context는
+  pickle/JSON proof로 전달하지 않고 같은 module instance의 프로세스 메모리에서만 쓴다.
+  이것은 Python API 불변성이고 hostile in-process code에 대한 보안 sandbox는 아니다.
+- `read_snapshot(get, *, context=None)`의 기본값은 기존360이다. context를 받으면 GET
+  전에 형식을 검사하고 시작/끝 configured/actual deployment hash를 **그 context의
+  commit**과 비교한다. safe summary의 qualifiedCommit도 같은 값이다. 다른 Stage hash
+  및 조회 중 drift는 실패한다. 코드 바이트 비교·closed gates·private config fences는
+  변경하지 않았다.
+- CLI에는 optional `--qualified-commit=<canonical-lower40-SHA>`만 추가했다. 지정하지
+  않으면360, 잘못된 ref/extra arguments는 Portainer GET client 생성 전에 실패한다.
+  CLI의 repository는 기존 script 기준 checkout 경로이며 source SHA를 현재 repo HEAD에서
+  추측하지 않는다. caller가 선택한 repository의 해당 immutable object만 읽는다.
+
+**CP384 actual Stage/API 호출0, deploy/owned-copy/DB/S3 변경0**이다. 기존 역사적
+CP368 Stage360 관찰 결과를 새 배포 증거로 승격하지 않았다. owned-copy source는 다른
+lane의 후속 CP385 연결 대상이며 이 변경에서는 수정하지 않았다.
+
+TDD: 신규 context API missing 실제 RED → 기존17 전부 유지 + 신규9 = **26 tests PASS**.
+Disposable synthetic Git repository에서 새 commit object를 만들고 바이트·새Stage hash·
+summary binding, before/after drift, immutable copy/constructor/JSON/refs/type/replace/
+worktree·Git env redirect·bounded read/expired budget/CLI 동작을 확인했다. 이는 실제
+Stage에 commit을 배포하거나 qualified 검토를 완료했다는 뜻이 아니다. 프로젝트 Git
+index/commit/push와 실제 network 호출은0이다.
+
+로그: `artifacts/next-cms-cp384-qualified-context-{red,green,related}.log`.
+최종 관련 read-evidence/owned-copy/stage-plan 회귀82개 PASS와 Python py_compile을 확인했다.
+CP385 후속 owned-copy 작업은 이 관련 결과 이후의 독립 변경이며 Root가 통합 재검증한다.
+소유 경로는 이 script, 기존 read-evidence test, 이 문서 **3개뿐**이다.

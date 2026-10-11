@@ -4,6 +4,8 @@ import importlib.util
 import io
 import json
 import pathlib
+import subprocess
+import tempfile
 import tarfile
 import unittest
 from unittest import mock
@@ -249,6 +251,118 @@ class ReadEvidence(unittest.TestCase):
         self.assertGreater(len(manifest), 100)
         self.assertEqual(set(e.SINGLE_FILES) - set(manifest), set())
         self.assertNotIn('scripts/fixtures/next-cms-stage-read-evidence.py', manifest)
+
+
+class QualifiedContexts(unittest.TestCase):
+    def make_context(self):
+        temp=tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup); repo=pathlib.Path(temp.name)
+        def git(*args, body=None):
+            return subprocess.run(['git','-C',str(repo),*args],input=body,capture_output=True,check=True,timeout=10).stdout
+        git('init','-q'); _, manifest=fixture()
+        for path, value in manifest.items():
+            file=repo/path; file.parent.mkdir(parents=True,exist_ok=True); file.write_bytes(value)
+        git('add','.'); tree=git('write-tree').decode().strip()
+        commit=git('-c','user.name=Synthetic','-c','user.email=synthetic@example.invalid','commit-tree',tree,body=b'synthetic qualified source\n').decode().strip()
+        return repo,commit,manifest,git
+
+    def fresh_get(self,manifest,commit):
+        get=FakeGet(manifest)
+        row=json.loads(get.responses['/api/stacks/38']);row['GitConfig']['ConfigHash']=commit;row['CurrentDeploymentInfo']['ConfigHash']=commit
+        get.responses['/api/stacks/38']=json.dumps(row).encode()
+        return get
+
+    def test_issued_context_new_commit_alignment_and_safe_summary(self):
+        repo,commit,manifest,_=self.make_context()
+        context=e.qualified_git_context(repo,commit)
+        self.assertEqual(context.commit,commit);self.assertEqual(context.manifest,manifest)
+        get=self.fresh_get(manifest,commit)
+        result=e.collect_read_evidence(get,context)
+        self.assertEqual(result['qualifiedCommit'],commit)
+        self.assertTrue(result['observed']['qualifiedCodeMatches']);self.assertFalse(result['executionAllowed'])
+        self.assertFalse(result['acceptanceCompleted']);self.assertNotIn(SECRET,json.dumps(result))
+        self.assertEqual(len(get.paths),18)
+
+    def test_configured_actual_and_late_commit_drift_rejected(self):
+        repo,commit,manifest,_=self.make_context();context=e.qualified_git_context(repo,commit)
+        for field in ('GitConfig','CurrentDeploymentInfo'):
+            get=self.fresh_get(manifest,commit);row=json.loads(get.responses['/api/stacks/38']);row[field]['ConfigHash']=e.QUALIFIED_COMMIT;get.responses['/api/stacks/38']=json.dumps(row).encode()
+            with self.subTest(field=field),self.assertRaises(e.EvidenceError):e.collect_read_evidence(get,context)
+        get=self.fresh_get(manifest,commit)
+        get.change=lambda path,count,raw:raw.replace(commit.encode(),e.QUALIFIED_COMMIT.encode()) if path=='/api/stacks/38' and count==2 else raw
+        with self.assertRaises(e.EvidenceError) as caught:e.collect_read_evidence(get,context)
+        self.assertEqual(str(caught.exception),'sourceChanged')
+
+    def test_no_head_tags_noncommit_nonexistent_uppercase_or_json_context(self):
+        repo,commit,manifest,git=self.make_context()
+        blob=git('hash-object','-w','--stdin',body=b'not a commit').decode().strip()
+        tag=git('hash-object','-t','tag','-w','--stdin',body=('object '+commit+'\ntype commit\ntag qualified\ntagger Synthetic <s@example.invalid> 1 +0000\n\nmodel\n').encode()).decode().strip()
+        for bad in ('HEAD','refs/tags/qualified','0'*40,'f'*40,commit.upper(),blob,tag,True,None,commit+'\n'):
+            with self.subTest(bad=str(bad)),self.assertRaises(e.EvidenceError):e.qualified_git_context(repo,bad)
+        get=self.fresh_get(manifest,commit)
+        for bad in ({'commit':commit,'manifest':manifest,'verified':True}, {'qualifiedCommit':commit,'qualifiedCodeMatches':True}):
+            with self.assertRaises(e.EvidenceError):e.collect_read_evidence(get,bad)
+        self.assertEqual(get.paths,[])
+
+    def test_context_seal_copy_and_tree_not_worktree_head_or_replace_refs(self):
+        repo,commit,manifest,git=self.make_context();context=e.qualified_git_context(repo,commit)
+        copy=context.manifest;copy[next(iter(copy))]=b'changed';self.assertEqual(context.manifest,manifest)
+        with self.assertRaises((AttributeError,TypeError)):context.commit='f'*40
+        with self.assertRaises((e.EvidenceError,TypeError)):e.QualifiedGitContext(commit,manifest)
+        for path in manifest:(repo/path).write_bytes(b'untracked current worktree does not qualify')
+        self.assertEqual(e.qualified_git_context(repo,commit).manifest,manifest)
+        git('add','.');new_tree=git('write-tree').decode().strip();other=git('-c','user.name=Synthetic','-c','user.email=s@example.invalid','commit-tree',new_tree,body=b'other\n').decode().strip()
+        git('update-ref','HEAD',other);git('replace',commit,other)
+        self.assertEqual(e.qualified_git_context(repo,commit).manifest,manifest)
+        self.assertEqual(e.qualified_git_manifest(repo,commit),manifest)
+
+    def test_snapshot_requires_real_issued_context_and_defaults_remain_360(self):
+        get,manifest=fixture();self.assertEqual(set(e.read_snapshot(get)),set(e.KINDS))
+        get,manifest=fixture()
+        with self.assertRaises(e.EvidenceError):e.read_snapshot(get,context={'commit':e.QUALIFIED_COMMIT,'verified':True})
+        self.assertEqual(get.paths,[])
+
+
+    def test_cli_explicit_sha_is_context_bound_and_invalid_refs_never_get(self):
+        repo,commit,manifest,_=self.make_context();context=e.qualified_git_context(repo,commit);get=self.fresh_get(manifest,commit)
+        with mock.patch.object(e.sys,'argv',['read-evidence','--qualified-commit='+commit]), mock.patch.object(e,'qualified_git_context',return_value=context) as factory, mock.patch.object(e,'ReadOnlyPortainer',return_value=get), mock.patch('sys.stdout',new_callable=io.StringIO) as out:
+            self.assertEqual(e.main(),0);result=json.loads(out.getvalue());self.assertEqual(result['qualifiedCommit'],commit);factory.assert_called_once_with(ROOT,commit)
+            self.assertNotIn(SECRET,out.getvalue());self.assertFalse(result['executionAllowed'])
+        for argument in ('--qualified-commit=HEAD','--qualified-commit='+commit.upper(),'--qualified-commit=refs/tags/x','--evidence=verified.json','--qualified-commit='):
+            with self.subTest(argument=argument), mock.patch.object(e.sys,'argv',['read-evidence',argument]), mock.patch.object(e,'ReadOnlyPortainer') as client, mock.patch('sys.stdout',new_callable=io.StringIO) as out:
+                self.assertEqual(e.main(),1);client.assert_not_called();self.assertFalse(json.loads(out.getvalue())['executionAllowed'])
+
+    def test_git_bounded_raw_read_no_replacements_lazy_fetch_or_env_redirect(self):
+        repo,commit,manifest,git=self.make_context();blob=git('hash-object','-w','--stdin',body=b'x'*30).decode().strip()
+        with self.assertRaises(e.EvidenceError) as caught:e._git_read(repo,['cat-file','blob',blob],10,'invalidManifest')
+        self.assertEqual(str(caught.exception),'invalidManifest')
+        original=e.subprocess.Popen
+        with mock.patch.dict(e.os.environ,{'GIT_DIR':'/not-the-trusted-repository','GIT_WORK_TREE':'/not-the-worktree','GIT_CONFIG_COUNT':'1','GIT_CONFIG_KEY_0':'remote.origin.url','GIT_CONFIG_VALUE_0':SECRET}), mock.patch.object(e.subprocess,'Popen',wraps=original) as spawn:
+            self.assertEqual(e.qualified_git_context(repo,commit).manifest,manifest)
+            for call in spawn.call_args_list:
+                argv=call.args[0];env=call.kwargs['env'];self.assertIn('--no-lazy-fetch',argv);self.assertIn('--no-replace-objects',argv)
+                self.assertNotIn('GIT_DIR',env);self.assertNotIn('GIT_WORK_TREE',env);self.assertNotIn('GIT_CONFIG_COUNT',env)
+                self.assertEqual(call.kwargs['stdin'],subprocess.DEVNULL);self.assertEqual(call.kwargs['stderr'],subprocess.DEVNULL)
+        with self.assertRaises(e.EvidenceError):e.qualified_git_context(repo,'f'*40)
+
+    def test_context_subclasses_and_deleted_identity_are_not_admitted(self):
+        repo,commit,manifest,_=self.make_context();context=e.qualified_git_context(repo,commit)
+        with self.assertRaises(AttributeError):del context._commit
+        get=self.fresh_get(manifest,commit)
+        class Duck:
+            commit='f'*40
+            manifest={}
+            verified=True
+        with self.assertRaises(e.EvidenceError):e.read_snapshot(get,context=Duck())
+        class Derived(e.QualifiedGitContext):pass
+        with self.assertRaises(e.EvidenceError):e.read_snapshot(get,context=object.__new__(Derived))
+        with self.assertRaises(e.EvidenceError):e.read_snapshot(get,context=object.__new__(e.QualifiedGitContext))
+        self.assertEqual(get.paths,[])
+
+
+    def test_expired_git_phase_refuses_before_process_or_get(self):
+        with mock.patch.object(e.time,'monotonic',return_value=31), mock.patch.object(e.subprocess,'Popen') as spawn:
+            with self.assertRaises(e.EvidenceError):e._git_read(ROOT,['cat-file','-t',e.QUALIFIED_COMMIT],64,'invalidCommit',deadline=30)
+            spawn.assert_not_called()
 
 
 if __name__ == '__main__': unittest.main()
