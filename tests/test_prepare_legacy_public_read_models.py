@@ -31,7 +31,7 @@ def fixtures():
     }]}
     animal = {
         'public_id': ANIMAL_ID, 'slug': 'example', 'name': '보리', 'species_code': 'dog',
-        'sex': 'female', 'neuter_status': 'neutered', 'breed_label': '믹스', 'size_label': None,
+        'sex': 'female', 'neuter_status': 'neutered', 'protection_status': 'in_care', 'breed_label': '믹스', 'size_label': None,
         'birth_date': None, 'birth_precision': 'unknown', 'age_observed_months': None,
         'weight_kg': None, 'adoption_status': 'available', 'application_status': 'open',
         'adoption_application_url': 'https://example.org/apply', 'foster_application_url': None,
@@ -78,6 +78,7 @@ class LegacyPublicReadModelPreflightTests(unittest.TestCase):
     media=batches['animal_media'][0]
     self.assertEqual((page['contentId'],page['sourceUrl'],page['publicationStatus']),(PAGE_ID,pages['records'][0]['source_url'],'published'))
     self.assertEqual((animal['publicId'],animal['sourceAnimalId'],animal['sourceUrl']),(ANIMAL_ID,248,animals['records'][0]['source_url']))
+    self.assertEqual(animal['protectionStatus'],'in_care')
     self.assertEqual((media['sourceObjectKey'],media['objectKey320'],media['objectKey640']),(SOURCE_KEY,VARIANT_320,VARIANT_640))
     self.assertEqual(report['status'],'ready')
     self.assertEqual(report['public_assets'],1)
