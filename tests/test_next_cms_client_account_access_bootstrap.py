@@ -31,8 +31,8 @@ foreach($methods as$hook=>[$method,$argc]){
 }
 $user=new WP_User(1);foreach(['wp_authenticate_user','authenticate']as$hook){$result=apply_filters($hook,$user,'SYNTHETIC','SYNTHETIC');check($result instanceof WP_Error&&$result->get_error_data()['status']===401);}
 check(apply_filters('determine_current_user',1)===0);$current=new WP_User(0);$result=apply_filters('rest_authentication_errors',null);check($result instanceof WP_Error&&$result->get_error_data()['status']===401);
-// A native unknown account operation never becomes registered as part of access protection.
-foreach(['ClientAccountChangeInput','ClientAccountReauthentication','ClientAccountMutation','ClientAccountMutationBridge']as$class)check(!class_exists('Weact\\'.$class,false));
+// Access protection remains registered when the scoped CMS account bridge is present.
+foreach(['ClientAccountChangeInput','ClientAccountReauthentication','ClientAccountMutation','ClientAccountMutationBridge']as$class)check(class_exists('Weact\\'.$class,false));
 foreach(['ClientManagementBridge','ClientPermissionChangeInput','ClientPermissionReauthentication','ClientPermissionMutation','ClientPermissionMutationBridge']as$class)check(class_exists('Weact\\'.$class,false));
 // Clear only the synthetic request's private remembered refusal by a valid current principal.
 $rows=['0'];check(apply_filters('determine_current_user',1)===1);$reads=0;
@@ -59,8 +59,8 @@ class ClientAccountAccessBootstrapTests(unittest.TestCase):
         positions = [names.index(name) for name in expected]
         self.assertEqual(positions, sorted(positions))
         self.assertEqual(source.count('\\Weact\\ClientPermissionMutationBridge::register();'), 1)
-        for excluded in ['ClientAccountChangeInput', 'ClientAccountReauthentication', 'ClientAccountMutation', 'ClientAccountMutationBridge']:
-            self.assertNotIn(excluded, names)
+        for included in ['ClientAccountChangeInput', 'ClientAccountReauthentication', 'ClientAccountNativeCreate', 'ClientAccountCreation', 'ClientAccountMutation', 'ClientAccountMutationBridge']:
+            self.assertIn(included, names)
 
     def test_actual_plugin_boot_registers_native_filters_with_all_write_gates_closed(self):
         for bridge, scope in [('0', 'disabled'), ('1', 'disabled'), ('0', 'fixture'), ('1', 'fixture')]:

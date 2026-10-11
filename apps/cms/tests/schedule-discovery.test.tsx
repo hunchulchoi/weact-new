@@ -20,3 +20,6 @@ describe('independent schedule menu discovery',()=>{
 // These fixtures grant no client-management authority; keep unit tests offline.
 vi.mock('../src/server/client-accounts-source',()=>({ClientAccountsSource:class{load=()=>Promise.reject(new Error('No accounts authority in this fixture'));}}));
 vi.mock('../src/server/client-permissions-source',()=>({ClientPermissionsSource:class{load=()=>Promise.reject(new Error('No policy authority in this fixture'));}}));
+
+// This fixture grants no board presentation authority; keep it offline.
+vi.mock('@/server/board-layout-source',()=>({BoardLayoutSource:class{read=()=>Promise.reject(new Error('No board authority in this fixture'));}}));

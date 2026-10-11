@@ -7,7 +7,7 @@
  */
 declare(strict_types=1);
 if (!defined('ABSPATH')) { exit; }
-foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','CmsOrder','Cms','CmsDemoScope','CmsBridge','CmsLogout','ClientAccountAccess','ClientManagementBridge','ClientPermissionChangeInput','ClientPermissionReauthentication','ClientPermissionMutation','ClientPermissionMutationBridge','DomainAnimalBridge','DomainAnimalDashboard','PopupInput','PopupBridge','PopupMutation','ScheduleInput','ScheduleBridge','ScheduleMutation','DomainAnimalPhotoBridge','DomainAnimalThumbnailBridge','DomainAnimalMutationInput','DomainAnimalMutation','DomainAnimalStateInput','DomainAnimalStateMutation','CmsMutationInput','CmsCreateInput','CmsEditorTitle','CmsCreate','CmsLifecycle','CmsVisibility','CmsTrash','CmsRevision','CmsEditorTable','CmsEditorLinkCard','CmsEditorBody','CmsMutation','CmsUploadInput','CmsUpload','CmsEditor','ClientEditorChrome','SearchText','Nori','CmsSearch','CmsEffects','CmsRedirect','CmsBoard','CmsMedia','Contents','PublicContentBridge','PublicRichBodyParser','PublicPageBridge','PublicContentBatchBridge','PublicContentPhotoBridge','PublicStoriesBridge','PublicHero','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Maintenance','Collector','GarbageCollector','HtmlCache','ImageCache','MigrationManifest','MigrationDryRun','AdminChrome','DemoLogin','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
+foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','CmsOrder','Cms','CmsDemoScope','CmsBridge','CmsLogout','ClientAccountAccess','ClientManagementBridge','ClientPermissionChangeInput','ClientPermissionReauthentication','ClientPermissionMutation','ClientPermissionMutationBridge','ClientAccountChangeInput','ClientAccountReauthentication','ClientAccountNativeCreate','ClientAccountCreation','ClientAccountMutation','ClientAccountMutationBridge','DomainAnimalBridge','DomainAnimalDashboard','ClientManagementResourceAccess','PopupInput','PopupBridge','PopupMutation','ScheduleInput','ScheduleBridge','ScheduleMutation','DomainAnimalPhotoBridge','DomainAnimalThumbnailBridge','DomainAnimalMutationInput','DomainAnimalMutation','DomainAnimalStateInput','DomainAnimalStateMutation','CmsMutationInput','CmsCreateInput','CmsEditorTitle','CmsCreate','CmsLifecycle','CmsVisibility','CmsTrash','CmsRevision','CmsEditorTable','CmsEditorLinkCard','CmsEditorBody','CmsMutation','CmsUploadInput','CmsUpload','CmsEditor','ClientEditorChrome','SearchText','Nori','CmsSearch','CmsEffects','CmsRedirect','CmsBoard','BoardLayoutBridge','CmsMedia','Contents','PublicContentBridge','PublicRichBodyParser','PublicPageBridge','PublicContentBatchBridge','PublicContentPhotoBridge','PublicStoriesBridge','PublicHero','Repository','RestApi','ImageProcessor','SigV4','Storage','Media','Maintenance','Collector','GarbageCollector','HtmlCache','ImageCache','MigrationManifest','MigrationDryRun','AdminChrome','DemoLogin','Admin'] as $class) { require_once __DIR__.'/src/'.$class.'.php'; }
 \Weact\ClientAccountAccess::register();
 \Weact\CmsEditor::register();
 \Weact\ClientEditorChrome::register();
@@ -20,6 +20,7 @@ foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','CmsOrder','C
 \Weact\CmsLogout::register();
 \Weact\ClientManagementBridge::register();
 \Weact\ClientPermissionMutationBridge::register();
+\Weact\ClientAccountMutationBridge::register();
 \Weact\DomainAnimalBridge::register();
 \Weact\DomainAnimalDashboard::register();
 \Weact\PopupBridge::register();
@@ -35,6 +36,7 @@ foreach (['Animal','ExternalVideo','Policy','Schema','CmsCategory','CmsOrder','C
 \Weact\CmsEffects::register();
 \Weact\CmsRedirect::register();
 \Weact\CmsBoard::register();
+\Weact\BoardLayoutBridge::register();
 (new \Weact\CmsMedia())->register();
 \Weact\Maintenance::register();
 \Weact\MigrationDryRun::register();

@@ -5,7 +5,7 @@ final class ClientAccountMutationDenied extends \RuntimeException
 {
     public function __construct(public readonly \WP_Error $error){parent::__construct('Account mutation denied');}
 }
-/** Unregistered, fixture-only native CAS. Passwords are never ledger material. */
+/** Fixture-only CMS account dispatch and native deactivation CAS. Passwords are never ledger material. */
 final class ClientAccountMutation
 {
     private const MARKER='_weact_next_account_fixture_run';
@@ -110,7 +110,8 @@ final class ClientAccountMutation
     }
     public static function apply(array $input): array|\WP_Error
     {
-        $input=ClientAccountChangeInput::validate($input);if($input instanceof \WP_Error)return $input;if(!self::enabled() || $input['operation']!=='delete')return self::error('WRITE_DISABLED',503);
+        $input=ClientAccountChangeInput::validate($input);if($input instanceof \WP_Error)return $input;if(!self::enabled())return self::error('WRITE_DISABLED',503);
+        if($input['operation']==='create')return class_exists(ClientAccountCreation::class)?ClientAccountCreation::apply($input):self::error('WRITE_DISABLED',503);
         global $wpdb;$originalDb=$wpdb;$owned=false;$entered=false;$connectionGuard=null;$driver=null;$mode=null;$oldSuppression=null;$result=null;$run=null;
         try{
             self::check(!self::$writing);self::$writing=true;$entered=true;self::$storage=$originalDb;

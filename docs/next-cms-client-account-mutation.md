@@ -1,6 +1,6 @@
 # CP334: 계정 비활성화 native CAS
 
-`ClientAccountMutation::apply()`는 CP324 입력의 `delete`를 계정 비활성화로 실행한다. 사용자·역할·정책·작성글·사진을 보존하고 `_weact_client_disabled`만 `1`로 바꾸며 native `session_tokens`와 `_application_passwords`를 같은 트랜잭션에서 제거한다. 물리 사용자 삭제나 작성 자료 삭제를 호출하지 않는다. `create`는 별도 생성 writer 통합 전까지 503 `WRITE_DISABLED`다. 이 모듈은 아직 REST/플러그인 loader에 등록하지 않았고 현재 Stage 쓰기 게이트도 닫혀 있다.
+`ClientAccountMutation::apply()`는 CP324 입력의 `delete`를 계정 비활성화로 실행한다. 사용자·역할·정책·작성글·사진을 보존하고 `_weact_client_disabled`만 `1`로 바꾸며 native `session_tokens`와 `_application_passwords`를 같은 트랜잭션에서 제거한다. 물리 사용자 삭제나 작성 자료 삭제를 호출하지 않는다. `create`는 CP341에서 별도 생성 writer CP338에 전달한다. CP341 loader가 CMS 계정 REST bridge를 등록하며 현재 Stage 쓰기 게이트는 닫혀 있다. 생성/비활성화 모두 별도의 사전 fixture 소유 증명이 필요하다.
 
 ## 승인된 fixture 범위
 

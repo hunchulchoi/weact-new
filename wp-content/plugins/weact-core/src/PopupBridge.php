@@ -2,6 +2,8 @@
 declare(strict_types=1);
 namespace Weact;
 
+require_once __DIR__.'/ClientManagementResourceAccess.php';
+
 /** Isolated fixture popup collection. No story posts or public website activation. */
 final class PopupBridge
 {
@@ -13,16 +15,19 @@ final class PopupBridge
     {
         try{
             global $wpdb;if(getenv('WEACT_DATA_SCOPE')!=='weact-new' || wp_get_environment_type()!=='staging' || $wpdb->prefix!=='weactnew_')return self::error('SOURCE_UNAVAILABLE',503);
-            $permission=CmsBridge::managementPermission('popups',$operation);if($permission instanceof \WP_Error)return$permission;
-            $session=CmsBridge::managementSession('popups');if($session instanceof \WP_Error)return$session;$actor=$session['actor']['id'];$user=get_userdata($actor);
-            $markers=get_user_meta($actor,'_weact_next_popup_fixture_run',false);$grants=get_user_meta($actor,'_weact_next_popup_fixture_grant',false);
+            $access=ClientManagementResourceAccess::authorize('popups',$operation==='stop'?'edit':$operation);if($access instanceof \WP_Error)return$access;
+            $session=$access['session'];$actor=$session['actor']['id'];$user=get_userdata($actor);
+            $wpdb->last_error='';$markers=get_user_meta($actor,'_weact_next_popup_fixture_run',false);
+            if($wpdb->last_error!=='' || !is_array($markers) || !array_is_list($markers))return self::error('SOURCE_UNAVAILABLE',503);
+            $wpdb->last_error='';$grants=get_user_meta($actor,'_weact_next_popup_fixture_grant',false);
+            if($wpdb->last_error!=='' || !is_array($grants) || !array_is_list($grants))return self::error('SOURCE_UNAVAILABLE',503);
             if(count($markers)!==1 || !PopupInput::uuid($markers[0]) || !$user instanceof \WP_User || $user->roles!==['weact_client'] || $user->user_login!=='nextcms_popup_'.str_replace('-','',$markers[0]))return self::error('FORBIDDEN',403);
             $ledger??=PopupMutation::readLedger($markers[0]);
             $grant=['version'=>1,'run'=>$ledger['run'],'expiresAt'=>$ledger['expiresAt']];
             if($markers!==[$ledger['run']] || $ledger['actor']!==$actor || $ledger['expiresAt']<=time() || $grants!==[$grant])return self::error('FORBIDDEN',403);
-            return ['session'=>$session,'ledger'=>$ledger,'authority'=>['actor'=>$actor,'roles'=>$user->roles,'caps'=>$user->allcaps,
-                'policy'=>get_user_meta($actor,'_weact_client_permissions',true),'marker'=>$markers,'grant'=>$grants,
-                'cookie'=>hash('sha256',(string)($_COOKIE[LOGGED_IN_COOKIE]??''))]];
+            $after=ClientManagementResourceAccess::authorize('popups',$operation==='stop'?'edit':$operation);if($after instanceof \WP_Error)return$after;
+            if($after!==$access)return self::error('FORBIDDEN',403);
+            return ['session'=>$session,'ledger'=>$ledger,'authority'=>$access['authority']+['marker'=>$markers,'grant'=>$grants]];
         }catch(PopupDenied $e){return$e->error;}catch(\Throwable $e){return self::error('SOURCE_UNAVAILABLE',503);}
     }
     public static function session(): array|\WP_Error {$value=self::context();return$value instanceof \WP_Error?$value:$value['session'];}
@@ -30,7 +35,11 @@ final class PopupBridge
     public static function listing(array $query=[]): array|\WP_Error
     {
         $before=self::context();if($before instanceof \WP_Error)return$before;if($query!==[])return self::error('INVALID_REQUEST',400);
-        $operations=['view'=>true];foreach(['create','edit','stop']as$op)$operations[$op]=CmsMutation::enabled() && CmsBridge::managementPermission('popups',$op)===true;
+        $operations=['view'=>true];foreach(['create','edit','stop']as$op){
+            $permission=CmsMutation::enabled()?ClientManagementResourceAccess::permission('popups',$op==='stop'?'edit':$op):false;
+            if($permission instanceof \WP_Error && $permission->get_error_code()!=='FORBIDDEN')return$permission;
+            $operations[$op]=$permission===true;
+        }
         $after=self::context();if($after instanceof \WP_Error)return$after;if($after['authority']!==$before['authority'])return self::error('FORBIDDEN',403);
         if($after['ledger']!==$before['ledger'])return self::error('CONFLICT',409);
         return ['items'=>$before['ledger']['items'],'operations'=>$operations,'asOf'=>gmdate('Y-m-d\TH:i:s\Z')];

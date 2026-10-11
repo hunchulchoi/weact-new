@@ -22,3 +22,6 @@ describe('independent native management navigation',()=>{
  it('discards cross-actor links and content on an inconsistent authority response',async()=>{h.accounts.mockResolvedValueOnce({actor:{id:8,label:'다른 계정'},clients:[]});render(await AdminPage());expect(screen.queryByRole('link',{name:'메뉴 권한'})).toBeNull();expect(screen.queryByRole('link',{name:'클라이언트 계정'})).toBeNull();expect(screen.queryByText('콘텐츠 업무')).toBeNull();});
  it('does not read account or policy snapshots without an unambiguous native cookie',async()=>{h.headers.mockResolvedValueOnce(new Headers());h.authenticate.mockRejectedValueOnce(new CmsSourceError('AUTH_REQUIRED',401));render(await AdminPage());expect(h.accounts).not.toHaveBeenCalled();expect(h.permissions).not.toHaveBeenCalled();});
 });
+
+// This fixture grants no board presentation authority; keep it offline.
+vi.mock('@/server/board-layout-source',()=>({BoardLayoutSource:class{read=()=>Promise.reject(new Error('No board authority in this fixture'));}}));
