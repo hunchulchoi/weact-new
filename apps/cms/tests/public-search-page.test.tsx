@@ -6,11 +6,11 @@ import {PublicContentSourceError} from '@/server/public-content-error';
 import type {PublicSearchPage} from '@/contracts/public-search';
 const h=vi.hoisted(()=>({search:vi.fn(),config:vi.fn(),notFound:vi.fn(),request:0}));
 vi.mock('react',async original=>{const actual=await original<typeof import('react')>();return {...actual,cache:(fn:(...args:unknown[])=>unknown)=>{const entries=new Map<string,unknown>();return (...args:unknown[])=>{const key=JSON.stringify([h.request,...args]);if(!entries.has(key))entries.set(key,fn(...args));return entries.get(key);};}};});
-vi.mock('@/server/config',()=>({loadConfig:h.config}));
+vi.mock('@/server/native-cms-config',()=>({loadNativeCmsConfig:h.config}));
 vi.mock('@/server/public-search-runtime',()=>({publicSearchSource:()=>({search:h.search})}));
 vi.mock('next/navigation',()=>({notFound:h.notFound}));
 const page=():PublicSearchPage=>({query:'구조',mode:'results',page:1,hasMore:false,terms:['구조'],items:[{title:'구조 이야기',excerpt:'현장 이야기',label:'구조 소식',url:'/?content=abcdef12-1234-4234-8234-123456789012',titleSegments:[{text:'구조',highlight:true},{text:' 이야기',highlight:false}],excerptSegments:[{text:'현장 이야기',highlight:false}]}]});
-beforeEach(()=>{++h.request;h.config.mockReturnValue({sourceOrigin:'https://weact-new.devfor.link'});h.search.mockResolvedValue(page());h.notFound.mockImplementation(()=>{throw new Error('NEXT_HTTP_ERROR_FALLBACK;404');});});
+beforeEach(()=>{++h.request;h.config.mockReturnValue({publicOrigin:'https://weact-new.devfor.link'});h.search.mockResolvedValue(page());h.notFound.mockImplementation(()=>{throw new Error('NEXT_HTTP_ERROR_FALLBACK;404');});});
 afterEach(()=>vi.clearAllMocks());
 const props=(query:Record<string,unknown>={q:'구조'})=>({searchParams:Promise.resolve(query as Record<string,string>)});
 describe('public search results SSR pilot',()=>{
