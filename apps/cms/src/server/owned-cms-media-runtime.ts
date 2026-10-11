@@ -24,4 +24,14 @@ export const ownedCmsMediaRuntime = {
     });
     return service.upload(input);
   },
+  async read(input:{token:string;assetId:string;variant:'card_320'|'card_640'|'detail_960'|'detail_1600';sha256:string}) {
+    const database=cmsPostgresRuntime(),sessions=new OwnedCmsSessionResolver({sessions:database.sessions,identities:database.identities});
+    const service=new OwnedCmsMediaService({
+      authority:{async authorize(token){const proof=await sessions.resolve(token);return {actorId:proof.actorId,identityVersion:proof.identityVersion};}},
+      repository:new PostgresOwnedCmsMediaRepository(database.pool as unknown as OwnedCmsMediaSqlPool),
+      store:new S3ObjectStore({config:parseS3ObjectStoreConfig()}),
+      processor:new OwnedCmsSharpImageProcessor(),
+    });
+    return service.read(input);
+  },
 };

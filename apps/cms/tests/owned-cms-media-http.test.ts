@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOwnedCmsMediaUploadHandler } from '@/server/owned-cms-media-http';
+import { createOwnedCmsMediaReadHandler, createOwnedCmsMediaUploadHandler } from '@/server/owned-cms-media-http';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const mutation = '22222222-2222-4222-8222-222222222222';
@@ -15,6 +15,23 @@ function request(pathId = id, headers: Record<string, string> = {}, bytes: Uint8
   });
 }
 describe('owned CMS media HTTP boundary', () => {
+  it('serves only the exact owner-scoped derivative request as private WebP', async () => {
+    const read=vi.fn(async()=>({bytes:body,mimeType:'image/webp' as const,sha256:'c'.repeat(64),width:960,height:600}));
+    const handle=createOwnedCmsMediaReadHandler({publicOrigin:'https://cms.test',read});
+    const request=new Request(`https://cms.test/api/cms/owned-media/${id}?variant=detail_960&sha=${'c'.repeat(64)}`,{headers:{cookie:`__Host-weact-cms=${token}`,'sec-fetch-site':'same-origin'}});
+    const response=await handle(request,id);
+    expect(response.status).toBe(200);expect(response.headers.get('content-type')).toBe('image/webp');expect(response.headers.get('cache-control')).toBe('private, no-store');expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');expect(new Uint8Array(await response.arrayBuffer())).toEqual(body);
+    expect(read).toHaveBeenCalledWith({token,assetId:id,variant:'detail_960',sha256:'c'.repeat(64)});
+  });
+  it('rejects stale, duplicate, cross-site or unauthenticated media reads without calling storage', async()=>{
+    const read=vi.fn(async()=>({bytes:body,mimeType:'image/webp' as const,sha256:'c'.repeat(64),width:960,height:600}));
+    const handle=createOwnedCmsMediaReadHandler({publicOrigin:'https://cms.test',read}),url=`https://cms.test/api/cms/owned-media/${id}?variant=detail_960&sha=${'c'.repeat(64)}`;
+    expect((await handle(new Request(url),id)).status).toBe(401);
+    expect((await handle(new Request(url,{headers:{cookie:`__Host-weact-cms=${token}`,'sec-fetch-site':'cross-site'}}),id)).status).toBe(403);
+    expect((await handle(new Request(url+'&variant=card_320',{headers:{cookie:`__Host-weact-cms=${token}`}}),id)).status).toBe(400);
+    expect((await handle(new Request(`https://cms.test/api/cms/owned-media/${id}?variant=detail_960&sha=bad`,{headers:{cookie:`__Host-weact-cms=${token}`}}),id)).status).toBe(400);
+    expect(read).not.toHaveBeenCalled();
+  });
   it('accepts bounded raw image bytes and keeps response private', async () => {
     const upload = vi.fn(async () => ({ assetId: id, rightsStatus: 'pending' }));
     const handle = createOwnedCmsMediaUploadHandler({ publicOrigin: 'https://cms.test', upload });

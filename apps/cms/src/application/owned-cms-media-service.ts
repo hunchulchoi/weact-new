@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { CmsSessionError } from "./cms-session-resolver";
 import type { CmsStoredObjectReference } from "../infrastructure/s3-object-store";
 import {
@@ -56,7 +56,7 @@ export type OwnedCmsMediaAuthority = {
 export interface OwnedCmsMediaAuthorityPort {
   authorize(
     token: string,
-    draftId: string,
+    draftId?: string,
   ): Promise<OwnedCmsMediaAuthority | null>;
 }
 export type ProcessedCmsImage = {
@@ -78,7 +78,9 @@ export interface OwnedCmsImageProcessor {
 }
 export interface OwnedCmsMediaStore {
   write(reference: CmsStoredObjectReference, bytes: Uint8Array): Promise<void>;
+  read?(reference: CmsStoredObjectReference): Promise<Uint8Array>;
 }
+export type OwnedCmsMediaReadResult={bytes:Uint8Array;mimeType:'image/webp';sha256:string;width:number;height:number};
 export type OwnedCmsMediaUploadInput = {
   token: string;
   draftId: string;
@@ -473,11 +475,17 @@ function reference(
     byteSize: manifest.original.byteSize,
   };
 }
+function readInput(value:unknown):{token:string;assetId:string;variant:OwnedCmsMediaVariant;sha256:string}{
+ if(!value||typeof value!=='object'||Array.isArray(value)||Reflect.ownKeys(value).length!==4)return fail('INVALID_REQUEST');
+ const row=value as Record<string,unknown>;
+ if(!['token','assetId','variant','sha256'].every(key=>Object.hasOwn(row,key))||typeof row.token!=='string'||!TOKEN.test(row.token)||typeof row.assetId!=='string'||!UUID.test(row.assetId)||!OWNED_CMS_MEDIA_VARIANTS.includes(row.variant as OwnedCmsMediaVariant)||typeof row.sha256!=='string'||!SHA.test(row.sha256))return fail('INVALID_REQUEST');
+ return {token:row.token,assetId:row.assetId,variant:row.variant as OwnedCmsMediaVariant,sha256:row.sha256};
+}
 export class OwnedCmsMediaService {
   constructor(private readonly ports: Ports) {}
   private async authorize(
     token: string,
-    draftId: string,
+    draftId?: string,
     expected?: OwnedCmsMediaAuthority,
   ) {
     let current: OwnedCmsMediaAuthority;
@@ -624,5 +632,37 @@ export class OwnedCmsMediaService {
       if (error instanceof OwnedCmsMediaError) throw error;
       fail("SOURCE_UNAVAILABLE");
     }
+  }
+  async read(value:unknown):Promise<OwnedCmsMediaReadResult>{
+    const command=readInput(value),initial=await this.authorize(command.token);
+    try{
+      const manifest=await this.ports.repository.transaction(initial.actorId,randomUUID(),async tx=>{
+        const raw=await tx.readManifest(command.assetId);
+        if(raw===null)fail('FORBIDDEN');
+        if(!raw||typeof raw!=='object'||Array.isArray(raw)||typeof (raw as Record<string,unknown>).draftId!=='string')fail('SOURCE_UNAVAILABLE');
+        const draftId=(raw as Record<string,unknown>).draftId as string;
+        if(!UUID.test(draftId))fail('SOURCE_UNAVAILABLE');
+        const stored=storedManifest(raw,draftId,initial.actorId);
+        owner(await tx.lockDraft(draftId),draftId,initial.actorId);
+        const variant=stored.variants[command.variant];
+        if(variant.sha256!==command.sha256)fail('CONFLICT');
+        return stored;
+      });
+      await this.authorize(command.token,manifest.draftId,initial);
+      if(typeof this.ports.store.read!=='function')fail('SOURCE_UNAVAILABLE');
+      const selected=manifest.variants[command.variant],bytes=await this.ports.store.read(reference(manifest,command.variant));
+      if(!ArrayBuffer.isView(bytes)||Object.prototype.toString.call(bytes)!=='[object Uint8Array]'||bytes.byteLength!==selected.byteSize)fail('SOURCE_UNAVAILABLE');
+      const clean=Uint8Array.from(bytes as Uint8Array);
+      if(!header(clean,'image/webp')||digest(clean)!==selected.sha256)fail('SOURCE_UNAVAILABLE');
+      // Do not serve after the draft was published, revoked or lost by its owner
+      // while the object store request was in flight.
+      await this.ports.repository.transaction(initial.actorId,randomUUID(),async tx=>{
+        owner(await tx.lockDraft(manifest.draftId),manifest.draftId,initial.actorId);
+        const raw=await tx.readManifest(command.assetId),current=storedManifest(raw,manifest.draftId,initial.actorId);
+        if(!same(current,manifest)||current.variants[command.variant].sha256!==command.sha256)fail('CONFLICT');
+      });
+      await this.authorize(command.token,manifest.draftId,initial);
+      return {bytes:clean,mimeType:'image/webp',sha256:selected.sha256,width:selected.width,height:selected.height};
+    }catch(error){if(error instanceof OwnedCmsMediaError)throw error;fail('SOURCE_UNAVAILABLE');}
   }
 }

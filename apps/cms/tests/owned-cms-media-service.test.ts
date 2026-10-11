@@ -104,7 +104,7 @@ function fixture(
         },
       }),
   };
-  const store: OwnedCmsMediaStore = { write: vi.fn(async () => {}) };
+  const store: OwnedCmsMediaStore = { write: vi.fn(async () => {}), read: vi.fn(async () => source) };
   const processor: OwnedCmsImageProcessor = {
     process: vi.fn(async () => ({
       original: {
@@ -325,5 +325,22 @@ describe("owned CMS media upload and finalization", () => {
       }),
     ).rejects.toThrow();
     expect(invalid.store.write).not.toHaveBeenCalled();
+  });
+  it("serves a verified derivative only to the current owner of its draft", async () => {
+    const f=fixture();
+    await f.service.upload({token:"a".repeat(64),draftId,mutationId,mimeType:"image/webp",bytes:source});
+    expect(source.length).toBe(12);expect(f.getStored()?.variants.detail_960.byteSize).toBe(source.length);expect(f.getStored()?.variants.detail_960.sha256).toBe(sha(source));
+    const response=await f.service.read({token:"a".repeat(64),assetId,variant:"detail_960",sha256:sha(source)});
+    expect(response).toEqual({bytes:Uint8Array.from(source),mimeType:"image/webp",sha256:sha(source),width:960,height:600});
+    expect(f.store.read).toHaveBeenCalledWith(expect.objectContaining({kind:"derivatives",assetUuid:assetId,variant:"detail_960",sha256:sha(source)}));
+  });
+  it("refuses foreign, non-draft, wrong-digest and invalid-variant reads before object storage", async () => {
+    const f=fixture();
+    await f.service.upload({token:"a".repeat(64),draftId,mutationId,mimeType:"image/webp",bytes:source});
+    await expect(f.service.read({token:"a".repeat(64),assetId,variant:"detail_960",sha256:"f".repeat(64)})).rejects.toMatchObject({code:"CONFLICT"});
+    await expect(f.service.read({token:"a".repeat(64),assetId,variant:"bad" as "detail_960",sha256:sha(source)})).rejects.toMatchObject({code:"INVALID_REQUEST"});
+    f.setOwner({...owner,authorId:"actor:other"});
+    await expect(f.service.read({token:"a".repeat(64),assetId,variant:"detail_960",sha256:sha(source)})).rejects.toMatchObject({code:"FORBIDDEN"});
+    expect(f.store.read).not.toHaveBeenCalled();
   });
 });

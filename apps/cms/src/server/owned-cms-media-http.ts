@@ -1,6 +1,7 @@
 import { CmsSessionError } from '../application/cms-session-resolver';
-import { OwnedCmsMediaError } from '../application/owned-cms-media-service';
+import { OwnedCmsMediaError, type OwnedCmsMediaReadResult } from '../application/owned-cms-media-service';
 import type { OwnedCmsMediaMime } from '../contracts/owned-cms-media';
+import type { OwnedCmsMediaVariant } from '../contracts/owned-cms-media';
 import { OWNED_CMS_SESSION_COOKIE } from './owned-draft-preview-http';
 
 const MAX_BODY_BYTES = 20 * 1024 * 1024;
@@ -96,6 +97,30 @@ export function createOwnedCmsMediaUploadHandler(options: { publicOrigin: string
       if (error instanceof CmsSessionError) return response(error.status, error.code);
       if (error instanceof OwnedCmsMediaError) return response(error.status, error.code);
       return response(503, 'SOURCE_UNAVAILABLE');
+    }
+  };
+}
+
+type Read=(input:{token:string;assetId:string;variant:OwnedCmsMediaVariant;sha256:string})=>Promise<OwnedCmsMediaReadResult>;
+const READ_HEAD={...HEADERS,'Cross-Origin-Resource-Policy':'same-origin'};
+function readResponse(status:number,code:string){return Response.json({error:{code}},{status,headers:READ_HEAD});}
+export function createOwnedCmsMediaReadHandler(options:{publicOrigin:string;read:Read}){
+  const expectedOrigin=new URL(options.publicOrigin).origin;
+  return async function handle(request:Request,id:string):Promise<Response>{
+    if(request.method!=='GET')return readResponse(405,'METHOD_NOT_ALLOWED');
+    const url=new URL(request.url),keys=[...url.searchParams.keys()],variant=url.searchParams.getAll('variant'),sha256=url.searchParams.getAll('sha');
+    if(url.origin!==expectedOrigin||url.pathname!==`/api/cms/owned-media/${id}`||url.hash||!uuid(id)||keys.length!==2||variant.length!==1||sha256.length!==1||keys.some(key=>key!=='variant'&&key!=='sha')||!['card_320','card_640','detail_960','detail_1600'].includes(variant[0]!)||!/^[a-f0-9]{64}$/.test(sha256[0]!))return readResponse(400,'INVALID_REQUEST');
+    const origin=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
+    if(origin!==null&&origin!==expectedOrigin||site!==null&&site!=='same-origin')return readResponse(403,'ORIGIN_FORBIDDEN');
+    const token=cookie(request);if(!token)return readResponse(401,'AUTH_REQUIRED');
+    try{
+      const result=await options.read({token,assetId:id,variant:variant[0] as OwnedCmsMediaVariant,sha256:sha256[0]!});
+      if(!result||result.mimeType!=='image/webp'||result.sha256!==sha256[0]||!(result.bytes instanceof Uint8Array)||!Number.isSafeInteger(result.width)||!Number.isSafeInteger(result.height))return readResponse(503,'SOURCE_UNAVAILABLE');
+      return new Response(Uint8Array.from(result.bytes),{status:200,headers:{...READ_HEAD,'Content-Type':'image/webp','Content-Length':String(result.bytes.byteLength),'Content-Disposition':`inline; filename="${id}-${variant[0]}.webp"`,'ETag':`"${result.sha256}"`}});
+    }catch(error){
+      if(error instanceof CmsSessionError)return readResponse(error.status,error.code);
+      if(error instanceof OwnedCmsMediaError)return error.code==='FORBIDDEN'||error.code==='CONFLICT'?readResponse(404,'NOT_FOUND'):readResponse(error.status,error.code);
+      return readResponse(503,'SOURCE_UNAVAILABLE');
     }
   };
 }
