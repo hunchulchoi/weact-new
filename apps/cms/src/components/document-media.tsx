@@ -6,6 +6,44 @@ import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import { cmsPhotoAttrsFromAsset } from '@/lib/editor/cms-photo';
 import './document-media.css';
 const ERRORS:Record<string,string>={AUTH_REQUIRED:'로그인이 필요합니다.',FORBIDDEN:'사진을 볼 권한이 없습니다.',NOT_FOUND:'사진을 찾을 수 없습니다.'};
+const LIBRARY_ERROR='사진을 불러올 수 없습니다. 다시 시도해 주세요.';
+const LIBRARY_TIMEOUT='사진 목록을 불러오는 시간이 초과되었습니다. 다시 시도해 주세요.';
+/** Fixed owner/page GET: a stalled fetch or body must not leave the picker waiting forever. */
+async function libraryPage(resource:string,id:string,page:number,incoming:AbortSignal):Promise<CmsMediaLibraryPage>{
+  const limit=2*1024*1024,controller=new AbortController(),canceled=new WeakSet<object>();
+  let response:Response|undefined,reader:ReadableStreamDefaultReader<Uint8Array>|undefined,closed=false,timedOut=false;
+  let interrupt!:(error:Error)=>void;
+  const interrupted=new Promise<never>((_,reject)=>{interrupt=reject;});void interrupted.catch(()=>{});
+  const cancel=(body:ReadableStream<Uint8Array>|null)=>{if(!body||canceled.has(body))return;canceled.add(body);try{void Promise.resolve(body.cancel()).catch(()=>{});}catch{}};
+  const abort=()=>{controller.abort();interrupt(new Error(timedOut?LIBRARY_TIMEOUT:LIBRARY_ERROR));};
+  incoming.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(()=>{timedOut=true;abort();},15000);if(incoming.aborted)abort();
+  const current=()=>{if(controller.signal.aborted)throw new Error(timedOut?LIBRARY_TIMEOUT:LIBRARY_ERROR);};
+  try{
+    current();
+    const fetching=Promise.resolve(fetch('/api/cms/media-library?'+new URLSearchParams({resource,id,page:String(page),perPage:'20'}),{cache:'no-store',credentials:'same-origin',redirect:'error',signal:controller.signal}));
+    void fetching.then(value=>{if(closed||controller.signal.aborted)cancel(value.body);},()=>{});
+    response=await Promise.race([fetching,interrupted]);current();
+    if(response.redirected)throw new Error(LIBRARY_ERROR);
+    if(response.status!==200)throw new Error(response.status===401?ERRORS.AUTH_REQUIRED:response.status===403?ERRORS.FORBIDDEN:response.status===404?ERRORS.NOT_FOUND:LIBRARY_ERROR);
+    if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(response.headers.get('Content-Type')??'')||!response.body)throw new Error(LIBRARY_ERROR);
+    const encoding=response.headers.get('Content-Encoding')?.trim().toLowerCase();
+    if(encoding!==undefined&&!['identity','gzip','br','deflate'].includes(encoding))throw new Error(LIBRARY_ERROR);
+    const compressed=encoding!==undefined&&encoding!=='identity',length=response.headers.get('Content-Length');
+    if(length!==null&&(!/^(0|[1-9][0-9]*)$/.test(length)||Number(length)>limit))throw new Error(LIBRARY_ERROR);
+    reader=response.body.getReader();const chunks:Uint8Array[]=[];let size=0;
+    for(;;){const part=await Promise.race([reader.read(),interrupted]);current();if(part.done)break;
+      if(Object.prototype.toString.call(part.value)!=='[object Uint8Array]'||size+part.value.byteLength>limit)throw new Error(LIBRARY_ERROR);
+      size+=part.value.byteLength;chunks.push(part.value.slice());}
+    if(size===0||!compressed&&length!==null&&size!==Number(length))throw new Error(LIBRARY_ERROR);
+    const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
+    if(bytes[0]===239&&bytes[1]===187&&bytes[2]===191)throw new Error(LIBRARY_ERROR);
+    const data:CmsMediaLibraryPage=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));current();return data;
+  }catch(error){throw new Error(error instanceof Error&&[LIBRARY_TIMEOUT,...Object.values(ERRORS)].includes(error.message)?error.message:LIBRARY_ERROR);}
+  finally{closed=true;clearTimeout(timer);incoming.removeEventListener('abort',abort);controller.abort();
+    if(reader){if(response?.body)canceled.add(response.body);try{void Promise.resolve(reader.cancel()).catch(()=>{});}catch{}try{reader.releaseLock();}catch{}}
+    else if(response)cancel(response.body);}
+}
 function thumbnailUrl(identity:CmsMediaIdentity,resource:string,id:string):string|null {
   if(!identity || identity.resource!==resource || identity.id!==id)return null;
   return normalizeEditorMediaUrl('/api/cms/media?'+new URLSearchParams({resource:identity.resource,id:identity.id,
@@ -127,12 +165,10 @@ function OwnerDocumentMedia({resource,id,enabled=false,insertLabel,onInsert,onFe
     const controller=new AbortController();setBusy(true);setError(null);setResult(null);setSelected([]);
     const load=async()=>{
       try {
-        const response=await fetch('/api/cms/media-library?'+new URLSearchParams({resource,id,page:String(page),perPage:'20'}),{cache:'no-store',credentials:'same-origin',signal:controller.signal});
-        if(!response.ok){const data=await response.json().catch(()=>null);throw new Error(ERRORS[data?.error?.code]??'사진을 불러올 수 없습니다. 다시 시도해 주세요.');}
-        const data:CmsMediaLibraryPage=await response.json();
+        const data=await libraryPage(resource,id,page,controller.signal);
         if(data.resource!==resource || data.id!==id || data.page!==page || data.perPage!==20 || !Array.isArray(data.items) || data.items.length>20 || data.items.some(item=>!item||!Number.isSafeInteger(item.id)||item.id<1) || new Set(data.items.map(item=>item.id)).size!==data.items.length)throw new Error('사진을 불러올 수 없습니다. 다시 시도해 주세요.');
         if(!controller.signal.aborted)setResult(data);
-      }catch(e){if(!controller.signal.aborted)setError(e instanceof Error && Object.values(ERRORS).includes(e.message)?e.message:'사진을 불러올 수 없습니다. 다시 시도해 주세요.');}
+      }catch(e){if(!controller.signal.aborted)setError(e instanceof Error && [LIBRARY_TIMEOUT,...Object.values(ERRORS)].includes(e.message)?e.message:LIBRARY_ERROR);}
       finally{if(!controller.signal.aborted)setBusy(false);}
     };
     void load();return()=>controller.abort();
