@@ -1,6 +1,6 @@
 import {describe,expect,it,vi} from 'vitest';
 import {applyCmsPostgresMigrations,type CmsMigrationClient,type CmsMigrationFile,type CmsMigrationPool} from '../src/infrastructure/cms-postgres-migration-runner';
-import {readdirSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {runCmsPostgresMigrations} from '../src/scripts/migrate-cms-postgres';
 
@@ -77,5 +77,11 @@ describe('dedicated PostgreSQL schema migration runner',()=>{
    await expect(applyCmsPostgresMigrations(db.pool,files)).rejects.toThrow();
    expect(db.queries).toEqual([]);
   }
+ });
+
+ it('keeps popup validation Unicode escapes representable in PostgreSQL text',()=>{
+  const sql=readFileSync(resolve(process.cwd(),'../../db/migrations/20261011_008_owned_cms_popups.sql'),'utf8');
+  expect(sql).not.toContain(String.raw`U&'[\0000`);
+  expect(sql).toContain(String.raw`U&'[\0001-\001F\007F]'`);
  });
 });

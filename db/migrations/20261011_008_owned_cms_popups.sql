@@ -19,7 +19,7 @@ CREATE TABLE weact_cms.cms_owned_popups (
     CHECK (ends_at IS NULL OR ends_at <= starts_at + interval '366 days'),
     CHECK (publication <> 'enabled' OR starts_at IS NOT NULL),
     CHECK ((button_label IS NULL AND button_url IS NULL) OR (button_label IS NOT NULL AND button_url IS NOT NULL)),
-    CHECK (button_label IS NULL OR (octet_length(button_label) BETWEEN 1 AND 160 AND button_label !~ U&'[\0000-\001F\007F]')),
+    CHECK (button_label IS NULL OR (octet_length(button_label) BETWEEN 1 AND 160 AND button_label !~ U&'[\0001-\001F\007F]')),
     CHECK (button_url IS NULL OR (octet_length(button_url) BETWEEN 1 AND 2000 AND button_url ~ '^https://|^/')),
     CHECK (updated_at >= created_at)
 );
