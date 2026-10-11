@@ -3,7 +3,9 @@ export const OWNED_DRAFT_RESOURCES=['stories.rescue','stories.animal_updates','s
 export type OwnedDraftResource=typeof OWNED_DRAFT_RESOURCES[number];
 export type OwnedDraftInput={mutationId:string;resource:OwnedDraftResource;title:string;body:string};
 export type OwnedDraftUpdateInput=OwnedDraftInput&{id:string;version:number};
+export type OwnedDraftReadInput={resource:OwnedDraftResource;id:string};
 export type OwnedDraftCommand=({operation:'create'}&OwnedDraftInput)|({operation:'update'}&OwnedDraftUpdateInput);
+export type OwnedDraftOperation='create'|'update'|'read';
 /** body is a PRIVATE original, never sanitized display HTML or a media grant. */
 export type OwnedCmsDraft={id:string;source:'next';status:'draft';resource:OwnedDraftResource;version:number;authorId:string;title:string;body:string;createdAt:string;updatedAt:string};
 /** Fresh authorization frame; version is not an object CAS or reusable grant. */
@@ -12,8 +14,8 @@ export type DraftRevision={mutationId:string;draftId:string;version:number;actor
 export type DraftMutationReceipt={mutationId:string;actorId:string;operation:'create'|'update';resource:OwnedDraftResource;draftId:string;beforeVersion:number|null;afterVersion:number;requestHash:string;draftDigest:string};
 export type OwnedDraftResult={draft:OwnedCmsDraft;replayed:boolean};
 export interface DraftAuthorityPort{
- /** Must authenticate the CURRENT principal and authorize this exact object/action. */
- authorize(operation:'create'|'update',resource:OwnedDraftResource,id:string|null):Promise<DraftAuthority|null>;
+ /** Must authenticate the CURRENT principal and authorize this exact action/resource; create uses null ID, read/update use the supplied object UUID. */
+ authorize(operation:OwnedDraftOperation,resource:OwnedDraftResource,id:string|null):Promise<DraftAuthority|null>;
 }
 export interface DraftTransaction{
  /** Fresh locked rows, no cached identity/receipt. Absent keys must be serialized. */

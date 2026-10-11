@@ -1,4 +1,4 @@
-import {OWNED_DRAFT_RESOURCES,type DraftAuthority,type DraftAuthorityPort,type DraftRepositoryPort,type DraftRevision,type DraftMutationReceipt,type OwnedCmsDraft,type OwnedDraftCommand,type OwnedDraftResource,type OwnedDraftResult} from '../contracts/owned-cms-draft';
+import {OWNED_DRAFT_RESOURCES,type DraftAuthority,type DraftAuthorityPort,type DraftRepositoryPort,type DraftRevision,type DraftMutationReceipt,type OwnedCmsDraft,type OwnedDraftCommand,type OwnedDraftOperation,type OwnedDraftReadInput,type OwnedDraftResource,type OwnedDraftResult} from '../contracts/owned-cms-draft';
 export class CmsDraftServiceError extends Error{
  constructor(public readonly code:'INVALID_REQUEST'|'AUTH_REQUIRED'|'FORBIDDEN'|'CONFLICT'|'SOURCE_UNAVAILABLE'){
   super('CMS draft operation failed');this.name='CmsDraftServiceError';
@@ -26,6 +26,12 @@ function command(value:unknown,operation:'create'|'update'):OwnedDraftCommand{
   const title=text(row.title,300,1200);if(!title.replace(/^ +| +$/g,''))fail('INVALID_REQUEST');
   const body=text(row.body,2097152,2097152,true);
   return {operation,mutationId:row.mutationId,resource:resource(row.resource),title,body,...(operation==='update'?{id:row.id,version:integer(row.version)}:{})} as OwnedDraftCommand;
+ }catch{fail('INVALID_REQUEST');}
+}
+function readInput(value:unknown):OwnedDraftReadInput{
+ try{
+  const row=record(value,['resource','id']);if(!uuid(row.id))fail('INVALID_REQUEST');
+  return {resource:resource(row.resource),id:row.id};
  }catch{fail('INVALID_REQUEST');}
 }
 function draft(value:unknown):OwnedCmsDraft{
@@ -62,14 +68,32 @@ export class OwnedCmsDraftService{
  constructor(private readonly ports:{authority:DraftAuthorityPort;repository:DraftRepositoryPort;now?:()=>string;newId?:()=>string}){}
  async create(input:unknown):Promise<OwnedDraftResult>{return this.execute(command(input,'create'));}
  async update(input:unknown):Promise<OwnedDraftResult>{return this.execute(command(input,'update'));}
- private async authorize(input:OwnedDraftCommand,expected?:DraftAuthority):Promise<DraftAuthority>{
-  const value=await this.ports.authority.authorize(input.operation,input.resource,input.operation==='update'?input.id:null);if(value===null)fail('FORBIDDEN');const current=frame(value);if(expected&&!same(expected,current))fail('FORBIDDEN');return current;
+ async read(input:unknown):Promise<OwnedCmsDraft|null>{return this.readOwned(readInput(input));}
+ private async authorize(operation:OwnedDraftOperation,resource:OwnedDraftResource,id:string|null,expected?:DraftAuthority):Promise<DraftAuthority>{
+  const value=await this.ports.authority.authorize(operation,resource,id);if(value===null)fail('FORBIDDEN');const current=frame(value);if(expected&&!same(expected,current))fail('FORBIDDEN');return current;
+ }
+ private async readOwned(input:OwnedDraftReadInput):Promise<OwnedCmsDraft|null>{
+  try{
+   const initial=await this.authorize('read',input.resource,input.id);
+   const value=await this.ports.repository.transaction(async tx=>{
+    await this.authorize('read',input.resource,input.id,initial);
+    const raw=await tx.read(input.id);
+    if(raw===null){await this.authorize('read',input.resource,input.id,initial);return null;}
+    const row=draft(raw),matches=row.id===input.id&&row.resource===input.resource;
+    await this.authorize('read',input.resource,input.id,initial);
+    return matches?structuredClone(row):null;
+   });
+   await this.authorize('read',input.resource,input.id,initial);
+   if(value===null)return null;
+   const result=draft(value);if(result.id!==input.id||result.resource!==input.resource)fail('SOURCE_UNAVAILABLE');
+   return structuredClone(result);
+  }catch(error){if(error instanceof CmsDraftServiceError)throw error;fail('SOURCE_UNAVAILABLE');}
  }
  private async execute(input:OwnedDraftCommand):Promise<OwnedDraftResult>{
   try{
-   const initial=await this.authorize(input);let expectedResult:OwnedDraftResult|undefined;
+   const initial=await this.authorize(input.operation,input.resource,input.operation==='update'?input.id:null);let expectedResult:OwnedDraftResult|undefined;
    const value=await this.ports.repository.transaction(async tx=>{
-    await this.authorize(input,initial);
+    await this.authorize(input.operation,input.resource,input.operation==='update'?input.id:null,initial);
     const stored=await tx.readMutation(initial.actorId,input.mutationId);
     const old=stored===null?null:receipt(stored);
     if(old&&(old.actorId!==initial.actorId||old.operation!==input.operation||old.resource!==input.resource||old.beforeVersion!==(input.operation==='update'?input.version:null)))fail('CONFLICT');
@@ -81,7 +105,7 @@ export class OwnedCmsDraftService{
     if(old!==null){
      if(before===null||before.version!==old.afterVersion||await fingerprint(before)!==old.draftDigest||(input.operation==='create'&&before.authorId!==initial.actorId))fail('CONFLICT');
      const proof=revision(await tx.readRevision(initial.actorId,input.mutationId));if(proof.mutationId!==input.mutationId||proof.actorId!==initial.actorId||!same(proof.after,before))fail('SOURCE_UNAVAILABLE');
-     await this.authorize(input,initial);expectedResult={draft:before,replayed:true};return structuredClone(expectedResult);
+     await this.authorize(input.operation,input.resource,input.operation==='update'?input.id:null,initial);expectedResult={draft:before,replayed:true};return structuredClone(expectedResult);
     }
     if(input.operation==='create'?before!==null:before===null||before.version!==input.version||before.version>=Number.MAX_SAFE_INTEGER)fail('CONFLICT');
     const at=date(this.ports.now?.()??new Date().toISOString().replace(/\.\d{3}Z$/,'Z'));if(before&&at<before.updatedAt)fail('SOURCE_UNAVAILABLE');
@@ -91,10 +115,10 @@ export class OwnedCmsDraftService{
     const saved:DraftMutationReceipt={mutationId:input.mutationId,actorId:initial.actorId,operation:input.operation,resource:input.resource,draftId:id,beforeVersion:input.operation==='update'?input.version:null,afterVersion:after.version,requestHash,draftDigest:await fingerprint(after)};
     await tx.appendRevision(structuredClone(history));await tx.recordMutation(structuredClone(saved));
     if(!same(draft(await tx.read(id)),after)||!same(revision(await tx.readRevision(initial.actorId,input.mutationId)),history)||!same(receipt(await tx.readMutation(initial.actorId,input.mutationId)),saved))fail('SOURCE_UNAVAILABLE');
-    await this.authorize(input,initial);expectedResult={draft:after,replayed:false};return structuredClone(expectedResult);
+    await this.authorize(input.operation,input.resource,input.operation==='update'?input.id:null,initial);expectedResult={draft:after,replayed:false};return structuredClone(expectedResult);
    });
    // A denial after COMMIT suppresses private output. There is no compensation/retry.
-   await this.authorize(input,initial);
+   await this.authorize(input.operation,input.resource,input.operation==='update'?input.id:null,initial);
    const row=record(value,['draft','replayed']),result={draft:draft(row.draft),replayed:row.replayed};
    if(typeof result.replayed!=='boolean'||!same(result,expectedResult))fail('SOURCE_UNAVAILABLE');
    return structuredClone(result) as OwnedDraftResult;

@@ -1,7 +1,8 @@
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {describe,expect,it} from 'vitest';
+import {describe,expect,it,vi} from 'vitest';
 import {PostgresDraftRepository,type DraftSqlClient,type DraftSqlPool,type DraftSqlResult} from '../src/infrastructure/postgres-draft-repository';
+import {OwnedCmsDraftService} from '../src/application/cms-draft-service';
 import type {DraftMutationReceipt,DraftRevision,OwnedCmsDraft} from '../src/contracts/owned-cms-draft';
 
 type QueryCall={sql:string;values:readonly unknown[]};
@@ -74,6 +75,17 @@ describe('PostgresDraftRepository offline adapter',()=>{
    await expect(tx.readRevision('actor:7',mutationId)).resolves.toEqual(revision);
    await expect(tx.readMutation('actor:7',mutationId)).resolves.toEqual(receipt);
   });
+ });
+ it('integrates authenticated detail read as a parameterized read-only transaction',async()=>{
+  const {client,repository}=createRepository();client.responses=[{rows:[],rowCount:null},{rows:[],rowCount:null},{rows:[draftRow],rowCount:1},{rows:[],rowCount:null}];
+  const authorize=vi.fn(async()=>({actorId:'actor:7',version:'sha256:'+'c'.repeat(64)}));
+  const service=new OwnedCmsDraftService({authority:{authorize},repository});
+  await expect(service.read({resource:'stories.rescue',id})).resolves.toEqual(draft);
+  expect(authorize.mock.calls).toEqual(Array.from({length:4},()=>['read','stories.rescue',id]));
+  expect(client.calls.map(call=>call.sql.trim().split(/\s+/)[0].toUpperCase())).toEqual(['BEGIN','SELECT','SELECT','COMMIT']);
+  expect(client.calls[2]?.sql).toMatch(/FROM\s+weact_cms\.cms_owned_drafts\s+WHERE\s+id\s*=\s*\$1\s+FOR UPDATE/i);
+  expect(client.calls[2]?.values).toEqual([id]);
+  expect(client.calls.every(call=>!/(?:INSERT|UPDATE|DELETE)\s+(?:INTO\s+)?weact_cms/i.test(call.sql))).toBe(true);
  });
  it('uses parameterized insert and version-guarded CAS and reports affected-row conflicts',async()=>{
   const {client,repository}=createRepository();client.responses=[{rows:[],rowCount:null},{rows:[],rowCount:0},{rows:[],rowCount:0}];

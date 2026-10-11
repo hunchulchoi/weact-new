@@ -40,11 +40,13 @@ HTTP or public read path.
 client to check parameter placement, locked reads for absent keys, row mapping,
 zero/one affected-row behavior, unique-key mapping, rollback after partial
 writes, one commit/no callback replay, and no rollback after an ambiguous
-commit response. The versioned migration is checked for UUID, revision, and
-actor-scoped idempotency constraints. The first test run recorded the missing
-adapter import as RED (0 tests collected); after implementation, the repository
-and application-service suites pass together (71 tests), and `tsc --noEmit`
-passes. No Postgres server was used, so the DDL,
+commit response. A service+repository fake-client case confirms an authenticated
+detail read executes only `BEGIN`, advisory lock, parameterized `SELECT`, and
+`COMMIT`, with no write statement. The versioned migration is checked for UUID,
+revision, and actor-scoped idempotency constraints. The first implementation
+run recorded the missing repository import as RED (0 tests collected); after
+implementation, the repository and application-service suites pass together
+(81 tests), and `tsc --noEmit` passes. No Postgres server was used, so the DDL,
 Postgres syntax, isolation/advisory-lock behavior, driver row representations,
 commit uncertainty, and integration performance remain unqualified. The
 existing service design notes that the read-only Stage investigation found no

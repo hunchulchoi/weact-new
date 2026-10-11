@@ -9,12 +9,12 @@ const key=(actorId:string,mutationId:string)=>actorId===frame.actorId?mutationId
 const at='2026-10-11T00:00:00Z';
 class Repository{
  drafts=new Map<string,OwnedCmsDraft>();revisions=new Map<string,DraftRevision>();receipts=new Map<string,DraftMutationReceipt>();
- transactions=0;commits=0;writes=0;fail:string|null=null;rejectCAS=false;omitWrite:string|null=null;beforeCommit:(()=>void)|null=null;
+ transactions=0;commits=0;writes=0;reads=0;fail:string|null=null;rejectCAS=false;omitWrite:string|null=null;beforeCommit:(()=>void)|null=null;
  async transaction<T>(callback:(tx:DraftTransaction)=>Promise<T>):Promise<T>{
   this.transactions++;const drafts=structuredClone(this.drafts),revisions=structuredClone(this.revisions),receipts=structuredClone(this.receipts);
   const step=(name:string)=>{if(this.fail===name)throw new Error('PRIVATE sql credential');};
   const tx:DraftTransaction={
-   read:async key=>structuredClone(drafts.get(key)??null),readRevision:async(actor,id)=>structuredClone(revisions.get(key(actor,id))??null),readMutation:async(actor,id)=>structuredClone(receipts.get(key(actor,id))??null),
+   read:async key=>{this.reads++;return structuredClone(drafts.get(key)??null);},readRevision:async(actor,id)=>structuredClone(revisions.get(key(actor,id))??null),readMutation:async(actor,id)=>structuredClone(receipts.get(key(actor,id))??null),
    insert:async draft=>{step('insert');if(drafts.has(draft.id))return false;this.writes++;drafts.set(draft.id,structuredClone(draft));return true;},
    compareAndSet:async(version,draft)=>{step('cas');if(this.rejectCAS)return false;if(drafts.get(draft.id)?.version!==version)return false;this.writes++;drafts.set(draft.id,structuredClone(draft));return true;},
    appendRevision:async row=>{step('revision');if(this.omitWrite==='revision')return;if(revisions.has(key(row.actorId,row.mutationId)))throw new Error('duplicate');this.writes++;revisions.set(key(row.actorId,row.mutationId),structuredClone(row));},
@@ -29,6 +29,41 @@ describe('WP-independent owned draft application transaction',()=>{
  it('creates a UUID draft, original private body, revision and receipt in one commit',async()=>{
   const result=await service.create(input());expect(result.replayed).toBe(false);expect(result.draft).toMatchObject({id,source:'next',status:'draft',version:1,authorId:frame.actorId,body:input().body});
   expect(newId).toHaveBeenCalledTimes(1);expect(repository.commits).toBe(1);expect(repository.revisions.get(mutationId)).toMatchObject({draftId:id,version:1,before:null,after:result.draft});expect(repository.receipts.size).toBe(1);
+ });
+ it('authorizes exact resource and UUID before, inside and after a read-only transaction',async()=>{
+  await service.create(input());const stored=structuredClone(repository.drafts.get(id)!);const writes=repository.writes,reads=repository.reads;
+  const result=await service.read({resource:stored.resource,id});
+  expect(result).toEqual(stored);expect(authorize.mock.calls.slice(-4)).toEqual([
+   ['read',stored.resource,id],['read',stored.resource,id],['read',stored.resource,id],['read',stored.resource,id],
+  ]);expect(repository.transactions).toBe(2);expect(repository.commits).toBe(2);expect(repository.reads-reads).toBe(1);expect(repository.writes).toBe(writes);
+ });
+ it('returns null for an authorized absent row without exposing or writing anything',async()=>{
+  const result=await service.read({resource:'stories.rescue',id});expect(result).toBeNull();expect(authorize).toHaveBeenCalledTimes(4);
+  expect(repository.transactions).toBe(1);expect(repository.reads).toBe(1);expect(repository.writes).toBe(0);expect(repository.commits).toBe(1);
+ });
+ it('returns null when the stored UUID belongs to a different resource',async()=>{
+  const row={id,source:'next' as const,status:'draft' as const,resource:'stories.press' as const,version:1,authorId:frame.actorId,title:'private press',body:'secret',createdAt:at,updatedAt:at};repository.drafts.set(id,row);
+  expect(await service.read({resource:'stories.rescue',id})).toBeNull();expect(repository.reads).toBe(1);expect(repository.writes).toBe(0);
+ });
+ it('rejects malformed read input before authority and repository access',async()=>{
+  for(const bad of [null,{resource:'stories.rescue',id:'wp:1'},{resource:'about',id},{resource:'stories.rescue',id,mutationId},{resource:'stories.rescue'}])
+   await expect(service.read(bad)).rejects.toMatchObject({code:'INVALID_REQUEST'});
+  expect(authorize).not.toHaveBeenCalled();expect(repository.transactions).toBe(0);expect(repository.reads).toBe(0);
+ });
+ it('rejects read authority before opening a transaction',async()=>{
+  authorize.mockResolvedValue(null);await expect(service.read({resource:'stories.rescue',id})).rejects.toMatchObject({code:'FORBIDDEN'});
+  expect(authorize).toHaveBeenCalledTimes(1);expect(authorize).toHaveBeenCalledWith('read','stories.rescue',id);expect(repository.transactions).toBe(0);
+ });
+ it.each([2,3,4])('suppresses private read output if actor/session authority changes at check %i',async check=>{
+  await service.create(input());const reads=repository.reads;authorize.mockReset();authorize.mockResolvedValueOnce(frame);
+  for(let n=2;n<check;n++)authorize.mockResolvedValueOnce(structuredClone(frame));
+  authorize.mockResolvedValueOnce(check===4?null:check===2?{...frame,actorId:'actor-2'}:{...frame,version:'sha256:'+'b'.repeat(64)});
+  await expect(service.read({resource:'stories.rescue',id})).rejects.toMatchObject({code:'FORBIDDEN'});
+  expect(authorize).toHaveBeenCalledTimes(check);expect(repository.reads-reads).toBe(check>=3?1:0);expect(repository.writes).toBe(3);
+ });
+ it('rejects a legacy or malformed stored row instead of returning it as an owned private draft',async()=>{
+  repository.drafts.set(id,{id,source:'wordpress',status:'draft',resource:'stories.rescue',version:1,authorId:frame.actorId,title:'legacy',body:'private',createdAt:at,updatedAt:at} as unknown as OwnedCmsDraft);
+  await expect(service.read({resource:'stories.rescue',id})).rejects.toMatchObject({code:'SOURCE_UNAVAILABLE'});expect(repository.writes).toBe(0);
  });
  it('atomically updates current version and preserves ownership and original creation time',async()=>{
   const first=await service.create(input());const saved=await service.update({...input(),id,mutationId:nextMutation,version:1,title:'수정',body:'새 원문'});
