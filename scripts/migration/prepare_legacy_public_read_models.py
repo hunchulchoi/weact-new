@@ -373,13 +373,14 @@ def preflight(identity_map, pages_payload, animals_payload):
             _json_value(related, f'animal:{source_key}:related_contents')
             required_animal = {
                 'name': (str, 480), 'species_code': (str, 32), 'sex': (str, 16), 'neuter_status': (str, 24),
-                'birth_precision': (str, 16), 'adoption_status': (str, 16), 'application_status': (str, 16),
+                'birth_precision': (str, 16), 'protection_status': (str, 16),
+                'adoption_status': (str, 16), 'application_status': (str, 16),
             }
             for field, (kind, max_bytes) in required_animal.items():
                 value = animal.get(field)
                 if not isinstance(value, kind) or len(value.encode('utf-8')) > max_bytes:
                     raise ValueError(f'animal:{source_key}:{field}')
-            if animal['sex'] not in {'male','female','unknown'} or animal['neuter_status'] not in {'neutered','intact','scheduled','unknown'} or animal['birth_precision'] not in {'exact','month','year','estimated','unknown'} or animal['adoption_status'] not in {'available','adopted'} or animal['application_status'] not in {'open','under_review','closed'}:
+            if animal['sex'] not in {'male','female','unknown'} or animal['neuter_status'] not in {'neutered','intact','scheduled','unknown'} or animal['birth_precision'] not in {'exact','month','year','estimated','unknown'} or animal['protection_status'] not in {'in_care','deceased'} or animal['adoption_status'] not in {'available','adopted'} or animal['application_status'] not in {'open','under_review','closed'}:
                 raise ValueError(f'animal:{source_key}:enum')
             if not re.fullmatch(r'[a-z][a-z0-9_-]{0,31}',animal['species_code']):
                 raise ValueError(f'animal:{source_key}:species_code')
@@ -473,7 +474,7 @@ def preflight(identity_map, pages_payload, animals_payload):
                 'publicId': public_id, 'sourceAnimalId': source_id, 'sourceUrl': identity['source_url'],
                 'ageMonths': animal.get('age_observed_months'), 'adoptionChangedAt': identity['adoption_changed_at'],
                 'videos': videos, 'relatedContents': related, 'publicationStatus': identity['publication_status'],
-                'modifiedAt': identity['modified_at'],
+                'modifiedAt': identity['modified_at'], 'protectionStatus': animal['protection_status'],
             })
             animal_batch.append(output)
         except (KeyError, TypeError, ValueError, UnicodeEncodeError) as error:

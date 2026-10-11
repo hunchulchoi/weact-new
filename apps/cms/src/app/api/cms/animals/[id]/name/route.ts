@@ -1,4 +1,4 @@
-import {animalNameRequest,animalNameMethodNotAllowed} from '@/server/animal-name-http';
+import {animalManagementNameRequest as animalNameRequest,animalPostNotAllowed as animalNameMethodNotAllowed} from '@/server/animal-management-http';
 export const dynamic='force-dynamic';
 export const POST=animalNameRequest;
 export const GET=animalNameMethodNotAllowed;

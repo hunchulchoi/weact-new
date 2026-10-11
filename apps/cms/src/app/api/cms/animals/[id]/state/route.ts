@@ -1,4 +1,4 @@
-import {animalStateRequest,animalStateMethodNotAllowed} from '@/server/animal-state-http';
+import {animalManagementStateRequest as animalStateRequest,animalPostNotAllowed as animalStateMethodNotAllowed} from '@/server/animal-management-http';
 export const dynamic='force-dynamic';
 export const POST=animalStateRequest;
 export const GET=animalStateMethodNotAllowed;

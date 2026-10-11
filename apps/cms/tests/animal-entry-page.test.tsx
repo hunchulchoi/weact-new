@@ -1,21 +1,16 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {render,screen} from '@testing-library/react';
 import AnimalPage from '../src/app/admin/animals/page';
-import {CmsSourceError} from '../src/server/wordpress-source';
-import {EMPTY_ANIMAL_FILTERS} from '../src/contracts/domain-animals';
-const holder=vi.hoisted(()=>({headers:vi.fn(),authenticate:vi.fn(),list:vi.fn()}));
+import {AnimalManagementServiceError} from '../src/application/animal-management-service';
+const holder=vi.hoisted(()=>({headers:vi.fn(),list:vi.fn(),detail:vi.fn()}));
 vi.mock('next/headers',()=>({headers:holder.headers}));
-vi.mock('../src/server/config',()=>({loadConfig:()=>({sourceOrigin:'https://weact-new.devfor.link',publicOrigin:'https://weact-new.devfor.link'})}));
-vi.mock('../src/server/animal-source',()=>({AnimalSource:class{authenticate=holder.authenticate;list=holder.list;}}));
-const cookie='wordpress_logged_in_'+'a'.repeat(32)+'=private-cookie';
-const session={actorId:9,cookie,restNonce:'nonce12345',expiresAt:Date.now()+60000};
-const page={items:[],total:0,offset:0,limit:24 as const,hasMore:false};
-beforeEach(()=>{holder.headers.mockResolvedValue(new Headers({cookie}));holder.authenticate.mockResolvedValue({session,actorLabel:'개체 담당자'});holder.list.mockResolvedValue(page);});
-afterEach(()=>{vi.clearAllMocks();vi.restoreAllMocks();});
-describe('domain animal server entry',()=>{
- it('authenticates once and renders management ALL without exposing credentials to the client',async()=>{const tree=await AnimalPage();render(tree);expect(screen.getByRole('heading',{name:'개체관리'})).toBeTruthy();expect(screen.getByText('개체 담당자')).toBeTruthy();expect(holder.headers).toHaveBeenCalledTimes(1);expect(holder.authenticate).toHaveBeenCalledWith(cookie);expect(holder.list).toHaveBeenCalledWith(session,EMPTY_ANIMAL_FILTERS);expect(Object.keys(tree.props).sort()).toEqual(['actorLabel','initialPage']);expect(JSON.stringify(tree)).not.toContain('private-cookie');expect(JSON.stringify(tree)).not.toContain('nonce12345');expect(screen.getByRole('link',{name:'콘텐츠 관리'}).getAttribute('href')).toBe('/admin');});
- it.each([['AUTH_REQUIRED',401,'로그인이 필요합니다.'],['FORBIDDEN',403,'개체 자료를 열람할 권한이 없습니다.']] as const)('offers current-token logout after %s entry denial',async(code,status,message)=>{holder.authenticate.mockRejectedValueOnce(new CmsSourceError(code,status));const tree=await AnimalPage();render(tree);expect(screen.getByRole('status').textContent).toBe(message);expect(screen.getByRole('button',{name:'로그아웃'})).toBeTruthy();expect(screen.getByRole('link',{name:'관리자 계정으로 로그인'}).getAttribute('href')).toBe('https://weact-new.devfor.link/wp-login.php?redirect_to=https%3A%2F%2Fweact-new.devfor.link%2Fadmin');expect(holder.list).not.toHaveBeenCalled();expect(JSON.stringify(tree)).not.toContain('private-cookie');});
- it.each([null,'analytics=private-cookie','wordpress_logged_in_bad=private-cookie',cookie+'; '+cookie])('does not offer logout for anonymous or malformed cookie %s',async(raw)=>{holder.headers.mockResolvedValueOnce(raw===null?new Headers():new Headers({cookie:raw}));holder.authenticate.mockRejectedValueOnce(new CmsSourceError('AUTH_REQUIRED',401));render(await AnimalPage());expect(screen.queryByRole('button',{name:'로그아웃'})).toBeNull();});
- it('handles list denial as entry failure without retaining actor or data',async()=>{holder.list.mockRejectedValueOnce(new CmsSourceError('FORBIDDEN',403));const tree=await AnimalPage();render(tree);expect(screen.getByRole('status').textContent).toBe('개체 자료를 열람할 권한이 없습니다.');expect(screen.queryByText('개체 담당자')).toBeNull();expect(screen.getByRole('button',{name:'로그아웃'})).toBeTruthy();});
- it('never exposes raw source failure details',async()=>{holder.authenticate.mockRejectedValueOnce(new Error('Cookie=private-cookie nonce12345 database secret'));render(await AnimalPage());expect(screen.getByRole('status').textContent).toBe('개체 자료 연결을 확인해 주세요.');expect(document.body.innerHTML).not.toContain('private-cookie');expect(document.body.innerHTML).not.toContain('database secret');});
+vi.mock('@/server/animal-management-runtime',()=>({animalManagementRuntime:{list:holder.list,detail:holder.detail}}));
+const cookie='__Host-weact-cms='+'a'.repeat(64),page={items:[],total:0,offset:0,limit:24 as const,hasMore:false};
+beforeEach(()=>{holder.headers.mockResolvedValue(new Headers({cookie}));holder.list.mockResolvedValue(page);holder.detail.mockResolvedValue(null);});
+afterEach(()=>{vi.clearAllMocks();});
+describe('native animal server entry',()=>{
+ it('renders Next-owned animal data without leaking its opaque session token',async()=>{const tree=await AnimalPage();render(tree);expect(screen.getByRole('heading',{name:'개체관리'})).toBeTruthy();expect(holder.list).toHaveBeenCalledOnce();expect(holder.list.mock.calls[0]?.[0]).toBe('a'.repeat(64));expect(JSON.stringify(tree)).not.toContain(cookie);});
+ it('offers the Next CMS login when anonymous',async()=>{holder.headers.mockResolvedValueOnce(new Headers());render(await AnimalPage());expect(screen.getByRole('status').textContent).toBe('로그인이 필요합니다.');expect(screen.getByRole('link',{name:'CMS 계정으로 로그인'}).getAttribute('href')).toBe('/admin/login');expect(holder.list).not.toHaveBeenCalled();});
+ it('reports view denial without rendering animal data',async()=>{holder.list.mockRejectedValueOnce(new AnimalManagementServiceError('FORBIDDEN'));render(await AnimalPage());expect(screen.getByRole('alert').textContent).toBe('이 계정에는 개체관리 조회 권한이 없습니다.');});
+ it('redacts database failures and validates initial navigation',async()=>{holder.list.mockRejectedValueOnce(new Error('private SQL token'));render(await AnimalPage());expect(screen.getByRole('alert').textContent).toContain('잠시 후');expect(document.body.textContent).not.toContain('private SQL');});
 });

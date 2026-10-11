@@ -1,5 +1,4 @@
-import {animalHistoryRequest} from '@/server/animal-history-http';
-import {animalMethodNotAllowed} from '@/server/animal-http';
+import {animalManagementHistoryRequest as animalHistoryRequest,animalGetNotAllowed as animalMethodNotAllowed} from '@/server/animal-management-http';
 export const dynamic='force-dynamic';
 export const GET=animalHistoryRequest;
 export const POST=animalMethodNotAllowed;
