@@ -112,10 +112,11 @@ export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANI
   return()=>controller.abort();
  },[filters,retry]);
  useEffect(()=>()=>{focusIntent.current=null;rowButtons.current.clear();listController.current?.abort();detailController.current?.abort();listGeneration.current++;detailGeneration.current++;},[]);
- const navigateList=(next:DomainAnimalFilters)=>{
+ // State/page controls change the applied query scope without discarding unsubmitted input.
+ const navigateList=(next:DomainAnimalFilters,preserveQuery=false)=>{
   if(!canLeave())return;
   try{animalGridUrl({filters:next,id:null});}catch{setError('검색어와 필터를 확인해 주세요. 검색어는 120자까지 입력할 수 있습니다.');return;}
-  invalidateDetail();listController.current?.abort();listGeneration.current++;writeNavigation({filters:{...next},id:null});setFilters({...next});setQuery(next.q);setPage(null);setRetry(value=>value+1);
+  invalidateDetail();listController.current?.abort();listGeneration.current++;writeNavigation({filters:{...next},id:null});setFilters({...next});if(!preserveQuery)setQuery(next.q);setPage(null);setRetry(value=>value+1);
  };
  async function open(id:string){
   if(!UUID.test(id)||!canLeave())return;const origin=document.activeElement;invalidateDetail();listController.current?.abort();listGeneration.current++;
@@ -162,7 +163,7 @@ export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANI
    </section>:<section ref={listRegion} tabIndex={-1} aria-label="개체 목록">
     <p className="animal-workspace__help">개체관리에는 초안·비공개 개체도 포함됩니다. 공개 위치는 홈페이지 입양 목록의 분류입니다.</p>
     <form aria-label="개체 이름 검색" className="animal-workspace__search" onSubmit={event=>{event.preventDefault();navigateList({...filters,q:query,offset:0});}}><label htmlFor="animal-name-search">이름 검색</label><input id="animal-name-search" type="search" maxLength={240} value={query} onChange={event=>setQuery(event.target.value)}/><button type="submit" className="button">검색</button></form>
-    <div className="animal-workspace__filters">{(['protection','adoption','application','publication','publicTab'] as const).map(key=><label key={key}>{filterLabels[key]}<select value={filters[key]} onChange={event=>navigateList({...filters,[key]:event.target.value,offset:0})}><option value="">전체</option>{Object.entries(labels[key]).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>)}</div>
+    <div className="animal-workspace__filters">{(['protection','adoption','application','publication','publicTab'] as const).map(key=><label key={key}>{filterLabels[key]}<select value={filters[key]} onChange={event=>navigateList({...filters,[key]:event.target.value,offset:0},true)}><option value="">전체</option>{Object.entries(labels[key]).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>)}</div>
     <AnimalFilterSummary filters={filters} disabled={logoutBusy||nameSaving||stateSaving||composing} onChange={(next,removed)=>{
      if(filterEpoch!==listGeneration.current||navigation.current.id!==null||loggingOut.current)return;
      const draft=query,restoreFocus=document.activeElement?.hasAttribute('data-animal-filter-action'),before=listGeneration.current;
@@ -177,7 +178,7 @@ export function AnimalWorkspace({actorLabel,initialPage,initialFilters=EMPTY_ANI
     {loading && <p role="status" aria-label="개체 목록 상태">개체 자료를 불러오는 중…</p>}
     {error && <div><p role="alert">{error}</p><button type="button" className="button" onClick={()=>{if(canLeave())setRetry(value=>value+1);}}>다시 불러오기</button></div>}
     {page && <><p className="animal-workspace__count">총 {page.total}마리 · {Math.floor(page.offset/24)+1}페이지</p>{page.items.length===0?<p role="status">조건에 맞는 개체가 없습니다.</p>:<AnimalGridPhotos owners={page.items.map(({id,version})=>({id,version}))} scopeKey={scopeEpoch+':'+listGeneration.current} onAuthorityDenied={denyHistory}><table className="animal-workspace__table" aria-label="개체 목록"><thead><tr>{['이름','사진',...(visibleColumns.species?['종']:[]),'보호 상태','입양 상태','입양 신청 상태','공개 상태','공개 위치',...(visibleColumns.modified?['수정일']:[]),'상세'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{page.items.map(row=><tr key={row.id}><td data-label="이름">{row.name}</td><td data-label="사진" className="animal-grid-photo-cell"><AnimalGridPhotoCell id={row.id} version={row.version} name={row.name}/></td>{visibleColumns.species && <td data-label="종">{species(row.species)}</td>}<td data-label="보호 상태">{labels.protection[row.protection]}</td><td data-label="입양 상태">{labels.adoption[row.adoption]}</td><td data-label="입양 신청 상태">{labels.application[row.application]}</td><td data-label="공개 상태">{labels.publication[row.publication]}</td><td data-label="공개 위치"><AnimalPublicLocation animal={row} name={row.name}/></td>{visibleColumns.modified && <td data-label="수정일">{modified(row.updatedAt)}</td>}<td><button type="button" className="button" ref={node=>{if(node)rowButtons.current.set(row.id,node);else rowButtons.current.delete(row.id);}} aria-label={row.name+' 상세 보기'} onClick={()=>void open(row.id)}>상세 보기</button></td></tr>)}</tbody></table></AnimalGridPhotos>}
-      <nav className="animal-workspace__pagination" aria-label="개체 목록 페이지"><button type="button" className="button" disabled={page.offset===0} onClick={()=>navigateList({...filters,offset:Math.max(0,page.offset-24)})}>이전 페이지</button><button type="button" className="button" disabled={!page.hasMore} onClick={()=>navigateList({...filters,offset:page.offset+24})}>다음 페이지</button></nav>
+      <nav className="animal-workspace__pagination" aria-label="개체 목록 페이지"><button type="button" className="button" disabled={page.offset===0} onClick={()=>navigateList({...filters,offset:Math.max(0,page.offset-24)},true)}>이전 페이지</button><button type="button" className="button" disabled={!page.hasMore} onClick={()=>navigateList({...filters,offset:page.offset+24},true)}>다음 페이지</button></nav>
     </>}
    </section>}
   </main>
