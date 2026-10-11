@@ -361,7 +361,7 @@ def prepare_copy(run, trustedDockerApi, repository, *, now=None, monotonic=time.
         if before != e.read_snapshot(request.get): fail('sourceChanged')
         body = _body(run, labels, image); handle = OwnedCopy(run, labels, image, env, body, (row['Id'] for row in before.values()), candidate)
         handle._volume_attempted = True
-        _, raw = request('POST', PREFIX + '/volumes/create', {'Name': owned['volume'], 'Driver': 'local', 'Labels': labels}, statuses=(201,))
+        _, raw = request('POST', PREFIX + '/volumes/create', {'Name': owned['volume'], 'Driver': 'local', 'Labels': labels}, statuses=(200, 201))
         row = _json(raw)
         if type(row) is not dict or row.get('Name') != owned['volume']: fail('apiFailed')
         handle._volume_created = True

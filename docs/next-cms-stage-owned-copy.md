@@ -116,3 +116,13 @@ CP378 TDD:
 - 관련 Stage pure 회귀: `artifacts/next-cms-cp378-stage-related.log`.
 
 CP378 개발자의 실제 API/Stage 실행은 0이다. archive 비교는 관찰한 파일의 순차 읽기 검증이며 원본 파일시스템 전역 CAS나 원자 snapshot을 보장하지 않는다.
+
+## CP380 — Docker volume 생성 응답
+
+Root의 실제 COPY 실행에서 volume 생성이 HTTP 200을 반환하여 기존 201-only 검사가 실패했다. volume create만 200/201을 허용하고, 이름·고유 attempt 표식·실제 volume inspect 검사는 그대로 유지한다. container create는 여전히 201만 허용한다. 다른 상태는 성공으로 처리하지 않으며, 응답이 불확실해도 재시도 없이 이번 소유 자원만 정리한다.
+
+- 실제 동작 재현 RED: `artifacts/next-cms-cp380-volume-status-red.log` — 36 tests, 1 error.
+- 표적 GREEN: `artifacts/next-cms-cp380-volume-status-green.log` — 36 tests.
+- 관련 Stage 회귀: `artifacts/next-cms-cp380-stage-related.log` — 77 tests.
+
+CP380 개발 중 Stage/API 호출은 0이다. 실제 COPY 재실행 및 수용 여부는 Root의 별도 실행 증거다.

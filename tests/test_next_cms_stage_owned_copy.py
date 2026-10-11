@@ -445,5 +445,27 @@ class OwnedCopy(unittest.TestCase):
         self.assertGreater(len(manifest), 100)
         self.assertEqual(result._image, api.candidate_id)
 
+    def test_volume_create_accepts_docker_200_and_201_but_container_requires_201(self):
+        for volume_status in (200, 201):
+            api = Api(self.manifest); original = api.request
+            def request(method, path, body=None, *, limit, timeout):
+                status, raw = original(method, path, body, limit=limit, timeout=timeout)
+                return (volume_status, raw) if method == 'POST' and path.endswith('/volumes/create') else (status, raw)
+            api.request = request
+            with mock.patch.object(self, 'api', api): result = self.prepare()
+            self.assertTrue(result.safe_summary()['copiedCodeVerified'])
+            self.assertTrue(c.cleanup_copy(result, api)['ownedCopyRemoved'])
+        for endpoint, status in (('volume', 202), ('volume', 204), ('volume', 400), ('volume', 409), ('volume', 500), ('container', 200)):
+            api = Api(self.manifest); original = api.request
+            def request(method, path, body=None, *, limit, timeout):
+                actual, raw = original(method, path, body, limit=limit, timeout=timeout)
+                selected = path.endswith('/volumes/create') if endpoint == 'volume' else '/containers/create?' in path
+                return (status, raw) if method == 'POST' and selected else (actual, raw)
+            api.request = request
+            with mock.patch.object(self, 'api', api), self.assertRaises(c.CopyError) as caught: self.prepare()
+            self.assertEqual(caught.exception.cleanup, 'completed')
+            self.assertFalse(any(method == 'POST' and path.endswith('/start') for method, path, _ in api.calls))
+            self.assertIsNone(api.container); self.assertIsNone(api.volume)
+
 
 if __name__ == '__main__': unittest.main()
