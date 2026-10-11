@@ -21,11 +21,11 @@ describe('Next CMS PostgreSQL runtime',()=>{
   expect(()=>parseCmsPostgresConfig({WEACT_CMS_DATABASE_URL:valid,WEACT_CMS_PG_POOL_MAX:'0'})).toThrow();
   expect(()=>parseCmsPostgresConfig({WEACT_CMS_DATABASE_URL:valid,WEACT_CMS_PG_CONNECT_TIMEOUT_MS:'60001'})).toThrow();
  });
- it('wires all five WP-free repositories to one actual pg Pool and closes it once',async()=>{
+ it('wires all seven WP-free repositories to one actual pg Pool and closes it once',async()=>{
   const runtime=createCmsPostgresRuntime({env:{WEACT_CMS_DATABASE_URL:valid}});
   try{
    expect(runtime.pool).toBeInstanceOf(Pool);
-   expect(runtime.drafts).toBeDefined();expect(runtime.sessions).toBeDefined();expect(runtime.identities).toBeDefined();expect(runtime.credentials).toBeDefined();expect(runtime.sessionLifecycle).toBeDefined();
+   expect(runtime.drafts).toBeDefined();expect(runtime.sessions).toBeDefined();expect(runtime.identities).toBeDefined();expect(runtime.credentials).toBeDefined();expect(runtime.sessionLifecycle).toBeDefined();expect(runtime.publications).toBeDefined();expect(runtime.ownedDraftList).toBeDefined();
    expect(runtime.pool.options.connectionString).toBe(valid);
    expect(runtime.pool.options.max).toBe(8);
   }finally{await runtime.close();}
@@ -43,15 +43,18 @@ describe('Next CMS PostgreSQL runtime',()=>{
    await expect(runtime.credentials.read('staff')).resolves.toBeNull();
    await expect(runtime.drafts.transaction(tx=>tx.read('11111111-1111-4111-8111-111111111111'))).resolves.toBeNull();
    await expect(runtime.sessionLifecycle.transaction(tx=>tx.readIdentity('actor-1'))).resolves.toBeNull();
+   await expect(runtime.publications.transaction(tx=>tx.lockDraft('11111111-1111-4111-8111-111111111111'))).resolves.toBeNull();
+   await expect(runtime.ownedDraftList.listOwned('actor-1',10)).resolves.toEqual({items:[],hasMore:false});
    expect(queries.filter(sql=>sql!=='RELEASE')).toEqual(expect.arrayContaining([
     expect.stringContaining('FROM weact_cms.cms_owned_sessions'),
     expect.stringContaining('FROM weact_cms.cms_owned_identities'),
     expect.stringContaining('FROM weact_cms.cms_owned_accounts'),
     'BEGIN ISOLATION LEVEL READ COMMITTED',
     expect.stringContaining('FROM weact_cms.cms_owned_drafts'),
+    expect.stringContaining('FROM weact_cms.cms_owned_drafts d'),
     'COMMIT',
    ]));
-   expect(queries.filter(sql=>sql==='RELEASE')).toHaveLength(2);
+   expect(queries.filter(sql=>sql==='RELEASE')).toHaveLength(3);
   }finally{await runtime.close();}
  });
  it('uses a pool adapter that releases checked-out clients even when repository work fails',async()=>{
