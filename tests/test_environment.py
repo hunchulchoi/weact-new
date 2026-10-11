@@ -10,6 +10,17 @@ ENV_EXAMPLE = ROOT / '.env.next.example'
 
 
 class NextOnlyDevelopmentContractTests(unittest.TestCase):
+    def test_root_readme_matches_the_next_only_local_compose_and_stage_gate(self):
+        source = (ROOT / 'README.md').read_text()
+        self.assertIn('compose.yaml', source)
+        self.assertIn('next-cms', source)
+        self.assertIn('Stage', source)
+        for stale_claim in ('로컬 compose 역시 기존 PHP/WordPress', '로컬 compose에는 기존 WordPress/nginx/WP-CLI'):
+            with self.subTest(claim=stale_claim):
+                self.assertNotIn(stale_claim, source)
+        self.assertNotIn('test_integration.py', source)
+        self.assertNotIn('php -l', source)
+
     def test_development_compose_runs_only_next_and_uses_external_shared_stores(self):
         source = COMPOSE.read_text()
         services = re.findall(r'^  ([a-zA-Z0-9_-]+):\s*$', source.split('networks:', 1)[0], re.M)
