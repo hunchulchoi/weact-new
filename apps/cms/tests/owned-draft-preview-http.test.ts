@@ -38,6 +38,11 @@ describe('WP-independent owned draft preview HTTP route',()=>{
   expect((await handle(new Request(`${origin}/api/cms/owned-drafts/${id}/preview`,{method:'POST',headers:requestHeaders,body:payload as string}),id)).status).toBe(400);expect(preview).not.toHaveBeenCalled();
  });
 
+ it('stops oversized streamed JSON at the 1 KiB request boundary before any private read',async()=>{
+  const {handle,preview}=setup(),oversized=JSON.stringify({resource:'stories.rescue',version:2})+' '.repeat(1025),headers=new Headers({Origin:origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json',Cookie:`${OWNED_CMS_SESSION_COOKIE}=${token}`});
+  const response=await handle(new Request(`${origin}/api/cms/owned-drafts/${id}/preview`,{method:'POST',headers,body:oversized}),id);expect(response.status).toBe(400);expect(preview).not.toHaveBeenCalled();
+ });
+
  it('validates the route UUID/query and does not emit a preview for missing or changed drafts',async()=>{
   const {handle,preview}=setup();expect((await handle(request(), 'wp:4')).status).toBe(400);expect(preview).not.toHaveBeenCalled();
   expect((await handle(request({},`${origin}/api/cms/owned-drafts/${id}/preview?html=private`),id)).status).toBe(400);expect(preview).not.toHaveBeenCalled();
