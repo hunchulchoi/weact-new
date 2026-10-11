@@ -39,7 +39,8 @@ final class CmsMutation
     }
     public static function editable(\WP_Post $post): bool
     {
-        if(!self::enabled() || !(($post->post_status==='draft' || ($post->post_status==='publish' && class_exists(CmsLifecycle::class) && !(CmsLifecycle::authorize($post,'editPublished') instanceof \WP_Error))
+        if(!self::enabled())return class_exists(CmsDraftPilot::class)&&CmsDraftPilot::allowsPost($post);
+        if(!(($post->post_status==='draft' || ($post->post_status==='publish' && class_exists(CmsLifecycle::class) && !(CmsLifecycle::authorize($post,'editPublished') instanceof \WP_Error))
             || (in_array($post->post_status,['private','future'],true) && class_exists(CmsVisibility::class) && !(CmsVisibility::authorize($post,$post->post_status==='private'?'editPrivate':'editScheduled') instanceof \WP_Error)))
             && $post->post_password==='' && (int)$post->post_author===get_current_user_id()))return false;
         $rows=get_post_meta($post->ID,'_weact_next_cms_fixture_run',false);
@@ -139,10 +140,17 @@ final class CmsMutation
     }
     private static function write(array $raw,bool $restoring,?string $trashAction=null,bool $visibility=false): array|\WP_Error
     {
-        if(!self::enabled())return self::error('WRITE_DISABLED',503);
+        $pilot=!self::enabled();
+        if($pilot && ($restoring || $trashAction!==null || $visibility || !class_exists(CmsDraftPilot::class) || !CmsDraftPilot::configured()))return self::error('WRITE_DISABLED',503);
         $trashing=$trashAction!==null;
         $input=$visibility?CmsVisibility::input($raw):($trashing?CmsTrash::input($raw):($restoring?CmsRevision::input($raw):CmsMutationInput::validate($raw)));if($input instanceof \WP_Error)return$input;
         if(!isset($input['mutationId']))return self::error('INVALID_REQUEST',400);
+        $pilotAuthority=null;
+        if($pilot){
+            $pilotAuthority=CmsDraftPilot::authority();if($pilotAuthority instanceof \WP_Error)return $pilotAuthority;
+            if(!is_array($pilotAuthority)||$input['resource']!=='stories.rescue'||$input['category']!=='rescue'||$input['intent']!=='save')return self::error('FORBIDDEN',403);
+            if(array_key_exists('featuredMedia',$input))return self::error('UNSUPPORTED_CONTENT',422);
+        }
         $id=(int)substr($input['id'],3);$actor=get_current_user_id();
         $post=CmsBridge::postFor($input['resource'],$id,$trashing?'delete':'edit');if($post instanceof \WP_Error)return$post;
         $scopeAuthority=self::scopeAuthority();if(!self::scopeMatches($post,$scopeAuthority))return self::error('FORBIDDEN',403);
@@ -181,7 +189,7 @@ final class CmsMutation
             if(function_exists('clean_user_cache')){clean_user_cache($actor);wp_cache_delete($actor,'user_meta');wp_set_current_user(0);}
             $post=CmsBridge::postFor($input['resource'],$id,$trashing?'delete':'edit');
             if($post instanceof \WP_Error)return self::rollback($post,$id);
-            if((!$trashing && !$visibility && !self::editable($post)) || get_current_user_id()!==$actor || !self::scopeMatches($post,$scopeAuthority))return self::rollback(self::error('FORBIDDEN',403),$id);
+            if((!$trashing && !$visibility && !self::editable($post)) || get_current_user_id()!==$actor || !self::scopeMatches($post,$scopeAuthority) || ($pilot&&!CmsDraftPilot::matches($pilotAuthority)))return self::rollback(self::error('FORBIDDEN',403),$id);
             if($action!==null){$currentAuthority=CmsLifecycle::authorize($post,$action);
                 if($currentAuthority instanceof \WP_Error)return self::rollback($currentAuthority,$id);
                 if($currentAuthority!==$authority)return self::rollback(self::error('FORBIDDEN',403),$id);
@@ -232,7 +240,9 @@ final class CmsMutation
                 (class_exists(CmsEditorBody::class)?CmsEditorBody::prepare($input['html'],$post,$input['resource'],is_array($input['featuredMedia']??null)?$input['featuredMedia']:null):
                 (self::basicSupported($input['html']) && (!$restoring || $restoreRecord['featuredId']===0)?['html'=>$input['html'],'photos'=>[],'pendingIds'=>[],'featuredId'=>$restoring?0:null]:self::error('UNSUPPORTED_CONTENT',422))));
             if($prepared instanceof \WP_Error)return self::rollback($prepared,$id);
-            $canonical=$prepared['html'];$featuredBefore=(int)get_post_meta($id,'_thumbnail_id',true);
+            $canonical=$prepared['html'];
+            if($pilot && (!CmsDraftPilot::bodySupported($canonical)||($prepared['photos']??[])!==[]||($prepared['pendingIds']??[])!==[]||($prepared['featuredId']??null)!==null))return self::rollback(self::error('UNSUPPORTED_CONTENT',422),$id);
+            $featuredBefore=(int)get_post_meta($id,'_thumbnail_id',true);
             $writesFeatured=$restoring || array_key_exists('featuredMedia',$input);
             $expectedFeatured=$writesFeatured?(int)($prepared['featuredId']??0):$featuredBefore;
             if(function_exists('add_filter') && class_exists(CmsEditorTitle::class)){
@@ -350,7 +360,7 @@ final class CmsMutation
                 self::verifyProjection($fresh,$canonical,$target);
             }
             // Metadata/body validation hooks can change a scoped actor after postFor().
-            if(get_current_user_id()!==$actor || !self::scopeMatches($fresh,$scopeAuthority))return self::rollback(self::error('FORBIDDEN',403),$id);
+            if(get_current_user_id()!==$actor || !self::scopeMatches($fresh,$scopeAuthority) || ($pilot&&(!CmsDraftPilot::matches($pilotAuthority)||!CmsDraftPilot::allowsPost($fresh))))return self::rollback(self::error('FORBIDDEN',403),$id);
             if($wpdb->query('COMMIT')===false)throw new \RuntimeException('Commit failed');$transaction=false;$committed=true;
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
             // The versioned worker is the only search handoff: a delayed old nonpublic enqueue

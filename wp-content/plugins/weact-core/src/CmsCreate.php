@@ -12,7 +12,11 @@ final class CmsCreate
     }
     private static function grant(string $resource): array|\WP_Error
     {
-        if(!CmsMutation::enabled())return CmsMutation::error('WRITE_DISABLED',503);
+        if(!CmsMutation::enabled()){
+            if(!class_exists(CmsDraftPilot::class)||!CmsDraftPilot::configured())return CmsMutation::error('WRITE_DISABLED',503);
+            $pilot=CmsDraftPilot::authority();if($pilot instanceof \WP_Error)return $pilot;
+            if(!is_array($pilot)||$resource!=='stories.rescue')return CmsMutation::error('FORBIDDEN',403);
+        }
         $permission=CmsBridge::creationPermission($resource);if($permission instanceof \WP_Error)return$permission;
         $actor=get_current_user_id();$rows=get_user_meta($actor,self::GRANT,false);
         if(!is_array($rows) || !array_is_list($rows) || count($rows)!==1)return CmsMutation::error('FORBIDDEN',403);
@@ -65,9 +69,11 @@ final class CmsCreate
     }
     public static function create(array $raw): array|\WP_Error
     {
-        if(!CmsMutation::enabled())return CmsMutation::error('WRITE_DISABLED',503);
+        if(!CmsMutation::enabled() && !(class_exists(CmsDraftPilot::class)&&CmsDraftPilot::configured()))return CmsMutation::error('WRITE_DISABLED',503);
         $input=CmsCreateInput::validate($raw);if($input instanceof \WP_Error)return$input;
         $grant=self::grant($input['resource']);if($grant instanceof \WP_Error)return$grant;
+        $pilotAuthority=!CmsMutation::enabled()?CmsDraftPilot::authority():null;
+        if($pilotAuthority instanceof \WP_Error)return $pilotAuthority;
         $actor=get_current_user_id();$run=$grant['run'];$key=self::receiptName($actor,$input['mutationId']);
         $origin=['version'=>1,'actor'=>$actor,'run'=>$run,'resource'=>$input['resource'],'mutationId'=>$input['mutationId'],'requestHash'=>hash('sha256',serialize($input))];
         global $wpdb;$transaction=false;$committed=false;$hookRemoved=false;$driver=null;$reportMode=null;$guard=null;$id=0;$revision=0;$tracker=null;$metaTracker=null;$titleFilter=null;$tracked=[];
@@ -85,7 +91,7 @@ final class CmsCreate
             wp_cache_delete($key,'options');wp_cache_delete('notoptions','options');
             $session=CmsBridge::refreshSession();if($session instanceof \WP_Error)return$session;
             $current=self::grant($input['resource']);if($current instanceof \WP_Error)return$current;
-            if(get_current_user_id()!==$actor || $current!==$grant)return CmsMutation::error('FORBIDDEN',403);
+            if(get_current_user_id()!==$actor || $current!==$grant || (is_array($pilotAuthority)&&!CmsDraftPilot::matches($pilotAuthority,true)))return CmsMutation::error('FORBIDDEN',403);
             $receipt=get_option($key,null);
             if($receipt!==null){
                 if(!is_array($receipt) || array_keys($receipt)!==array_merge(array_keys($origin),['id','publicId'])
@@ -137,7 +143,7 @@ final class CmsCreate
             if(method_exists(CmsBridge::class,'version'))self::meta($id,'_weact_next_cms_effect_pending',CmsBridge::version($post));
             $session=CmsBridge::refreshSession();if($session instanceof \WP_Error)return$session;
             $current=self::grant($input['resource']);if($current instanceof \WP_Error)return$current;
-            if(get_current_user_id()!==$actor || $current!==$grant)return CmsMutation::error('FORBIDDEN',403);
+            if(get_current_user_id()!==$actor || $current!==$grant || (is_array($pilotAuthority)&&!CmsDraftPilot::matches($pilotAuthority,true)))return CmsMutation::error('FORBIDDEN',403);
             clean_post_cache($id);wp_cache_delete($id,'post_meta');$fresh=self::owner($id,$origin,$publicId);
             if(!$fresh || $fresh->post_title!==$input['title'] || $fresh->post_content!=='<p></p>' || $fresh->post_excerpt!==''
                 || get_post_meta($id,'_weact_next_cms_original_snapshot',true)!==$snapshot || (string)get_post_meta($id,'_weact_next_cms_version',true)!=='1'
@@ -150,11 +156,12 @@ final class CmsCreate
             if(class_exists(CmsDemoScope::class) && !CmsDemoScope::recordCreated($fresh,$input['resource'],$run))throw new \RuntimeException('Creation scope changed');
             $session=CmsBridge::refreshSession();if($session instanceof \WP_Error)return$session;
             $current=self::grant($input['resource']);if($current instanceof \WP_Error)return$current;
-            if(get_current_user_id()!==$actor || $current!==$grant)return CmsMutation::error('FORBIDDEN',403);
+            if(get_current_user_id()!==$actor || $current!==$grant || (is_array($pilotAuthority)&&!CmsDraftPilot::matches($pilotAuthority,true)))return CmsMutation::error('FORBIDDEN',403);
             // Verify this actor can reopen the draft before committing its owner and scope.
             $document=CmsBridge::detail(['resource'=>$input['resource'],'id'=>$id]);
             if($document instanceof \WP_Error)return$document;
             if(!is_array($document))throw new \RuntimeException('Creation detail unavailable');
+            if(is_array($pilotAuthority)&&(!CmsDraftPilot::matches($pilotAuthority,true)||!CmsDraftPilot::allowsPost($fresh)))return CmsMutation::error('FORBIDDEN',403);
             if($wpdb->query('COMMIT')===false)throw new \RuntimeException('Creation commit failed');$transaction=false;$committed=true;
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
             // A versioned worker handles search after COMMIT; enqueue does not acknowledge completion.

@@ -79,7 +79,9 @@ final class CmsBridge
         wp_set_current_user($id);
         $hasView=false;foreach(array_keys(self::catalog())as$resource)if(self::allowed($resource)){$hasView=true;break;}
         if(!$hasView)return self::error('FORBIDDEN',403);
-        return ['actor'=>['id'=>(int)$id,'label'=>$user->display_name], 'restNonce'=>wp_create_nonce('wp_rest'),'expiresAt'=>(int)$expiry*1000];
+        $result=['actor'=>['id'=>(int)$id,'label'=>$user->display_name], 'restNonce'=>wp_create_nonce('wp_rest'),'expiresAt'=>(int)$expiry*1000];
+        if(class_exists(CmsDraftPilot::class)){$pilot=CmsDraftPilot::sessionProof();if($pilot instanceof \WP_Error)return $pilot;if($pilot!==null)$result['draftPilot']=$pilot;}
+        return $result;
     }
     /** Discard policy and token caches after a potentially slow private object read. */
     public static function refreshSession()
@@ -234,6 +236,7 @@ final class CmsBridge
             'caps'=>$user instanceof \WP_User?(array)($user->allcaps??[]):[],
             'policy'=>$personal instanceof \WP_Error?$personal:$personal['policy'],
             'disabled'=>$personal instanceof \WP_Error?$personal:$personal['disabled'],
+            'draftPilot'=>class_exists(CmsDraftPilot::class)&&CmsDraftPilot::configured()?CmsDraftPilot::authority():null,
             'demoScope'=>class_exists(CmsDemoScope::class)?CmsDemoScope::authority():null];
     }
     private static function workspaceResources(): array
@@ -251,7 +254,7 @@ final class CmsBridge
         // session again after that read, and fail closed on a changed menu/ops.
         $session=self::refreshSession();if($session instanceof \WP_Error)return $session;
         if(self::readAuthority()!==$authority || $freshResources!==$resources)return self::error('FORBIDDEN',403);
-        return ['actor'=>$session['actor'],'resources'=>$resources,'writesEnabled'=>class_exists(CmsMutation::class) && CmsMutation::enabled()];
+        return ['actor'=>$session['actor'],'resources'=>$resources,'writesEnabled'=>(class_exists(CmsMutation::class) && CmsMutation::enabled()) || isset($session['draftPilot'])];
     }
     private static function resource(\WP_Post $p): ?string
     {
