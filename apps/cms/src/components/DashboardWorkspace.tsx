@@ -58,24 +58,57 @@ async function readDashboard(signal:AbortSignal,mode:DashboardContentMode):Promi
  const dashboard=dashboardValue(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
  if(dashboard.contentMode!==mode)throw new Error(ERROR);return dashboard;
 }
+function locationMode():DashboardContentMode|null{
+ if(window.location.pathname!=='/admin/dashboard')return null;
+ const raw=window.location.search;if(raw==='')return 'modified';
+ if(raw.length>200)throw new Error(ERROR);
+ const parts=raw.slice(1).split('&');if(parts.length!==1)throw new Error(ERROR);
+ const at=parts[0]!.indexOf('=');
+ const key=decodeURIComponent((at<0?parts[0]!:parts[0]!.slice(0,at)).replace(/\+/g,' '));
+ const value=decodeURIComponent((at<0?'':parts[0]!.slice(at+1)).replace(/\+/g,' '));
+ if(key!=='content'||(value!=='modified'&&value!=='published'))throw new Error(ERROR);
+ return value;
+}
+function modeLocation(mode:DashboardContentMode,push:boolean){
+ if(window.location.pathname!=='/admin/dashboard')return;
+ const path='/admin/dashboard'+(mode==='published'?'?content=published':'')+window.location.hash;
+ if(window.location.pathname+window.location.search+window.location.hash!==path){
+  // Keep the router's state; no private dashboard data enters browser history.
+  if(push)window.history.pushState(window.history.state,'',path);
+  else window.history.replaceState(window.history.state,'',path);
+ }
+}
 function contentLink(resource:string,mode:DashboardContentMode,id?:string,status?:CmsStatus){return '/admin?'+new URLSearchParams({...{resource},...(id?{id}:{}),...(status?{status}:mode==='published'?{status:'publish'}:{}),...(mode==='published'?{sort:'published_desc'}:{})});}
 function dateLabel(label:string,value:string|null){return value?<span>{label} <time dateTime={value}>{TIME.format(new Date(value))}</time></span>:<span>{label} 미상</span>;}
 
 export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashboard}){
  const [dashboard,setDashboard]=useState<CmsDashboard|null>(()=>safe(initialDashboard)),[mode,setMode]=useState<DashboardContentMode>(()=>safe(initialDashboard)?.contentMode??'modified'),[loading,setLoading]=useState(false),[error,setError]=useState<string|null>(()=>safe(initialDashboard)?null:ERROR);
+ const frame=useRef<HTMLDivElement|null>(null),composing=useRef(false),receivedOwner=useRef<CmsDashboard|null>(null);
  const [board,setBoard]=useState('');const currentDashboard=useRef(dashboard),reviewedOwner=useRef(initialDashboard);currentDashboard.current=dashboard;
  const [logoutBusy,setLogoutBusy]=useState(false),[logoutEpoch,setLogoutEpoch]=useState(0);
  const generation=useRef(0),sending=useRef(false),controller=useRef<AbortController|null>(null),current=useRef(initialDashboard),modeRef=useRef(mode),loggingOut=useRef(false),logoutGeneration=useRef(0),logoutOwner=useRef(initialDashboard);
  current.current=initialDashboard;
  useLayoutEffect(()=>{
+  const changedOwner=receivedOwner.current!==null&&receivedOwner.current!==initialDashboard;receivedOwner.current=initialDashboard;
   generation.current++;controller.current?.abort();controller.current=null;sending.current=false;
   if(logoutOwner.current!==initialDashboard){logoutOwner.current=initialDashboard;logoutGeneration.current++;setLogoutEpoch(logoutGeneration.current);}
   loggingOut.current=false;setLogoutBusy(false);
-  const value=safe(initialDashboard);modeRef.current=value?.contentMode??'modified';setMode(modeRef.current);reviewedOwner.current=initialDashboard;currentDashboard.current=value;setDashboard(value);setBoard('');setLoading(false);setError(value?null:ERROR);
-  return()=>{generation.current++;controller.current?.abort();sending.current=false;};
+  const value=safe(initialDashboard);modeRef.current=value?.contentMode??'modified';setMode(modeRef.current);reviewedOwner.current=initialDashboard;currentDashboard.current=value;setDashboard(value);setBoard('');setLoading(false);setError(value?null:ERROR);composing.current=false;
+  try{const restored=locationMode();if(value&&restored!==null){
+   if(changedOwner)modeLocation(modeRef.current,false);
+   else if(restored!==modeRef.current)void refresh(restored,true,false);
+  }}catch{/* Only a recognized dashboard URL defines a restored mode. */}
+  const onHistory=()=>{
+   if(loggingOut.current||current.current!==initialDashboard||composing.current||frame.current?.closest('[inert],[aria-disabled="true"]'))return;
+   try{const next=locationMode();if(next!==null)void refresh(next,true,false);}
+   catch{generation.current++;controller.current?.abort();controller.current=null;sending.current=false;currentDashboard.current=null;setDashboard(null);setBoard('');setLoading(false);setError(ERROR);}
+  };
+  window.addEventListener('popstate',onHistory);
+  return()=>{window.removeEventListener('popstate',onHistory);generation.current++;controller.current?.abort();sending.current=false;};
  },[initialDashboard]);
- async function refresh(nextMode:DashboardContentMode=modeRef.current,changing=false){
-  if(loggingOut.current||(changing?nextMode===modeRef.current:sending.current))return;
+ async function refresh(nextMode:DashboardContentMode=modeRef.current,changing=false,updateHistory=true){
+  if(current.current!==initialDashboard||composing.current||frame.current?.closest('[inert],[aria-disabled="true"]')||loggingOut.current||(changing?nextMode===modeRef.current&&(sending.current||currentDashboard.current!==null):sending.current))return;
+  if(updateHistory)modeLocation(nextMode,true);
   controller.current?.abort();const epoch=++generation.current,owner=initialDashboard,request=new AbortController();controller.current=request;sending.current=true;modeRef.current=nextMode;setMode(nextMode);currentDashboard.current=null;setDashboard(null);setBoard('');setError(null);setLoading(true);
   const active=()=>generation.current===epoch&&current.current===owner&&modeRef.current===nextMode;
   let rejectAbort!:(error:Error)=>void;const aborted=new Promise<never>((_resolve,reject)=>{rejectAbort=reject;});
@@ -98,7 +131,7 @@ export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashb
   {label:'입양 완료',value:dashboard.animals.counts.adopted,href:dashboardAnimalLink('adopted')},
   {label:'신청 심사 중',value:dashboard.animals.counts.underReview,href:dashboardAnimalLink('underReview')},
  ]:[];
- return <div className="dashboard-workspace">
+ return <div ref={frame} className="dashboard-workspace" onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}}>
   <header className="dashboard-workspace__header"><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a>
    <nav aria-label="관리 화면"><a href="/admin/dashboard" aria-current="page">대시보드</a><a href="/admin">콘텐츠 관리</a>{dashboard?.animals&&<a href="/admin/animals">개체관리</a>}</nav>
    <div className="dashboard-workspace__actor">{dashboard&&<span>{dashboard.actorLabel}</span>}<EntryLogout key={logoutEpoch} onBusyChange={busy=>logoutChanged(busy,logoutEpoch)}/></div>
