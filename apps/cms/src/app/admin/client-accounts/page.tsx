@@ -1,4 +1,3 @@
-import {clientManagementEntry} from '@/server/client-management-entry';
-import type {AdminQuery} from '@/server/admin-navigation';
+import { NativeAdminSection } from '../native-admin-section';
 export const dynamic='force-dynamic';
-export default function ClientAccountsPage({searchParams}:{searchParams?:Promise<AdminQuery>}={}){return clientManagementEntry('accounts',searchParams);}
+export default function ClientAccountsPage(_props?:{searchParams?:Promise<Record<string,string|string[]|undefined>>}){return <NativeAdminSection title="클라이언트 계정" description="관리자 계정과 클라이언트 접근을 관리합니다."/>;}

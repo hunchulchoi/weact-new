@@ -3,9 +3,11 @@ import {createHash} from 'node:crypto';
 import type {PublicRichPageReceipt} from '../contracts/public-rich-page';
 import type {PublicAnimalDetail} from '../contracts/public-animal-detail';
 import type {PublicAnimalGalleryMetadata} from '../contracts/public-animal-gallery';
+import type {PublicAnimalsPage,PublicAnimalsQuery} from '../contracts/public-animals';
 import {publicRichPageValue} from '../server/public-rich-page-value';
 import {publicAnimalDetailValue} from '../server/public-animal-detail-value';
 import {publicContentId} from '../server/public-content-value';
+import {publicAnimalsValue} from '../server/public-animals-value';
 import {publicPageSlug} from '../server/public-page-value';
 import {PublicContentSourceError} from '../server/public-content-error';
 
@@ -72,6 +74,61 @@ export class PostgresLegacyPublicReadRepository {
   catch{throw unavailable();}
   const [row]=exactRows(rows);if(!row)return null;
   try{return publicAnimalDetailValue(json(row.payload),id);}catch{throw unavailable();}
+ }
+ /** Reads the imported, canonical public catalogue. Only explicitly published
+  * rows participate; a missing identity/publication import therefore returns
+  * an empty result instead of falling back to the retired WordPress endpoint.
+  */
+ async animals(query:PublicAnimalsQuery):Promise<PublicAnimalsPage>{
+  const offset=(query.page-1)*24,conditions=["publication_status = 'published'"];
+  const values:unknown[]=[];
+  const add=(sql:string,value:unknown)=>{values.push(value);conditions.push(sql.replace('?',`$${values.length}`));};
+  if(query.tab==='honorary')conditions.push('is_hall_of_fame = true');
+  else if(query.tab==='adopted')conditions.push("is_hall_of_fame = false AND adoption_status = 'adopted'");
+  else if(query.tab==='available')conditions.push("is_hall_of_fame = false AND adoption_status = 'available' AND application_status = 'open'");
+  else conditions.push("is_hall_of_fame = false AND adoption_status = 'available' AND application_status <> 'open'");
+  if(query.q!=='')add("name ILIKE ? ESCAPE E'\\\\'",`%${query.q.replace(/[\\%_]/g,'\\$&')}%`);
+  if(query.species!==null)add('species_code = ?',query.species);
+  if(query.sex!==null)add('sex = ?',query.sex);
+  if(query.minAge!==null)add('age_months >= ?',query.minAge);
+  if(query.maxAge!==null)add('age_months <= ?',query.maxAge);
+  if(query.minWeight!==null)add('weight_kg >= ?',query.minWeight);
+  if(query.maxWeight!==null)add('weight_kg <= ?',query.maxWeight);
+  const where=conditions.join(' AND '),filterValues=[...values],offsetParam=values.length+1,limitParam=values.length+2;
+  let row:Record<string,unknown>|undefined;
+  try{
+   const result=await this.pool.query(`WITH filtered AS MATERIALIZED (
+      SELECT public_id,source_animal_id,slug,name,species_code,sex,neuter_status,breed_label,size_label,
+        birth_date,birth_precision,age_months,weight_kg,adoption_status,application_status,is_hall_of_fame,
+        health_text,personality_text,care_notes,rescue_background,rescue_date,rescue_location,rescue_project,
+        adoption_changed_at,videos
+      FROM weact_cms.cms_legacy_public_animals WHERE ${where}
+    ), page AS (
+      SELECT * FROM filtered ORDER BY name,source_animal_id LIMIT $${limitParam} OFFSET $${offsetParam}
+    )
+    SELECT (SELECT count(*)::int FROM filtered) AS total,
+      COALESCE((SELECT jsonb_agg(jsonb_build_object(
+        'public_id',public_id::text,'slug',slug,'name',name,'species_code',species_code,'sex',sex,
+        'neuter_status',neuter_status,'breed_label',breed_label,'size_label',size_label,
+        'birth_date',CASE WHEN birth_date IS NULL THEN NULL ELSE to_char(birth_date,'YYYY-MM-DD') END,
+        'birth_precision',birth_precision,'age_months',age_months,'weight_kg',weight_kg,
+        'adoption_status',adoption_status,'application_status',application_status,
+        'is_hall_of_fame',is_hall_of_fame,'health_text',health_text,'personality_text',personality_text,
+        'care_notes',care_notes,'rescue_background',rescue_background,
+        'rescue_date',CASE WHEN rescue_date IS NULL THEN NULL ELSE to_char(rescue_date,'YYYY-MM-DD') END,
+        'rescue_location',rescue_location,'rescue_project',rescue_project,
+        'adoption_changed_at',to_char(adoption_changed_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),
+        'can_apply',false,'can_foster',false,'videos',videos,'gallery','[]'::jsonb
+      ) ORDER BY name,source_animal_id) FROM page),'[]'::jsonb) AS items`,[...filterValues,offset,24]);
+   row=result.rows[0];
+  }catch{throw unavailable();}
+  if(!row)throw unavailable();
+  const items=json(row.items),total=Number(row.total);
+  try{
+   if(!Number.isSafeInteger(total)||total<0||!Array.isArray(items))throw unavailable();
+   const page=publicAnimalsValue({items,total,offset,has_more:offset+items.length<total},query);
+   return page;
+  }catch{throw unavailable();}
  }
  private async animalMedia(id:string):Promise<{rows:LegacyPublicAnimalMediaRow[];galleryVersion:string}|null>{
   if(!publicContentId(id))throw new PublicContentSourceError('INVALID_REQUEST',400);

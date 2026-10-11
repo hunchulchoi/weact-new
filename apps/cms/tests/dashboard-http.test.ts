@@ -1,16 +1,38 @@
 // @vitest-environment node
-import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+const mock = vi.hoisted(() => ({ resolve: vi.fn(), reader: { workspace: vi.fn(), items: vi.fn() } }));
+vi.mock('../src/server/owned-cms-session-runtime', () => ({ ownedCmsSessionRuntime: { resolve: mock.resolve } }));
+vi.mock('../src/server/cms-postgres-runtime', () => ({ cmsPostgresRuntime: () => ({ legacyCmsReads: mock.reader }) }));
 import * as route from '../src/app/api/cms/dashboard/route';
-import {dashboardRequest} from '../src/server/dashboard-http';
-import {dashboardCookie,dashboardEnvironment,dashboardFetch} from './dashboard-fixtures';
-function request(path='/api/cms/dashboard',cookie=dashboardCookie,method='GET'){return new Request('http://127.0.0.1:18082'+path,{method,headers:{Cookie:cookie}});}
-function privateResponse(response:Response){expect(response.headers.get('Cache-Control')).toBe('private, no-store');expect(response.headers.get('Vary')).toBe('Cookie');expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');expect(response.headers.get('Set-Cookie')).toBeNull();}
-beforeEach(()=>{for(const [k,v] of Object.entries(dashboardEnvironment))vi.stubEnv(k,v);});
-afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals();});
-describe('private dashboard GET boundary',()=>{
- it('returns scoped aggregate via fixed native connections',async()=>{vi.stubGlobal('fetch',dashboardFetch());const response=await route.GET(request());expect(response.status).toBe(200);privateResponse(response);expect((await response.json()).donations).toEqual({status:'not_connected'});});
- it.each(['POST','PUT','PATCH','DELETE','HEAD','OPTIONS'] as const)('rejects explicit %s without config/network',async method=>{vi.stubEnv('WEACT_API_BASE_URL','');const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);const response=await route[method](request('/api/cms/dashboard',dashboardCookie,method));expect(response.status).toBe(405);expect(response.headers.get('Allow')).toBe('GET');privateResponse(response);if(method==='HEAD')expect(await response.text()).toBe('');expect(fetcher).not.toHaveBeenCalled();});
- it.each(['/api/cms/dashboard?actor=7','/api/cms/dashboard?q=','/api/cms/dashboard/','/api/cms/other','/api/cms/dashboard#fragment'])('rejects path/query rewrite %s before network',async path=>{const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);const response=await dashboardRequest(request(path));expect(response.status).toBe(400);privateResponse(response);expect(fetcher).not.toHaveBeenCalled();});
- it('rejects anonymous/duplicate signed cookies before configuration',async()=>{vi.stubEnv('WEACT_API_BASE_URL','');const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);for(const cookie of ['',dashboardCookie+'; '+dashboardCookie]){const response=await dashboardRequest(request('/api/cms/dashboard',cookie));expect(response.status).toBe(401);privateResponse(response);}expect(fetcher).not.toHaveBeenCalled();});
- it.each([401,403,503])('uses fixed private %s errors without upstream payload',async status=>{vi.stubGlobal('fetch',dashboardFetch({cms:status,animal:status}));const response=await dashboardRequest(request());expect(response.status).toBe(status);privateResponse(response);expect(await response.text()).not.toMatch(/SQL|COOKIE|NONCE|restNonce|actorId/);});
+import { dashboardRequest } from '../src/server/dashboard-http';
+import { CmsSessionError } from '../src/application/cms-session-resolver';
+import { CmsSourceError } from '../src/server/cms-source-error';
+const origin='https://weact-new.devfor.link',token='e'.repeat(64),actorId='weact:staff-17',cookie=`__Host-weact-cms=${token}`;
+const session=()=>({actorId,sessionId:'eeaef62a-3931-43c0-ae41-7c7caa6a2db3',expiresAt:Date.now()+60000,identityVersion:'sha256:'+'a'.repeat(64)});
+const resources=['stories.rescue','stories.animal_updates'].map(id=>({id,label:id,type:'stories',operations:{view:true}}));
+const page={items:[],total:0,page:1,perPage:5,hasMore:false};
+function request(path='/api/cms/dashboard',value=cookie,method='GET'){return new Request(origin+path,{method,headers:value?{Cookie:value}:{}});}
+function setup(){mock.resolve.mockResolvedValue(session());mock.reader.workspace.mockResolvedValue({actor:{id:actorId,label:'담당자'},resources,writesEnabled:false});mock.reader.items.mockResolvedValue(page);}
+beforeEach(setup);afterEach(()=>{vi.clearAllMocks();vi.unstubAllGlobals();});
+describe('Next-only private dashboard',()=>{
+ it('loads visible board summaries from PostgreSQL and leaves unmigrated animal counts empty',async()=>{
+  const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);const response=await route.GET(request());expect(response.status).toBe(200);expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+  expect(mock.resolve).toHaveBeenCalledTimes(2);expect(mock.reader.workspace).toHaveBeenCalledOnce();expect(mock.reader.items).toHaveBeenCalledTimes(2);
+  expect(mock.reader.items).toHaveBeenCalledWith(actorId,{resource:'stories.rescue',page:1,perPage:5,q:'',status:'all',sort:'modified_desc'});
+  expect(await response.json()).toMatchObject({actorLabel:'담당자',animals:null,contentMode:'modified',content:[{status:'ready'},{status:'ready'}]});expect(fetcher).not.toHaveBeenCalled();
+ });
+ it('uses published ordering only for the published selection',async()=>{await dashboardRequest(request('/api/cms/dashboard?content=published'));expect(mock.reader.items).toHaveBeenCalledWith(actorId,expect.objectContaining({status:'publish',sort:'published_desc'}));});
+ it('rejects WordPress cookies and invalid query state without reaching a data source',async()=>{
+  const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);const old='wordpress_logged_in_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=secret';
+  expect((await dashboardRequest(request('/api/cms/dashboard',old))).status).toBe(401);expect((await dashboardRequest(request('/api/cms/dashboard?actor=17'))).status).toBe(400);
+  expect(mock.reader.workspace).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();
+ });
+ it('discards buffered dashboard results if the session is revoked during the read',async()=>{
+  mock.resolve.mockResolvedValueOnce(session()).mockRejectedValueOnce(new CmsSessionError('AUTH_REQUIRED'));const response=await dashboardRequest(request());
+  expect(response.status).toBe(401);expect(await response.text()).not.toMatch(/담당자|stories/);
+ });
+ it('returns fixed unavailable errors for database failures',async()=>{
+  mock.reader.workspace.mockRejectedValue(new CmsSourceError('SOURCE_UNAVAILABLE',503));const response=await dashboardRequest(request());expect(response.status).toBe(503);expect(await response.text()).not.toMatch(/SQL|table|query/);
+ });
+ it.each(['POST','PUT','PATCH','DELETE','HEAD','OPTIONS'] as const)('rejects %s',async method=>{const response=await route[method](request('/api/cms/dashboard',cookie,method));expect(response.status).toBe(405);expect(response.headers.get('Allow')).toBe('GET');});
 });

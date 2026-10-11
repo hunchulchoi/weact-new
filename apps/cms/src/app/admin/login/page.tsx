@@ -1,4 +1,13 @@
 import {OwnedCmsLoginForm} from '@/components/OwnedCmsLoginForm';
+import {headers} from 'next/headers';
+import {redirect} from 'next/navigation';
+import {readOwnedCmsSessionToken} from '@/server/owned-cms-session-http';
+import {ownedCmsSessionRuntime} from '@/server/owned-cms-session-runtime';
 export const dynamic='force-dynamic';
 export const metadata={title:'로그인'};
-export default function LoginPage(){return <main id="main"><OwnedCmsLoginForm/></main>;}
+export default async function LoginPage(){
+ const cookie=(await headers()).get('cookie');
+ const token=readOwnedCmsSessionToken(new Request('https://weact.invalid/admin/login',{headers:{cookie:cookie??''}}));
+ if(token){let authenticated=false;try{await ownedCmsSessionRuntime.resolve(token);authenticated=true;}catch{}if(authenticated)redirect('/admin');}
+ return <main id="main"><OwnedCmsLoginForm/></main>;
+}

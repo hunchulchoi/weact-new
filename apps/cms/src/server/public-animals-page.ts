@@ -1,8 +1,9 @@
 import 'server-only';
 import {cache} from 'react';
 import type {PublicAnimalsPage,PublicAnimalsQuery} from '@/contracts/public-animals';
-import {loadConfig} from './config';
-import {PublicAnimalsSource,PublicAnimalsSourceError} from './public-animals-source';
+import {cmsPostgresRuntime} from './cms-postgres-runtime';
+import {PostgresLegacyPublicReadRepository} from '@/infrastructure/postgres-legacy-public-read-repository';
+import {PublicContentSourceError} from './public-content-error';
 import {parsePublicAnimalsQuery,publicAnimalsQuery} from './public-animals-value';
 export type PublicAnimalsPageResult={kind:'ready';page:PublicAnimalsPage}|{kind:'not-found'}|{kind:'changed'}|{kind:'unavailable'};
 export function parsePublicAnimalsPageQuery(value:Record<string,string|string[]|undefined>):PublicAnimalsQuery{
@@ -23,10 +24,10 @@ export function publicAnimalsPageUrl(input:PublicAnimalsQuery):string{
 export const loadPublicAnimalsPage=cache(async(tab:PublicAnimalsQuery['tab'],page:number,q:string,species:string|null,sex:PublicAnimalsQuery['sex'],minAge:number|null,maxAge:number|null,minWeight:number|null,maxWeight:number|null):Promise<PublicAnimalsPageResult>=>{
  let query:PublicAnimalsQuery;try{query=publicAnimalsQuery({tab,page,q,species,sex,minAge,maxAge,minWeight,maxWeight});}catch{return {kind:'not-found'};}
  try{
-  const result=await new PublicAnimalsSource(loadConfig().sourceOrigin).list(query);
+  const result=await new PostgresLegacyPublicReadRepository(cmsPostgresRuntime().pool).animals(query);
   result.items.forEach(item=>Object.freeze(item));Object.freeze(result.items);return {kind:'ready',page:Object.freeze(result)};
  }catch(error){
-  if(error instanceof PublicAnimalsSourceError){if(error.status===400||error.status===404)return {kind:'not-found'};if(error.status===409)return {kind:'changed'};}
+  if(error instanceof PublicContentSourceError){if(error.status===400||error.status===404)return {kind:'not-found'};if(error.status===409)return {kind:'changed'};}
   return {kind:'unavailable'};
  }
 });

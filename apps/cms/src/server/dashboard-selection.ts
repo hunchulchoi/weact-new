@@ -1,7 +1,7 @@
 import 'server-only';
 import type {DashboardContentMode} from '@/contracts/dashboard';
 import type {AdminQuery} from './admin-navigation';
-import {CmsSourceError} from './wordpress-source';
+import {CmsSourceError} from './cms-source-error';
 const invalid=()=>new CmsSourceError('INVALID_REQUEST',400);
 /** Select only the two dashboard read modes; no actor, resource or inventory parameters. */
 export function dashboardSelection(query:AdminQuery):DashboardContentMode {
