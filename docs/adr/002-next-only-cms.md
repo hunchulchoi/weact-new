@@ -18,6 +18,8 @@ CP500 manifest는 고정된 구 코드에서 오프라인 43개 검사를 통과
 
 2026-10-11 추가 read-only 확인에서 Portainer의 `/postgres` 컨테이너는 TLS를 제공하지 않는 것으로 응답했다. PostgreSQL 호스트 포트 5432는 전체 인터페이스에 바인딩되어 있고, 컨테이너는 다른 앱도 연결된 비격리 `postgres_default` 브리지에 있다. Next `parseCmsPostgresConfig`는 `sslmode`를 요구하므로 현재 확인된 접속 경로는 앱에서 사용할 수 없다. TLS 설정이나 분리·검증된 DB 네트워크 경로를 먼저 제공해야 한다. TLS handshake만 시도했고 DB 비밀번호는 보내지 않았으며, Portainer 상태 조회 외 DB/MinIO 쓰기·DDL·배포는 없었다. 앱 DB/schema의 현재 존재 상태는 이 검사로 확인하지 못했다.
 
+같은 시각 Portainer의 `weact-new` 컨테이너 조회에서는 Stage가 `/data/compose/38/compose.deploy.yaml`과 기존 `compose.next-cms.deploy.yaml` 두 파일을 함께 읽고 있었다. Next와 함께 WordPress, nginx, wp-cli 컨테이너가 실행 중이다. 따라서 `feat/next-cms`의 Next-only `compose.deploy.yaml`은 목표 구성이며, Stage 라우팅은 아직 전환되지 않았다. 게시물 이미지와 남은 관리자 경로가 아직 WordPress를 호출하므로 이 스택을 지금 갱신하면 일부 화면/미디어가 중단될 수 있다.
+
 같은 날 원본 MariaDB의 TLS 연결도 `--ssl --ssl-verify-server-cert`로 검사했으며 서버 인증서가 self-signed여서 검증이 실패했다. Portainer HTTPS는 유효한 인증서로 연결됐고, 읽기 전용 Docker inspect는 공유 MariaDB 컨테이너와 `/etc/mysql/conf.d/wordpress.cnf` 마운트를 확인했지만 그 설정에 CA/certificate 경로는 없었다. MariaDB 로그인이나 SQL 요청은 보내지 않았다. 따라서 기존 `content UUID ↔ source post ID ↔ 게시판 URL` 매핑도 아직 안전하게 추출되지 않았다. 로컬 수집 자료에는 게시판 URL·본문·미디어 URL이 있지만 `content_id`, `source_post_id`, 검증된 공개 미디어 권리/키 연결이 없다. 인증된 원본 DB export는 검증 가능한 CA 또는 승인된 터널/격리 경로가 준비된 뒤에만 진행한다.
 
 ## 전환 순서
