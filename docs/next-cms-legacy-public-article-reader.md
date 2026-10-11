@@ -15,12 +15,21 @@ silently dropping legacy images while implying their body is complete, and
 does not invoke the former WordPress photo metadata/binary route.
 
 The current catalog schema preserves `content_id`, `source_url`,
-`source_post_id`, raw `body_html`, and `media_references` JSON, but does not
-provide a verified public attachment-to-object mapping, publication-rights
-receipt, current immutable object version, or Next public media grant. Until
-those fields and their source data are verified, articles whose body has any
-media references remain unavailable through this path. That limitation is
-intentional and is not evidence that their media was migrated.
+`source_post_id`, raw `body_html`, and `media_references` JSON. Migration
+`20261011_010_legacy_public_content_media.sql` now supports every source image
+position and all four existing derivative sizes. Next also serves the existing
+`/wp-json/weact/v1/cms-media/{owner}/{attachment}/{uuid}/v{version}/{sha}/{variant}.webp`
+URL shape directly, so the public URL remains stable after WordPress is removed.
+The compatibility route reads only an exact current manifest whose catalog
+entry is public and whose media rights are approved; it checks the object
+digest and WebP bytes in MinIO and rechecks the manifest before responding.
+
+The Stage table and manifest data are still absent or unverified. Migration
+`010` remains unapplied, and existing image rows default to pending rights and
+hidden publication. Articles whose inline media has no matching approved
+manifest therefore remain unavailable through the article reader. This code
+does not establish that the legacy media was copied to MinIO or that its rights
+were granted.
 
 The focused tests exercise UUID preservation, structured HTML projection,
 photo and embedded-image fail-closed behavior, cross-source UUID reservation,

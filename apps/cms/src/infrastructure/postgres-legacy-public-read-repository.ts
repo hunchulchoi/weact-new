@@ -21,7 +21,10 @@ export type LegacyPublicAnimalMediaRow={
  publication_status:'published';rights_status:'authorized'|'self_created';rights_evidence:string;
 };
 export type LegacyPublicContentPhotoManifest={publicId:string;documentVersion:string;sourceOwner:number;sourceAttachment:number;sourceUuid:string;assetVersion:number;objectKey:string;sha256:string;width:number;height:number;byteSize:number;alt:string};
-export interface LegacyPublicPhotoRepository{contentPhoto(id:string,variant:PublicContentPhotoVariant):Promise<LegacyPublicContentPhotoManifest|null>}
+export type LegacyPublicMediaVariant='card_320'|'card_640'|'detail_960'|'detail_1600';
+export type LegacyPublicMediaIdentity={owner:number;attachment:number;uuid:string;version:number;sha:string;variant:LegacyPublicMediaVariant};
+export type LegacyPublicMediaManifest={sourceOwner:number;sourceAttachment:number;sourceUuid:string;assetVersion:number;objectKey:string;sha256:string;width:number;height:number;byteSize:number;alt:string};
+export interface LegacyPublicPhotoRepository{contentPhoto(id:string,variant:PublicContentPhotoVariant):Promise<LegacyPublicContentPhotoManifest|null>;legacyMedia(identity:LegacyPublicMediaIdentity):Promise<LegacyPublicMediaManifest|null>}
 const unavailable=()=>new PublicContentSourceError('SOURCE_UNAVAILABLE',503);
 function json(value:unknown):unknown{if(typeof value!=='string')return value;try{return JSON.parse(value) as unknown;}catch{throw unavailable();}}
 function timestamp(value:unknown):string|null{
@@ -194,11 +197,49 @@ export class PostgresLegacyPublicReadRepository {
       AND m.reference_ordinal < jsonb_array_length(c.media_references)
       AND m.source_reference=(c.media_references -> m.reference_ordinal)
       AND m.publication_status='published' AND m.rights_status IN ('authorized','self_created')
-      AND m.rights_evidence IS NOT NULL AND octet_length(m.rights_evidence) BETWEEN 1 AND 4000`,[id])).rows;}
+      AND m.rights_evidence IS NOT NULL AND octet_length(m.rights_evidence) BETWEEN 1 AND 4000
+    ORDER BY m.reference_ordinal LIMIT 1`,[id])).rows;}
   catch{throw unavailable();}
   const [row]=exactRows(rows);if(!row)return null;
   const result:LegacyPublicContentPhotoManifest={publicId:row.public_id as string,documentVersion:row.document_version as string,sourceOwner:Number(row.source_owner_id),sourceAttachment:Number(row.source_attachment_id),sourceUuid:row.source_uuid as string,assetVersion:Number(row.asset_version),objectKey:row.object_key as string,sha256:row.sha256 as string,width:Number(row.width),height:Number(row.height),byteSize:Number(row.byte_size),alt:row.alt as string};
   if(result.publicId!==id||!/^sha256:[a-f0-9]{64}$/.test(result.documentVersion)||!Number.isSafeInteger(result.sourceOwner)||result.sourceOwner<1||!Number.isSafeInteger(result.sourceAttachment)||result.sourceAttachment<1||!publicContentId(result.sourceUuid)||!Number.isSafeInteger(result.assetVersion)||result.assetVersion<1||typeof result.objectKey!=='string'||!result.objectKey.startsWith('weact-new/')||result.objectKey.length>1024||result.objectKey.split('/').some(part=>!part||part==='.'||part==='..')||/[\\\u0000-\u0020\u007f?#%]/.test(result.objectKey)||typeof result.sha256!=='string'||!/^[a-f0-9]{64}$/.test(result.sha256)||!Number.isSafeInteger(result.width)||result.width<1||result.width>(variant==='card_320'?320:640)||!Number.isSafeInteger(result.height)||result.height<1||result.height>40000||result.width*result.height>40000000||!Number.isSafeInteger(result.byteSize)||result.byteSize<12||result.byteSize>20*1024*1024||typeof result.alt!=='string'||!result.alt.isWellFormed()||[...result.alt].length>500||Buffer.byteLength(result.alt)>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(result.alt))throw unavailable();
+  return result;
+ }
+ async legacyMedia(identity:LegacyPublicMediaIdentity):Promise<LegacyPublicMediaManifest|null>{
+  const {owner,attachment,uuid,version,sha,variant}=identity;
+  if(!Number.isSafeInteger(owner)||owner<0||owner>Number.MAX_SAFE_INTEGER||!Number.isSafeInteger(attachment)||attachment<1||!publicContentId(uuid)||!Number.isSafeInteger(version)||version<1||!/^[a-f0-9]{64}$/.test(sha)||!['card_320','card_640','detail_960','detail_1600'].includes(variant))throw new PublicContentSourceError('INVALID_REQUEST',400);
+  const fields:Record<LegacyPublicMediaVariant,readonly[string,string,string,string,string]>={
+   card_320:['object_key_320','sha256_320','width_320','height_320','byte_size_320'],
+   card_640:['object_key_640','sha256_640','width_640','height_640','byte_size_640'],
+   detail_960:['object_key_960','sha256_960','width_960','height_960','byte_size_960'],
+   detail_1600:['object_key_1600','sha256_1600','width_1600','height_1600','byte_size_1600'],
+  };
+  const selected=fields[variant];let rows:Record<string,unknown>[];
+  try{rows=(await this.pool.query(`SELECT m.source_owner_id,m.source_attachment_id,m.source_asset_uuid::text AS source_uuid,m.asset_version,
+      m.${selected[0]} AS object_key,m.${selected[1]} AS sha256,m.${selected[2]} AS width,m.${selected[3]} AS height,m.${selected[4]} AS byte_size,min(m.alt_text) AS alt
+    FROM weact_cms.cms_legacy_public_content_media AS m
+    JOIN weact_cms.cms_legacy_content_catalog AS c ON c.content_id=m.content_id
+    WHERE ($1::bigint=0 OR m.source_owner_id=$1) AND m.source_attachment_id=$2 AND m.source_asset_uuid=$3::uuid AND m.asset_version=$4 AND m.${selected[1]}=$5
+      AND c.publication_status='published' AND (c.published_at IS NULL OR c.published_at<=statement_timestamp())
+      AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_publications owned WHERE owned.content_id=c.content_id)
+      AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_drafts draft WHERE draft.id=c.content_id)
+      AND m.document_version=c.projection_sha256 AND m.reference_ordinal < jsonb_array_length(c.media_references)
+      AND m.source_reference=(c.media_references -> m.reference_ordinal)
+      AND m.publication_status='published' AND m.rights_status IN ('authorized','self_created')
+      AND m.rights_evidence IS NOT NULL AND octet_length(m.rights_evidence) BETWEEN 1 AND 4000
+    GROUP BY m.source_owner_id,m.source_attachment_id,m.source_asset_uuid,m.asset_version,m.${selected[0]},m.${selected[1]},m.${selected[2]},m.${selected[3]},m.${selected[4]}
+    LIMIT 2`,[owner,attachment,uuid,version,sha])).rows;}
+  catch{throw unavailable();}
+  const [row]=exactRows(rows);if(!row)return null;
+  const result:LegacyPublicMediaManifest={sourceOwner:Number(row.source_owner_id),sourceAttachment:Number(row.source_attachment_id),sourceUuid:row.source_uuid as string,assetVersion:Number(row.asset_version),objectKey:row.object_key as string,sha256:row.sha256 as string,width:Number(row.width),height:Number(row.height),byteSize:Number(row.byte_size),alt:row.alt as string};
+  const maxWidth=variant==='card_320'?320:variant==='card_640'?640:variant==='detail_960'?960:1600;
+  const invalidOwner=!Number.isSafeInteger(result.sourceOwner)||result.sourceOwner<1||(owner!==0&&result.sourceOwner!==owner);
+  const invalidIdentity=result.sourceAttachment!==attachment||result.sourceUuid!==uuid||result.assetVersion!==version;
+  const invalidKey=typeof result.objectKey!=='string'||!result.objectKey.startsWith('weact-new/')||result.objectKey.length>1024||result.objectKey.split('/').some(part=>!part||part==='.'||part==='..')||/[\\\u0000-\u0020\u007f?#%]/.test(result.objectKey);
+  const invalidImage=result.sha256!==sha||!Number.isSafeInteger(result.width)||result.width<1||result.width>maxWidth||!Number.isSafeInteger(result.height)||result.height<1||result.height>40000||result.width*result.height>40000000;
+  const invalidSize=!Number.isSafeInteger(result.byteSize)||result.byteSize<12||result.byteSize>20*1024*1024;
+  const invalidAlt=typeof result.alt!=='string'||!result.alt.isWellFormed()||[...result.alt].length>500||Buffer.byteLength(result.alt)>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(result.alt);
+  if(invalidOwner||invalidIdentity||invalidKey||invalidImage||invalidSize||invalidAlt)throw unavailable();
   return result;
  }
 }
