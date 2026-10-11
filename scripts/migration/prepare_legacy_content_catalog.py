@@ -32,6 +32,7 @@ STATUS = {
     'trash': 'archived', 'archived': 'archived', 'hidden': 'hidden',
 }
 RIGHTS = {'authorized', 'self_created'}
+MEDIA_RIGHTS = RIGHTS | {'pending', 'rejected'}
 IDENTITY_FIELDS = {
     'public_id', 'post_id', 'source_url', 'source_title', 'slug', 'source_status',
     'rights_status', 'modified_at', 'media_references',
@@ -141,8 +142,8 @@ def _validate_media(media):
     if not isinstance(media, list) or len(media) > 2000:
         raise ValueError('Invalid media reference list')
     for reference in media:
-        if not isinstance(reference, dict) or reference.get('rights_status') not in RIGHTS:
-            raise ValueError('Media rights are not approved')
+        if not isinstance(reference, dict) or reference.get('rights_status') not in MEDIA_RIGHTS:
+            raise ValueError('Invalid media rights status')
         keys = []
         for name in ('original_key', 'object_key', 'key'):
             if name in reference:

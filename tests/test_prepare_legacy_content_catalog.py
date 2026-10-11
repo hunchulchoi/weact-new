@@ -60,13 +60,25 @@ class LegacyContentCatalogPreflightTests(unittest.TestCase):
   patches=[
    {'public_id': 'wp:812'}, {'post_id': 0}, {'source_url': URL + '&extra=1'},
    {'source_title': '다른 제목'}, {'source_status': 'unknown'}, {'rights_status': 'pending'},
-   {'media_references': [{'rights_status': 'rejected', 'original_key': MEDIA_KEY}]},
+   {'media_references': [{'rights_status': 'unknown', 'original_key': MEDIA_KEY}]},
    {'media_references': [{'rights_status': 'authorized', 'original_key': ''}]},
   ]
   for patch in patches:
     identities, collection = inputs()
     identities['records'][0].update(patch)
     with self.subTest(patch=patch),self.assertRaises(ValueError): MODULE.prepare(identities, collection)
+
+
+ def test_preserves_unapproved_media_references_without_granting_article_or_media_publication(self):
+    identities, collection = inputs()
+    identities['records'][0]['media_references'] = [
+        {'rights_status': 'pending', 'original_key': MEDIA_KEY},
+        {'rights_status': 'rejected', 'original_key': 'cms/originals/92/legacy-source.jpg'},
+    ]
+    batch, _report = MODULE.prepare(identities, collection)
+    item = batch['records'][0]
+    self.assertEqual(item['publicationStatus'], 'published')
+    self.assertEqual(item['mediaReferences'], identities['records'][0]['media_references'])
 
 
  def test_refuses_duplicate_missing_ambiguous_or_unmapped_records(self):
