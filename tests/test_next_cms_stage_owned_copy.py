@@ -557,5 +557,80 @@ class OwnedCopy(unittest.TestCase):
             self.assertFalse(any(method == 'POST' and path.endswith('/start') for method, path, _ in api.calls))
             if kind == 'labels': self.assertFalse(any(method == 'DELETE' for method, _, _ in api.calls))
 
+    def context_fixture(self):
+        repo, commit, manifest, _ = fixtures.QualifiedContexts.make_context(self)
+        context = c.e.qualified_git_context(repo, commit)
+        api = Api(manifest)
+        stack = json.loads(api.read.responses['/api/stacks/38'])
+        stack['GitConfig']['ConfigHash'] = commit; stack['CurrentDeploymentInfo']['ConfigHash'] = commit
+        api.read.responses['/api/stacks/38'] = json.dumps(stack).encode()
+        return repo, context, api
+
+    def test_issued_nondefault_git_context_pins_candidate_labels_receipt_and_readback(self):
+        repo, context, original = self.context_fixture()
+        for candidate in (False, True):
+            api = Api(context.manifest); api.read.responses['/api/stacks/38'] = original.read.responses['/api/stacks/38']; api.missing_source_image = candidate
+            result = c.prepare_copy(RUN, api, repo, now=NOW, monotonic=self.clock.monotonic, sleep=self.clock.sleep, qualified_context=context)
+            self.assertEqual(result.safe_summary()['qualifiedCommit'], context.commit)
+            self.assertEqual(result._labels['weact.fixture.commit'], context.commit)
+            self.assertEqual(result._labels['weact.fixture.source-hash'], context.commit)
+            self.assertEqual(api.volume['Labels']['weact.fixture.commit'], context.commit)
+            self.assertTrue(result.safe_summary()['copiedCodeVerified'])
+            self.assertTrue(c.cleanup_copy(result, api)['ownedCopyRemoved'])
+        self.git.assert_not_called()
+
+    def test_context_configured_actual_mismatch_has_no_post(self):
+        for field in ('GitConfig', 'CurrentDeploymentInfo'):
+            repo, context, api = self.context_fixture()
+            row = json.loads(api.read.responses['/api/stacks/38']); row[field]['ConfigHash'] = c.e.QUALIFIED_COMMIT
+            api.read.responses['/api/stacks/38'] = json.dumps(row).encode()
+            with self.assertRaises(c.CopyError): c.prepare_copy(RUN, api, repo, now=NOW, qualified_context=context)
+            self.assertTrue(all(method == 'GET' for method, _, _ in api.calls))
+
+    def test_json_duck_subclass_crossmodule_or_forged_context_never_creates(self):
+        repo, context, _ = self.context_fixture()
+        class Duck:
+            commit = context.commit
+            manifest = context.manifest
+        class Derived(c.e.QualifiedGitContext): pass
+        forged = object.__new__(c.e.QualifiedGitContext)
+        object.__setattr__(forged, '_commit', context.commit); object.__setattr__(forged, '_items', tuple(context.manifest.items())); object.__setattr__(forged, '_seal', object())
+        other_module = fixtures.e.qualified_git_context(repo, context.commit)
+        for value in (True, {'commit': context.commit, 'manifest': context.manifest, 'verified': True}, Duck(), object.__new__(Derived), other_module, forged):
+            api = Api(context.manifest)
+            with self.assertRaises(c.CopyError): c.prepare_copy(RUN, api, repo, now=NOW, qualified_context=value)
+            self.assertTrue(all(method == 'GET' for method, _, _ in api.calls))
+        self.git.assert_not_called()
+
+    def test_context_hash_drift_during_candidate_review_never_starts(self):
+        repo, context, api = self.context_fixture(); api.missing_source_image = True
+        original = api.request
+        def request(method, path, body=None, *, limit, timeout):
+            response = original(method, path, body, limit=limit, timeout=timeout)
+            if method == 'GET' and path == c.archive_path('9' * 64, c.OFFICIAL_ENTRYPOINT):
+                row = json.loads(api.read.responses['/api/stacks/38']); row['CurrentDeploymentInfo']['ConfigHash'] = c.e.QUALIFIED_COMMIT
+                api.read.responses['/api/stacks/38'] = json.dumps(row).encode()
+            return response
+        api.request = request
+        with self.assertRaises(c.CopyError) as caught: c.prepare_copy(RUN, api, repo, now=NOW, qualified_context=context)
+        self.assertEqual(caught.exception.cleanup, 'completed')
+        self.assertFalse(any(method == 'POST' and path.endswith('/start') for method, path, _ in api.calls))
+
+    def test_context_copy_manifest_is_immutable_and_final_hash_drift_cleans_own_copy(self):
+        repo, context, api = self.context_fixture()
+        detached = context.manifest; detached[next(iter(detached))] = b'not a qualified blob'
+        self.assertNotEqual(detached, context.manifest)
+        original = api.request
+        def request(method, path, body=None, *, limit, timeout):
+            response = original(method, path, body, limit=limit, timeout=timeout)
+            if method == 'POST' and path.endswith('/start'):
+                row = json.loads(api.read.responses['/api/stacks/38']); row['GitConfig']['ConfigHash'] = c.e.QUALIFIED_COMMIT
+                api.read.responses['/api/stacks/38'] = json.dumps(row).encode()
+            return response
+        api.request = request
+        with self.assertRaises(c.CopyError) as caught: c.prepare_copy(RUN, api, repo, now=NOW, qualified_context=context)
+        self.assertEqual(caught.exception.cleanup, 'completed')
+        self.assertIsNone(api.container); self.assertIsNone(api.volume)
+
 
 if __name__ == '__main__': unittest.main()

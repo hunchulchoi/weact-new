@@ -102,19 +102,20 @@ class Requests:
 
 class OwnedCopy:
     """Issued in-process handle, not a JSON permission/proof or a cleanup selector."""
-    def __init__(self, run, labels, image, env, body, source_ids, candidate=False, image_labels=None):
+    def __init__(self, run, labels, image, env, body, source_ids, candidate=False, image_labels=None, qualified_commit=None):
         self._run = run; self._labels = copy.deepcopy(labels); self._image = image; self._env = list(env); self._body = copy.deepcopy(body)
         self._id = None; self._volume_created = False; self._container_created = False; self._complete = False
         self._volume_attempted = False; self._container_attempted = False
         self._source_ids = frozenset(source_ids)
         self._candidate = candidate; self._prestart_verified = False
         self._container_labels = {**(image_labels or {}), **self._labels}
+        self._qualified_commit = e.QUALIFIED_COMMIT if qualified_commit is None else qualified_commit
 
     def __repr__(self): return '<OwnedCopy COPY-only; private proof omitted>'
 
     def safe_summary(self):
         return {'status': 'copyVerified' if self._complete else 'blocked', 'run': self._run,
-                'qualifiedCommit': e.QUALIFIED_COMMIT, 'sourceStackId': 38, 'endpointId': 3,
+                'qualifiedCommit': self._qualified_commit, 'sourceStackId': 38, 'endpointId': 3,
                 'copiedCodeVerified': self._complete, 'copiedConfigMatchesSource': self._complete,
                 'sourceStable': self._complete, 'nativeStartupReadOnly': False, 'acceptanceCompleted': False,
                 'candidateImageUsed': self._candidate, 'candidateImageManifestVerified': self._prestart_verified,
@@ -122,11 +123,11 @@ class OwnedCopy:
                 'originalVolumeWritable': False, 'databaseOrObjectOperations': 0}
 
 
-def _labels(run, now):
+def _labels(run, now, qualified_commit=e.QUALIFIED_COMMIT):
     if type(now) is not int or now < 0: fail('invalidRequest')
     return {'weact.fixture.owner': plan.OWNER, 'weact.fixture.run': run,
             'weact.fixture.source-stack': '38', 'weact.fixture.endpoint': '3',
-            'weact.fixture.commit': e.QUALIFIED_COMMIT, 'weact.fixture.source-hash': e.QUALIFIED_COMMIT,
+            'weact.fixture.commit': qualified_commit, 'weact.fixture.source-hash': qualified_commit,
             'weact.fixture.expires-at': str(now + 1800), 'weact.fixture.copy-attempt': str(uuid.uuid4()),
             'traefik.enable': 'false', 'sablier.enable': 'false'}
 
@@ -356,22 +357,31 @@ def cleanup_copy(issued_copy, trustedDockerApi):
     return {'ownedCopyRemoved': True, 'acceptanceCompleted': False, 'originalVolumeRemoved': False}
 
 
-def prepare_copy(run, trustedDockerApi, repository, *, now=None, monotonic=time.monotonic, sleep=time.sleep):
+def prepare_copy(run, trustedDockerApi, repository, *, now=None, monotonic=time.monotonic, sleep=time.sleep, qualified_context=None):
     """Explicit injected API only. Does not run on module import/script launch.
 
     The trusted adapter must enforce each timeout, bound/close responses, use
     endpoint 3 only, and return (status:int, body:bytes). No automatic retry.
     """
     owned = names(run)
-    labels = _labels(run, int(time.time()) if now is None else now)
+    # Accept only the context class issued by this module's evidence dependency.
+    # Its public collector also checks the issuing seal before any resource POST.
+    if qualified_context is not None and type(qualified_context) is not e.QualifiedGitContext: fail('invalidRequest')
+    try:
+        qualified_commit = e.QUALIFIED_COMMIT if qualified_context is None else qualified_context.commit
+        if type(qualified_commit) is not str or not re.fullmatch('[a-f0-9]{40}', qualified_commit): fail('invalidRequest')
+        manifest = None if qualified_context is None else e.checked_manifest(qualified_context.manifest)
+    except Exception: fail('invalidRequest')
+    labels = _labels(run, int(time.time()) if now is None else now, qualified_commit)
     request = Requests(trustedDockerApi, monotonic)
     handle = None
     try:
         if _exists(request, container_path(owned['container'])) or _exists(request, volume_path(owned['volume'])): fail('nameExists')
-        manifest = e.qualified_git_manifest(repository)
-        observation = e.collect_read_evidence(request.get, manifest)
+        if qualified_context is None: manifest = e.qualified_git_manifest(repository)
+        evidence = manifest if qualified_context is None else qualified_context
+        observation = e.collect_read_evidence(request.get, evidence)
         if not observation['observed']['qualifiedCodeMatches'] or not observation['observed']['configEnvironmentReferences']: fail('codeUnverified')
-        before = e.read_snapshot(request.get)
+        before = e.read_snapshot(request.get, context=qualified_context)
         identifier = before['wordpress']['Id']
         image, env, candidate, image_labels = _image(request, before['wordpress']['Image'])
         original_config = _config(request, identifier)
@@ -379,8 +389,8 @@ def prepare_copy(run, trustedDockerApi, repository, *, now=None, monotonic=time.
         template = _one_file(request, identifier, e.TEMPLATE_PATH) if candidate else None
         official = _one_file(request, identifier, OFFICIAL_ENTRYPOINT) if candidate else None
         if candidate and e.config_observations(original_config, template) != (True, True): fail('codeUnverified')
-        if before != e.read_snapshot(request.get): fail('sourceChanged')
-        body = _body(run, labels, image); handle = OwnedCopy(run, labels, image, env, body, (row['Id'] for row in before.values()), candidate, image_labels)
+        if before != e.read_snapshot(request.get, context=qualified_context): fail('sourceChanged')
+        body = _body(run, labels, image); handle = OwnedCopy(run, labels, image, env, body, (row['Id'] for row in before.values()), candidate, image_labels, qualified_commit)
         handle._volume_attempted = True
         _, raw = request('POST', PREFIX + '/volumes/create', {'Name': owned['volume'], 'Driver': 'local', 'Labels': labels}, statuses=(200, 201))
         row = _json(raw)
@@ -399,10 +409,10 @@ def prepare_copy(run, trustedDockerApi, repository, *, now=None, monotonic=time.
                 vendor != _read_archive(request, identifier, '/opt/weact/plugins/relevanssi')): fail('sourceChanged')
             # Candidate review can span multiple archive reads. Reuse actual
             # live/baked code evidence before permitting the first shell start.
-            fresh = e.collect_read_evidence(request.get, manifest)
+            fresh = e.collect_read_evidence(request.get, evidence)
             if not fresh['observed']['qualifiedCodeMatches'] or not fresh['observed']['configEnvironmentReferences']: fail('sourceChanged')
         if original_config != _config(request, identifier): fail('sourceChanged')
-        if before != e.read_snapshot(request.get): fail('sourceChanged')
+        if before != e.read_snapshot(request.get, context=qualified_context): fail('sourceChanged')
         request('POST', PREFIX + '/containers/' + handle._id + '/start', statuses=(204,))
         wait_until = monotonic() + COPY_TIMEOUT
         polls = 0
@@ -423,8 +433,8 @@ def prepare_copy(run, trustedDockerApi, repository, *, now=None, monotonic=time.
         if copied_config != {'wp-config.php': original_config}: fail('readbackFailed')
         if original_config != _config(request, identifier): fail('sourceChanged')
         # Re-read actual code evidence, not a caller-provided verified boolean.
-        final = e.collect_read_evidence(request.get, manifest)
-        if not final['observed']['qualifiedCodeMatches'] or not final['observed']['configEnvironmentReferences'] or before != e.read_snapshot(request.get): fail('sourceChanged')
+        final = e.collect_read_evidence(request.get, evidence)
+        if not final['observed']['qualifiedCodeMatches'] or not final['observed']['configEnvironmentReferences'] or before != e.read_snapshot(request.get, context=qualified_context): fail('sourceChanged')
         if _read_archive(request, identifier, '/opt/weact/plugins/relevanssi') != vendor: fail('sourceChanged')
         _container(request, handle); _volume(request, handle)
         handle._complete = True

@@ -12,6 +12,8 @@ cleanup_copy(copy, trustedDockerApi)
 
 `run`은 소문자 UUID4다. `repository`에서 Stage 360의 **고정 커밋** `71dbd8fe422d1e613bd7a2ab8a46db1bdeb8832d` Git blob을 읽는다. HEAD·작업 트리·호출자의 `verified:true`는 증거로 받지 않는다. optional `now/monotonic/sleep`는 신뢰된 내부 호출 및 disposable 테스트에 사용한다.
 
+CP385의 optional `qualified_context`가 있으면 신뢰된 호출자가 이 모듈의 `e.qualified_git_context(repository, immutableSHA)`로 발급받은 정확한 context만 사용한다. 생략 시 기존 Stage360 기본값을 유지한다. 다른 모듈 instance·subclass·JSON·duck object는 허용하지 않는다.
+
 주입된 API의 유일한 전송 인터페이스:
 
 ```python
@@ -152,3 +154,23 @@ Portainer의 ResourceControl 내용은 전송 크기 한도와 strict JSON decod
 - 관련 Stage 회귀: `artifacts/next-cms-cp383-stage-related.log` — 84 tests.
 
 CP383 개발자의 실제 Stage/API 실행은 0이며 COPY 및 CMS 저장 수용시험을 완료로 표시하지 않는다.
+
+## CP385 — 발급된 immutable Git context에 연결
+
+```python
+context = owned_copy.e.qualified_git_context(repository, qualifiedCommit)
+copy = owned_copy.prepare_copy(run, trustedDockerApi, repository,
+                               qualified_context=context)
+```
+
+Root가 승인한 immutable commit을 선택한다. context factory는 실제 Git commit/blob과 manifest를 검증하지만 그 커밋의 QA 승인이나 compiled Next 이미지를 증명하지 않는다. context는 Git object 원문에서 발급된 in-process 객체이며 caller JSON/`true`를 증거로 승격시키지 않는다. Python API 경계는 악성 in-process 코드를 격리하는 보안 sandbox가 아니다.
+
+explicit context의 manifest를 candidate/pre-start/copy/readback에 사용한다. 모든 `collect_read_evidence`와 `read_snapshot`은 같은 context를 받아 configured/actual deployment hash를 해당 commit으로 검증한다. 컨테이너·볼륨의 commit/source-hash 라벨과 handle의 안전 요약도 같은 commit이다. context의 manifest getter가 반환한 외부 dict를 변경해도 발급된 원문은 바뀌지 않는다. 기존 기본값·recovery용 constructor의 optional default는 유지했다.
+
+다른 hash의 Stage·초기 configured/actual 불일치·검증 중 hash 변경·최종 hash 변경은 통과하지 않는다. 초기 불일치는 POST 0, candidate 검증 중 변경은 start 0/이번 소유 자원 정리, COPY 후 변경은 성공을 반환하지 않고 이번 소유 자원만 정리한다. forged issuer는 CP384 public collector의 검증에서 resource POST 전에 거절한다. 사용자 입력에서 image/path/commit을 선택하는 CLI나 HTTP 경로는 없다.
+
+- 기능 미지원 실제 RED: `artifacts/next-cms-cp385-qualified-copy-red.log` — 48 tests, 5 errors.
+- 표적 GREEN: `artifacts/next-cms-cp385-qualified-copy-green.log` — 48 tests.
+- CP384 포함 관련 회귀: `artifacts/next-cms-cp385-stage-related.log`.
+
+nondefault synthetic Git commit의 실제 Git objects→issued context→현재 source→후보/복사/readback 연결을 검증했다. disposable Git fixture 외 운영 Git/index/Stage/API/DB/S3 작업은 0이며 수용시험 완료·native startup은 계속 false다.
