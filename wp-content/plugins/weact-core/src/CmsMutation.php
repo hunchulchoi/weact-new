@@ -397,7 +397,8 @@ final class CmsMutation
             if($identity!==null){
                 if(self::identity($fresh)!==$identity || get_post_meta($id,'_weact_next_cms_original_lifecycle',true)!==$originalLifecycle
                     || get_post_meta($id,'_weact_next_cms_original_snapshot',true)!==$originalBody)throw new \RuntimeException('Lifecycle identity or original changed');
-                self::verifyProjection($fresh,$canonical,$target,$ordinary);
+                // Native syncPost projects stories only; fixed pages have no contents row.
+                if(!$ordinary || $fresh->post_type==='weact_story')self::verifyProjection($fresh,$canonical,$target,$ordinary);
             }
             if($ordinary && !self::ordinaryEditable($fresh))return self::rollback(self::error('FORBIDDEN',403),$id);
             // Metadata/body validation hooks can change a scoped actor after postFor().
