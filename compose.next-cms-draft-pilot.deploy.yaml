@@ -1,0 +1,11 @@
+# Dedicated run-bound draft pilot; generic writes remain disabled in the base CMS overlay.
+services:
+  wordpress:
+    environment:
+      WEACT_NEXT_CMS_DRAFT_PILOT_ALLOW: "1"
+      WEACT_NEXT_CMS_DRAFT_PILOT_RUN: "${WEACT_NEXT_CMS_DRAFT_PILOT_RUN:?owned pilot run required}"
+      WEACT_DEMO: "0"
+  next-cms:
+    environment:
+      WEACT_CMS_DRAFT_PILOT_ALLOW: "1"
+      WEACT_CMS_DRAFT_PILOT_RUN: "${WEACT_NEXT_CMS_DRAFT_PILOT_RUN:?owned pilot run required}"
