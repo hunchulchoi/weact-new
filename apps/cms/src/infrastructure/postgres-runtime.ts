@@ -11,6 +11,7 @@ import {PostgresLegacyCmsReadRepository} from './postgres-legacy-cms-read-reposi
 import {PostgresOwnedPopupRepository,type OwnedPopupSqlClient,type OwnedPopupSqlPool} from './postgres-owned-popup-repository';
 import {PostgresOwnedScheduleRepository,type OwnedScheduleSqlClient,type OwnedScheduleSqlPool} from './postgres-owned-schedule-repository';
 import {PostgresOwnedAnimalRepository,type OwnedAnimalSqlClient,type OwnedAnimalSqlPool} from './postgres-owned-animal-repository';
+import {PostgresBoardLayoutRepository,type BoardLayoutSqlClient,type BoardLayoutSqlPool} from './postgres-board-layout-repository';
 
 const DATABASE_ENV='WEACT_CMS_DATABASE_URL';
 const DATABASE_NAME='weact';
@@ -115,6 +116,8 @@ function animalPool(pool:CmsPool):OwnedAnimalSqlPool{return {async connect():Pro
  const client=await pool.connect();return {async query(sql:string,values:readonly unknown[]=[]){const result=await client.query<Record<string,unknown>&QueryResultRow>(sql,[...values]);return {rows:result.rows,rowCount:result.rowCount};},release(){client.release();}};
 }};}
 
+function boardLayoutPool(pool:CmsPool):BoardLayoutSqlPool{return {async query(sql:string,values:readonly unknown[]=[]){const result=await pool.query<Record<string,unknown>&QueryResultRow>(sql,[...values]);return {rows:result.rows,rowCount:result.rowCount};},async connect():Promise<BoardLayoutSqlClient>{const client=await pool.connect();return {async query(sql:string,values:readonly unknown[]=[]){const result=await client.query<Record<string,unknown>&QueryResultRow>(sql,[...values]);return {rows:result.rows,rowCount:result.rowCount};},release(){client.release();}};}};}
+
 export type CmsPostgresRuntime={
  /** The concrete node-postgres pool used by every repository in this runtime. */
  pool:Pool;
@@ -130,6 +133,7 @@ export type CmsPostgresRuntime={
  popups:PostgresOwnedPopupRepository;
  schedules:PostgresOwnedScheduleRepository;
  animals:PostgresOwnedAnimalRepository;
+ boardLayouts:PostgresBoardLayoutRepository;
  close():Promise<void>;
 };
 
@@ -158,6 +162,7 @@ export function createCmsPostgresRuntime(options:{env?:NodeJS.ProcessEnv|Record<
   popups:new PostgresOwnedPopupRepository(popupPool(pool)),
   schedules:new PostgresOwnedScheduleRepository(schedulePool(pool)),
   animals:new PostgresOwnedAnimalRepository(animalPool(pool)),
+  boardLayouts:new PostgresBoardLayoutRepository(boardLayoutPool(pool)),
   close:()=>pool.end(),
  };
 }

@@ -1,4 +1,4 @@
-import {boardLayoutSaveRequest,boardLayoutSaveMethodNotAllowed} from '@/server/board-layout-request';
+import {boardLayoutSaveRequest,boardLayoutSaveMethodNotAllowed} from '@/server/board-layout-http';
 export const dynamic='force-dynamic';
 export const GET=boardLayoutSaveMethodNotAllowed;
 export const POST=boardLayoutSaveRequest;

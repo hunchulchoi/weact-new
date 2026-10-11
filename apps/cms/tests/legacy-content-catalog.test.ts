@@ -66,15 +66,17 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
    return {content_id:content.publicId,source_post_id:sourcePostId,source_url:sourceUrl,slug:content.slug,kind:content.kind,category:content.category,source_status:content.sourceStatus,publication_status:content.publicationStatus,published_at_source:content.publishedAt,modified_at_source:content.modifiedAt,title:content.title+' '+sourcePostId,summary:content.summary,body_html:content.bodyHtml,media_references:content.mediaReferences,projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:true};
   };
   const first=makeDbRow(812),second=makeDbRow(813);
-  const pool={query:vi.fn(async(_sql:string,_values?:readonly unknown[])=>({rows:[first,second] as Record<string,unknown>[],rowCount:2})),connect:vi.fn()};
+  const pool={query:vi.fn(async(sql:string,_values?:readonly unknown[])=>sql.includes('cms_owned_board_layouts')?({rows:[{layout:'feed'}],rowCount:1}):({rows:[first,second] as Record<string,unknown>[],rowCount:2})),connect:vi.fn()};
   const catalog=new PostgresLegacyContentCatalog(pool as never,()=> 'sha256:'+'a'.repeat(64));
   await expect(catalog.list({category:'press',page:2})).resolves.toEqual({category:'press',layout:'feed',page:2,perPage:24,hasMore:false,items:[first,second].map(item=>({publicId:item.content_id,version:item.projection_sha256,kind:'story',category:'press',title:item.title,summary:item.summary,publishedAt:'2026-08-01T15:00:00Z',modifiedAt:'2026-10-08T22:21:20Z',publication:'published',url:'/?content='+item.content_id,textOnly:true}))});
-  expect(pool.query.mock.calls[0]?.[1]).toEqual(['press',24]);
-  expect(pool.query.mock.calls[0]?.[0]).toMatch(/ORDER BY published_at DESC NULLS LAST, modified_at DESC, content_id ASC[\s\S]*LIMIT 25 OFFSET \$2/);
-  expect(pool.query.mock.calls[0]?.[0]).toMatch(/category=\$1[\s\S]*publication_status='published'[\s\S]*published_at<=statement_timestamp\(\)/);
+  expect(pool.query.mock.calls[0]?.[1]).toEqual(['stories.press']);
+  expect(pool.query.mock.calls[0]?.[0]).toContain('cms_owned_board_layouts');
+  expect(pool.query.mock.calls[1]?.[1]).toEqual(['press',24]);
+  expect(pool.query.mock.calls[1]?.[0]).toMatch(/ORDER BY published_at DESC NULLS LAST, modified_at DESC, content_id ASC[\s\S]*LIMIT 25 OFFSET \$2/);
+  expect(pool.query.mock.calls[1]?.[0]).toMatch(/category=\$1[\s\S]*publication_status='published'[\s\S]*published_at<=statement_timestamp\(\)/);
  });
  it('fails closed on a malformed row returned by the public story reader',async()=>{
-  const pool={query:vi.fn(async(_sql:string,_values?:readonly unknown[])=>({rows:[{content_id:id,source_post_id:812,source_url:row.sourceUrl,slug:row.slug,kind:'story',category:'press',source_status:'publish',publication_status:'published',published_at_source:row.publishedAt,modified_at_source:row.modifiedAt,title:row.title,summary:row.summary,body_html:row.bodyHtml,media_references:row.mediaReferences,projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:false}],rowCount:1})),connect:vi.fn()};
+  const pool={query:vi.fn(async(sql:string,_values?:readonly unknown[])=>sql.includes('cms_owned_board_layouts')?({rows:[{layout:'feed'}],rowCount:1}):({rows:[{content_id:id,source_post_id:812,source_url:row.sourceUrl,slug:row.slug,kind:'story',category:'press',source_status:'publish',publication_status:'published',published_at_source:row.publishedAt,modified_at_source:row.modifiedAt,title:row.title,summary:row.summary,body_html:row.bodyHtml,media_references:row.mediaReferences,projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:false}],rowCount:1})),connect:vi.fn()};
   const catalog=new PostgresLegacyContentCatalog(pool as never,()=> 'sha256:'+'a'.repeat(64));
   await expect(catalog.list({category:'press',page:1})).rejects.toMatchObject({code:'SOURCE_UNAVAILABLE'});
  });
