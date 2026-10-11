@@ -16,6 +16,7 @@ The latest read-only comparison against the Stage WordPress identity metadata fo
 | --- | --- |
 | `WEACT_CMS_DATABASE_URL` | URL for database `weact` with `sslmode=verify-full` |
 | `WEACT_CMS_PUBLIC_ORIGIN` | `https://weact-new.devfor.link` |
+| `WEACT_CMS_NATIVE_CLIENT_WRITES_ENABLED` | `0` by default; set to `1` only after the reviewed account import and native admin acceptance |
 | `WEACT_S3_ACCESS_KEY`, `WEACT_S3_SECRET_KEY` | Stage MinIO credentials scoped to WEACT storage |
 | `WEACT_S3_BUCKET_STAGING` | Stage upload staging bucket |
 | `WEACT_S3_BUCKET_ORIGINALS` | Existing originals bucket |
@@ -23,7 +24,7 @@ The latest read-only comparison against the Stage WordPress identity metadata fo
 
 The app receives the in-network MinIO endpoint `http://minio:9000`, path style, `weact-new/` key prefix, and the explicit Stage HTTP allowance. PostgreSQL uses the externally supplied connection URL. The Compose file creates no databases, buckets, volumes, or Docker bridges. Search uses the shared OpenSearch network and defaults to `http://opensearch-nori:9200`.
 
-The app's generic write gate is literal `WEACT_CMS_WRITE_ENABLED=0` and `WEACT_CMS_WRITE_SCOPE=disabled`; these values do not follow Portainer overrides. Native client-account mutations have a separate `WEACT_CMS_NATIVE_CLIENT_WRITES_ENABLED` gate and remain disabled unless explicitly set to `1`. No DB or MinIO credentials are exposed to the browser.
+The app's generic write gate is literal `WEACT_CMS_WRITE_ENABLED=0` and `WEACT_CMS_WRITE_SCOPE=disabled`; these values do not follow Portainer overrides. Native client-account mutations have a separate `WEACT_CMS_NATIVE_CLIENT_WRITES_ENABLED` gate, which defaults to `0` and remains disabled until the reviewed account import and admin acceptance are complete. No DB or MinIO credentials are exposed to the browser.
 
 ## Routing and runtime
 
