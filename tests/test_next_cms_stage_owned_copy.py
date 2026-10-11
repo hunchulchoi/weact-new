@@ -31,6 +31,7 @@ class Api:
         self.vendor = {'relevanssi/plugin.php': b'qualified synthetic vendor'}
         self.missing_source_image = False; self.candidate_id = 'sha256:' + '4' * 64
         self.official_entry = b'#!/bin/sh\n# synthetic official entrypoint\n'
+        self.image_labels = {}
 
     def request(self, method, path, body=None, *, limit, timeout):
         self.calls.append((method, path, copy.deepcopy(body)))
@@ -48,7 +49,7 @@ class Api:
             if '/images/' in path:
                 if self.missing_source_image and path == c.PREFIX + '/images/sha256:' + '1' * 64 + '/json': return 404, b''
                 identifier = self.candidate_id if self.missing_source_image else 'sha256:' + '1' * 64
-                return 200, json.dumps({'Id': identifier, 'Config': {'Env': ['PATH=/usr/bin'], 'Entrypoint': c.e.ENTRIES['wordpress'], 'Volumes': {'/var/www/html': {}}}}).encode()
+                return 200, json.dumps({'Id': identifier, 'Config': {'Env': ['PATH=/usr/bin'], 'Entrypoint': c.e.ENTRIES['wordpress'], 'Volumes': {'/var/www/html': {}}, 'Labels': self.image_labels}}).encode()
             if '/archive?' in path and '/containers/' + '9' * 64 + '/' in path:
                 remote = c.archive_remote(path)
                 if remote == '/usr/local/bin/docker-entrypoint.sh': return 200, fixtures.archive({'docker-entrypoint.sh': self.official_entry})
@@ -73,6 +74,7 @@ class Api:
         if method == 'POST' and '/containers/create?' in path:
             config = {key: copy.deepcopy(body[key]) for key in ('Image', 'Entrypoint', 'Cmd', 'Labels', 'Env')}
             config['Env'] = ['PATH=/usr/bin']; config['User'] = body['User']
+            config['Labels'] = {**self.image_labels, **body['Labels']}
             self.container = {'Id': '9' * 64, 'Name': '/' + c.names(RUN)['container'], 'Image': body['Image'], 'Config': config,
                               'HostConfig': copy.deepcopy(body['HostConfig']),
                               'Mounts': [{'Type': 'volume', 'Name': m['Source'], 'Destination': m['Target'], 'RW': not m['ReadOnly']} for m in body['HostConfig']['Mounts']],
@@ -466,6 +468,46 @@ class OwnedCopy(unittest.TestCase):
             self.assertEqual(caught.exception.cleanup, 'completed')
             self.assertFalse(any(method == 'POST' and path.endswith('/start') for method, path, _ in api.calls))
             self.assertIsNone(api.container); self.assertIsNone(api.volume)
+
+    def test_trusted_image_compose_labels_are_merged_only_for_container(self):
+        for candidate in (False, True):
+            api = Api(self.manifest); api.missing_source_image = candidate
+            api.image_labels = {'com.docker.compose.project': 'weact-new', 'com.docker.compose.service': 'wordpress', 'com.docker.compose.version': ''}
+            with mock.patch.object(self, 'api', api): result = self.prepare()
+            self.assertEqual(api.container['Config']['Labels'], {**api.image_labels, **result._labels})
+            self.assertEqual(api.volume['Labels'], result._labels)
+            self.assertEqual(result._body['Labels'], result._labels)
+            self.assertTrue(c.cleanup_copy(result, api)['ownedCopyRemoved'])
+
+    def test_unknown_create_warning_stays_blocked_but_image_labels_allow_owned_cleanup(self):
+        self.api.image_labels = {'com.docker.compose.project': 'weact-new', 'com.docker.compose.service': 'wordpress', 'com.docker.compose.version': ''}
+        original = self.api.request
+        def request(method, path, body=None, *, limit, timeout):
+            status, raw = original(method, path, body, limit=limit, timeout=timeout)
+            if method == 'POST' and '/containers/create?' in path:
+                return status, json.dumps({'Id': '9' * 64, 'Warnings': ['unknown platform warning']}).encode()
+            return status, raw
+        self.api.request = request
+        with self.assertRaises(c.CopyError) as caught: self.prepare()
+        self.assertEqual(caught.exception.cleanup, 'completed')
+        self.assertFalse(any(method == 'POST' and path.endswith('/start') for method, path, _ in self.api.calls))
+        self.assertIsNone(self.api.container); self.assertIsNone(self.api.volume)
+
+    def test_untrusted_sensitive_or_proxy_image_labels_have_no_mutations(self):
+        for labels in ({'unknown.label': 'value'}, {'traefik.enable': 'true'}, {'sablier.enable': 'true'}, {'password': SECRET}, {'weact.fixture.owner': 'foreign'}, {'com.docker.compose.project': ['invalid']}, {'com.docker.compose.version': 'x' * 257}, {'com.docker.compose.service': 'word\npress'}):
+            api = Api(self.manifest); api.image_labels = labels
+            with mock.patch.object(self, 'api', api), self.assertRaises(c.CopyError) as caught: self.prepare()
+            self.assertTrue(all(method == 'GET' for method, _, _ in api.calls))
+            self.assertNotIn(SECRET, str(caught.exception))
+
+    def test_extra_or_modified_inherited_container_and_volume_labels_reject_cleanup(self):
+        for destination, change in (('container', {'com.docker.compose.service': 'foreign'}), ('container', {'unknown.label': 'value'}), ('volume', {'com.docker.compose.project': 'weact-new'})):
+            api = Api(self.manifest); api.image_labels = {'com.docker.compose.project': 'weact-new', 'com.docker.compose.service': 'wordpress', 'com.docker.compose.version': ''}
+            with mock.patch.object(self, 'api', api): result = self.prepare()
+            (api.container['Config']['Labels'] if destination == 'container' else api.volume['Labels']).update(change)
+            before = len(api.calls)
+            with self.assertRaises(c.CopyError): c.cleanup_copy(result, api)
+            self.assertTrue(all(method == 'GET' for method, _, _ in api.calls[before:]))
 
 
 if __name__ == '__main__': unittest.main()

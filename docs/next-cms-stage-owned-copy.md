@@ -126,3 +126,17 @@ Root의 실제 COPY 실행에서 volume 생성이 HTTP 200을 반환하여 기�
 - 관련 Stage 회귀: `artifacts/next-cms-cp380-stage-related.log` — 77 tests.
 
 CP380 개발 중 Stage/API 호출은 0이다. 실제 COPY 재실행 및 수용 여부는 Root의 별도 실행 증거다.
+
+## CP382 — 이미지에서 상속되는 Compose 라벨
+
+Root의 실제 Docker inspect에서 이미지의 `com.docker.compose.project`, `com.docker.compose.service`, `com.docker.compose.version` 라벨이 생성된 컨테이너에 상속됨을 확인했다. 이번 생성 라벨만 비교하던 조건 때문에 정지 상태 소유 컨테이너의 검사와 정리가 막혔다. 관찰 기록은 `artifacts/next-cms-cp380-copy-owned-profile.json`이다.
+
+이미지 inspect에서 이 세 key의 문자열만 캡처한다(값별 UTF-8 256 bytes 이하, C0/C1/DEL 없음). 다른 라벨 및 proxy/secret/fixture 권한 라벨은 생성 전에 거절한다. 후보 태그와 immutable ID의 config 일치 검사도 그대로 적용한다. 컨테이너 expected labels는 `{**imageLabels, **issuedLabels}`이며 issued labels가 우선한다. 실제 컨테이너에 추가·삭제·변경된 라벨은 정리 권한으로 인정하지 않는다. 볼륨은 이미지 상속 대상이 아니므로 기존 exact issued labels 검사 그대로다.
+
+create 응답의 nonempty `Warnings`와 알려지지 않은 추가 envelope 필드는 여전히 거절한다. 경고가 있는 응답 뒤 실제 생성된 자원을 발견하더라도 검증된 이미지 상속 라벨과 이번 attempt의 소유 라벨이 일치하는 자원만 정리한다. 원인 미확인 경고나 Portainer metadata를 성공으로 일반화하지 않는다.
+
+- 실제 상속 라벨 RED: `artifacts/next-cms-cp382-image-labels-red.log` — 40 tests, 2 failures + 2 errors.
+- 표적 GREEN: `artifacts/next-cms-cp382-image-labels-green.log` — 40 tests.
+- 관련 Stage 회귀: `artifacts/next-cms-cp382-stage-related.log` — 81 tests.
+
+CP382 개발자의 Stage/API 호출은 0이다. 기존 정지 자원의 정리 및 COPY 재실행은 Root가 별도 증거로 수행한다. 수용시험 완료·native startup 증명은 여전히 false다.

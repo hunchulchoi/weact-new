@@ -102,12 +102,13 @@ class Requests:
 
 class OwnedCopy:
     """Issued in-process handle, not a JSON permission/proof or a cleanup selector."""
-    def __init__(self, run, labels, image, env, body, source_ids, candidate=False):
+    def __init__(self, run, labels, image, env, body, source_ids, candidate=False, image_labels=None):
         self._run = run; self._labels = copy.deepcopy(labels); self._image = image; self._env = list(env); self._body = copy.deepcopy(body)
         self._id = None; self._volume_created = False; self._container_created = False; self._complete = False
         self._volume_attempted = False; self._container_attempted = False
         self._source_ids = frozenset(source_ids)
         self._candidate = candidate; self._prestart_verified = False
+        self._container_labels = {**(image_labels or {}), **self._labels}
 
     def __repr__(self): return '<OwnedCopy COPY-only; private proof omitted>'
 
@@ -162,22 +163,29 @@ def _validated_image(row, identifier=None):
     for key in env:
         if key.startswith(('WORDPRESS_DB_', 'WEACT_', 'AWS_', 'MINIO_', 'PORTAINER_')) or key == 'WORDPRESS_CONFIG_EXTRA' or any(word in key for word in ('PASSWORD', 'SECRET', 'TOKEN')):
             fail('imageUnverified')
-    return row['Config']['Env']
+    labels = row['Config'].get('Labels')
+    if labels is None: labels = {}
+    allowed = {'com.docker.compose.project', 'com.docker.compose.service', 'com.docker.compose.version'}
+    if (type(labels) is not dict or set(labels) - allowed or any(
+        type(value) is not str or len(value.encode('utf-8')) > 256 or
+        re.search('[\\x00-\\x1f\\x7f-\\x9f]', value) for value in labels.values())): fail('imageUnverified')
+    return row['Config']['Env'], dict(labels)
 
 
 def _image(request, identifier):
     status, raw = request('GET', PREFIX + '/images/' + identifier + '/json', statuses=(200, 404))
     if status == 200:
-        return identifier, _validated_image(_json(raw), identifier), False
+        env, labels = _validated_image(_json(raw), identifier)
+        return identifier, env, False, labels
     # Only a missing operating image ID permits the one fixed tag candidate.
     # The tag is never passed to container create and cannot prove code identity.
     tag = _json(request.get(PREFIX + '/images/weact-new-wordpress/json', e.JSON_LIMIT))
     _validated_image(tag)
     candidate = tag['Id']
     pinned = _json(request.get(PREFIX + '/images/' + candidate + '/json', e.JSON_LIMIT))
-    env = _validated_image(pinned, candidate)
+    env, labels = _validated_image(pinned, candidate)
     if pinned['Config'] != tag['Config']: fail('imageUnverified')
-    return candidate, env, True
+    return candidate, env, True, labels
 
 
 def _volume(request, handle):
@@ -211,7 +219,7 @@ def _container(request, handle):
     row = _json(request.get(container_path(names(handle._run)['container']), e.JSON_LIMIT))
     if type(row) is not dict or row.get('Id') != handle._id or row.get('Name') != '/' + names(handle._run)['container'] or row.get('Image') != handle._image: fail('ownershipRejected')
     config = row.get('Config', {}); host = row.get('HostConfig', {})
-    if (config.get('Labels') != handle._labels or not _copy_environment(config, handle) or
+    if (config.get('Labels') != handle._container_labels or not _copy_environment(config, handle) or
         config.get('Entrypoint') != ['/bin/sh'] or config.get('Cmd') != ['-eu', '-c', COPY_COMMAND] or
         config.get('User') not in ('0', '0:0') or config.get('Image') != handle._image): fail('ownershipRejected')
     for key, value in handle._body['HostConfig'].items():
@@ -352,14 +360,14 @@ def prepare_copy(run, trustedDockerApi, repository, *, now=None, monotonic=time.
         if not observation['observed']['qualifiedCodeMatches'] or not observation['observed']['configEnvironmentReferences']: fail('codeUnverified')
         before = e.read_snapshot(request.get)
         identifier = before['wordpress']['Id']
-        image, env, candidate = _image(request, before['wordpress']['Image'])
+        image, env, candidate, image_labels = _image(request, before['wordpress']['Image'])
         original_config = _config(request, identifier)
         vendor = _read_archive(request, identifier, '/opt/weact/plugins/relevanssi')
         template = _one_file(request, identifier, e.TEMPLATE_PATH) if candidate else None
         official = _one_file(request, identifier, OFFICIAL_ENTRYPOINT) if candidate else None
         if candidate and e.config_observations(original_config, template) != (True, True): fail('codeUnverified')
         if before != e.read_snapshot(request.get): fail('sourceChanged')
-        body = _body(run, labels, image); handle = OwnedCopy(run, labels, image, env, body, (row['Id'] for row in before.values()), candidate)
+        body = _body(run, labels, image); handle = OwnedCopy(run, labels, image, env, body, (row['Id'] for row in before.values()), candidate, image_labels)
         handle._volume_attempted = True
         _, raw = request('POST', PREFIX + '/volumes/create', {'Name': owned['volume'], 'Driver': 'local', 'Labels': labels}, statuses=(200, 201))
         row = _json(raw)
