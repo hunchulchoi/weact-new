@@ -25,6 +25,17 @@ foreach(['setup','inspect','cleanup','issue_session']as$mode){
  check(array_filter($hooks['query'][PHP_INT_MAX]??[])===[],'query filter detached');$wpdb->query('UPDATE synthetic_fixture SET value=1');check(end($wpdb->executed)==='UPDATE synthetic_fixture SET value=1','fixed fixture transaction may start after handoff');
  refused(fn()=>G::releaseForProvisioning(),'duplicate CLI release');
 }
+// WordPress wp_fix_server_vars() adds an empty REQUEST_URI before MU plugins.
+provisionSetup();$_SERVER=array_merge(['SERVER_SOFTWARE'=>'','REQUEST_URI'=>''],$_SERVER);G::register();
+check($wpdb->tx===1,'real WordPress empty CLI URI remains startup fenced');ready();G::releaseForProvisioning();
+check($wpdb->tx===0,'real WordPress empty CLI URI has fixed provisioning handoff');
+$contextMethod=new ReflectionMethod(NextCmsPrivateProvision::class,'context');
+provisionSetup();$before=$contextMethod->invoke(null);$_SERVER['REQUEST_URI']='';
+provisionRefused(fn()=>$contextMethod->invoke(null),'raw entry empty URI');
+check($contextMethod->invoke(null,true)===$before,'only completed bootstrap permits core empty URI');
+foreach([null,false,0,'/','?',' ']as$uri){$_SERVER['REQUEST_URI']=$uri;provisionRefused(fn()=>$contextMethod->invoke(null,true),'post-bootstrap malformed URI');}
+provisionSetup();G::register();ready();$_SERVER['REQUEST_URI']='/';refused(fn()=>G::releaseForProvisioning(),'late CLI HTTP URI');check($wpdb->tx===0,'late URI only owned rollback');
+foreach([null,false,0,'/','?',' ']as$uri){provisionSetup();$_SERVER['REQUEST_URI']=$uri;refused(fn()=>G::register(),'malformed CLI URI');check($wpdb->executed===[],'malformed CLI URI before DB');}
 foreach(['bad','Setup','inspect ','','issue-session']as$mode){provisionSetup($mode);refused(fn()=>G::register(),'invalid operation');check($wpdb->executed===[],'operation before DB');}
 foreach([
  ['SCRIPT_FILENAME','/workspace/scripts/fixtures/../fixtures/next-cms-private-provision.php'],

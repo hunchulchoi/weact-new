@@ -21,7 +21,9 @@ final class CmsPrivateFixtureReadonly
             $path='/workspace/scripts/fixtures/next-cms-private-provision.php';$operation=getenv('WEACT_NEXT_CMS_PRIVATE_PROVISION_MODE');
             self::require(PHP_SAPI==='cli'&&($_SERVER['SCRIPT_FILENAME']??null)===$path&&realpath($path)===$path&&is_file($path)&&is_readable($path)&&!is_writable($path));
             self::require(($_SERVER['argv']??null)===[$path]&&($_SERVER['argc']??null)===1);
-            foreach(['REQUEST_METHOD','REQUEST_URI','QUERY_STRING']as$key)self::require(!array_key_exists($key,$_SERVER));
+            foreach(['REQUEST_METHOD','QUERY_STRING']as$key)self::require(!array_key_exists($key,$_SERVER));
+            // Core normalizes this CLI server field before the owned MU entry.
+            self::require(!array_key_exists('REQUEST_URI',$_SERVER)||$_SERVER['REQUEST_URI']==='');
             self::require(in_array($operation,['setup','inspect','cleanup','issue_session'],true));
             return ['CLI',$path,$operation];
         }

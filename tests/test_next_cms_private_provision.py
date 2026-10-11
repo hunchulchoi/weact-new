@@ -6,6 +6,22 @@ import subprocess
 import unittest
 
 class PrivateProvision(unittest.TestCase):
+    def test_pinned_core_adds_empty_cli_uri_before_mu_plugins(self):
+        code = r'''
+error_reporting(0);require '/usr/src/wordpress/wp-includes/load.php';
+$_SERVER=['SCRIPT_FILENAME'=>'/workspace/scripts/fixtures/next-cms-private-provision.php','PHP_SELF'=>'/workspace/scripts/fixtures/next-cms-private-provision.php'];
+wp_fix_server_vars();
+$settings=file_get_contents('/usr/src/wordpress/wp-settings.php');
+if($_SERVER['REQUEST_URI']!==''||array_key_exists('REQUEST_METHOD',$_SERVER)||array_key_exists('QUERY_STRING',$_SERVER)||strpos($settings,'wp_fix_server_vars();')>=strpos($settings,'wp_get_mu_plugins()'))exit(1);
+echo 'Pinned core CLI URI normalization passed';
+'''
+        result = subprocess.run(['docker','run','--rm','--network','none','--entrypoint','php',
+            'wordpress@sha256:fd1015ead5cdb1d982be497f8ad74e2c25dc91dcc83155330016da0550cea75a',
+            '-r',code], capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, 'Pinned core CLI URI normalization passed')
+        self.assertEqual(result.stderr, '')
+
     def test_fixed_private_cli_readonly_handoff(self):
         root = pathlib.Path(__file__).resolve().parents[1]
         result = subprocess.run(['docker','run','--rm','--network','none','--entrypoint','php',
@@ -49,7 +65,7 @@ unset($issued,$result);echo 'Private RAM bridge passed';
         with tempfile.TemporaryDirectory(prefix='weact-private-provision-main-', dir=root/'artifacts') as directory:
             fixtures=pathlib.Path(directory)
             for name,code in {
-                'wp-load.php': "<?php namespace Weact {final class CmsPrivateFixtureReadonly{static function releaseForProvisioning():void{}}} namespace {function wp_get_environment_type(){return 'staging';}}",
+                'wp-load.php': "<?php namespace Weact {final class CmsPrivateFixtureReadonly{static function releaseForProvisioning():void{}}} namespace {function wp_get_environment_type(){return 'staging';} $_SERVER=array_merge(['SERVER_SOFTWARE'=>'','REQUEST_URI'=>''],$_SERVER);}",
                 'wp-config.php':'<?php // synthetic config, no secrets',
                 'wp-content/mu-plugins/next-cms-private-bootstrap.php':'<?php // synthetic port',
                 'wp-content/plugins/weact-core/src/CmsPrivateFixtureReadonly.php':'<?php // synthetic port',

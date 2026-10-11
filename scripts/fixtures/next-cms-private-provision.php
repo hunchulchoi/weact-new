@@ -10,10 +10,12 @@ final class NextCmsPrivateProvision
     private const ERROR='Private CMS fixture provisioning refused';
     private static function check(bool $ok):void {if(!$ok)throw new RuntimeException(self::ERROR);}
     private static function file(string $path):void {self::check(realpath($path)===$path&&is_file($path)&&is_readable($path)&&!is_link($path)&&!is_writable($path));}
-    private static function context():array
+    private static function context(bool $bootstrapped=false):array
     {
         self::check(PHP_SAPI==='cli'&&($_SERVER['SCRIPT_FILENAME']??null)===self::ENTRY&&($_SERVER['argv']??null)===[self::ENTRY]&&($_SERVER['argc']??null)===1);self::file(self::ENTRY);
-        foreach(['REQUEST_METHOD','REQUEST_URI','QUERY_STRING']as$key)self::check(!array_key_exists($key,$_SERVER));
+        foreach(['REQUEST_METHOD','QUERY_STRING']as$key)self::check(!array_key_exists($key,$_SERVER));
+        // wp_fix_server_vars() adds exactly an empty URI before loading MU plugins.
+        self::check(!array_key_exists('REQUEST_URI',$_SERVER)||($bootstrapped&&$_SERVER['REQUEST_URI']===''));
         $mode=getenv('WEACT_NEXT_CMS_PRIVATE_PROVISION_MODE');self::check(in_array($mode,['setup','inspect','cleanup','issue_session'],true));
         $run=getenv('WEACT_NEXT_CMS_PRIVATE_FIXTURE_RUN');self::check(is_string($run)&&preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$run)===1);
         $expected=['WEACT_NEXT_CMS_PRIVATE_FIXTURE'=>'1','WEACT_NEXT_CMS_PRIVATE_FIXTURE_ORIGIN'=>'http://127.0.0.1:18082','WEACT_NEXT_CMS_BRIDGE_ENABLED'=>'1','WEACT_DATA_SCOPE'=>'weact-new','WEACT_WORKER_ENABLED'=>'0','WEACT_DEMO'=>'0','WEACT_SEARCH_HTTP_SERVE_ALLOW'=>'0','WEACT_NEXT_CMS_WRITE_SCOPE'=>'disabled','WEACT_NEXT_CMS_DRAFT_PILOT_ALLOW'=>'1','WEACT_NEXT_CMS_DRAFT_PILOT_RUN'=>$run,'WEACT_NEXT_CMS_WRITE_PILOT_ALLOW'=>'1','WEACT_NEXT_CMS_WRITE_PILOT_RUN'=>$run,'WEACT_STAGE_TEST_ALLOW'=>'1'];
@@ -34,12 +36,12 @@ final class NextCmsPrivateProvision
         // The fixed MU entry installs START TRANSACTION READ ONLY during wp-load.
         // Never release from inside init/wp_loaded or bypass the physical query fence.
         require_once '/var/www/html/wp-load.php';
-        self::check(self::context()===$context);self::constants();
+        self::check(self::context(true)===$context);self::constants();
         self::check(function_exists('wp_get_environment_type')&&wp_get_environment_type()==='staging'&&class_exists('Weact\\CmsPrivateFixtureReadonly',false));
         \Weact\CmsPrivateFixtureReadonly::releaseForProvisioning();
-        self::check(self::context()===$context);self::file(self::FIXTURE);
+        self::check(self::context(true)===$context);self::file(self::FIXTURE);
         require_once '/workspace/scripts/fixtures/next-cms-write-pilot.php';
-        self::check(self::context()===$context);
+        self::check(self::context(true)===$context);
         ini_set('display_errors','0');ini_set('log_errors','0');error_reporting(0);
         return $context[1]==='issue_session'?NextCmsWritePilotFixture::issueSession():NextCmsWritePilotFixture::execute($context[1]);
     }
@@ -53,8 +55,8 @@ final class NextCmsPrivateProvision
             self::check(!$session||getenv('WEACT_NEXT_CMS_PRIVATE_SESSION_CHANNEL')==='exec-ram');
             $context=self::context();
             $result=self::execute();
-            self::check(self::context()===$context);
-            if($session){$private=self::sessionResult($result,$context[0]);self::check(self::context()===$context);echo json_encode($private,JSON_THROW_ON_ERROR)."\n";return 0;}
+            self::check(self::context(true)===$context);
+            if($session){$private=self::sessionResult($result,$context[0]);self::check(self::context(true)===$context);echo json_encode($private,JSON_THROW_ON_ERROR)."\n";return 0;}
             self::check(in_array($result['result']??null,['PASS','FAIL'],true)&&($result['mode']??null)===getenv('WEACT_NEXT_CMS_PRIVATE_PROVISION_MODE'));
             $allowed=['run','mode','result','phase','transactionClosed','httpValidated','storageWrites','actors','drafts','customerConserved','writesEnabled','residual','root'];
             foreach(array_keys($result)as$key)self::check(in_array($key,$allowed,true));
