@@ -73,9 +73,9 @@ function pendingMediaReferences(value:unknown):boolean{
  return value.every(item=>{
   if(!object(item)||Reflect.ownKeys(item).length!==3||item.rights_status!=='pending')return false;
   if(Object.keys(item).some(key=>!['source_url','alt_text','rights_status'].includes(key)))return false;
-  if(typeof item.source_url!=='string'||typeof item.alt_text!=='string')return false;
-  let url:URL;try{url=new URL(item.source_url);}catch{return false;}
-  return url.protocol==='https:'&&url.hostname==='weactkorea.org'&&!url.username&&!url.password&&!url.port&&!url.search&&!url.hash&&/^\/base\/component\/board\/board_(?:16|18|19|7|8)\/u_image\/[1-9][0-9]*\/[^/%?#\\]+$/.test(url.pathname);
+  let sourceUrl:string;try{sourceUrl=text(item.source_url,2048);text(item.alt_text,2000,true);}catch{return false;}
+  let url:URL;try{url=new URL(sourceUrl);}catch{return false;}
+  return url.protocol==='https:'&&url.hostname==='weactkorea.org'&&!url.username&&!url.password&&!url.port&&!url.search&&!url.hash&&/^\/base\/component\/board\/board_(?:16|18|19|7|8)\/u_image\/[1-9][0-9]*\/[^/%?#\\\s]+$/.test(url.pathname);
  });
 }
 function record(value:unknown):LegacyContentRecord{

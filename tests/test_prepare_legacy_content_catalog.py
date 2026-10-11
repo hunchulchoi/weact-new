@@ -110,7 +110,10 @@ class LegacyContentCatalogPreflightTests(unittest.TestCase):
     native_url=URL.replace('idx=70','idx=71')
     collection['records'].append({
         **collection['records'][0], 'source_url':native_url, 'title':'신규 수집 글',
-        'observed_at':'2026-10-08T22:21:20.314679+00:00', 'media_urls':[{'url':'https://weactkorea.org/base/component/board/board_19/u_image/71/photo.jpg','alt':'사진'}],
+        'observed_at':'2026-10-08T22:21:20.314679+00:00', 'media_urls':[
+            {'url':'https://weactkorea.org/base/component/board/board_19/u_image/71/photo.jpg','alt':'사진'},
+            {'url':'https://weactkorea.org/base/img/component/board/board_16/output_default_img.gif','alt':'기본 이미지'},
+        ],
     })
     batch, report=MODULE.prepare(identities,collection)
     item=batch['records'][1]
@@ -129,6 +132,16 @@ class LegacyContentCatalogPreflightTests(unittest.TestCase):
  def test_unmapped_collection_record_requires_a_trusted_observation_timestamp(self):
     identities, collection=inputs()
     collection['records'].append({**collection['records'][0], 'source_url':URL.replace('idx=70','idx=71')})
+    with self.assertRaises(ValueError): MODULE.prepare(identities,collection)
+
+
+ def test_unmapped_collection_rejects_untrusted_or_malformed_media_urls(self):
+    identities, collection=inputs()
+    collection['records'].append({
+        **collection['records'][0], 'source_url':URL.replace('idx=70','idx=71'),
+        'observed_at':'2026-10-08T22:21:20.314679+00:00',
+        'media_urls':[{'url':'https://evil.example/photo.jpg','alt':'사진'}],
+    })
     with self.assertRaises(ValueError): MODULE.prepare(identities,collection)
 
 

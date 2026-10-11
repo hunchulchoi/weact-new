@@ -34,6 +34,11 @@ STATUS = {
 }
 RIGHTS = {'authorized', 'self_created'}
 MEDIA_RIGHTS = RIGHTS | {'pending', 'rejected'}
+IGNORED_COLLECTION_MEDIA_PATHS = {
+    '/base/img/component/board/board_18/list.gif',
+    '/base/img/component/board/board_16/output_default_img.gif',
+    '/base/img/component/board/board_8/download.gif',
+}
 IDENTITY_FIELDS = {
     'public_id', 'post_id', 'source_url', 'source_title', 'slug', 'source_status',
     'rights_status', 'modified_at', 'media_references',
@@ -127,8 +132,13 @@ def _pending_media_references(value):
             parsed = urllib.parse.urlsplit(raw)
         except (TypeError, ValueError) as error:
             raise ValueError('Invalid collected media URL') from error
+        if parsed.scheme == 'https' and parsed.netloc == 'weactkorea.org' and parsed.path in IGNORED_COLLECTION_MEDIA_PATHS and not parsed.query and not parsed.fragment:
+            # These are shared board UI placeholders/icons, not article photos.
+            continue
         if (not isinstance(raw, str) or parsed.scheme != 'https' or parsed.netloc != 'weactkorea.org'
                 or parsed.query or parsed.fragment or parsed.username or parsed.password
+                or len(raw.encode('utf-8')) > 2048 or any(ord(char) <= 32 or ord(char) == 127 for char in raw)
+                or parsed.geturl() != raw
                 or not re.fullmatch(r'/base/component/board/board_(?:16|18|19|7|8)/u_image/[1-9][0-9]*/[^/\\%]+', parsed.path)):
             raise ValueError('Invalid collected media URL')
         alt = _safe_text(item.get('alt', ''), 'media alt text', 2000, empty=True)
