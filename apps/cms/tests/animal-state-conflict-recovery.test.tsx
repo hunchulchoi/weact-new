@@ -1,9 +1,8 @@
-import {StrictMode,type ReactNode} from 'react';
+import {StrictMode} from 'react';
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {AnimalWorkspace} from '../src/components/AnimalWorkspace';
 import {nameDetail,nameId} from './animal-name-fixtures';
-vi.mock('@/components/AnimalGridPhotos',()=>({AnimalGridPhotos:({children}:{children:ReactNode})=><>{children}</>,AnimalGridPhotoCell:()=>null}));
 const owner=nameDetail({version:3,name:'하늘',canEdit:false,application:'open',canChangeState:{adoption:true,application:true}});
 const latest={...owner,version:7,application:'under_review' as const,updatedAt:'2026-10-11T06:00:00.000001Z'};
 const row={...owner,canEdit:false as const};delete row.canChangeState;

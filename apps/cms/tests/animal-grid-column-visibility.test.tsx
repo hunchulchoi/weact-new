@@ -1,4 +1,3 @@
-import type {ReactNode} from 'react';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {act,fireEvent,render,screen,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -7,13 +6,12 @@ import {ANIMAL_NOTE_KEYS} from '@/contracts/domain-animals';
 import type {DomainAnimalDetail,DomainAnimalPage,DomainAnimalSummary} from '@/contracts/domain-animals';
 
 // CP101 photo requests are covered by dedicated product integration tests; keep this suite focused on its existing navigation/editor contract.
-vi.mock('@/components/AnimalGridPhotos',()=>({AnimalGridPhotos:({children}:{children:ReactNode})=><>{children}</>,AnimalGridPhotoCell:()=> <span>사진 없음</span>}));
 
 const id='12345678-1234-4234-8234-123456789012';
 const animal:DomainAnimalSummary={id,version:7,name:'하늘',species:'dog',protection:'in_care',adoption:'available',application:'under_review',publication:'draft',isPublic:false,publicTab:null,updatedAt:'2026-10-10T06:00:00Z',canEdit:false};
 const page:DomainAnimalPage={items:[animal],total:26,offset:0,limit:24,hasMore:true};
 const detail:DomainAnimalDetail={...animal,sex:'female',notes:Object.fromEntries(ANIMAL_NOTE_KEYS.map(key=>[key,null])) as DomainAnimalDetail['notes']};
-const core=['이름','사진','보호 상태','입양 상태','입양 신청 상태','공개 상태','공개 위치','상세'];
+const core=['이름','보호 상태','입양 상태','입양 신청 상태','공개 상태','공개 위치','상세'];
 const setup=(initialPage=page)=>render(<AnimalWorkspace actorLabel="개체 담당자" initialPage={initialPage}/>);
 const table=()=>within(screen.getByRole('table',{name:'개체 목록'}));
 async function open(user:ReturnType<typeof userEvent.setup>){await user.click(screen.getByRole('button',{name:'표시할 열'}));return within(screen.getByRole('group',{name:'표시할 열'}));}
@@ -30,12 +28,12 @@ describe('animal list optional columns',()=>{
  });
  it('hides and restores species cells while preserving all existing state axes and detail actions',async()=>{
   const user=userEvent.setup();setup();const choices=await open(user);await user.click(choices.getByRole('checkbox',{name:'종'}));
-  expect(table().getAllByRole('columnheader').map(header=>header.textContent)).toEqual([...core.slice(0,-1),'수정일','상세']);expect(table().getAllByRole('cell')).toHaveLength(9);expect(table().queryByText('개')).toBeNull();
+  expect(table().getAllByRole('columnheader').map(header=>header.textContent)).toEqual([...core.slice(0,-1),'수정일','상세']);expect(table().getAllByRole('cell')).toHaveLength(8);expect(table().queryByText('개')).toBeNull();
   for(const value of ['하늘','보호 중','입양 가능','심사 중','초안'])expect(table().getByText(value)).toBeTruthy();expect(table().getByRole('button',{name:'하늘 상세 보기'})).toBeTruthy();
   expect(screen.queryByRole('button',{name:/수정|저장/})).toBeNull();await user.click(choices.getByRole('checkbox',{name:'종'}));expect(table().getByRole('columnheader',{name:'종'})).toBeTruthy();expect(table().getByText('개')).toBeTruthy();
  });
  it('allows both auxiliary columns to be hidden without hiding core cells and restores the timestamp',async()=>{
-  const user=userEvent.setup();setup();const choices=await open(user);for(const name of ['종','수정일'])await user.click(choices.getByRole('checkbox',{name}));expect(table().getAllByRole('columnheader').map(header=>header.textContent)).toEqual(core);expect(table().getAllByRole('cell')).toHaveLength(8);expect(table().queryByText('2026. 10. 10. 오후 03:00')).toBeNull();await user.click(choices.getByRole('checkbox',{name:'수정일'}));expect(table().getByRole('columnheader',{name:'수정일'})).toBeTruthy();expect(screen.getByText('2026. 10. 10. 오후 03:00').getAttribute('datetime')).toBe(animal.updatedAt);
+  const user=userEvent.setup();setup();const choices=await open(user);for(const name of ['종','수정일'])await user.click(choices.getByRole('checkbox',{name}));expect(table().getAllByRole('columnheader').map(header=>header.textContent)).toEqual(core);expect(table().getAllByRole('cell')).toHaveLength(7);expect(table().queryByText('2026. 10. 10. 오후 03:00')).toBeNull();await user.click(choices.getByRole('checkbox',{name:'수정일'}));expect(table().getByRole('columnheader',{name:'수정일'})).toBeTruthy();expect(screen.getByText('2026. 10. 10. 오후 03:00').getAttribute('datetime')).toBe(animal.updatedAt);
  });
  it('supports Enter, checkbox Space and Escape with focus restored to the toggle',async()=>{
   const user=userEvent.setup();setup();const toggle=screen.getByRole('button',{name:'표시할 열'});toggle.focus();await user.keyboard('{Enter}');const check=within(screen.getByRole('group',{name:'표시할 열'})).getByRole('checkbox',{name:'종'});check.focus();await user.keyboard(' ');

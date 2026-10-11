@@ -1,10 +1,8 @@
-import type {ReactNode} from 'react';
 import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {AnimalWorkspace} from '../src/components/AnimalWorkspace';
 import {EMPTY_ANIMAL_FILTERS} from '../src/contracts/domain-animals';
 import {nameDetail,nameId} from './animal-name-fixtures';
-vi.mock('@/components/AnimalGridPhotos',()=>({AnimalGridPhotos:({children}:{children:ReactNode})=><>{children}</>,AnimalGridPhotoCell:()=> <span>사진 없음</span>}));
 const detail=nameDetail({version:3,name:'하늘',canEdit:false,application:'open',canChangeState:{adoption:true,application:true}}),saved={...detail,version:4,adoption:'adopted',application:'closed'};
 const row={...detail,canEdit:false as const};delete row.canChangeState;
 const initialPage={items:[row],total:25,offset:24,limit:24 as const,hasMore:false},initialFilters={...EMPTY_ANIMAL_FILTERS,q:'하늘',offset:24};

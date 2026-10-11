@@ -1,10 +1,8 @@
-import type {ReactNode} from 'react';
 import {afterEach,describe,it,expect,vi} from 'vitest';
 import {fireEvent,render,screen,within} from '@testing-library/react';
 import {AnimalPublicLocation} from '../src/components/AnimalPublicLocation';
 import {AnimalWorkspace} from '../src/components/AnimalWorkspace';
 import type {DomainAnimalDetail,DomainAnimalPage,DomainAnimalSummary} from '../src/contracts/domain-animals';
-vi.mock('@/components/AnimalGridPhotos',()=>({AnimalGridPhotos:({children}:{children:ReactNode})=><>{children}</>,AnimalGridPhotoCell:()=> <span>사진 없음</span>}));
 const id='12345678-1234-4234-8234-123456789012';
 const animal:DomainAnimalSummary={id,version:1,name:'하늘',species:'dog',protection:'in_care',adoption:'available',application:'open',publication:'published',isPublic:true,publicTab:'available',updatedAt:'2026-10-10T06:00:00Z',canEdit:false};
 const page:DomainAnimalPage={items:[animal],total:1,offset:0,limit:24,hasMore:false};

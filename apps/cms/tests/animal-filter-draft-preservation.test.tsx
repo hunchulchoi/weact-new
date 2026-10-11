@@ -1,11 +1,9 @@
-import type {ReactNode} from 'react';
 import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {AnimalWorkspace} from '../src/components/AnimalWorkspace';
 import {EMPTY_ANIMAL_FILTERS,type DomainAnimalFilters,type DomainAnimalPage,type DomainAnimalSummary} from '../src/contracts/domain-animals';
 
 // This suite exercises real list requests/navigation; photo requests have their own product suites.
-vi.mock('@/components/AnimalGridPhotos',()=>({AnimalGridPhotos:({children}:{children:ReactNode})=><>{children}</>,AnimalGridPhotoCell:()=> <span>사진 없음</span>}));
 
 const row:DomainAnimalSummary={id:'12345678-1234-4234-8234-123456789012',version:1,name:'하늘',species:'dog',protection:'in_care',adoption:'available',application:'open',publication:'draft',isPublic:false,publicTab:null,updatedAt:'2026-10-10T00:00:00Z',canEdit:false};
 const filters:DomainAnimalFilters={...EMPTY_ANIMAL_FILTERS,q:'이미 검색한 이름'};

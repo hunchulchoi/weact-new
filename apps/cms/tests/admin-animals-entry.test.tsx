@@ -18,7 +18,7 @@ describe('native animal management entry',()=>{
   expect(animalManagementRuntime.list).toBe(h.list);
   expect(readOwnedCmsSessionToken(new Request('https://weact.invalid',{headers:{cookie:'__Host-weact-cms='+token}}))).toBe(token);
   const tree=await AnimalPage();expect(h.headers).toHaveBeenCalledOnce();expect((await h.headers.mock.results[0]?.value).get('cookie')).toBe('__Host-weact-cms='+token);expect(tree.type).toBe(AnimalWorkspace);expect(h.list).toHaveBeenCalledWith(token,EMPTY_ANIMAL_FILTERS);render(tree);expect(screen.getByRole('heading',{name:'개체관리'})).toBeTruthy();expect(screen.getByRole('button',{name:'나무 상세 보기'})).toBeTruthy();
-  expect(h.list).toHaveBeenCalledWith(token,EMPTY_ANIMAL_FILTERS);expect(tree.type).toBe(AnimalWorkspace);expect(tree.props.photosEnabled).toBe(false);expect(tree.props.initialPage.items[0].id).toBe(id);
+  expect(h.list).toHaveBeenCalledWith(token,EMPTY_ANIMAL_FILTERS);expect(tree.type).toBe(AnimalWorkspace);expect(tree.props.photosEnabled).toBe(true);expect(tree.props.initialPage.items[0].id).toBe(id);
  });
  it('loads a requested detail by its stable UUID and rejects invalid navigation',async()=>{
   const tree=await AnimalPage({searchParams:Promise.resolve({id})});expect(h.detail).toHaveBeenCalledWith(token,id);expect(tree.props.initialDetail.id).toBe(id);
