@@ -36,6 +36,8 @@ describe('native admin SSR entry', () => {
   it('opens only the native owner-draft CMS for an authenticated session', async () => {
     mocks.cookie = `__Host-weact-cms=${token}`;
     const html = renderToStaticMarkup(await AdminPage());
+    expect(html).toContain('href="/admin/dashboard"');
+    expect(html).toContain('관리자 대시보드');
     expect(html).toContain('href="/admin/owned-drafts"');
     expect(html).toContain('활동 소식 관리');
     expect(mocks.resolve).toHaveBeenCalledWith(token);

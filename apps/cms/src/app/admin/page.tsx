@@ -24,7 +24,10 @@ export default async function AdminPage() {
   try {
     const session = await ownedCmsSessionRuntime.resolve(token);
     const db = cmsPostgresRuntime();
-    const links: Array<{ href: string; label: string }> = [{ href: '/admin/owned-drafts', label: '활동 소식 관리' }];
+    const links: Array<{ href: string; label: string }> = [
+      { href: '/admin/dashboard', label: '관리자 대시보드' },
+      { href: '/admin/owned-drafts', label: '활동 소식 관리' },
+    ];
     for (const [resource, href, label] of [
       ['popups', '/admin/popups', '팝업 관리'],
       ['animals', '/admin/animals', '개체관리'],
