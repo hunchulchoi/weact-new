@@ -18,6 +18,21 @@ describe('Postgres owned-account migration',()=>{
   expect(client.query.mock.calls[2]?.[1]).toContain(JSON.stringify(imported.policy));
  });
 
+ it('accepts an exact account replay without changing either identity or account rows',async()=>{
+  const imported=parseOwnedAccountImportBatch(batch).records[0]!;
+  const client={query:vi.fn(async(sql:string)=>{
+   if(sql==='BEGIN'||sql==='COMMIT')return {rows:[],rowCount:null};
+   if(sql.includes('INSERT INTO weact_cms.cms_owned_identities'))return {rows:[],rowCount:0};
+   if(sql.startsWith('SELECT actor_id,identity_version,disabled'))return {rows:[{actor_id:imported.actorId,identity_version:imported.identityVersion,disabled:imported.disabled}],rowCount:1};
+   if(sql.includes('INSERT INTO weact_cms.cms_owned_accounts'))return {rows:[],rowCount:0};
+   if(sql.startsWith('SELECT actor_id,login,password_hash'))return {rows:[{actor_id:imported.actorId,login:imported.login,password_hash:imported.passwordHash,hash_profile:imported.hashProfile,identity_version:imported.identityVersion,disabled:imported.disabled,roles:imported.roles,capabilities:imported.capabilities,cms_policy:imported.policy}],rowCount:1};
+   throw new Error('Unexpected account import query');
+  }),release:vi.fn()};
+  const pool={connect:vi.fn(async()=>client)},importer=new PostgresOwnedAccountImporter(pool as never);
+  await expect(importer.import(batch)).resolves.toEqual({inserted:0,replayed:1});
+  expect(client.query.mock.calls.map(([sql])=>sql.trim().split(/\s+/)[0])).toEqual(['BEGIN','INSERT','SELECT','INSERT','SELECT','COMMIT']);
+ });
+
  it('validates before connecting and rejects ambiguous account identities',()=>{
   expect(()=>parseOwnedAccountImportBatch({version:1,records:[account,{...account,actorId:'legacy-user:8'}]})).toThrow();
   expect(()=>parseOwnedAccountImportBatch({version:1,records:[{...account,hashProfile:'wordpress'}]})).toThrow();
