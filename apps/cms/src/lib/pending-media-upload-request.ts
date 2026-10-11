@@ -6,7 +6,7 @@ const DEADLINE=65000;
 const unavailable=()=>new Error('Upload response unavailable');
 export class PendingUploadTimeout extends Error {constructor(){super('Upload result unavailable');}}
 /** Fixed upload endpoint only. This receipt may still have committed when the client times out. */
-export async function requestPendingMediaUpload(query:CmsMediaUploadQuery,file:File,incoming:AbortSignal):Promise<{ok:boolean;body:unknown}>{
+export async function requestPendingMediaUpload(query:CmsMediaUploadQuery,file:File,incoming:AbortSignal):Promise<{ok:boolean;status:number;body:unknown}>{
  const controller=new AbortController();
  const abort=()=>controller.abort();
  incoming.addEventListener('abort',abort,{once:true});
@@ -23,6 +23,8 @@ export async function requestPendingMediaUpload(query:CmsMediaUploadQuery,file:F
   });
   if(timedOut || controller.signal.aborted){if(response.body && !response.body.locked)void response.body.cancel().catch(()=>{});throw unavailable();}
   current();
+  // A fixed same-origin status is sufficient to revoke local selection; never trust or expose its body.
+  if(response.status===401 || response.status===403)return {ok:false,status:response.status,body:null};
   if(response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()!=='application/json' || !response.body)throw unavailable();
   const length=response.headers.get('content-length');
   if(length!==null && (!/^(0|[1-9][0-9]*)$/.test(length) || Number(length)>MAX_RESPONSE))throw unavailable();
@@ -41,7 +43,7 @@ export async function requestPendingMediaUpload(query:CmsMediaUploadQuery,file:F
   const bytes=new Uint8Array(size);let offset=0;
   for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
   const body:unknown=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-  current();return {ok:response.ok,body};
+  current();return {ok:response.ok,status:response.status,body};
  })();
  try{return await Promise.race([operation,deadline]);}
  catch{throw timedOut?new PendingUploadTimeout():unavailable();}

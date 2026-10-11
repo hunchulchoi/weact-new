@@ -11,7 +11,7 @@ import './document-media.css';
 type Props = {onBusyChange?:(busy:boolean)=>void;resource:string;id:string;version:string;enabled:boolean;onInsert?:(asset:CmsMediaLibraryItem,token:string,receipt?:CmsMediaSelectionReceipt)=>void;insertedTokens?:readonly string[];onFeatured?:(asset:CmsMediaLibraryItem,token:string,receipt?:CmsMediaSelectionReceipt)=>void;onInsertGallery?:(assets:CmsMediaLibraryItem[],token:string,sourceTokens?:string[],receipts?:CmsMediaSelectionReceipt[])=>void};
 export type PendingMediaUploadPicker={open:(owner:{resource:string;id:string;version:string;mode:'photo'|'gallery'},allowed:()=>boolean)=>boolean};
 type PickerProps=Props & {pickerRef?:Ref<PendingMediaUploadPicker>};
-type State = 'pending' | 'uploading' | 'success' | 'failure' | 'canceled';
+type State = 'pending' | 'uploading' | 'success' | 'failure' | 'canceled' | 'blocked';
 type Job = {file:File;query:CmsMediaUploadQuery;state:State;valid:boolean;error:string|null;result:CmsMediaUploadResult|null};
 const RESOURCES = new Set(['about','volunteer','donate','stories.intro','stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report']);
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
@@ -25,6 +25,7 @@ const ERRORS:Record<string,string> = {
   INVALID_REQUEST:'사진 파일과 요청 형식을 확인해 주세요.',UNSUPPORTED_CONTENT:'지원하지 않는 사진입니다.',WRITE_DISABLED:'사진 업로드 연결을 준비 중입니다.',
 };
 class SafeUploadError extends Error {}
+class UploadAuthorityLoss extends Error {constructor(readonly status:401|403){super(status===401?ERRORS.AUTH_REQUIRED:ERRORS.FORBIDDEN);}}
 function record(value:unknown):Record<string,unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
   return value as Record<string,unknown>;
@@ -73,6 +74,8 @@ function UploadedPhoto({result}:{result:CmsMediaUploadResult}) {
 
 function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],onFeatured,onInsertGallery,onBusyChange,pickerRef}:PickerProps) {
   const [jobs,setJobs] = useState<Job[]>([]);
+  const [authorityLoss,setAuthorityLoss]=useState<401|403|null>(null);
+  const denied=useRef(false);
   const [selected,setSelected] = useState<string[]>([]);
   const [notice,setNotice] = useState<string|null>(null);
   const [expiryClock,setExpiryClock] = useState(()=>Date.now());
@@ -82,13 +85,13 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
   const mounted = useRef(true);
   const inFlight=useRef(0),busyListener=useRef(onBusyChange);busyListener.current=onBusyChange;
   const active = useRef<{id:string;controller:AbortController}|null>(null);
-  const canUpload = enabled === true && validOwner(resource,id,version);
+  const canUpload = enabled === true && authorityLoss===null && validOwner(resource,id,version);
   const discardState=useRef({canUpload,jobs});discardState.current={canUpload,jobs};
   const pickerOwner=useRef({resource,id,version,canUpload});pickerOwner.current={resource,id,version,canUpload};
   const pickerRequest=useRef<{version:string;allowed:()=>boolean}|null>(null);
   useImperativeHandle(pickerRef,()=>({open:(owner,allowed)=>{
     const current=pickerOwner.current,element=input.current;
-    if(!mounted.current || !current.canUpload || inFlight.current>0 || !element?.isConnected || element.disabled || element.closest('[inert]') || owner.resource!==current.resource || owner.id!==current.id || owner.version!==current.version || !['photo','gallery'].includes(owner.mode) || !allowed())return false;
+    if(!mounted.current || denied.current || !current.canUpload || inFlight.current>0 || !element?.isConnected || element.disabled || element.closest('[inert]') || owner.resource!==current.resource || owner.id!==current.id || owner.version!==current.version || !['photo','gallery'].includes(owner.mode) || !allowed())return false;
     pickerRequest.current={version:current.version,allowed};element.multiple=owner.mode==='gallery';element.click();return true;
   }}),[]);
   useEffect(()=>{
@@ -102,13 +105,14 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
     return()=>clearTimeout(timer);
   },[jobs,expiryClock]);
   function cancel(mutationId:string) {
+    if(!mounted.current || denied.current || !pickerOwner.current.canUpload)return;
     const running = active.current;
     if (running?.id === mutationId) {active.current=null;running.controller.abort();}
     setJobs(rows=>rows.map(job=>job.query.mutationId === mutationId ? {...job,state:'canceled',error:null}:job));
   }
   function discard(mutationId:string) {
     const current=discardState.current,job=current.jobs.find(row=>row.query.mutationId===mutationId);
-    if(!mounted.current || !current.canUpload || active.current?.id===mutationId || !job || (job.state!=='failure' && job.state!=='canceled'))return;
+    if(!mounted.current || denied.current || !current.canUpload || active.current?.id===mutationId || !job || (job.state!=='failure' && job.state!=='canceled'))return;
     // Only forget the local failed/canceled job. No remote deletion or new receipt is created.
     setJobs(rows=>rows.filter(row=>row.query.mutationId!==mutationId));
     setSelected(rows=>rows.filter(token=>token!==mutationId));
@@ -117,14 +121,14 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
   }
   function discardExpired(mutationId:string) {
     const current=discardState.current,job=current.jobs.find(row=>row.query.mutationId===mutationId);
-    if(!mounted.current || !current.canUpload || inFlight.current>0 || composing.current || input.current?.closest('[inert], [aria-disabled="true"]') || !job || !expired(job))return;
+    if(!mounted.current || denied.current || !current.canUpload || inFlight.current>0 || composing.current || input.current?.closest('[inert], [aria-disabled="true"]') || !job || !expired(job))return;
     // Forget only this completed local queue row; inserted editor nodes and server media are untouched.
     setJobs(rows=>rows.filter(row=>row.query.mutationId!==mutationId));
     setSelected(rows=>rows.filter(token=>token!==mutationId));
     setNotice(null);picker.current?.focus();
   }
   useEffect(()=>{
-    if (!canUpload) {
+    if (!canUpload || denied.current) {
       const running=active.current;
       if (running) {active.current=null;running.controller.abort();setJobs(rows=>rows.map(job=>job.query.mutationId===running.id?{...job,state:'canceled',error:null}:job));}
       return;
@@ -140,6 +144,7 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
       try {
         const response=await requestPendingMediaUpload(next.query,next.file,running.controller.signal);
         if (!current()) return;
+        if(response.status===401 || response.status===403)throw new UploadAuthorityLoss(response.status);
         if (!response.ok) {
           const data=response.body;
           const error=data && typeof data==='object' && 'error' in data ? data.error : null;
@@ -149,7 +154,13 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
         const result=resultValue(response.body,next.query);
         if (current()) setJobs(rows=>rows.map(job=>job.query.mutationId===running.id?{...job,state:'success',result,error:null}:job));
       } catch (error) {
-        if (current()) setJobs(rows=>rows.map(job=>job.query.mutationId===running.id?{...job,state:'failure',error:error instanceof SafeUploadError?error.message:error instanceof PendingUploadTimeout?'업로드 결과를 확인하지 못했습니다. 서버에서 완료됐을 수 있습니다. 같은 사진으로 다시 시도해 주세요.':GENERIC}:job));
+        if (current()) {
+          if(error instanceof UploadAuthorityLoss){
+            denied.current=true;setAuthorityLoss(error.status);setSelected([]);setNotice(null);
+            // Keep original Files/query UUIDs locally, revoke every server result and pending transfer.
+            setJobs(rows=>rows.map(job=>({...job,result:null,...(job.query.mutationId===running.id?{state:'failure' as const,error:error.message}:job.state==='pending'||job.state==='uploading'||job.state==='success'?{state:'blocked' as const,error:null}:{})})));
+          }else setJobs(rows=>rows.map(job=>job.query.mutationId===running.id?{...job,state:'failure',error:error instanceof SafeUploadError?error.message:error instanceof PendingUploadTimeout?'업로드 결과를 확인하지 못했습니다. 서버에서 완료됐을 수 있습니다. 같은 사진으로 다시 시도해 주세요.':GENERIC}:job));
+        }
       } finally {
         inFlight.current=Math.max(0,inFlight.current-1);if(mounted.current)busyListener.current?.(inFlight.current>0);
         if (active.current===running) {active.current=null;if(mounted.current)setJobs(rows=>[...rows]);}
@@ -161,7 +172,7 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
     element.value='';
     const requested=pickerRequest.current;pickerRequest.current=null;element.multiple=true;
     if(requested && (requested.version!==pickerOwner.current.version || !requested.allowed()))return;
-    if (!canUpload || !files.length) return;
+    if (!mounted.current || denied.current || !pickerOwner.current.canUpload || !canUpload || element.closest('[inert], [aria-disabled="true"]') || !files.length) return;
     const available=Math.max(0,20-jobs.length);
     setNotice(files.length>available?'사진은 최대 20장까지 임시 보관할 수 있습니다.':null);
     const selected:Job[]=[];
@@ -177,11 +188,16 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
   }
   function selectionReceipt(job:Job):CmsMediaSelectionReceipt|undefined|null {
     const current=pickerOwner.current;
-    if(!mounted.current || !current.canUpload || input.current?.closest('[inert], [aria-disabled="true"]') || job.state!=='success' || !job.result || job.query.id!==current.id || job.query.resource!==current.resource)return null;
+    if(!mounted.current || denied.current || !current.canUpload || input.current?.closest('[inert], [aria-disabled="true"]') || job.state!=='success' || !job.result || job.query.id!==current.id || job.query.resource!==current.resource)return null;
     if(expired(job)){setNotice(EXPIRED);return null;}
     // Previously inserted, now saved rows may use the canonical reference, never a new receipt.
     if(job.query.version!==current.version)return undefined;
     try{return {query:{...job.query},result:resultValue(job.result,job.query)};}catch{setNotice(EXPIRED);return null;}
+  }
+  function retryJob(mutationId:string){
+    const current=discardState.current,job=current.jobs.find(row=>row.query.mutationId===mutationId);
+    if(!mounted.current || denied.current || !current.canUpload || composing.current || input.current?.closest('[inert], [aria-disabled="true"]') || !job || !job.valid || !['failure','canceled'].includes(job.state))return;
+    setJobs(rows=>rows.map(row=>row.query.mutationId===mutationId?{...row,state:'pending',error:null,result:null}:row));
   }
   const galleryJobs=selected.map(token=>jobs.find(job=>job.query.mutationId===token))
     .filter((job):job is Job & {result:CmsMediaUploadResult}=>!!job && job.state==='success' && !!job.result && !expired(job) && job.query.version===version && !insertedTokens.includes(job.query.mutationId));
@@ -193,6 +209,7 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
     <button ref={picker} type="button" className="button" disabled={!canUpload} onClick={()=>{pickerRequest.current=null;if(input.current){input.current.multiple=true;input.current.click();}}}>사진 선택</button>
     <input ref={input} type="file" aria-label="사진 파일 선택" accept="image/jpeg,image/png,image/webp" multiple hidden disabled={!canUpload} onChange={event=>select(event.currentTarget)}/>
     {!canUpload && <p>이 글에서 사진을 업로드할 수 없습니다.</p>}
+    {authorityLoss!==null && <p role="status">{authorityLoss===401?'로그인이 필요합니다.':'사진을 업로드할 권한이 없습니다.'} 대기 중인 업로드를 멈췄습니다. 권한을 확인하려면 글을 다시 열어 주세요.</p>}
     {notice && <p role="alert">{notice}</p>}
     {jobs.length>0 && <ul className="dm-grid">{jobs.map(job=><li key={job.query.mutationId} aria-label={job.file.name}>
       <p style={{overflowWrap:'anywhere'}}><strong>{job.file.name}</strong></p>
@@ -204,7 +221,7 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
           {onInsert && <button type="button" className="button" disabled={!canUpload || expired(job) || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onClick={()=>{const receipt=selectionReceipt(job);if(receipt && job.query.version===pickerOwner.current.version && !insertedTokens.includes(job.query.mutationId))onInsert(job.result!.asset,job.query.mutationId,receipt);}}>{insertedTokens.includes(job.query.mutationId)?'본문에 넣음':'본문에 넣기'}</button>}
           {onFeatured && <button type="button" className="button" disabled={!canUpload || expired(job) || (job.query.version!==version && !insertedTokens.includes(job.query.mutationId))} onClick={()=>{const receipt=selectionReceipt(job);if(receipt!==null && (receipt!==undefined || insertedTokens.includes(job.query.mutationId))){const token=crypto.randomUUID();if(receipt===undefined)onFeatured(job.result!.asset,token);else onFeatured(job.result!.asset,token,receipt);}}}>대표 사진으로 선택</button>}
           {onInsertGallery && <label><input type="checkbox" aria-label={job.file.name+' 갤러리 선택'} aria-describedby={galleryOrder.has(job.query.mutationId)?'upload-gallery-order-'+job.query.mutationId:undefined} checked={selected.includes(job.query.mutationId)} disabled={!canUpload || expired(job) || insertedTokens.includes(job.query.mutationId) || job.query.version!==version} onChange={e=>{
-            if(!canUpload || expired(job) || job.query.version!==version || insertedTokens.includes(job.query.mutationId) || e.currentTarget.closest('[inert]'))return;
+            if(denied.current || !pickerOwner.current.canUpload || !canUpload || expired(job) || job.query.version!==version || insertedTokens.includes(job.query.mutationId) || e.currentTarget.closest('[inert]'))return;
             const checked=e.target.checked;
             setSelected(rows=>checked?rows.includes(job.query.mutationId)?rows:[...rows,job.query.mutationId]:rows.filter(token=>token!==job.query.mutationId));
           }}/><span>갤러리 선택</span>{galleryOrder.has(job.query.mutationId) && <span className="dm-selection-order" id={'upload-gallery-order-'+job.query.mutationId}>선택 순서 {galleryOrder.get(job.query.mutationId)}번</span>}</label>}
@@ -213,9 +230,10 @@ function OwnerUploads({resource,id,version,enabled,onInsert,insertedTokens=[],on
         {(onInsert || onFeatured || onInsertGallery) && !insertedTokens.includes(job.query.mutationId) && job.query.version!==version && <p>글이 저장되어 이 임시 사진은 본문에 넣을 수 없습니다. 사진을 다시 선택해 주세요.</p>}
       </>}
       {job.state==='failure' && job.error && <p role="alert">{job.error}</p>}
+      {job.state==='blocked' && <p role="status">권한 확인 전 업로드와 사진 선택을 멈췄습니다.</p>}
       {job.state==='canceled' && <><p role="status">취소됨</p><p>서버에서 완료됐을 수 있습니다. 다시 시도하면 같은 요청을 확인합니다.</p></>}
       {(job.state==='pending' || job.state==='uploading') && <button type="button" className="button" disabled={!canUpload} onClick={()=>cancel(job.query.mutationId)}>취소</button>}
-      {(job.state==='failure' || job.state==='canceled') && <button type="button" className="button" disabled={!canUpload || !job.valid} onClick={()=>setJobs(rows=>rows.map(row=>row.query.mutationId===job.query.mutationId?{...row,state:'pending',error:null,result:null}:row))}>다시 시도</button>}
+      {(job.state==='failure' || job.state==='canceled') && <button type="button" className="button" disabled={!canUpload || !job.valid} onClick={()=>retryJob(job.query.mutationId)}>다시 시도</button>}
       {(job.state==='failure' || job.state==='canceled') && <button type="button" className="button" disabled={!canUpload} onClick={()=>discard(job.query.mutationId)}>목록에서 제거</button>}
     </li>)}</ul>}
     {onInsertGallery && <div className="dm-gallery-selection"><p>업로드가 완료된 사진을 선택한 순서대로 갤러리에 넣습니다. (2~20장)</p><p role="status">선택한 임시 사진 {galleryJobs.length}장</p><button type="button" className="button" disabled={!canInsertGallery} onClick={event=>{
