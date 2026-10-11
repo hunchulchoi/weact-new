@@ -25,14 +25,15 @@ class CmsThemeTests(unittest.TestCase):
   self.assertIn("'cms_has_next'",index)
   self.assertIn('aria-label="소식 페이지"',template)
   self.assertIn('aria-label="소식 분류"',template)
- def test_deployment_includes_reviewed_cms_seed(self):
-  ignore=(ROOT/'.dockerignore').read_text().splitlines()
-  self.assertNotIn('collection',ignore)
-  self.assertIn('!collection/cms-pages.json',ignore)
-  self.assertIn('!collection/cms-posts.json',ignore)
-  for name in ['Dockerfile','docker/wpcli/Dockerfile']:
-   source=(ROOT/name).read_text()
-   self.assertIn('COPY collection/cms-pages.json collection/cms-posts.json /workspace/collection/',source)
+ def test_deployment_builds_only_the_native_next_image(self):
+  compose=(ROOT/'compose.deploy.yaml').read_text()
+  dockerfile=(ROOT/'apps/cms/Dockerfile').read_text()
+  self.assertIn('context: ./apps/cms',compose)
+  self.assertIn('dockerfile: Dockerfile',compose)
+  self.assertIn('COPY --from=builder --chown=node:node /app/.next/standalone ./',dockerfile)
+  self.assertIn('CMD ["node", "server.js"]',dockerfile)
+  self.assertNotIn('wordpress:',compose)
+  self.assertNotIn('php-fpm',dockerfile)
  def test_tab_specific_gallery_board_and_feed_templates(self):
   index=(ROOT/'wp-content/themes/weact/index.php').read_text()
   template=(ROOT/'wp-content/themes/weact/cms-template.php').read_text()
