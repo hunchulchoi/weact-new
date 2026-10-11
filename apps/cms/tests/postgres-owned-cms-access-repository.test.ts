@@ -21,6 +21,10 @@ describe('PostgresOwnedCmsAccessRepository',()=>{
   const popupAccount={...account,cms_policy:{version:1,resources:{popups:{view:true,create:true,edit:false}}}};
   await expect(source([popupAccount]).repository.resolve('weact:staff-17','popups')).resolves.toEqual({actorId:'weact:staff-17',resource:'popups',view:true,fullRead:false,create:true,edit:false,delete:false,publish:false});
  });
+ it('resolves animal management only from an explicit native animals policy',async()=>{
+  const animalAccount={...account,cms_policy:{version:1,resources:{animals:{view:true,edit:true}}}};
+  await expect(source([animalAccount]).repository.resolve('weact:staff-17','animals')).resolves.toEqual({actorId:'weact:staff-17',resource:'animals',view:true,fullRead:false,create:false,edit:true,delete:false,publish:false});
+ });
  it('denies absent, disabled, identity-stale, or unconfigured accounts without inferring from roles',async()=>{
   await expect(source([{...account,disabled:true}]).repository.resolve('weact:staff-17','stories.rescue')).rejects.toThrow();
   await expect(source([]).repository.resolve('weact:staff-17','stories.rescue')).resolves.toBeNull();

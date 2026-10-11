@@ -29,6 +29,13 @@ function Entry({ message = '위액트 CMS 계정으로 로그인해 업무를 �
   </main>;
 }
 
+function AdminTools({ links }: { links: Array<{ href: string; label: string }> }) {
+  if (!links.length) return null;
+  return <nav aria-label="관리 메뉴" className="admin-tools">
+    {links.map(link => <a className="button" href={link.href} key={link.href}>{link.label}</a>)}
+  </nav>;
+}
+
 export default async function AdminPage({ searchParams }: { searchParams?: Promise<AdminQuery> } = {}) {
   const cookie = (await headers()).get('cookie');
   const token = readOwnedCmsSessionToken(new Request('https://weact.invalid/admin', { headers: { cookie: cookie ?? '' } }));
@@ -36,8 +43,34 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
 
   try {
     const session = await ownedCmsSessionRuntime.resolve(token);
-    const reader = cmsPostgresRuntime().legacyCmsReads;
-    const workspace = await reader.workspace(session.actorId);
+    const db = cmsPostgresRuntime();
+    const reader = db.legacyCmsReads;
+    const links: Array<{ href: string; label: string }> = [];
+    for (const [resource, href, label] of [
+      ['popups', '/admin/popups', '팝업 관리'],
+      ['animals', '/admin/animals', '개체관리'],
+    ] as const) {
+      try {
+        const grant = await db.access.resolve(session.actorId, resource);
+        if (grant?.actorId === session.actorId && grant.resource === resource && grant.view) {
+          links.push({ href, label });
+        }
+      } catch {
+        // A failing feature grant hides only that feature's navigation.
+      }
+    }
+
+    let workspace;
+    try {
+      workspace = await db.legacyCmsReads.workspace(session.actorId);
+    } catch {
+      workspace = null;
+    }
+    if (!workspace || !Array.isArray(workspace.resources) || workspace.resources.length === 0) {
+      return links.length ? <main id="main" className="entry"><h1>관리 메뉴</h1><AdminTools links={links} /></main>
+        : <Entry message="로그인이 만료되었거나 이 계정에 CMS 자료 열람 권한이 없습니다." />;
+    }
+
     const navigation = nativeNavigation(searchParams ? await searchParams : {});
     const resource = navigation.resource
       ? workspace.resources.find(item => item.id === navigation.resource && item.operations.view)
@@ -56,7 +89,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
       })
       : null;
 
-    return <AuthenticatedWorkspace
+    return <><AdminTools links={links} /><AuthenticatedWorkspace
       actorLabel={workspace.actor.label}
       resources={workspace.resources}
       initialResourceId={resource?.id ?? null}
@@ -64,7 +97,7 @@ export default async function AdminPage({ searchParams }: { searchParams?: Promi
       initialFilters={navigation.filters}
       initialPageNumber={navigation.page}
       {...(initialDocument ? { initialDocument } : {})}
-    />;
+    /></>;
   } catch {
     return <Entry message="로그인이 만료되었거나 이 계정에 CMS 자료 열람 권한이 없습니다." />;
   }
