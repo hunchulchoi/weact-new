@@ -27,6 +27,8 @@ describe('GET /api/cms/owned-drafts',()=>{
   for(const headers of cases){
    const {handle,list}=setup(),response=await handle(request(undefined,headers));expect([401,403]).toContain(response.status);privacy(response);expect(list).not.toHaveBeenCalled();
   }
+  const {handle,list}=setup(),sameOriginFetch=new Request(`${origin}/api/cms/owned-drafts`,{headers:{'Sec-Fetch-Site':'same-origin',Cookie:`__Host-weact-cms=${token}`}});
+  expect((await handle(sameOriginFetch)).status).toBe(200);expect(list).toHaveBeenCalledOnce();
  });
  it('maps auth and service errors and rejects malformed receipts without leaking details',async()=>{
   const {handle,list}=setup();list.mockRejectedValueOnce(new CmsSessionError('AUTH_REQUIRED'));

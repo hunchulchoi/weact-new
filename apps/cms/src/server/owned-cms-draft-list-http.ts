@@ -37,7 +37,8 @@ export function createOwnedCmsDraftListHandler(options:{publicOrigin:string;list
    url.searchParams.has('limit')&&url.searchParams.getAll('limit').length!==1||[...url.searchParams.keys()].some(key=>key!=='limit'))return response(400,'INVALID_REQUEST');
   let limit=50;
   if(url.searchParams.has('limit')){const raw=url.searchParams.get('limit')!;if(!/^[1-9][0-9]*$/.test(raw)||Number(raw)>50)return response(400,'INVALID_REQUEST');limit=Number(raw);}
-  if(request.headers.get('origin')!==origin.origin||request.headers.get('sec-fetch-site')==='cross-site')return response(403,'ORIGIN_FORBIDDEN');
+  const requestOrigin=request.headers.get('origin');
+  if(requestOrigin!==null&&requestOrigin!==origin.origin||request.headers.get('sec-fetch-site')==='cross-site')return response(403,'ORIGIN_FORBIDDEN');
   const token=cookie(request);if(!token)return response(401,'AUTH_REQUIRED');
   try{
    const result=safeList(await options.list(token,limit),limit);if(!result)return response(503,'SOURCE_UNAVAILABLE');
