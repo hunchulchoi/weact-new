@@ -1,0 +1,34 @@
+import {describe,it,expect,vi} from 'vitest';
+import {PostgresOwnedCmsAccessRepository} from '../src/infrastructure/postgres-owned-cms-access-repository';
+
+const hash='sha256:'+'a'.repeat(64);
+const account={actor_id:'weact:staff-17',identity_version:hash,disabled:false,capabilities:{read:true,edit_posts:true},cms_policy:{version:1,resources:{'stories.rescue':{view:true,create:false,edit:true,delete:false,publish:false}}}};
+function source(rows:Record<string,unknown>[]=[account]){
+ const query=vi.fn(async()=>({rows,rowCount:rows.length}));
+ return {repository:new PostgresOwnedCmsAccessRepository({query}),query};
+}
+
+describe('PostgresOwnedCmsAccessRepository',()=>{
+ it('returns only explicit current per-resource grants and ignores role names',async()=>{
+  const {repository,query}=source();
+  await expect(repository.resolve('weact:staff-17','stories.rescue')).resolves.toEqual({actorId:'weact:staff-17',resource:'stories.rescue',view:true,create:false,edit:true,delete:false,publish:false});
+  expect(query).toHaveBeenCalledWith(expect.stringContaining('cms_policy'),['weact:staff-17']);
+ });
+ it('denies absent, disabled, identity-stale, or unconfigured accounts without inferring from roles',async()=>{
+  await expect(source([{...account,disabled:true}]).repository.resolve('weact:staff-17','stories.rescue')).rejects.toThrow();
+  await expect(source([]).repository.resolve('weact:staff-17','stories.rescue')).resolves.toBeNull();
+  await expect(source([]).repository.resolve('weact:staff-17','stories.rescue')).resolves.toBeNull();
+  await expect(source([{...account,capabilities:{read:false},cms_policy:null}]).repository.resolve('weact:staff-17','stories.rescue')).resolves.toEqual({actorId:'weact:staff-17',resource:'stories.rescue',view:false,create:false,edit:false,delete:false,publish:false});
+ });
+ it('denies malformed or missing resource grants rather than applying another resource policy',async()=>{
+  await expect(source([{...account,cms_policy:{version:1,resources:{'stories.press':{view:true,edit:true}}}}]).repository.resolve('weact:staff-17','stories.rescue')).resolves.toEqual({actorId:'weact:staff-17',resource:'stories.rescue',view:false,create:false,edit:false,delete:false,publish:false});
+  await expect(source([{...account,cms_policy:{version:2,resources:{'stories.rescue':{view:true,edit:true}}}}]).repository.resolve('weact:staff-17','stories.rescue')).resolves.toEqual({actorId:'weact:staff-17',resource:'stories.rescue',view:false,create:false,edit:false,delete:false,publish:false});
+ });
+ it('rejects malformed actor, resource, and SQL result before granting access',async()=>{
+  const {repository,query}=source();
+  await expect(repository.resolve('../other','stories.rescue')).rejects.toThrow();
+  await expect(repository.resolve('weact:staff-17','stories/../press')).rejects.toThrow();
+  query.mockResolvedValueOnce({rows:[account,account],rowCount:2});
+  await expect(repository.resolve('weact:staff-17','stories.rescue')).rejects.toThrow();
+ });
+});

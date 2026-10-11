@@ -4,6 +4,7 @@ import {PostgresDraftRepository,type DraftSqlClient,type DraftSqlPool,type Draft
 import {PostgresOwnedIdentityRepository,PostgresOwnedSessionRepository,type SessionSqlClient} from './postgres-session-repository';
 import {PostgresSessionLifecycleRepository,type SessionLifecycleSqlClient,type SessionLifecycleSqlPool,type SessionLifecycleSqlResult} from './postgres-session-lifecycle-repository';
 import {PostgresOwnedCredentialAccountRepository} from './postgres-credential-repository';
+import {PostgresOwnedCmsAccessRepository} from './postgres-owned-cms-access-repository';
 import {PostgresOwnedPublicationRepository,type OwnedPublicationSqlClient,type OwnedPublicationSqlPool,type OwnedPublicationSqlResult} from './postgres-owned-publication-repository';
 import {PostgresOwnedDraftListReader} from './postgres-owned-draft-list-reader';
 
@@ -107,6 +108,7 @@ export type CmsPostgresRuntime={
  sessions:PostgresOwnedSessionRepository;
  identities:PostgresOwnedIdentityRepository;
  credentials:PostgresOwnedCredentialAccountRepository;
+ access:PostgresOwnedCmsAccessRepository;
  sessionLifecycle:PostgresSessionLifecycleRepository;
  publications:PostgresOwnedPublicationRepository;
  ownedDraftList:PostgresOwnedDraftListReader;
@@ -130,6 +132,7 @@ export function createCmsPostgresRuntime(options:{env?:NodeJS.ProcessEnv|Record<
   sessions:new PostgresOwnedSessionRepository(queryClient),
   identities:new PostgresOwnedIdentityRepository(queryClient),
   credentials:new PostgresOwnedCredentialAccountRepository(queryClient),
+  access:new PostgresOwnedCmsAccessRepository(queryClient),
   sessionLifecycle:new PostgresSessionLifecycleRepository(lifecyclePool(pool)),
   publications:new PostgresOwnedPublicationRepository(publicationPool(pool)),
   ownedDraftList:new PostgresOwnedDraftListReader(queryClient),
