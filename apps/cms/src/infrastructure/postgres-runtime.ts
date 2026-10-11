@@ -51,7 +51,9 @@ export function parseCmsPostgresConfig(env:NodeJS.ProcessEnv|Record<string,strin
  let database='';try{database=decodeURIComponent(url.pathname.slice(1));}catch{return invalid();}
  if(database!==DATABASE_NAME||url.pathname.slice(1).includes('/')||url.hash)return invalid();
  const sslModes=url.searchParams.getAll('sslmode');
- if(sslModes.length!==1||!['require','verify-ca','verify-full'].includes(sslModes[0]!))return invalid();
+ // The CMS connects to approved remote Stage storage only. Encryption without
+ // CA and hostname checks is insufficient for credentials and account data.
+ if(sslModes.length!==1||sslModes[0]!=='verify-full')return invalid();
  if([...url.searchParams.keys()].some(key=>key.toLowerCase()==='host'))return invalid();
  return {
   connectionString:raw,

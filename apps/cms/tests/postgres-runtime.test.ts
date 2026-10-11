@@ -2,7 +2,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {createCmsPostgresRuntime,parseCmsPostgresConfig,type CmsPostgresConfig} from '../src/infrastructure/postgres-runtime';
 import {Pool,type PoolClient} from 'pg';
 
-const valid='postgresql://cms_user:s3cret@stage.devfor.link:5432/weact?sslmode=require';
+const valid='postgresql://cms_user:s3cret@stage.devfor.link:5432/weact?sslmode=verify-full';
 const config=(connectionString=valid):CmsPostgresConfig=>({connectionString,max:8,connectionTimeoutMillis:5000,idleTimeoutMillis:30000,applicationName:'weact-cms'});
 
 describe('Next CMS PostgreSQL runtime',()=>{
@@ -14,6 +14,9 @@ describe('Next CMS PostgreSQL runtime',()=>{
  });
  it.each(['http://host/weact','postgres://u:p@localhost/weact?sslmode=require','postgres://u:p@127.0.0.1/weact?sslmode=require','postgres://u:p@stage.devfor.link/wordpress?sslmode=require','postgres://u:p@stage.devfor.link/weact'])('rejects unsafe or malformed database target %s',value=>{
   expect(()=>parseCmsPostgresConfig({WEACT_CMS_DATABASE_URL:value})).toThrow();
+ });
+ it.each(['sslmode=require','sslmode=verify-ca','sslmode=disable','sslmode=verify-full&sslmode=verify-full'])('requires PostgreSQL certificate and hostname verification: %s',mode=>{
+  expect(()=>parseCmsPostgresConfig({WEACT_CMS_DATABASE_URL:`postgresql://user:secret@stage.devfor.link/weact?${mode}`})).toThrow();
  });
  it('accepts a remote weact database and sets bounded pool defaults',()=>{
   const parsed=parseCmsPostgresConfig({WEACT_CMS_DATABASE_URL:valid});
