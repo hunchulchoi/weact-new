@@ -217,9 +217,17 @@ def _native(request,state,allow_absent=False):
             if mount.get('Type')!='tmpfs' or mount.get('RW') is not True or mount.get('Source') not in (None,'') or mount.get('Name') not in (None,''):_fail('ownershipRejected')
         else:_fail('ownershipRejected')
     if '/var/www/html' not in seen:_fail('ownershipRejected')
-    nets=row.get('NetworkSettings',{}).get('Networks',{})
-    if set(nets)!={state['networkName']} or nets[state['networkName']].get('NetworkID')!=state['networkId']:_fail('ownershipRejected')
     native_state=row.get('State',{})
+    nets=row.get('NetworkSettings',{}).get('Networks',{})
+    if set(nets)!={state['networkName']}:_fail('ownershipRejected')
+    endpoint=nets[state['networkName']]
+    if type(endpoint) is not dict:_fail('ownershipRejected')
+    if endpoint.get('NetworkID')!=state['networkId']:
+        # Engine resolves a created container's network on its first start.
+        # Only an unattached created endpoint can use the fixed owned name.
+        if (endpoint.get('NetworkID')!='' or endpoint.get('EndpointID')!='' or
+            native_state.get('Status')!='created' or native_state.get('Running') is not False):_fail('ownershipRejected')
+        _network(request,state)
     if type(native_state.get('Running')) is not bool or type(native_state.get('ExitCode')) is not int:_fail('ownershipRejected')
     return row
 

@@ -284,4 +284,38 @@ class NativeRuntime(unittest.TestCase):
     self.assertEqual(caught.exception.cleanup,'completed');self.assertNotIn(fixtures.SECRET,str(caught.exception));self.assertIsNone(self.api.network)
     self.assertFalse(any(m=='POST' and '/containers/create?' in p for m,p,b in self.api.runtime_calls))
 
+ def test_created_network_can_be_unattached_before_the_first_start(self):
+  base_request=self.api.request
+  def api(method,path,body=None,**kwargs):
+   status,raw=base_request(method,path,body,**kwargs)
+   if method=='GET' and '/containers/' in path and self.api.native is not None and 'native/json' in path:
+    row=json.loads(raw)
+    if row['State']['Status']=='created':
+     network=next(iter(row['NetworkSettings']['Networks'].values()));network['NetworkID']='';network['EndpointID']=''
+     return status,json.dumps(row).encode()
+   return status,raw
+  self.api.request=api;native=self.start();self.assertTrue(native.safe_summary()['nativeStarted'])
+  self.assertTrue(r.cleanup_native(native,self.api)['nativeRemoved'])
+ def test_running_network_must_still_be_the_exact_owned_id(self):
+  native=self.start();network=next(iter(self.api.native['NetworkSettings']['Networks'].values()));network['NetworkID']='';network['EndpointID']=''
+  before=len(self.api.runtime_calls)
+  with self.assertRaises(r.RuntimeError):r.cleanup_native(native,self.api)
+  self.assertFalse(any(m=='DELETE' for m,p,b in self.api.runtime_calls[before:]))
+ def test_created_empty_network_with_a_claimed_endpoint_is_refused(self):
+  base_request=self.api.request
+  def api(method,path,body=None,**kwargs):
+   status,raw=base_request(method,path,body,**kwargs)
+   if method=='GET' and 'native/json' in path and status==200:
+    row=json.loads(raw);network=next(iter(row['NetworkSettings']['Networks'].values()));network['NetworkID']='';network['EndpointID']='foreign-endpoint';return status,json.dumps(row).encode()
+   return status,raw
+  self.api.request=api
+  with self.assertRaises(r.RuntimeError) as caught:self.start()
+  self.assertEqual(caught.exception.cleanup,'blocked');self.assertFalse(any(m=='POST' and p.endswith('/start') for m,p,b in self.api.runtime_calls))
+
+ def test_empty_created_network_requires_the_explicit_empty_endpoint(self):
+  native=self.start();self.api.native['State']={'Status':'created','Running':False,'ExitCode':0};network=next(iter(self.api.native['NetworkSettings']['Networks'].values()));network['NetworkID']='';network.pop('EndpointID',None)
+  before=len(self.api.runtime_calls)
+  with self.assertRaises(r.RuntimeError):r.cleanup_native(native,self.api)
+  self.assertFalse(any(m=='DELETE' for m,p,b in self.api.runtime_calls[before:]))
+
 if __name__=='__main__':unittest.main()

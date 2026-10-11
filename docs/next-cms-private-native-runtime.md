@@ -95,3 +95,18 @@ GREEN으로 확인한다. Metadata가 있어도 foreign label은 정리를 차�
 metadata는 exact owned network만 정리하며 Native create/start는 실행하지 않는다.
 로그: `artifacts/next-cms-cp397-network-envelope-{red,green}.log`. 실제 재시도 결과는
 Root qualification 보고로 구분한다.
+
+## CP398 — Docker의 시작 전 network ID
+
+실제 후속 run `86798474-488f-4dc1-8a0d-cced50edfa56`는 network와 Native 생성 뒤
+첫 start 전에 `ownershipRejected`로 멈췄다. Docker inspect는 `created`/Running=false
+컨테이너의 고정 network 이름을 유지하지만 NetworkID/EndpointID가 빈 문자열이었다.
+이 형식 때문에 기존 cleanup도 거절했으며 Root가 독립적인 원문/설정/소유권 검증 후
+남은 자원을 회수해야 한다. 당시 애플리케이션·계정·HTTP는 실행되지 않았다.
+
+이제 exact owned NetworkMode/name, `created`, Running=false, 빈 NetworkID 및
+EndpointID일 때만 추가 fresh network ownership/profile 조회 후 시작 전 profile로
+허용한다. Running 또는 다른 상태, 외부 EndpointID, 다른 network ID는 계속 거절한다.
+실제 network membership과 image/Env/RO mount/labels/COPY/source/TTL 검사는 유지한다.
+신규3 tests는 genuine RED1을 재현했고 running/foreign endpoint 정리 거절을 검증한다.
+`artifacts/next-cms-cp398-created-network-{red,green}.log`에 기록한다.
