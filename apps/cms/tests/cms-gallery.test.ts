@@ -3,7 +3,7 @@ import {Editor} from '@tiptap/core';
 import {NodeSelection} from '@tiptap/pm/state';
 import {buildExtensions} from '../src/lib/editor/extensions';
 import {cmsPhotoAttrsFromAsset} from '../src/lib/editor/cms-photo';
-import {cmsGalleryFromAssets,moveGalleryPhoto,removeSelectedCmsPhoto} from '../src/lib/editor/cms-gallery';
+import {cmsGalleryFromAssets,handleCmsGalleryKeyDown,moveGalleryPhoto,removeSelectedCmsPhoto} from '../src/lib/editor/cms-gallery';
 import type {CmsMediaLibraryItem} from '../src/contracts/media-library';
 const owner={resource:'stories.rescue',id:'wp:10'};
 function asset(id:number):CmsMediaLibraryItem {const common={...owner,attachment:id,uuid:'a1421946-9047-4c01-b648-994433365967',version:1,sha:'b'.repeat(64)};return {id,alt:'사진 '+id,caption:'설명 '+id,width:640,height:480,thumbnail:{...common,variant:'card_320'},image:{...common,variant:'detail_960'}};}
@@ -38,5 +38,16 @@ describe('canonical CMS gallery',()=>{
   const e=create({type:'doc',content:[cmsGalleryFromAssets([asset(3),asset(4)],owner)]});e.view.dispatch(e.state.tr.setSelection(NodeSelection.create(e.state.doc,1)));
   e.view.someProp('handleKeyDown',f=>f(e.view,new KeyboardEvent('keydown',{key:'Delete'})));
   expect(e.state.doc.firstChild?.type.name).toBe('cmsPhoto');expect(e.state.doc.firstChild?.attrs.attachment).toBe(4);
+ });
+ it('leaves gallery Backspace and Delete to the editor while IME composition is active',()=>{
+  const e=create({type:'doc',content:[cmsGalleryFromAssets([asset(3),asset(4),asset(5)],owner)]});e.view.dispatch(e.state.tr.setSelection(NodeSelection.create(e.state.doc,1)));const before=e.getJSON();
+  Object.defineProperty(e.view,'composing',{get:()=>true,configurable:true});
+  for(const key of ['Backspace','Delete']) {
+   const event=new KeyboardEvent('keydown',{key});expect(handleCmsGalleryKeyDown(e,e.view,event)).toBe(false);expect(e.getJSON()).toEqual(before);
+  }
+  Object.defineProperty(e.view,'composing',{get:()=>false,configurable:true});
+  for(const init of [{key:'Backspace',isComposing:true},{key:'Delete',keyCode:229}]) {
+   const event=new KeyboardEvent('keydown',init);expect(handleCmsGalleryKeyDown(e,e.view,event)).toBe(false);expect(e.getJSON()).toEqual(before);
+  }
  });
 });

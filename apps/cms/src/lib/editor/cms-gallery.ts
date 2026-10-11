@@ -35,13 +35,15 @@ export const CmsGallery=Node.create({
       });
       return valid;
     },
-    props:{handleKeyDown(_view,event){
-      const selection=editor.state.selection;
-      if((event.key==='Delete'||event.key==='Backspace') && selection instanceof NodeSelection && selection.node.type.name==='cmsPhoto' && selection.$from.parent.type.name==='cmsGallery')return removeSelectedCmsPhoto(editor);
-      return false;
-    }},
+    props:{handleKeyDown(view,event){return handleCmsGalleryKeyDown(editor,view,event);}},
   })];},
 });
+export function handleCmsGalleryKeyDown(editor:Editor,view:Editor['view'],event:KeyboardEvent):boolean {
+  if(view.composing || event.isComposing || event.keyCode===229)return false;
+  const selection=editor.state.selection;
+  if((event.key==='Delete'||event.key==='Backspace') && selection instanceof NodeSelection && selection.node.type.name==='cmsPhoto' && selection.$from.parent.type.name==='cmsGallery')return removeSelectedCmsPhoto(editor);
+  return false;
+}
 export function moveGalleryPhoto(editor:Editor,direction:-1|1):boolean {
   const {selection}=editor.state;
   if(!(selection instanceof NodeSelection) || selection.node.type.name!=='cmsPhoto' || selection.$from.parent.type.name!=='cmsGallery')return false;
