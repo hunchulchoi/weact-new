@@ -6,7 +6,7 @@ import {loadConfig} from './config';
 import {loginLocation} from './login-location';
 import {selectSourceCookie} from './source-session';
 import {CmsSourceError} from './wordpress-source';
-import {PermissionMatrixWorkspace} from '@/components/PermissionMatrixWorkspace';
+import {AuthenticatedClientPermissions} from '@/components/AuthenticatedClientPermissions';
 import {AuthenticatedClientAccounts} from '@/components/AuthenticatedClientAccounts';
 import {EntryLogout} from '@/components/EntryLogout';
 import type {AdminQuery} from './admin-navigation';
@@ -18,7 +18,7 @@ export async function clientManagementEntry(mode:'permissions'|'accounts',search
   const config=loadConfig();loginUrl=loginLocation(config.sourceOrigin,config.publicOrigin);
   const page=mode==='permissions'?await new ClientPermissionsSource(config.sourceOrigin).load(rawCookie):await new ClientAccountsSource(config.sourceOrigin).load(rawCookie);
   if(mode==='permissions')return <>
-   <PermissionMatrixWorkspace initialPage={page as Awaited<ReturnType<ClientPermissionsSource['load']>>} allowDraftReview/>
+   <AuthenticatedClientPermissions initialPage={page as Awaited<ReturnType<ClientPermissionsSource['load']>>} writesEnabled={config.writesEnabled===true}/>
    <section className="entry" aria-label="권한 관리 도구"><nav aria-label="관리 업무"><a href="/admin">콘텐츠 관리</a> <a href="/admin/dashboard">대시보드</a> <a href="/admin/client-permissions">최신 설정 다시 확인</a></nav><EntryLogout/></section>
   </>;
   return <main id="main" className="entry"><img className="entry-logo" src="/brand/weact-logo.svg" width="149" height="81" alt="위액트"/><h1>{title}</h1>
