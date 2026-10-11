@@ -30,6 +30,26 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
   expect(()=>parseLegacyContentBatch({version:2,records:[row]})).toThrow();
   expect(()=>parseLegacyContentBatch({version:1,records:[]})).toThrow();
  });
+ it('accepts only deterministic native UUIDv5 collection drafts without a WordPress post id',()=>{
+  const native={...row,publicId:'717944c0-ec7c-5955-a130-55dc13983ee7',sourcePostId:null,sourceUrl:row.sourceUrl.replace('idx=70','idx=71'),slug:'board-19-71',sourceStatus:'draft',publicationStatus:'draft',publishedAt:null,modifiedAt:'2026-10-08T22:21:20.314679+00:00',mediaReferences:[{source_url:'https://weactkorea.org/base/component/board/board_19/u_image/71/photo.jpg',alt_text:'사진',rights_status:'pending'}]};
+  expect(parseLegacyContentBatch({version:1,records:[native]}).records[0]).toMatchObject({publicId:native.publicId,sourcePostId:null,sourceUrl:native.sourceUrl,sourceStatus:'draft',publicationStatus:'draft',mediaReferences:native.mediaReferences});
+  expect(()=>parseLegacyContentBatch({version:1,records:[{...native,publicId:id}]})).toThrow();
+  expect(()=>parseLegacyContentBatch({version:1,records:[{...native,publicationStatus:'published',sourceStatus:'publish'}]})).toThrow();
+  expect(()=>parseLegacyContentBatch({version:1,records:[{...native,mediaReferences:[{...native.mediaReferences[0],object_key:'weact-new/fake.webp'}]}]})).toThrow();
+ });
+ it('imports collection-only drafts without inventing a WordPress id or publishing pending media',async()=>{
+  const native={...row,publicId:'717944c0-ec7c-5955-a130-55dc13983ee7',sourcePostId:null,sourceUrl:row.sourceUrl.replace('idx=70','idx=71'),slug:'board-19-71',sourceStatus:'draft',publicationStatus:'draft',publishedAt:null,modifiedAt:'2026-10-08T22:21:20.314679+00:00',mediaReferences:[{source_url:'https://weactkorea.org/base/component/board/board_19/u_image/71/photo.jpg',alt_text:'사진',rights_status:'pending'}]};
+  const query=vi.fn(async(sql:string,_values?:readonly unknown[]):Promise<{rows:Record<string,unknown>[];rowCount:number}>=>({rows:sql.includes('RETURNING')?[{content_id:native.publicId,projection_sha256:'sha256:'+'a'.repeat(64)}]:[],rowCount:1}));
+  const client={query,release:vi.fn()},pool={connect:vi.fn(async()=>client)};
+  const catalog=new PostgresLegacyContentCatalog(pool as never,()=> 'sha256:'+'a'.repeat(64));
+  await expect(catalog.import({version:1,records:[native]})).resolves.toEqual({inserted:1,replayed:0});
+  expect(query.mock.calls[1]?.[1]?.[1]).toBeNull();
+  expect(query.mock.calls.map(([sql])=>sql.trim().split(/\s+/)[0])).toEqual(['BEGIN','INSERT','COMMIT']);
+  query.mockClear();
+  query.mockImplementation(async(sql:string):Promise<{rows:Record<string,unknown>[];rowCount:number}>=>({rows:sql.includes('RETURNING')?[]:sql.includes('SELECT')?[{content_id:native.publicId,source_post_id:null,source_url:native.sourceUrl,projection_sha256:'sha256:'+'a'.repeat(64)}]:[],rowCount:1}));
+  await expect(catalog.import({version:1,records:[native]})).resolves.toEqual({inserted:0,replayed:1});
+  expect(query.mock.calls.at(-1)?.[0]).toBe('COMMIT');
+ });
  it('writes an atomic insert-only batch and refuses changed replays',async()=>{
   const query=vi.fn(async(sql:string):Promise<{rows:Record<string,unknown>[];rowCount:number}>=>({rows:sql.includes('RETURNING')?[{content_id:id,projection_sha256:'sha256:'+'a'.repeat(64)}]:[],rowCount:1}));
   const client={query,release:vi.fn()};
@@ -117,5 +137,10 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
   expect(sql).toMatch(/CREATE TABLE weact_cms\.cms_legacy_content_catalog/);
   for(const field of ['content_id uuid PRIMARY KEY','source_post_id bigint NOT NULL UNIQUE','source_url text NOT NULL UNIQUE','source_status text NOT NULL','published_at_source text','media_references jsonb NOT NULL','projection_sha256 text NOT NULL'])expect(sql).toContain(field);
   expect(sql).toMatch(/publication_status IN \('published','draft','private','pending','future','archived','hidden'\)/);
+ });
+ it('makes the source post id nullable only for unpublished native collection records',()=>{
+  const sql=readFileSync(resolve(process.cwd(),'../../db/migrations/20261012_014_legacy_native_source_ids.sql'),'utf8');
+  expect(sql).toMatch(/ALTER COLUMN source_post_id DROP NOT NULL/);
+  expect(sql).toMatch(/source_post_id IS NOT NULL OR \(source_status = 'draft' AND publication_status = 'draft'\)/);
  });
 });

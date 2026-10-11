@@ -10,7 +10,7 @@ import type {PublicStoriesPage,PublicStoriesQuery} from '../contracts/public-sto
 export type LegacyContentCategory='rescue'|'animal_updates'|'press'|'notice'|'report';
 export type LegacyContentStatus='published'|'draft'|'private'|'pending'|'future'|'archived'|'hidden';
 export type LegacyContentRecord={
- publicId:string;sourcePostId:number;sourceUrl:string;canonicalUrl:string;slug:string;kind:'story'|'notice'|'report';category:LegacyContentCategory;
+ publicId:string;sourcePostId:number|null;sourceUrl:string;canonicalUrl:string;slug:string;kind:'story'|'notice'|'report';category:LegacyContentCategory;
  sourceStatus:string;publicationStatus:LegacyContentStatus;publishedAt:string|null;publishedAtSource:string|null;modifiedAt:string;title:string;summary:string;bodyHtml:string;mediaReferences:unknown[];
 };
 type LegacyBatch={version:1;records:LegacyContentRecord[]};
@@ -62,28 +62,46 @@ function sourceIdentity(value:unknown):{url:string;category:LegacyContentCategor
  if(raw!==canonical)return invalid();
  return {url:raw,category:matched.category};
 }
+function nativeContentPublicId(sourceUrl:string):string{
+ const namespace=Buffer.from('6ba7b8119dad11d180b400c04fd430c8','hex');
+ const digest=createHash('sha1').update(Buffer.concat([namespace,Buffer.from(sourceUrl,'utf8')])).digest().subarray(0,16);
+ digest[6]=(digest[6]!&0x0f)|0x50;digest[8]=(digest[8]!&0x3f)|0x80;
+ const hex=digest.toString('hex');return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+function pendingMediaReferences(value:unknown):boolean{
+ if(!Array.isArray(value))return false;
+ return value.every(item=>{
+  if(!object(item)||Reflect.ownKeys(item).length!==3||item.rights_status!=='pending')return false;
+  if(Object.keys(item).some(key=>!['source_url','alt_text','rights_status'].includes(key)))return false;
+  if(typeof item.source_url!=='string'||typeof item.alt_text!=='string')return false;
+  let url:URL;try{url=new URL(item.source_url);}catch{return false;}
+  return url.protocol==='https:'&&url.hostname==='weactkorea.org'&&!url.username&&!url.password&&!url.port&&!url.search&&!url.hash&&/^\/base\/component\/board\/board_(?:16|18|19|7|8)\/u_image\/[1-9][0-9]*\/[^/%?#\\]+$/.test(url.pathname);
+ });
+}
 function record(value:unknown):LegacyContentRecord{
  if(!object(value))return invalid();
  const allowed=['publicId','sourcePostId','sourceUrl','slug','kind','category','sourceStatus','publicationStatus','publishedAt','modifiedAt','title','summary','bodyHtml','mediaReferences'];
  if(Reflect.ownKeys(value).length!==allowed.length||Reflect.ownKeys(value).some(key=>typeof key!=='string'||!allowed.includes(key)))return invalid();
  const publicId=text(value.publicId,36);if(!uuid.test(publicId))return invalid();
- const sourcePostId=value.sourcePostId;if(typeof sourcePostId!=='number'||!Number.isSafeInteger(sourcePostId)||sourcePostId<1)return invalid();
+ const sourcePostId=value.sourcePostId;if(sourcePostId!==null&&(typeof sourcePostId!=='number'||!Number.isSafeInteger(sourcePostId)||sourcePostId<1))return invalid();
  const source=sourceIdentity(value.sourceUrl);
  if(value.category!==source.category||!['story','notice','report'].includes(value.kind as string)||typeof value.sourceStatus!=='string'||!Object.hasOwn(statusMap,value.sourceStatus)||statusMap[value.sourceStatus]!==value.publicationStatus)return invalid();
  const category=source.category,kind=value.kind as LegacyContentRecord['kind'];
  if(kind!==(['notice','report'].includes(category)?category:'story'))return invalid();
  const publishedAtSource=date(value.publishedAt,true),modifiedAt=text(date(value.modifiedAt)!,40);
+ if(sourcePostId===null&&(publicId!==nativeContentPublicId(source.url)||value.sourceStatus!=='draft'||value.publicationStatus!=='draft'))return invalid();
  let publishedAt:string|null=null;
  if(publishedAtSource!==null){const ms=Date.parse(publishedAtSource);if(!Number.isFinite(ms))return invalid();publishedAt=new Date(ms).toISOString();}
  const media=safeJson(value.mediaReferences);
  if(!Array.isArray(media)||new TextEncoder().encode(JSON.stringify(media)).length>1024*1024)return invalid();
+ if(sourcePostId===null&&!pendingMediaReferences(media))return invalid();
  const result:LegacyContentRecord={publicId,sourcePostId,sourceUrl:source.url,canonicalUrl:'/?content='+publicId,slug:text(value.slug,200),kind,category,sourceStatus:value.sourceStatus,publicationStatus:value.publicationStatus as LegacyContentStatus,publishedAt,publishedAtSource,modifiedAt,title:text(value.title,1200,true),summary:text(value.summary,65536,true),bodyHtml:text(value.bodyHtml,4*1024*1024,true),mediaReferences:media};
  return result;
 }
 export function parseLegacyContentBatch(value:unknown):LegacyBatch{
  if(!object(value)||Reflect.ownKeys(value).length!==2||value.version!==1||!Array.isArray(value.records)||value.records.length<1||value.records.length>10000)return invalid();
  const records=value.records.map(record),ids=new Set<string>(),postIds=new Set<number>(),urls=new Set<string>();
- for(const item of records){if(ids.has(item.publicId)||postIds.has(item.sourcePostId)||urls.has(item.sourceUrl))return invalid();ids.add(item.publicId);postIds.add(item.sourcePostId);urls.add(item.sourceUrl);}
+ for(const item of records){if(ids.has(item.publicId)||(item.sourcePostId!==null&&postIds.has(item.sourcePostId))||urls.has(item.sourceUrl))return invalid();ids.add(item.publicId);if(item.sourcePostId!==null)postIds.add(item.sourcePostId);urls.add(item.sourceUrl);}
  return {version:1,records};
 }
 function canonical(value:unknown):string{
@@ -159,9 +177,10 @@ export class PostgresLegacyContentCatalog{
     if(result.rows.length===1){if(result.rows[0]!.projection_sha256!==projectionHash)return invalid();inserted++;}
     else{
      if(result.rows.length!==0)return invalid();
-     const existing=await client.query<{content_id:string;source_post_id:number;source_url:string;projection_sha256:string}>(`SELECT content_id::text AS content_id,source_post_id,source_url,projection_sha256
+     const existing=await client.query<{content_id:string;source_post_id:number|string|null;source_url:string;projection_sha256:string}>(`SELECT content_id::text AS content_id,source_post_id,source_url,projection_sha256
        FROM weact_cms.cms_legacy_content_catalog WHERE content_id=$1::uuid OR source_post_id=$2 OR source_url=$3`,[item.publicId,item.sourcePostId,item.sourceUrl]);
-     if(existing.rows.length!==1||existing.rows[0]!.content_id!==item.publicId||Number(existing.rows[0]!.source_post_id)!==item.sourcePostId||existing.rows[0]!.source_url!==item.sourceUrl||existing.rows[0]!.projection_sha256!==projectionHash)return invalid();
+     const existingPostId=existing.rows.length===1&&existing.rows[0]!.source_post_id!==null?Number(existing.rows[0]!.source_post_id):null;
+     if(existing.rows.length!==1||existing.rows[0]!.content_id!==item.publicId||existingPostId!==item.sourcePostId||existing.rows[0]!.source_url!==item.sourceUrl||existing.rows[0]!.projection_sha256!==projectionHash)return invalid();
      replayed++;
     }
     await this.importPublicMedia(client,item,projectionHash);

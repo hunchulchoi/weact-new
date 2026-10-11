@@ -53,7 +53,7 @@ class LegacyContentCatalogPreflightTests(unittest.TestCase):
     })
     self.assertEqual(item['publicId'].encode(),UUID.encode())
     self.assertEqual(item['mediaReferences'][0]['original_key'].encode(),MEDIA_KEY.encode())
-    self.assertEqual(report,{'type':'validation_report','collection_records': 1, 'identity_records': 1, 'mapped_records': 1, 'categories': {'press': 1}})
+    self.assertEqual(report,{'type':'validation_report','collection_records': 1, 'identity_records': 1, 'mapped_records': 1, 'native_draft_records':0, 'categories': {'press': 1}})
 
 
  def test_refuses_invalid_or_unapproved_identity_fields(self):
@@ -103,6 +103,33 @@ class LegacyContentCatalogPreflightTests(unittest.TestCase):
     identities, collection = inputs()
     collection['records'].append({**collection['records'][0], 'source_url': URL.replace('idx=70', 'idx=71')})
     with self.assertRaises(ValueError): MODULE.prepare(identities, collection)
+
+
+ def test_prepares_unmapped_collection_record_with_a_stable_native_uuid_and_draft_status(self):
+    identities, collection=inputs()
+    native_url=URL.replace('idx=70','idx=71')
+    collection['records'].append({
+        **collection['records'][0], 'source_url':native_url, 'title':'신규 수집 글',
+        'observed_at':'2026-10-08T22:21:20.314679+00:00', 'media_urls':[{'url':'https://weactkorea.org/base/component/board/board_19/u_image/71/photo.jpg','alt':'사진'}],
+    })
+    batch, report=MODULE.prepare(identities,collection)
+    item=batch['records'][1]
+    self.assertEqual(item['publicId'],MODULE.native_content_public_id(native_url))
+    self.assertNotEqual(item['publicId'],UUID)
+    self.assertIsNone(item['sourcePostId'])
+    self.assertEqual(item['sourceUrl'],native_url)
+    self.assertEqual(item['slug'],'board-19-71')
+    self.assertEqual(item['sourceStatus'],'draft')
+    self.assertEqual(item['publicationStatus'],'draft')
+    self.assertEqual(item['modifiedAt'],'2026-10-08T22:21:20.314679+00:00')
+    self.assertEqual(item['mediaReferences'],[{'source_url':'https://weactkorea.org/base/component/board/board_19/u_image/71/photo.jpg','alt_text':'사진','rights_status':'pending'}])
+    self.assertEqual(report['native_draft_records'],1)
+
+
+ def test_unmapped_collection_record_requires_a_trusted_observation_timestamp(self):
+    identities, collection=inputs()
+    collection['records'].append({**collection['records'][0], 'source_url':URL.replace('idx=70','idx=71')})
+    with self.assertRaises(ValueError): MODULE.prepare(identities,collection)
 
 
  def test_cli_writes_report_and_exact_import_batch_as_two_json_lines(self):

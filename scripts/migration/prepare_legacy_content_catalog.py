@@ -13,6 +13,7 @@ import pathlib
 import re
 import sys
 import urllib.parse
+import uuid
 
 
 MAX_FILE_BYTES = 32 * 1024 * 1024
@@ -37,6 +38,7 @@ IDENTITY_FIELDS = {
     'public_id', 'post_id', 'source_url', 'source_title', 'slug', 'source_status',
     'rights_status', 'modified_at', 'media_references',
 }
+MINIMAL_IDENTITY_FIELDS = {'source_url', 'source_title'}
 
 
 def _pairs_no_duplicates(pairs):
@@ -103,6 +105,35 @@ def source_identity(value):
     if value != expected:
         raise ValueError('Source URL is not canonical')
     return board, idx
+
+
+def native_content_public_id(source_url):
+    """Derive a stable UUIDv5 for collected source records without a legacy UUID."""
+    source_identity(source_url)
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, source_url))
+
+
+def _pending_media_references(value):
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > 2000:
+        raise ValueError('Invalid collected media URL list')
+    result = []
+    for item in value:
+        if not isinstance(item, dict) or set(item) - {'url', 'alt'} or 'url' not in item:
+            raise ValueError('Invalid collected media URL')
+        raw = item['url']
+        try:
+            parsed = urllib.parse.urlsplit(raw)
+        except (TypeError, ValueError) as error:
+            raise ValueError('Invalid collected media URL') from error
+        if (not isinstance(raw, str) or parsed.scheme != 'https' or parsed.netloc != 'weactkorea.org'
+                or parsed.query or parsed.fragment or parsed.username or parsed.password
+                or not re.fullmatch(r'/base/component/board/board_(?:16|18|19|7|8)/u_image/[1-9][0-9]*/[^/\\%]+', parsed.path)):
+            raise ValueError('Invalid collected media URL')
+        alt = _safe_text(item.get('alt', ''), 'media alt text', 2000, empty=True)
+        result.append({'source_url': raw, 'alt_text': alt, 'rights_status': 'pending'})
+    return result
 
 
 def _index(records, name):
@@ -254,42 +285,61 @@ def prepare(identity_payload, collection_payload):
     identity_records = identity_payload['records']
     if not isinstance(identity_records, list) or not identity_records or len(identity_records) > MAX_RECORDS:
         raise ValueError('Identity record count is out of bounds')
-    if any(not isinstance(item, dict) or set(item) != IDENTITY_FIELDS for item in identity_records):
+    if any(not isinstance(item, dict) or set(item) not in (IDENTITY_FIELDS, MINIMAL_IDENTITY_FIELDS) for item in identity_records):
         raise ValueError('Identity record fields do not match the v1 export contract')
     collection_records = _records(collection_payload, 'Prepared collection')
     identities = _index(identity_records, 'identity export')
     collection = _index(collection_records, 'prepared collection')
     if len(identities) != len(identity_records) or len(collection) != len(collection_records):
         raise ValueError('Duplicate source identity')
-    if set(identities) != set(collection):
-        raise ValueError('Missing or unmapped source records')
+    if not identities.keys() <= collection.keys():
+        raise ValueError('Identity snapshot contains records missing from collection')
 
     public_ids, post_ids = set(), set()
     output = []
     category_counts = {}
+    native_draft_records = 0
     for key, source in collection.items():
-        identity = identities[key]
+        identity = identities.get(key)
         board, _idx = key
-        if source.get('source_url') != identity['source_url'] or source.get('title') != identity['source_title']:
+        if identity and (source.get('source_url') != identity['source_url'] or source.get('title') != identity['source_title']):
             raise ValueError('Source title or URL changed between export and collection')
-        public_id = identity['public_id']
-        post_id = identity['post_id']
-        if not isinstance(public_id, str) or not UUID.fullmatch(public_id):
-            raise ValueError('Invalid legacy public UUID')
-        if type(post_id) is not int or post_id < 1 or post_id > 9223372036854775807:
-            raise ValueError('Invalid WordPress post ID')
-        if public_id in public_ids or post_id in post_ids:
+        mapped_legacy = identity is not None and set(identity) == IDENTITY_FIELDS
+        if mapped_legacy:
+            public_id = identity['public_id']
+            post_id = identity['post_id']
+            if not isinstance(public_id, str) or not UUID.fullmatch(public_id):
+                raise ValueError('Invalid legacy public UUID')
+            if type(post_id) is not int or post_id < 1 or post_id > 9223372036854775807:
+                raise ValueError('Invalid WordPress post ID')
+        else:
+            public_id = native_content_public_id(source.get('source_url'))
+            post_id = None
+            native_draft_records += 1
+        if public_id in public_ids or (post_id is not None and post_id in post_ids):
             raise ValueError('Duplicate legacy UUID or WordPress post ID')
         public_ids.add(public_id)
-        post_ids.add(post_id)
-        if identity['source_status'] not in STATUS:
-            raise ValueError('Unsupported source publication status')
-        if identity['rights_status'] not in RIGHTS:
-            raise ValueError('Source rights are not approved')
-        modified_at = identity['modified_at']
+        if post_id is not None:
+            post_ids.add(post_id)
+        if mapped_legacy:
+            if identity['source_status'] not in STATUS:
+                raise ValueError('Unsupported source publication status')
+            if identity['rights_status'] not in RIGHTS:
+                raise ValueError('Source rights are not approved')
+            source_status = identity['source_status']
+            media = identity['media_references']
+            _validate_media(media)
+            slug = _safe_text(identity['slug'], 'slug', 200)
+            modified_at = identity['modified_at']
+        else:
+            # Collection-only records stay private drafts until an editor reviews them.
+            if identity is not None:
+                raise ValueError('Import requires complete legacy identity records')
+            source_status = 'draft'
+            media = _pending_media_references(source.get('media_urls', []))
+            slug = f'board-{board}-{key[1]}'
+            modified_at = source.get('observed_at')
         _date(modified_at)
-        media = identity['media_references']
-        _validate_media(media)
         expected_kind, category = BOARDS[board][1:]
         if source.get('kind') != expected_kind:
             raise ValueError('Collection kind does not match source board')
@@ -298,16 +348,15 @@ def prepare(identity_payload, collection_payload):
         title = _safe_text(source.get('title'), 'title', 1200, empty=True)
         summary = _safe_text(source.get('summary'), 'summary', 65536, empty=True)
         body = _safe_text(source.get('body_html'), 'body_html', 4 * 1024 * 1024, empty=True)
-        slug = _safe_text(identity['slug'], 'slug', 200)
         record = {
             'publicId': public_id,
             'sourcePostId': post_id,
-            'sourceUrl': identity['source_url'],
+            'sourceUrl': source['source_url'],
             'slug': slug,
             'kind': expected_kind,
             'category': category,
-            'sourceStatus': identity['source_status'],
-            'publicationStatus': STATUS[identity['source_status']],
+            'sourceStatus': source_status,
+            'publicationStatus': STATUS[source_status],
             'publishedAt': published_at,
             'modifiedAt': modified_at,
             'title': title,
@@ -324,6 +373,7 @@ def prepare(identity_payload, collection_payload):
         'collection_records': len(collection_records),
         'identity_records': len(identity_records),
         'mapped_records': len(output),
+        'native_draft_records': native_draft_records,
         'categories': category_counts,
     }
     return batch, report
