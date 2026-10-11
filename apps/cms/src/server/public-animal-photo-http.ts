@@ -1,14 +1,14 @@
 import 'server-only';
 import {createHash} from 'node:crypto';
 import sharp,{type Sharp} from 'sharp';
-import {loadConfig,type CmsConfig} from './config';
+import {loadNativeCmsConfig} from './native-cms-config';
 import {PublicAnimalPhotoSource} from './public-animal-photo-source';
 import {PublicContentSourceError} from './public-content-error';
 import type {PublicAnimalPhotoInput,PublicAnimalPhotoResult} from '@/contracts/public-animal-photo';
 const MAX_BYTES=20*1024*1024;
 const HEADERS={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow, noarchive'};
 const invalid=()=>new PublicContentSourceError('INVALID_REQUEST',400),unavailable=()=>new PublicContentSourceError('SOURCE_UNAVAILABLE',503);
-type Dependencies={config?:()=>CmsConfig;sourceFactory?:(origin:string)=>Pick<PublicAnimalPhotoSource,'read'>};
+type Dependencies={config?:()=>{publicOrigin:string};sourceFactory?:(origin:string)=>Pick<PublicAnimalPhotoSource,'read'>};
 type Owner=string|Promise<{id:string}>;
 function identity(request:Request,id:string):PublicAnimalPhotoInput{
  const url=new URL(request.url),variant=url.searchParams.get('variant'),position=url.searchParams.get('position'),galleryVersion=url.searchParams.get('galleryVersion');
@@ -48,7 +48,7 @@ export function createPublicAnimalPhotoHandler(deps:Dependencies={}){
    const canceled=new Promise<never>((_,reject)=>{abort=()=>reject(unavailable());signal.addEventListener('abort',abort,{once:true});timer=setTimeout(()=>controller.abort(),5000);});
    const operation=(async()=>{
     const id=typeof owner==='string'?owner:(await owner).id;if(signal.aborted)throw unavailable();
-    const input=identity(request,id),config=(deps.config??loadConfig)(),source=(deps.sourceFactory??(origin=>new PublicAnimalPhotoSource(origin)))(config.sourceOrigin);
+    const input=identity(request,id),config=(deps.config??loadNativeCmsConfig)(),source=(deps.sourceFactory??(origin=>new PublicAnimalPhotoSource(origin)))(config.publicOrigin);
     if(signal.aborted)throw unavailable();const result=await source.read(input,signal);if(signal.aborted)throw unavailable();
     const image=await verified(result,input.variant,signal,value=>{decoder=value;});if(signal.aborted)throw unavailable();
     return new Response(image.bytes.buffer as ArrayBuffer,{headers:{...HEADERS,'Content-Type':'image/webp','Content-Length':String(image.bytes.byteLength),'X-Weact-Image-Width':String(image.width),'X-Weact-Image-Height':String(image.height)}});

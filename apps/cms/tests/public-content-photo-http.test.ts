@@ -7,12 +7,13 @@ import {GET,HEAD,POST,PUT,PATCH,DELETE,OPTIONS} from '@/app/public/photos/[id]/r
 import {PublicContentSourceError} from '@/server/public-content-error';
 const origin='https://weact-new.devfor.link',id='abcdef12-1234-4234-8234-123456789012',documentVersion='sha256:'+'a'.repeat(64);
 const input={publicId:id,documentVersion,variant:'card_320' as const};
-const config=()=>({sourceOrigin:origin,publicOrigin:origin,writesEnabled:false,prototypeEnabled:false});
+const config=()=>({publicOrigin:origin});
 const query=()=>new URLSearchParams({documentVersion,variant:'card_320'}).toString();
 const request=(suffix='?'+query(),method='GET')=>new Request(origin+'/public/photos/'+id+suffix,{method,headers:{Cookie:'wordpress_logged_in_test=SECRET',Authorization:'Bearer SECRET'}});
 const image=async()=>{const bytes=new Uint8Array(await sharp({create:{width:32,height:32,channels:3,background:'#146d63'}}).webp().toBuffer());return {bytes,mime:'image/webp' as const,width:32,height:32,alt:'사진',sha:createHash('sha256').update(bytes).digest('hex')};};
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
 describe('anonymous public photo HTTP boundary',()=>{
+ it('serves from native origin config without WEACT_API_BASE_URL',async()=>{vi.stubEnv('NODE_ENV','production');vi.stubEnv('WEACT_CMS_PUBLIC_ORIGIN',origin);vi.stubEnv('WEACT_API_BASE_URL','');try{const sourceFactory=vi.fn(()=>({read:async()=>await image()}));const response=await createPublicContentPhotoHandler({sourceFactory})(request(),id);expect(response.status).toBe(200);expect(sourceFactory).toHaveBeenCalledExactlyOnceWith(origin);}finally{vi.unstubAllEnvs();}});
  it('returns only verified bytes with privacy/noindex/sizing headers and never forwards incoming credentials',async()=>{
   const result=await image(),read=vi.fn(async()=>result),handler=createPublicContentPhotoHandler({config,sourceFactory:()=>({read})}),response=await handler(request(),id);
   expect(response.status).toBe(200);expect(new Uint8Array(await response.arrayBuffer())).toEqual(result.bytes);expect(read).toHaveBeenCalledWith(input,expect.any(AbortSignal));expect(response.headers.get('content-type')).toBe('image/webp');expect(response.headers.get('content-length')).toBe(String(result.bytes.length));expect(response.headers.get('x-weact-image-width')).toBe('32');expect(response.headers.get('x-weact-image-height')).toBe('32');expect(response.headers.get('cache-control')).toBe('private, no-store');expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');expect(response.headers.get('x-content-type-options')).toBe('nosniff');expect(response.headers.get('vary')).toBeNull();expect(response.headers.get('set-cookie')).toBeNull();expect(response.headers.get('etag')).toBeNull();
