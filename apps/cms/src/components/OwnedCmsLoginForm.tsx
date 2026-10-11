@@ -6,7 +6,7 @@ export function OwnedCmsLoginForm(){
  const router=useRouter(),[login,setLogin]=useState(''),[password,setPassword]=useState(''),[pending,setPending]=useState(false),[message,setMessage]=useState('');
  async function submit(event:React.FormEvent<HTMLFormElement>){event.preventDefault();if(pending)return;setPending(true);setMessage('');
   try{const response=await fetch('/api/cms/login',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({login,password})});if(!response.ok){setMessage(response.status===401?'아이디 또는 비밀번호를 확인해 주세요.':'로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.');return;}
-   setPassword('');router.replace('/admin/owned-drafts/new');router.refresh();
+   setPassword('');router.replace('/admin/owned-drafts');router.refresh();
   }catch{setMessage('로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.');}finally{setPending(false);}
  }
  return <form className="entry owned-login" onSubmit={submit}>
