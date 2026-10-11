@@ -16,8 +16,8 @@ The latest read-only comparison against the Stage WordPress identity metadata fo
 
 | Variable | Value/requirement |
 | --- | --- |
-| `WEACT_CMS_DATABASE_URL` | URL for database `weact`; use `sslmode=verify-full`, or use `sslmode=disable` only with host `postgres`, the `postgres-shared` Docker network, and the explicit opt-in below |
-| `WEACT_CMS_PG_INTERNAL_PLAINTEXT` | Keep `0` by default; set to `1` only when the database URL uses host `postgres` on the trusted shared Docker network because the Stage PostgreSQL service has TLS disabled |
+| `WEACT_CMS_DATABASE_URL` | URL for database `weact`; use `sslmode=verify-full`, or use `sslmode=disable` only with host `postgres`, the existing `postgres_default` Docker network, and the explicit opt-in below |
+| `WEACT_CMS_PG_INTERNAL_PLAINTEXT` | Keep `0` by default; set to `1` only when the database URL uses host `postgres` on `postgres_default` because the Stage PostgreSQL service has TLS disabled |
 | `WEACT_CMS_PUBLIC_ORIGIN` | `https://weact-new.devfor.link` |
 | `WEACT_CMS_NATIVE_CLIENT_WRITES_ENABLED` | `0` by default; set to `1` only after the reviewed account import and native admin acceptance |
 | `WEACT_S3_ACCESS_KEY`, `WEACT_S3_SECRET_KEY` | Stage MinIO credentials scoped to WEACT storage |
@@ -25,7 +25,7 @@ The latest read-only comparison against the Stage WordPress identity metadata fo
 | `WEACT_S3_BUCKET_ORIGINALS` | Existing originals bucket |
 | `WEACT_S3_BUCKET_DERIVATIVES` | Existing derivatives bucket |
 
-The app receives the in-network MinIO endpoint `http://minio:9000`, path style, `weact-new/` key prefix, and the explicit Stage HTTP allowance. PostgreSQL uses the externally supplied connection URL and the existing `postgres-shared` network. The runtime accepts plaintext PostgreSQL only for the exact service host `postgres` and only when the Portainer variable is explicitly set to `1`; all other non-TLS database URLs remain rejected. Prefer verified TLS when the Stage service supports it. The Compose file creates no databases, roles, buckets, volumes, or Docker bridges. Search uses the shared OpenSearch network and defaults to `http://opensearch-nori:9200`.
+The app receives the in-network MinIO endpoint `http://minio:9000`, path style, `weact-new/` key prefix, and the explicit Stage HTTP allowance. PostgreSQL uses the externally supplied connection URL and the existing `postgres_default` network. The runtime accepts plaintext PostgreSQL only for the exact service host `postgres` and only when the Portainer variable is explicitly set to `1`; all other non-TLS database URLs remain rejected. Prefer verified TLS when the Stage service supports it. The Compose file creates no databases, roles, buckets, volumes, or Docker bridges. Search uses the shared OpenSearch network and defaults to `http://opensearch-nori:9200`.
 
 The app's generic write gate is literal `WEACT_CMS_WRITE_ENABLED=0` and `WEACT_CMS_WRITE_SCOPE=disabled`; these values do not follow Portainer overrides. Native client-account mutations have a separate `WEACT_CMS_NATIVE_CLIENT_WRITES_ENABLED` gate, which defaults to `0` and remains disabled until the reviewed account import and admin acceptance are complete. No DB or MinIO credentials are exposed to the browser.
 

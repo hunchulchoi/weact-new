@@ -58,7 +58,7 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
         source = COMPOSE.read_text()
         self.assertIn('traefik.http.routers.weact-new.rule: "Host(`${TRAEFIK_HOST:-weact-new.devfor.link}`)"', source)
         self.assertIn('traefik.http.services.weact-new.loadbalancer.server.port: "3000"', source)
-        self.assertIn('name: "${POSTGRES_NETWORK:-postgres-shared}"', source)
+        self.assertIn('name: "${POSTGRES_NETWORK:-postgres_default}"', source)
         self.assertIn('name: "${MINIO_NETWORK:-minio_default}"', source)
         self.assertIn('WEACT_S3_ENDPOINT: http://minio:9000', source)
 

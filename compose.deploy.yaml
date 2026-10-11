@@ -6,7 +6,7 @@
 #
 # Required Portainer stack variables:
 #   WEACT_CMS_DATABASE_URL                 PostgreSQL URL for database `weact`
-#   WEACT_CMS_PG_INTERNAL_PLAINTEXT        Set to 1 only for sslmode=disable via postgres-shared
+#   WEACT_CMS_PG_INTERNAL_PLAINTEXT        Set to 1 only for sslmode=disable via postgres_default
 #   WEACT_CMS_PUBLIC_ORIGIN                https://weact-new.devfor.link
 #   WEACT_CMS_SESSION_TTL_SECONDS           900–86400; defaults to 28800 (8 hours)
 #   WEACT_S3_ACCESS_KEY / WEACT_S3_SECRET_KEY
@@ -74,7 +74,7 @@ networks:
     name: "${TRAEFIK_NETWORK:-traefik_default}"
   postgres:
     external: true
-    name: "${POSTGRES_NETWORK:-postgres-shared}"
+    name: "${POSTGRES_NETWORK:-postgres_default}"
   minio:
     external: true
     name: "${MINIO_NETWORK:-minio_default}"

@@ -57,7 +57,7 @@ class DeploymentContractTests(unittest.TestCase):
         self.assertTrue(all(network['external'] for network in config['networks'].values()))
         service = config['services']['next-cms']
         self.assertEqual(set(service['networks']), {'traefik', 'postgres', 'minio', 'opensearch'})
-        self.assertEqual(config['networks']['postgres']['name'], 'postgres-shared')
+        self.assertEqual(config['networks']['postgres']['name'], 'postgres_default')
         self.assertEqual(config['networks']['minio']['name'], 'minio_default')
         self.assertEqual(service['environment']['WEACT_S3_ENDPOINT'], 'http://minio:9000')
 
@@ -68,7 +68,7 @@ class DeploymentContractTests(unittest.TestCase):
         })
         env = config['services']['next-cms']['environment']
         self.assertEqual(env['WEACT_CMS_PG_INTERNAL_PLAINTEXT'], '1')
-        self.assertEqual(config['networks']['postgres']['name'], 'postgres-shared')
+        self.assertEqual(config['networks']['postgres']['name'], 'postgres_default')
 
     def test_native_storage_environment_is_required_and_write_gates_stay_closed(self):
         config = self.config({'WEACT_CMS_WRITE_ENABLED': '1', 'WEACT_CMS_WRITE_SCOPE': 'fixture'})
