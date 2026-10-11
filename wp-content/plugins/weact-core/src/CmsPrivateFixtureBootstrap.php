@@ -19,7 +19,6 @@ final class CmsPrivateFixtureBootstrap
         $expected=[
             'WEACT_NEXT_CMS_PRIVATE_FIXTURE'=>'1',
             'WEACT_NEXT_CMS_PRIVATE_FIXTURE_ORIGIN'=>'http://127.0.0.1:18082',
-            'WEACT_NEXT_CMS_WRITE_SCOPE'=>'fixture',
             'WEACT_NEXT_CMS_BRIDGE_ENABLED'=>'1',
             'WEACT_DATA_SCOPE'=>'weact-new',
             'WEACT_WORKER_ENABLED'=>'0',
@@ -32,7 +31,11 @@ final class CmsPrivateFixtureBootstrap
             ||!function_exists('wp_get_environment_type')||wp_get_environment_type()!=='staging'
             ||!is_object($wpdb)||($wpdb->prefix??null)!=='weactnew_'
             ||!defined('DISABLE_WP_CRON')||DISABLE_WP_CRON!==true)throw new \RuntimeException(self::ERROR);
-        return $expected+['run'=>$run,'prefix'=>$wpdb->prefix,'environment'=>'staging'];
+        $scope=getenv('WEACT_NEXT_CMS_WRITE_SCOPE');$allow=getenv('WEACT_NEXT_CMS_DRAFT_PILOT_ALLOW');$pilotRun=getenv('WEACT_NEXT_CMS_DRAFT_PILOT_RUN');
+        if($scope!=='fixture' && !($scope==='disabled'&&$allow==='1'&&$pilotRun===$run))throw new \RuntimeException(self::ERROR);
+        // Pin both modes and even unused dedicated flags: no mid-startup switch.
+        return $expected+['run'=>$run,'prefix'=>$wpdb->prefix,'environment'=>'staging',
+            'writeScope'=>$scope,'mode'=>$scope==='fixture'?'fixture':'draftPilot','draftPilotAllow'=>$allow,'draftPilotRun'=>$pilotRun];
     }
     private static function prune(array $context): void
     {

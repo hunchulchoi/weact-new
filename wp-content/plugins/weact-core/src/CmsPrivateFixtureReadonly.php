@@ -24,10 +24,13 @@ final class CmsPrivateFixtureReadonly
     private static function context(): array
     {
         global $wpdb;
-        foreach(['WEACT_NEXT_CMS_PRIVATE_FIXTURE'=>'1','WEACT_NEXT_CMS_PRIVATE_FIXTURE_ORIGIN'=>'http://127.0.0.1:18082','WEACT_NEXT_CMS_WRITE_SCOPE'=>'fixture','WEACT_NEXT_CMS_BRIDGE_ENABLED'=>'1','WEACT_DATA_SCOPE'=>'weact-new','WEACT_WORKER_ENABLED'=>'0','WEACT_DEMO'=>'0','WEACT_SEARCH_HTTP_SERVE_ALLOW'=>'0']as$k=>$v)self::require(getenv($k)===$v);
+        foreach(['WEACT_NEXT_CMS_PRIVATE_FIXTURE'=>'1','WEACT_NEXT_CMS_PRIVATE_FIXTURE_ORIGIN'=>'http://127.0.0.1:18082','WEACT_NEXT_CMS_BRIDGE_ENABLED'=>'1','WEACT_DATA_SCOPE'=>'weact-new','WEACT_WORKER_ENABLED'=>'0','WEACT_DEMO'=>'0','WEACT_SEARCH_HTTP_SERVE_ALLOW'=>'0']as$k=>$v)self::require(getenv($k)===$v);
         $run=getenv('WEACT_NEXT_CMS_PRIVATE_FIXTURE_RUN');self::require(is_string($run)&&preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/D',$run)===1);
         self::require(defined('WP_DISABLE_FATAL_ERROR_HANDLER')&&WP_DISABLE_FATAL_ERROR_HANDLER===true&&defined('DISABLE_WP_CRON')&&DISABLE_WP_CRON===true&&function_exists('wp_get_environment_type')&&wp_get_environment_type()==='staging'&&class_exists('wpdb',false)&&$wpdb instanceof \wpdb&&$wpdb->prefix==='weactnew_');
-        return [$run,self::request()];
+        $scope=getenv('WEACT_NEXT_CMS_WRITE_SCOPE');$allow=getenv('WEACT_NEXT_CMS_DRAFT_PILOT_ALLOW');$pilotRun=getenv('WEACT_NEXT_CMS_DRAFT_PILOT_RUN');
+        self::require($scope==='fixture'||($scope==='disabled'&&$allow==='1'&&$pilotRun===$run));
+        // Preserve request tuple indices used by the existing release fence.
+        return [$run,self::request(),['writeScope'=>$scope,'mode'=>$scope==='fixture'?'fixture':'draftPilot','draftPilotAllow'=>$allow,'draftPilotRun'=>$pilotRun]];
     }
     private static function pin(): void
     {
