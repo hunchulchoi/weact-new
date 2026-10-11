@@ -9,6 +9,7 @@ import {PostgresOwnedPublicationRepository,type OwnedPublicationSqlClient,type O
 import {PostgresOwnedDraftListReader} from './postgres-owned-draft-list-reader';
 import {PostgresLegacyCmsReadRepository} from './postgres-legacy-cms-read-repository';
 import {PostgresOwnedPopupRepository,type OwnedPopupSqlClient,type OwnedPopupSqlPool} from './postgres-owned-popup-repository';
+import {PostgresOwnedScheduleRepository,type OwnedScheduleSqlClient,type OwnedScheduleSqlPool} from './postgres-owned-schedule-repository';
 
 const DATABASE_ENV='WEACT_CMS_DATABASE_URL';
 const DATABASE_NAME='weact';
@@ -105,6 +106,9 @@ function sessionClient(pool:CmsPool):SessionSqlClient{
 function popupPool(pool:CmsPool):OwnedPopupSqlPool{return {async connect():Promise<OwnedPopupSqlClient>{
  const client=await pool.connect();return {async query(sql:string,values:readonly unknown[]=[]){const result=await client.query<Record<string,unknown>&QueryResultRow>(sql,[...values]);return {rows:result.rows,rowCount:result.rowCount};},release(){client.release();}};
 }};}
+function schedulePool(pool:CmsPool):OwnedScheduleSqlPool{return {async connect():Promise<OwnedScheduleSqlClient>{
+ const client=await pool.connect();return {async query(sql:string,values:readonly unknown[]=[]){const result=await client.query<Record<string,unknown>&QueryResultRow>(sql,[...values]);return {rows:result.rows,rowCount:result.rowCount};},release(){client.release();}};
+}};}
 
 export type CmsPostgresRuntime={
  /** The concrete node-postgres pool used by every repository in this runtime. */
@@ -119,6 +123,7 @@ export type CmsPostgresRuntime={
  ownedDraftList:PostgresOwnedDraftListReader;
  legacyCmsReads:PostgresLegacyCmsReadRepository;
  popups:PostgresOwnedPopupRepository;
+ schedules:PostgresOwnedScheduleRepository;
  close():Promise<void>;
 };
 
@@ -145,6 +150,7 @@ export function createCmsPostgresRuntime(options:{env?:NodeJS.ProcessEnv|Record<
   ownedDraftList:new PostgresOwnedDraftListReader(queryClient),
   legacyCmsReads:new PostgresLegacyCmsReadRepository(pool,new PostgresOwnedCmsAccessRepository(queryClient)),
   popups:new PostgresOwnedPopupRepository(popupPool(pool)),
+  schedules:new PostgresOwnedScheduleRepository(schedulePool(pool)),
   close:()=>pool.end(),
  };
 }
