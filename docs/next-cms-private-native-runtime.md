@@ -108,5 +108,13 @@ Root qualification 보고로 구분한다.
 EndpointID일 때만 추가 fresh network ownership/profile 조회 후 시작 전 profile로
 허용한다. Running 또는 다른 상태, 외부 EndpointID, 다른 network ID는 계속 거절한다.
 실제 network membership과 image/Env/RO mount/labels/COPY/source/TTL 검사는 유지한다.
-신규3 tests는 genuine RED1을 재현했고 running/foreign endpoint 정리 거절을 검증한다.
+신규4 tests는 genuine RED1을 재현했고 running/foreign endpoint 정리 거절을 검증한다.
 `artifacts/next-cms-cp398-created-network-{red,green}.log`에 기록한다.
+
+## CP402 — 소유 Native의 제한된 진단 활성화
+
+비공개 Native의 고정 환경에 `WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS=1`을 추가한다.
+원본 Stage 서비스 환경은 변경하지 않는다. CP399 router가 전체 private 컨텍스트를
+검증한 경우에만 고정 stage/reason enum을 응답하며 SQL·오류·고객 데이터 원문은
+출력하지 않는다. 소유권·SQL 허용 범위·파일럿 권한을 추가하는 설정은 아니다.
+새 환경 계약 테스트의 RED 후 관련 runtime/COPY 회귀를 확인한다.

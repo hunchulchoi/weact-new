@@ -90,6 +90,11 @@ class NativeRuntime(unittest.TestCase):
    with self.subTest(case=variants.index(extra)):
     changed=deepcopy.deepcopy(source);env=r.copy.e.private_env(changed['wordpress']['Config']);env['WORDPRESS_CONFIG_EXTRA']=extra;changed['wordpress']['Config']['Env']=[k+'='+v for k,v in env.items()]
     with self.assertRaises(r.RuntimeError):r._environment(changed,base.RUN)
+ def test_owned_native_enables_only_fixed_private_diagnostics(self):
+  source=r.copy.e.read_snapshot(self.api.read,context=self.context)
+  env=r.copy.e.private_env({'Env':r._environment(source,base.RUN)})
+  self.assertEqual(env.get('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS'),'1')
+  self.assertNotIn('WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS',r.copy.e.private_env(source['wordpress']['Config']))
  def test_unreviewed_write_pilot_environment_refused_before_put(self):
   path=r.copy.e.inspect_path('wordpress');original=self.api.read.responses[path]
   for key in ('WEACT_NEXT_CMS_WRITE_PILOT_ALLOW','WEACT_NEXT_CMS_WRITE_PILOT_RUN','WEACT_NEXT_CMS_WRITE_PILOT_UNKNOWN'):

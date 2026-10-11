@@ -132,6 +132,7 @@ def _environment(source,run):
         any(key.startswith('WEACT_NEXT_CMS_WRITE_PILOT') for key in env) or
         (env['WORDPRESS_CONFIG_EXTRA']!=REVIEWED_CONFIG_EXTRA and re.fullmatch(literal_three,env['WORDPRESS_CONFIG_EXTRA']) is None)):_fail('sourceChanged')
     env.update({'WORDPRESS_DB_HOST':'stage.devfor.link:3306','WEACT_NEXT_CMS_PRIVATE_FIXTURE':'1',
+                'WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS':'1',
                 'WEACT_NEXT_CMS_PRIVATE_FIXTURE_ORIGIN':'http://127.0.0.1:18082','WEACT_NEXT_CMS_PRIVATE_FIXTURE_RUN':run,
                 'WEACT_DEMO':'0','WEACT_WORKER_ENABLED':'0','WEACT_SEARCH_HTTP_SERVE_ALLOW':'0',
                 'WEACT_NEXT_CMS_WRITE_SCOPE':'disabled','WEACT_NEXT_CMS_DRAFT_PILOT_ALLOW':'1',
