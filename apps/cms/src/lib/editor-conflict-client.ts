@@ -55,10 +55,12 @@ export function missingConflictPhotos(input:EditorSaveInput,latest:EditorDocumen
  if(input.featuredMedia){const media=input.featuredMedia;if(media.id!==input.id||media.resource!==input.resource||media.variant!=='detail_960')fail();used.add([media.attachment,media.uuid,media.version,media.sha].join(':'));}
  return [...used].filter(key=>!approved.has(key)).length;
 }
-export function conflictLatestValue(value:unknown,owner:Pick<EditorDocument,'id'|'resource'|'sourceId'|'publicId'|'category'>):EditorDocument{
+export function conflictLatestValue(value:unknown,owner:Pick<EditorDocument,'id'|'resource'|'sourceId'|'publicId'|'category'|'editingScope'>):EditorDocument{
  const v=record(value),ops=record(v.operations),compat=record(v.compatibility);
  const required=['id','resource','source','sourceId','publicId','category','title','html','status','version','author','createdAt','modifiedAt','publishedAt','publicUrl','operations','compatibility'];
- const optional=['featuredPhoto','lifecycle','trash','visibility','scheduledAt'];if(required.some(k=>!Object.hasOwn(v,k))||Reflect.ownKeys(v).some(k=>typeof k!=='string'||![...required,...optional].includes(k)))fail();
+ const optional=['featuredPhoto','lifecycle','trash','visibility','scheduledAt','editingScope'];if(required.some(k=>!Object.hasOwn(v,k))||Reflect.ownKeys(v).some(k=>typeof k!=='string'||![...required,...optional].includes(k)))fail();
+ if(Object.hasOwn(v,'editingScope') && v.editingScope!=='save-only' || owner.editingScope==='save-only' && v.editingScope!=='save-only')fail();
+ if(v.editingScope==='save-only' && (!['draft','publish'].includes(v.status as string) || ops.create!==false || ops.delete!==false))fail();
  if(v.id!==owner.id||v.resource!==owner.resource||v.source!=='wordpress'||v.sourceId!==owner.sourceId||v.publicId!==owner.publicId||v.category!==owner.category||typeof v.version!=='string'||!/^sha256:[a-f0-9]{64}$/.test(v.version)||!plain(v.title,1200)||!plain(v.html,2*1024*1024)||!['draft','publish','private','future'].includes(v.status as string))fail();
  if(ops.view!==true||ops.edit!==true)throw new EditorRequestError('FORBIDDEN');if(Object.keys(compat).length!==2||!Object.hasOwn(compat,'warnings'))fail();if(compat.editable!==true||!Array.isArray(compat.warnings)||compat.warnings.length>20||compat.warnings.some(v=>!plain(v,2000)))throw new EditorRequestError('UNSUPPORTED_CONTENT');
  if(Object.keys(ops).length!==4||['view','edit','create','delete'].some(k=>typeof ops[k]!=='boolean'))fail();
@@ -75,6 +77,7 @@ export function conflictLatestValue(value:unknown,owner:Pick<EditorDocument,'id'
   visibility:{private:story&&['draft','publish'].includes(v.status as string),draft:story&&v.status==='private',schedule:story&&v.status==='draft',cancelSchedule:story&&v.status==='future'&&typeof v.scheduledAt==='string'},
  };
  for(const [field,flags]of Object.entries(permitted)){if(Object.hasOwn(v,field)){const current=record(v[field]);if(Object.entries(flags).some(([key,allowed])=>current[key]===true&&!allowed))fail();}}
+ if(v.editingScope==='save-only')for(const field of ['lifecycle','trash','visibility']){if(Object.hasOwn(v,field) && Object.values(record(v[field])).some(value=>value!==false))fail();}
  const result=v as unknown as EditorDocument;conflictBody(result.html,result);if(result.featuredPhoto)assetKey(result.featuredPhoto,result);return result;
 }
 function rawJson(bytes:Uint8Array):unknown{
