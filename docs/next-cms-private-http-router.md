@@ -59,3 +59,27 @@ python3 -m unittest tests.test_next_cms_private_http_router tests.test_next_cms_
 ```
 
 Pinned WordPress 이미지의 PHP CLI-server와 loopback HTTP client, UID 33, 합성 Core entry 및 disposable tmpfs만 사용합니다. 네트워크는 `--network none`이고 로컬 DB/MinIO는 없습니다. 알려진 7개 경로, 잘못된 경로/쿼리/메서드, 상수 충돌, 파일 쓰기/symlink/MU 누락, 환경/다른 run, JSON exit, HTML exit와 부분출력 오류를 검증합니다. 이 증거는 실제 WordPress bootstrap/DB/HTTP 인증 또는 작성 성공을 입증하지 않습니다. 실제 owned COPY startup qualification은 Root의 후속 실행입니다.
+
+## CP399 — 제한된 시작 진단
+
+`WEACT_NEXT_CMS_PRIVATE_DIAGNOSTICS`는 없거나 정확한 `0`이면 이전 오류 응답을 byte 그대로 유지합니다. 정확한 `1`만 private 진단을 선택하며, 빈 값과 다른 값은 Core 진입 전에 거부합니다. 이 값은 native readonly startup snapshot에도 포함되어 요청 중 변경할 수 없습니다.
+
+라우터가 전체 private 환경·상수 검증에 성공한 경우만 snapshot을 보관합니다. 오류 응답 직전에 동일한 검증과 snapshot 일치를 다시 확인합니다. 검증 전 실패, late run/모드/환경/진단 flag 변경은 진단 없이 이전 고정 503을 반환합니다. 진단은 권한이나 작성 가능성을 증명하지 않습니다.
+
+라우터가 처리하는 `SOURCE_UNAVAILABLE`에는 선택적으로 `diagnostic`을 추가합니다. `stage`는 `context`, `files`, `core`, `json` 중 하나뿐입니다. 경로·파일명·본문·환경값·hash·예외·오류 메시지를 출력하지 않습니다. 허용한 native JSON 성공과 404·405/HEAD 처리는 그대로 유지합니다. 매 `run()` 진입 시 진단용 상태를 초기화합니다.
+
+Native가 정상 return 또는 exit로 보낸 응답도 HTTP 503, JSON Content-Type, 128-byte 이내의 정확한 한 필드 `{"code":"SOURCE_UNAVAILABLE"}` 형식(JSON whitespace만 추가 가능)이면 같은 private flag/snapshot 검증 후 진단을 추가합니다. 이 경우 phase는 `json`이며 현재 native readonly 진단도 포함할 수 있습니다. 새 본문 길이에 맞지 않는 이전 Content-Length는 제거하고 private/no-store·Vary Cookie·nosniff·noindex를 유지합니다. 다른 상태, 다른 code, 추가 필드, duplicate key, 그리고 flag absent/0·late context는 본문과 기존 Content-Length를 그대로 유지합니다. 임의 native JSON을 파싱하거나 재작성하지 않습니다.
+
+`CmsPrivateFixtureReadonly::diagnostic()`은 최초 실패 위치를 보존하고, 실패가 없으면 마지막 검증 위치를 반환합니다. 다음 값만 반환합니다.
+
+| 필드 | 고정 enum |
+|---|---|
+| stage | idle, register, context, pin, transaction, query-filter, readable, finish |
+| reason | syntax, verb, variable, function, context, driver, transaction |
+| function (function 거부 시에만) | version, utc_timestamp, other |
+
+SQL lexical 규칙과 허용 함수 목록은 변경하지 않습니다. 함수명·SQL·원시 driver 오류를 저장하지 않습니다. rollback/cache 정리나 이후 poisoned 요청이 최초 진단을 덮어쓰지 않습니다. 새 `register()`는 이전 진단을 초기화합니다. 라우터는 native 반환값의 키와 enum도 검사하고 유효할 때만 `diagnostic.readonly`에 포함합니다.
+
+실제 RED는 기존 guard에서 `SELECT VERSION()` 거부 후 진단 API가 없었던 경우 및 명시 flag의 Core 오류에 진단이 없었던 경우입니다(`artifacts/next-cms-cp399-private-diagnostics-red.log`). 테스트는 고정 enum/unknown function→other, SQL·오류 canary 비노출, 기본 응답, invalid flag, late context, file/JSON/fatal 위치, 실제 readonly 모듈의 nested 진단 및 같은 cli-server listener의 다음 요청 초기화를 검증합니다. empty 환경값은 테스트의 `proc_open` 환경 전달이 생략하므로 별도 고정 prelude의 `putenv`로 실제 빈 값을 만들어 검사합니다. 이는 서버 정책을 완화한 변경이 아닙니다.
+
+최종 관련 Python 10개 통과·skip 0(`artifacts/next-cms-cp399-final-related.log`), readonly 310 및 router 478 assertions 통과, PHP 문법 검사 4개 통과(`next-cms-cp399-final-native.log`). 실제 DB/API/Stage 실행은 하지 않았습니다.
