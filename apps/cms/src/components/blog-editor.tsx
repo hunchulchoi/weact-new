@@ -31,6 +31,8 @@ import { normalizeCmsMediaUrl } from '@/lib/media-url';
 import { normalizeEditorMediaUrl } from '@/lib/cms-editor-media-url';
 import {ContentPreview} from './ContentPreview';
 import {EditorHistoryControls,resetEditorHistory} from './EditorHistoryControls';
+import {EditorDiscardChanges} from './EditorDiscardChanges';
+import {SelectedLinkCardDescription} from './SelectedLinkCardDescription';
 import './blog-editor.css';
 
 type BusyKind = 'draft' | 'save' | 'publish' | 'unpublish' | 'preview' | 'upload' | 'conflict' | null;
@@ -703,6 +705,26 @@ export function BlogEditor(props: BlogEditorProps) {
     [guard, onPreview, input],
   );
 
+  const discardSourceProof=JSON.stringify(initialDocument);
+  const discardAllowed=useCallback(()=>{
+    const current=saveAuthority.current;
+    return JSON.stringify(current.source)===discardSourceProof&&!!editor&&!editor.isDestroyed&&editor.isEditable&&operationMounted.current&&!busyRef.current&&!composingRef.current&&!editor.view.composing&&!editor.view.dom.closest('[inert], [aria-disabled="true"]')&&!conflict&&!conflictBaseline&&current.source.operations.view&&current.source.operations.edit&&current.source.compatibility.editable&&current.document===document&&current.document.operations.view&&current.document.operations.edit&&current.document.compatibility.editable&&current.source.id===document.id&&current.source.resource===document.resource&&current.source.source===document.source;
+  },[editor,document,conflict,conflictBaseline,discardSourceProof]);
+  const discardRevision=useCallback(()=>changeRef.current,[]);
+  const discardChanges=useCallback((owner:EditorDocument)=>{
+    if(owner!==document||!discardAllowed()||!editor)return false;
+    if(!editor.commands.setContent(document.html,{emitUpdate:false,errorOnInvalidContent:true}))return false;
+    resetEditorHistory(editor);metadataAbortRef.current();discardInlineLink();discardTableInsert();
+    setLinkCardForm(false);setLinkCardUrl('');setLinkCardTitle('');setLinkCardError('');setLinkCardMetadata(null);setLinkCardThumbnail(null);
+    formCurrent.current={open:false,url:'',title:'',titleSerial:0};linkCardSubmitted.current=false;
+    setSelectedPhoto(null);setSelectedLinkCard(null);setTableContext(null);
+    setTitle(document.title);setCategory(document.category);setFeatured(document.featuredPhoto??null);featuredChanged.current=false;
+    inserted.current.clear();featuredTokens.current.clear();galleryTokens.current.clear();changeRef.current++;
+    setDirty(false);setError('');setNotice('저장하지 않은 변경을 취소했습니다. 현재 저장본으로 돌아왔습니다.');
+    queueMicrotask(()=>{if(discardAllowed()&&saveAuthority.current.document===owner)editor.view.focus();});
+    return true;
+  },[document,discardAllowed,editor,discardInlineLink,discardTableInsert]);
+
   function requestUploadPicker(mode:'photo'|'gallery') {
     const current=uploadPickerAuthority.current,owner=current.document,source=current.source;
     if(!editor || editor.isDestroyed || !editor.isEditable || busyRef.current || composingRef.current || editor.view.composing || editor.view.dom.closest('[inert]') || editor.isActive('table') || !owner.operations.view || !owner.operations.edit || !owner.compatibility.editable || !source.operations.view || !source.operations.edit || !source.compatibility.editable || owner.id!==source.id || owner.resource!==source.resource || owner.source!==source.source)return;
@@ -896,6 +918,14 @@ export function BlogEditor(props: BlogEditorProps) {
         <strong>선택한 링크 카드</strong><p>{selectedLinkCard.attrs.title}</p>
         {selectedLinkCard.attrs.fetchedAt && <aside className="be-link-metadata-preview" aria-label="저장된 링크 정보"><p>{selectedLinkCard.attrs.description??'제공된 설명이 없습니다.'}</p><small>정보 조회: {metadataTimeLabel(selectedLinkCard.attrs.fetchedAt)}</small></aside>}
         <SelectedLinkCardTitle key={selectedLinkCard.pos+':'+selectedLinkCard.attrs.url} title={selectedLinkCard.attrs.title} url={selectedLinkCard.attrs.url} disabled={busy!==null} onEdit={updateLinkCardTitle} onTouch={()=>{cancelMetadata();const node=editor?.state.doc.nodeAt(selectedLinkCard.pos);if(node)humanCardTitles.current.add(node);}} onComposition={setComposing}/>
+        {editor && <SelectedLinkCardDescription editor={editor} target={selectedLinkCard}
+          owner={{resource:document.resource,id:document.id,version:document.version}} scopeToken={props.previewScopeToken??initialDocument}
+          enabled={editable && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable && !composing && busy===null}
+          canAct={()=>editable && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable
+            && metadataAuthority.current.source===initialDocument && metadataAuthority.current.document.id===document.id
+            && metadataAuthority.current.document.resource===document.resource && metadataAuthority.current.document.version===document.version
+            && !busyRef.current && !composingRef.current && !editor.isDestroyed && editor.isEditable && !editor.view.composing && !editor.view.dom.closest('[inert]')}
+          onComposition={setComposing} onUpdated={node=>{if(humanCardTitles.current.has(selectedLinkCard.node))humanCardTitles.current.add(node);cancelMetadata();}}/>}
         {editor && props.onLinkMetadata && <SelectedLinkCardUrl key={document.resource+':'+document.id+':'+document.version+':'+selectedLinkCard.pos+':'+selectedLinkCard.attrs.url}
           editor={editor} target={selectedLinkCard} owner={{resource:document.resource,id:document.id,version:document.version}} scopeToken={props.previewScopeToken??initialDocument}
           enabled={editable && initialDocument.operations.view && initialDocument.operations.edit && initialDocument.compatibility.editable && !composing && busy===null}
@@ -969,6 +999,7 @@ export function BlogEditor(props: BlogEditorProps) {
         {conflict&&props.onConflictLatest&&<EditorConflictComparison owner={document} scopeToken={props.previewScopeToken??initialDocument} snapshot={()=>input('save')} load={props.onConflictLatest} disabled={!editable||composing||busy!==null} canAct={()=>!busyRef.current&&!composingRef.current&&!editor?.view.composing&&!editor?.view.dom.closest('[inert]')} onBusy={active=>{busyRef.current=active;setBusy(active?'conflict':null);props.onConflictBusyChange?.(active);}} onDenied={props.onPreviewAuthorityDenied} onRebase={latest=>{if(!editable||busyRef.current||composingRef.current||editor?.view.composing||editor?.view.dom.closest('[inert]'))return;props.onConflictRebase?.(latest);setDocument(latest);setConflictBaseline(latest);if(!featuredChanged.current)setFeatured(latest.featuredPhoto??null);setConflict(false);setError('');setNotice('최신 버전을 기준으로 내 입력을 유지했습니다. 내용을 확인한 뒤 다시 저장해 주세요.');setDirty(true);}}/>}
         <p className="be-message" role="status" aria-live="polite">{error || notice}{composing ? ' · 입력 중…' : ''}</p>
         <div className="be-actions">
+          <EditorDiscardChanges owner={document} scopeToken={props.previewScopeToken??initialDocument} dirty={dirty} blocked={busy!==null||composing||conflict||!!conflictBaseline} canDiscard={discardAllowed} inputRevision={discardRevision} onDiscard={discardChanges}/>
           {draftable ? (
             <button type="button" className="be-secondary" disabled={saveDisabled} onClick={() => save('draft')}>
               {busy === 'draft' ? '저장 중…' : '임시 저장'}
