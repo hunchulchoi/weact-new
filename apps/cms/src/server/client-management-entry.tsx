@@ -7,7 +7,7 @@ import {loginLocation} from './login-location';
 import {selectSourceCookie} from './source-session';
 import {CmsSourceError} from './wordpress-source';
 import {PermissionMatrixWorkspace} from '@/components/PermissionMatrixWorkspace';
-import {ClientAccountList} from '@/components/ClientAccountList';
+import {AuthenticatedClientAccounts} from '@/components/AuthenticatedClientAccounts';
 import {EntryLogout} from '@/components/EntryLogout';
 import type {AdminQuery} from './admin-navigation';
 export async function clientManagementEntry(mode:'permissions'|'accounts',searchParams?:Promise<AdminQuery>){
@@ -23,7 +23,7 @@ export async function clientManagementEntry(mode:'permissions'|'accounts',search
   </>;
   return <main id="main" className="entry"><img className="entry-logo" src="/brand/weact-logo.svg" width="149" height="81" alt="위액트"/><h1>{title}</h1>
    <nav aria-label="관리 업무"><a href="/admin">콘텐츠 관리</a> <a href="/admin/dashboard">대시보드</a> <a href={'/admin/client-'+mode}>최신 설정 다시 확인</a></nav>
-   <ClientAccountList initialPage={page as Awaited<ReturnType<ClientAccountsSource['load']>>} scopeToken={page.actor.id+':'+page.version}/>
+   <AuthenticatedClientAccounts initialPage={page as Awaited<ReturnType<ClientAccountsSource['load']>>} writesEnabled={config.writesEnabled===true}/>
    <EntryLogout/>
   </main>;
  }catch(error){

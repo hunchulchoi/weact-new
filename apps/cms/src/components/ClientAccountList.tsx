@@ -4,6 +4,8 @@ import {MAX_CLIENT_ACCOUNTS,type ClientAccountPage,type ClientAccountDelegation}
 import {EditorRequestError} from '@/lib/editor/request-error';
 import './client-account-list.css';
 import {ClientAccountDraft} from './ClientAccountDraft';
+import type {ClientAccountChangeInput} from '@/contracts/client-account-change';
+import type {ClientAccountMutationResult} from '@/contracts/client-account-mutation';
 const ERROR='계정 목록을 불러오지 못했습니다. 다시 시도해 주세요.';
 const protectionLabels={self:'자기 계정 보호',last_account_manager:'마지막 계정 관리 담당자 보호'};
 function exact(value:unknown,keys:string[]):value is Record<string,unknown>{return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));}
@@ -25,9 +27,9 @@ function pageValue(value:unknown):ClientAccountPage{
 }
 function shownLabel(row:{id:number;label:string}){return row.label===''?'표시 이름 없음 (계정 '+row.id+')':row.label;}
 function safe(value:unknown):ClientAccountPage|null{try{return pageValue(value);}catch{return null;}}
-type Props={initialPage:ClientAccountPage;scopeToken:unknown;onRead?:(signal:AbortSignal)=>Promise<ClientAccountPage>;onAuthorityDenied?:(status:401|403)=>void};
+type Props={initialPage:ClientAccountPage;scopeToken:unknown;onRead?:(signal:AbortSignal)=>Promise<ClientAccountPage>;onAuthorityDenied?:(status:401|403)=>void;ready?:boolean;onConfirm?:(input:ClientAccountChangeInput,signal:AbortSignal)=>Promise<ClientAccountMutationResult>;onComplete?:(result:ClientAccountMutationResult)=>void};
 type State={source:ClientAccountPage;scope:unknown;reader:Props['onRead'];page:ClientAccountPage|null;loading:boolean;denied:boolean;error:string|null};
-export function ClientAccountList({initialPage,scopeToken,onRead,onAuthorityDenied}:Props){
+export function ClientAccountList({initialPage,scopeToken,onRead,onAuthorityDenied,ready=false,onConfirm,onComplete}:Props){
  const root=useRef<HTMLElement>(null),composing=useRef(false),pending=useRef(false),generation=useRef(0),controller=useRef<AbortController|null>(null);
  const latest=useRef({initialPage,scopeToken,onRead,onAuthorityDenied});latest.current={initialPage,scopeToken,onRead,onAuthorityDenied};
  const baseline=useRef({source:initialPage,scope:scopeToken,reader:onRead});
@@ -65,10 +67,10 @@ export function ClientAccountList({initialPage,scopeToken,onRead,onAuthorityDeni
  return <section ref={root} className="client-account-list" aria-label="클라이언트 계정 목록" onCompositionStartCapture={()=>{composing.current=true;}} onCompositionEndCapture={()=>{composing.current=false;}}>
   <div className="client-account-list__heading"><h2>클라이언트 계정</h2>{onRead&&safe(initialPage)&&!visible.denied&&<button type="button" className="button" disabled={visible.loading} onClick={()=>void refresh()}>계정 목록 새로고침</button>}</div>
   <p>계정 추가·삭제 위임은 메뉴의 콘텐츠 추가·수정·삭제 권한과 별개입니다.</p>
-  <p>개발자 계정은 이 목록에 포함되지 않습니다. 이 화면에서 계정이나 권한을 변경할 수 없습니다.</p>
+  <p>{ready&&onConfirm?'개발자 계정은 이 목록에 포함되지 않습니다. 계정 변경은 현재 위임 범위에서 저장 단계에 다시 확인합니다.':'개발자 계정은 이 목록에 포함되지 않습니다. 이 화면에서 계정이나 권한을 변경할 수 없습니다.'}</p>
   {visible.loading&&<p role="status">계정 목록을 불러오는 중…</p>}{visible.error&&<p role="alert">{visible.error}</p>}
   {page&&<><p className="client-account-list__actor">현재 계정: {shownLabel(page.actor)}</p><section aria-label="현재 계정의 계정 관리 위임" className="client-account-list__delegation"><h3>현재 계정의 계정 관리 위임</h3><p>계정 추가 {page.delegation.create?'허용':'허용 안 됨'}</p><p>계정 삭제 {page.delegation.delete?'허용':'허용 안 됨'}</p></section>
-   <ClientAccountDraft page={page} scopeToken={scopeToken}/>
+   <ClientAccountDraft page={page} scopeToken={scopeToken} ready={ready} onConfirm={onConfirm} onComplete={onComplete}/>
    {page.clients.length===0?<p role="status">표시할 클라이언트 계정이 없습니다.</p>:<><p>클라이언트 계정 {page.clients.length}개</p><table><caption>클라이언트 계정별 현재 위임과 보호 사유</caption><thead><tr><th scope="col">이름</th><th scope="col">계정 상태</th><th scope="col">계정 추가 위임</th><th scope="col">계정 삭제 위임</th><th scope="col">보호 사유</th></tr></thead><tbody>{page.clients.map(row=><tr key={row.id}><th scope="row">{shownLabel(row)}</th><td data-label="계정 상태">{row.disabled?'비활성':'활성'}</td><td data-label="계정 추가 위임">{row.delegation.create?'허용':'허용 안 됨'}</td><td data-label="계정 삭제 위임">{row.delegation.delete?'허용':'허용 안 됨'}</td><td data-label="보호 사유">{row.protectedReasons.length?<ul>{row.protectedReasons.map(reason=><li key={reason}>{protectionLabels[reason]}</li>)}</ul>:'등록된 보호 사유 없음'}</td></tr>)}</tbody></table></>}
   </>}
  </section>;
