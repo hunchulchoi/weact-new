@@ -40,10 +40,10 @@ export class OwnedCmsSessionLifecycle{
  async issue(credential:unknown):Promise<IssuedOwnedSession>{
   try{
    const verified=await this.ports.verifier.verify(credential);if(verified===null)fail('AUTH_REQUIRED');
-   const actorId=actor(shape(verified,['actorId']).actorId);let token:string|undefined,expected:OwnedSessionProof|undefined,called=false;
+   const verifiedFrame=shape(verified,['actorId','identityVersion']),actorId=actor(verifiedFrame.actorId),verifiedVersion=digest(verifiedFrame.identityVersion);let token:string|undefined,expected:OwnedSessionProof|undefined,called=false;
    const result=await this.ports.repository.transaction(async tx=>{
     if(called)fail();called=true;
-    const initial=identity(await tx.readIdentity(actorId),actorId),issuedAt=this.now();
+    const initial=identity(await tx.readIdentity(actorId),actorId);if(initial.identityVersion!==verifiedVersion)fail('AUTH_REQUIRED');const issuedAt=this.now();
     const expiresAt=epoch(this.ports.expiry.expiresAt(Object.freeze({actorId,identityVersion:initial.identityVersion,issuedAt})));if(expiresAt<=issuedAt)fail();
     const bytes=crypto.getRandomValues(new Uint8Array(32));if(!(bytes instanceof Uint8Array)||bytes.length!==32)fail();
     token=Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');

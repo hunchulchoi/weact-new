@@ -1,9 +1,11 @@
 import type {OwnedIdentityRecord,OwnedSessionRecord,OwnedSessionProof} from './owned-cms-session';
 
 /** Trusted verifier implementation must authenticate the supplied credential.
+ * Return the exact current security version against which credentials were
+ * checked. Actor-only receipts cannot bind verification to the commit lock.
  * Returning caller-provided identity without verification violates this port. */
 export interface OwnedCredentialVerifier{
- verify(credential:unknown):Promise<{actorId:string}|null>;
+ verify(credential:unknown):Promise<{actorId:string;identityVersion:string}|null>;
 }
 /** Explicit operator-approved policy, epoch milliseconds; no implicit TTL. */
 export interface OwnedSessionExpiryPolicy{

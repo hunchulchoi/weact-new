@@ -25,7 +25,7 @@ class FakeRepository implements SessionLifecycleRepository{
  }
 }
 function setup(){
- const repository=new FakeRepository(),verify=vi.fn(async(_credential:unknown)=>({actorId:actor}) as {actorId:string}|null),expiresAt=vi.fn((_frame:unknown)=>2000),now=vi.fn(()=>1000);
+ const repository=new FakeRepository(),verify=vi.fn(async(_credential:unknown)=>({actorId:actor,identityVersion:version}) as {actorId:string;identityVersion:string}|null),expiresAt=vi.fn((_frame:unknown)=>2000),now=vi.fn(()=>1000);
  const service=new OwnedCmsSessionLifecycle({verifier:{verify},repository,expiry:{expiresAt},now});return {repository,verify,expiresAt,now,service};
 }
 const fail=async(promise:Promise<unknown>,code='SOURCE_UNAVAILABLE')=>{await expect(promise).rejects.toMatchObject({code,message:'CMS session could not be verified'});};
@@ -47,7 +47,7 @@ describe('WP-independent session issue/revoke with offline atomic ports',()=>{
   const {service,verify,repository,expiresAt}=setup();verify.mockResolvedValue(null);await fail(service.issue({actorId:actor}),'AUTH_REQUIRED');expect(repository.events).toEqual([]);expect(expiresAt).not.toHaveBeenCalled();
  });
  it.each([{actorId:''},{actorId:'x\n'},{actorId:'x'.repeat(129)},{actorId:'\ud800'},{actorId:1},{actorId:actor,role:'developer'},{}])('rejects malformed trusted verifier output %j',async output=>{
-  const {service,verify,repository}=setup();verify.mockResolvedValue(output as {actorId:string});await fail(service.issue('credential'));expect(repository.events).toEqual([]);
+  const {service,verify,repository}=setup();verify.mockResolvedValue(output as {actorId:string;identityVersion:string});await fail(service.issue('credential'));expect(repository.events).toEqual([]);
  });
  it('does not expose verifier failures, credentials or nested causes',async()=>{
   const {service,verify}=setup();verify.mockRejectedValue(new Error('secret credential details'));try{await service.issue('raw secret');throw new Error('must fail');}catch(error){expect(String(error)).toBe('CmsSessionError: CMS session could not be verified');expect(error).not.toHaveProperty('cause');}
