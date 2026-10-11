@@ -44,6 +44,16 @@ npm run import:legacy-content -- /secure/path/cms-preflight.jsonl
 
 실행 환경은 `WEACT_CMS_DATABASE_URL`을 secret manager에서 받아야 하며 전용 `weact` DB를 가리키고 `sslmode=verify-full`로 서버 인증서를 확인해야 합니다. `db/migrations/20261011_006_legacy_content_catalog.sql`과 `db/migrations/20261011_010_legacy_public_content_media.sql`을 적용한 뒤 실행합니다. importer는 오프라인 배치만 읽고 동일한 UUID/source identity의 정확한 재실행만 허용합니다. WordPress API에 접속하지 않습니다. Stage PostgreSQL의 TLS와 DB/schema가 준비되지 않은 현재는 운영 import를 실행할 수 없습니다.
 
+### 관리자 계정과 권한 가져오기
+
+계정 manifest는 `{ version: 1, records: [...] }` 형식이며 각 레코드에 `actorId`, `login`, `passwordHash`, `hashProfile`, `disabled`, `roles`, `capabilities`, `policy`를 명시합니다. `policy`는 검토된 resource별 권한을 그대로 담고, role 이름으로 새 권한을 추론하지 않습니다. 파일 권한은 `0600`이어야 합니다.
+
+```sh
+npm run import:accounts -- /secure/path/cms-accounts.json
+```
+
+계정 importer는 identity version을 hash/역할/권한 내용에서 계산하고, 계정과 identity를 한 트랜잭션으로 insert-only 적재합니다. 원래 `wordpress-core` password hash는 Next의 로컬 verifier가 확인하므로 로그인할 때 WordPress 서버를 호출하지 않습니다. 지원하지 않는 hash 형식은 import 후 로그인할 수 없습니다. 기존 계정/권한의 검토된 오프라인 export가 없으면 계정이나 권한을 만들어 내지 않습니다.
+
 ## 배포 구성
 
 `compose.deploy.yaml`은 `next-cms` 하나만 빌드하고 Traefik, PostgreSQL, MinIO, OpenSearch 네트워크를 외부 리소스로 연결합니다. 이미지 빌드 컨텍스트는 `apps/cms`입니다. `.env`와 자격 증명을 이미지에 포함하지 않습니다. 로컬 구성은 `compose.yaml`과 `scripts/dev/up.sh`를 사용합니다.

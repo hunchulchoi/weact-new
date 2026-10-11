@@ -12,7 +12,8 @@
     "start": "next start --hostname 127.0.0.1 --port 18081",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "import:legacy-content": "tsx src/scripts/import-legacy-content.ts"
+    "import:legacy-content": "tsx src/scripts/import-legacy-content.ts",
+    "import:accounts": "tsx src/scripts/import-owned-accounts.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1149.0",
