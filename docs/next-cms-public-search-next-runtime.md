@@ -32,10 +32,19 @@ authority for fixed pages if those pages must remain searchable.
 No Stage database, MinIO, OpenSearch index, or deployment resource was changed
 by this checkpoint.
 
-The public stories listing now reads this same PostgreSQL legacy catalog
-directly. It preserves the existing category query and canonical links,
-selects only published, non-future rows, and uses stable date/UUID ordering.
-The old `/wp-json/weact/v1/public-cms/stories` adapter is no longer used by
-that Next page. Rich article bodies, legacy photo delivery, animal records,
-and remaining administration screens still need Next-native readers before
-the WordPress services can be removed.
+The public stories listing reads the same PostgreSQL catalog directly. It
+preserves the existing category query and canonical links, selects only
+published, non-future rows, and uses stable date/UUID ordering. The old
+`/wp-json/weact/v1/public-cms/stories` adapter is no longer used by that Next
+page. Article editing, client authentication and permissions, animal
+management, and approved public animal photos now have Next-owned
+PostgreSQL/MinIO paths. Older `/wp-json/.../cms-media/...` image URLs remain
+served by a mounted Next route from the approved PostgreSQL manifest and
+MinIO object; this preserves imported content links and does not call
+WordPress.
+
+The source checkout may retain migration and historical qualification
+fixtures for the legacy plugin. The production image is built only from
+`apps/cms/Dockerfile`; the former root WordPress/PHP image Dockerfile has been
+removed. The actual Stage Portainer stack still requires a separate Next-only
+cutover and post-deploy verification.

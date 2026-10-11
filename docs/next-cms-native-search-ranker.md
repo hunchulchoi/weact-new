@@ -31,9 +31,10 @@ WordPress or index write is invoked by product code.
 
 ## Implemented vendor rules
 
-The authoritative reference is the official pinned
-[Relevanssi4.28.4 archive](https://downloads.wordpress.org/plugin/relevanssi.4.28.4.zip),
-already pinned in the root Dockerfile:
+The historical compatibility reference is the official pinned
+[Relevanssi4.28.4 archive](https://downloads.wordpress.org/plugin/relevanssi.4.28.4.zip).
+The archive was used only to compare ranking behavior; the removed root
+WordPress Dockerfile no longer downloads or installs it:
 
 ```text
 archive SHA256: 44a042ee2c255fc5a1eb2a9793643147e528b4400e0b0949a58ef772f2eddff5
