@@ -13,6 +13,9 @@ final class CmsPrivateFixtureBootstrap
         [CmsVisibility::class,'reconcile',30],
         [CmsEffects::class,'reconcile',31],
     ];
+    // Core installs these exact checks at admin_init priority 10. A private
+    // CMS session request does not need update checks or their transient writes.
+    private const ADMIN_UPDATES=['_maybe_update_core','_maybe_update_plugins','_maybe_update_themes'];
     private static function context(): array
     {
         global $wpdb;
@@ -44,6 +47,7 @@ final class CmsPrivateFixtureBootstrap
             if(!class_exists($class,false))throw new \RuntimeException(self::ERROR);
             remove_action('init',[$class,$method],$priority);
         }
+        foreach(self::ADMIN_UPDATES as$callback)remove_action('admin_init',$callback,10);
     }
     /** @internal Optional class loading is inert outside the private clone.
      * The clone-only MU script requires explicit valid configuration; refusal
@@ -57,6 +61,8 @@ final class CmsPrivateFixtureBootstrap
         add_action('plugins_loaded',static function()use($context):void{self::prune($context);},PHP_INT_MAX);
         // Recheck mutable process configuration before any native init callback.
         add_action('init',static function()use($context):void{self::prune($context);},PHP_INT_MIN);
+        // Recheck the captured private context before admin-post's admin_init.
+        add_action('admin_init',static function()use($context):void{self::prune($context);},PHP_INT_MIN);
         return true;
     }
 }

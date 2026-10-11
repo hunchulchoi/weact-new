@@ -123,3 +123,41 @@ Python py_compile PASS다. TypeScript 파일 변경은 없다.
 소유 파일은 신규 class, MU entry, PHP/Python test 및 이 문서 exact 5개다.
 기존 CmsCreate/CmsDemoScope/CmsMutation/copy module/main loader 수정은 0이다.
 로그: `artifacts/next-cms-cp376-private-bootstrap-{red,green,assertions,related,lint}.log`.
+
+## CP404 — private CMS admin-post의 core 업데이트 확인 제외
+
+CP376 당시 core admin_init callbacks는 유지했다. CP404는 이 중 **정확히**
+`_maybe_update_core`, `_maybe_update_plugins`, `_maybe_update_themes`의 priority 10
+등록만 검증된 private 컨텍스트에서 제거한다. pinned core `update.php`는 세 함수를
+admin_init 10에 연결하며, 오래되거나 없는 update transient에서 실제
+`wp_version_check`/`wp_update_plugins`/`wp_update_themes`가 `set_site_transient`를
+호출한다. private CMS session bootstrap에는 해당 업데이트 확인이 필요하지 않다.
+`DISABLE_WP_CRON=true`가 이 admin_init 경로의 쓰기를 막는 것은 아니다.
+
+기존 plugins_loaded 마지막 및 init 최우선의 pruning에 세 named callbacks 제거를
+추가했다. admin_init 최우선에서도 **최초 captured context와 현재 context 전체를
+대조한 후** 같은 exact pruning을 수행한다. init 후 원래 priority로 재등록된
+콜백도 admin 경계에서 제거한다. run·scope·staging 변경은 콜백 제거보다 먼저
+고정 예외로 거절한다. 일반 runtime의 flag absent/0은 기존처럼 inert이다.
+다른 core/plugin 콜백이나 다른 priority를 전체 삭제하지 않는다. SQL grammar,
+router, 신규 permission, DB/S3 쓰기 허용은 변경하지 않는다.
+
+실제 pinned WordPress `plugin.php`/`WP_Hook`와 `update.php`를 불러오는 테스트를
+추가했다. core hook 등록과 세 실제 함수의 transient 쓰기 시도를 합성 함수로
+포착하고, 첫 쓰기에서 중단하여 네트워크·DB에는 접근하지 않는다. guard가 없는
+baseline에서 각 쓰기를 재현한 뒤 제거 기대가 실패하는 genuine RED를 보존했다.
+초기 ABSPATH 누락 harness 오류는 별도 로그로 분리하고 제품 RED로 세지 않았다.
+fixture/disabled draft-pilot 두 컨텍스트, unknown admin 콜백 보존, 늦은 재등록,
+late context 거절, 일반 런타임 보존, exact priority만 제거하는 회귀도 확인한다.
+
+- 두 pinned 이미지 각각 실제 core startup **41 assertions PASS**.
+- 기존 native bootstrap 및 missing/false/string cron 포함 Python **3 tests PASS**.
+- RED: `artifacts/next-cms-cp404-private-bootstrap-red.log`.
+- GREEN: `artifacts/next-cms-cp404-private-bootstrap-green.log`.
+- 실제 core assertion: `artifacts/next-cms-cp404-private-bootstrap-assertions.log`.
+
+확인된 **조건부 startup write 경로를 예방**하는 변경이다. CP398 실제 503의 원인을
+이 경로로 확정하지 않는다. 다른 update/privacy/theme/plugin startup 경로와
+readonly fence가 여전히 존재하며, 이 제한적인 pruning만으로 전체 bootstrap
+zero-write 또는 실제 HTTP acceptance가 완료됐다고 주장하지 않는다. 실제 Stage,
+계정·고객 데이터·옵션, production 환경/서비스/gate 변경은 이 작업에서 0이다.
