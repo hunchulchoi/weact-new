@@ -139,6 +139,14 @@ class LegacyContentCatalogPreflightTests(unittest.TestCase):
     })
 
 
+ def test_audit_accepts_a_minimal_source_url_and_title_snapshot(self):
+    _identities, collection=inputs()
+    source_snapshot={'version':1,'records':[{'source_url':URL,'source_title':'기사 제목'}]}
+    report=MODULE.audit(source_snapshot,collection)
+    self.assertEqual(report['matched_records'],1)
+    self.assertEqual(report['exact_title_matches'],1)
+
+
  def test_cli_audit_emits_one_report_line_and_never_emits_import_batch(self):
     identities, collection = inputs()
     collection['records'].append({**collection['records'][0], 'source_url':URL.replace('idx=70','idx=71')})
