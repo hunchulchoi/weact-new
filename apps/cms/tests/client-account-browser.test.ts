@@ -30,7 +30,7 @@ it.each(['actor','version','uuid','target','extra'])('rejects an unbound %s muta
  await expect(clientAccountBrowserChange(page,input,new AbortController().signal)).rejects.toThrow();
 });
 it.each(['mime','size','shape','utf8','bom','length'])('rejects malformed %s read response',async which=>{
- let r=response(page);if(which==='mime')r=response(page,200,{'Content-Type':'text/html'});if(which==='size')r=response({x:'x'.repeat(65537)});if(which==='shape')r=response({...page,nonce:'PRIVATE'});if(which==='utf8')r=new Response(new Uint8Array([255]),{headers:{'Content-Type':'application/json'}});if(which==='bom')r=new Response(new Uint8Array([239,187,191,...new TextEncoder().encode(JSON.stringify(page))]),{headers:{'Content-Type':'application/json'}});if(which==='length')r=new Response(JSON.stringify(page),{headers:{'Content-Type':'application/json','Content-Length':'1'}});
+ let r=response(page);if(which==='mime')r=response(page,200,{'Content-Type':'text/html'});if(which==='size')r=response({x:'x'.repeat(4*1024*1024+1)});if(which==='shape')r=response({...page,nonce:'PRIVATE'});if(which==='utf8')r=new Response(new Uint8Array([255]),{headers:{'Content-Type':'application/json'}});if(which==='bom')r=new Response(new Uint8Array([239,187,191,...new TextEncoder().encode(JSON.stringify(page))]),{headers:{'Content-Type':'application/json'}});if(which==='length')r=new Response(JSON.stringify(page),{headers:{'Content-Type':'application/json','Content-Length':'1'}});
  vi.stubGlobal('fetch',vi.fn(async()=>r));await expect(clientAccountBrowserRead(new AbortController().signal)).rejects.toThrow();
 });
 it('rejects expired source scope locally before sending credentials',async()=>{
@@ -43,4 +43,17 @@ it('times out ignored fetch and cancels a late body without reading or retrying'
  await vi.advanceTimersByTimeAsync(5000);await check;
  const cancel=vi.fn(async()=>{}),getReader=vi.fn();resolve({body:{cancel,getReader}} as unknown as Response);await Promise.resolve();
  expect(cancel).toHaveBeenCalledOnce();expect(getReader).not.toHaveBeenCalled();expect(f).toHaveBeenCalledOnce();
+});
+it('supports the existing 1000-member projection above 64 KiB',async()=>{
+ const value={...page,clients:Array.from({length:1000},(_,i)=>({id:i+2,label:'담'.repeat(200),disabled:false,delegation:{create:false,delete:false},protectedReasons:[]}))};
+ expect(new TextEncoder().encode(JSON.stringify(value)).byteLength).toBeGreaterThan(65536);
+ vi.stubGlobal('fetch',vi.fn(async()=>response(value)));expect(await clientAccountBrowserRead(new AbortController().signal)).toEqual(value);
+});
+it.each(['gzip','br','deflate'])('accepts decoded browser JSON with %s transport headers',async encoding=>{
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify(page),{headers:{'Content-Type':'application/json','Content-Encoding':encoding,'Content-Length':'1'}})));
+ expect(await clientAccountBrowserRead(new AbortController().signal)).toEqual(page);
+});
+it('keeps mutation receipts within 64 KiB even though account reads allow 4 MiB',async()=>{
+ vi.stubGlobal('fetch',vi.fn(async()=>response({...receipt,padding:'x'.repeat(65537)})));
+ await expect(clientAccountBrowserChange(page,input,new AbortController().signal)).rejects.toThrow();
 });

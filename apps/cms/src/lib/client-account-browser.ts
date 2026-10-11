@@ -3,11 +3,12 @@ import type {ClientAccountPage} from '@/contracts/client-accounts';
 import type {ClientAccountChangeInput} from '@/contracts/client-account-change';
 import type {ClientAccountMutationResult} from '@/contracts/client-account-mutation';
 import {EditorRequestError} from '@/lib/editor/request-error';
-const LIMIT=65536;
+const READ_LIMIT=4*1024*1024,RECEIPT_LIMIT=65536;
 function unavailable():never{throw new EditorRequestError('SOURCE_UNAVAILABLE');}
 function cancel(body:ReadableStream<Uint8Array>|null,seen:WeakSet<object>){if(!body||seen.has(body))return;seen.add(body);try{void Promise.resolve(body.cancel()).catch(()=>{});}catch{}}
 /** One bounded browser request. No private source origin, cookie or nonce is accepted. */
 async function request(path:'/api/cms/client-accounts'|'/api/cms/client-accounts/change',input:ClientAccountChangeInput|undefined,signal:AbortSignal):Promise<unknown>{
+ const limit=input?RECEIPT_LIMIT:READ_LIMIT;
  const controller=new AbortController(),seen=new WeakSet<object>();
  let reader:ReadableStreamDefaultReader<Uint8Array>|undefined,response:Response|undefined,closed=false;
  let rejectAbort!:(error:EditorRequestError)=>void;
@@ -30,16 +31,16 @@ async function request(path:'/api/cms/client-accounts'|'/api/cms/client-accounts
    throw new EditorRequestError(code);
   }
   if(!/^application\/json(?:\s*;\s*charset=utf-8)?$/i.test(response.headers.get('Content-Type')??''))unavailable();
-  const encoding=response.headers.get('Content-Encoding');if(encoding!==null&&encoding!=='identity')unavailable();
-  const length=response.headers.get('Content-Length');if(length!==null&&(!/^(0|[1-9][0-9]*)$/.test(length)||Number(length)>LIMIT))unavailable();
+  const encoding=response.headers.get('Content-Encoding'),compressed=encoding!==null&&encoding!=='identity';if(encoding!==null&&!['identity','gzip','br','deflate'].includes(encoding))unavailable();
+  const length=response.headers.get('Content-Length');if(length!==null&&(!/^(0|[1-9][0-9]*)$/.test(length)||Number(length)>limit))unavailable();
   if(!response.body)unavailable();reader=response.body.getReader();
   const chunks:Uint8Array[]=[];let size=0;
   while(true){
    const part=await Promise.race([reader.read(),interrupted]);if(controller.signal.aborted)unavailable();
    if(part.done)break;if(!ArrayBuffer.isView(part.value)||Object.prototype.toString.call(part.value)!=='[object Uint8Array]')unavailable();
-   size+=part.value.byteLength;if(size>LIMIT)unavailable();chunks.push(part.value.slice());
+   size+=part.value.byteLength;if(size>limit)unavailable();chunks.push(part.value.slice());
   }
-  if(size===0||length!==null&&Number(length)!==size)unavailable();
+  if(size===0||!compressed&&length!==null&&Number(length)!==size)unavailable();
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength;}
   if(bytes[0]===239&&bytes[1]===187&&bytes[2]===191)unavailable();
   const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
