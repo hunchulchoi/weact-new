@@ -12,6 +12,14 @@ final class CmsPrivateFixtureReadonly
     private static function require(bool $ok): void {if(!$ok)throw new \RuntimeException(self::ERROR);}
     private static function request(): array
     {
+        if(getenv('WEACT_NEXT_CMS_PRIVATE_PROVISION_MODE')!==false){
+            $path='/workspace/scripts/fixtures/next-cms-private-provision.php';$operation=getenv('WEACT_NEXT_CMS_PRIVATE_PROVISION_MODE');
+            self::require(PHP_SAPI==='cli'&&($_SERVER['SCRIPT_FILENAME']??null)===$path&&realpath($path)===$path&&is_file($path)&&is_readable($path)&&!is_writable($path));
+            self::require(($_SERVER['argv']??null)===[$path]&&($_SERVER['argc']??null)===1);
+            foreach(['REQUEST_METHOD','REQUEST_URI','QUERY_STRING']as$key)self::require(!array_key_exists($key,$_SERVER));
+            self::require(in_array($operation,['setup','inspect','cleanup','issue_session'],true));
+            return ['CLI',$path,$operation];
+        }
         $method=$_SERVER['REQUEST_METHOD']??null;$uri=$_SERVER['REQUEST_URI']??null;
         self::require(is_string($method)&&is_string($uri)&&strlen($uri)<=8192&&!preg_match('/[\x00-\x20\x7f\\\\#]/',$uri));
         $pieces=explode('?',$uri,2);$path=$pieces[0];$raw=$pieces[1]??'';
@@ -29,8 +37,15 @@ final class CmsPrivateFixtureReadonly
         self::require(defined('WP_DISABLE_FATAL_ERROR_HANDLER')&&WP_DISABLE_FATAL_ERROR_HANDLER===true&&defined('DISABLE_WP_CRON')&&DISABLE_WP_CRON===true&&function_exists('wp_get_environment_type')&&wp_get_environment_type()==='staging'&&class_exists('wpdb',false)&&$wpdb instanceof \wpdb&&$wpdb->prefix==='weactnew_');
         $scope=getenv('WEACT_NEXT_CMS_WRITE_SCOPE');$allow=getenv('WEACT_NEXT_CMS_DRAFT_PILOT_ALLOW');$pilotRun=getenv('WEACT_NEXT_CMS_DRAFT_PILOT_RUN');
         self::require($scope==='fixture'||($scope==='disabled'&&$allow==='1'&&$pilotRun===$run));
-        // Preserve request tuple indices used by the existing release fence.
-        return [$run,self::request(),['writeScope'=>$scope,'mode'=>$scope==='fixture'?'fixture':'draftPilot','draftPilotAllow'=>$allow,'draftPilotRun'=>$pilotRun]];
+        $request=self::request();$provision=null;
+        if($request[0]==='CLI'){
+            self::require($scope==='disabled'&&$allow==='1'&&$pilotRun===$run&&getenv('WEACT_NEXT_CMS_WRITE_PILOT_ALLOW')==='1'&&getenv('WEACT_NEXT_CMS_WRITE_PILOT_RUN')===$run&&getenv('WEACT_STAGE_TEST_ALLOW')==='1');
+            self::require(defined('WP_CACHE')&&WP_CACHE===false&&defined('WP_USE_THEMES')&&WP_USE_THEMES===false);
+            $channel=getenv('WEACT_NEXT_CMS_PRIVATE_SESSION_CHANNEL');self::require($channel===false||$channel==='exec-ram');
+            $provision=['allow'=>getenv('WEACT_NEXT_CMS_WRITE_PILOT_ALLOW'),'run'=>getenv('WEACT_NEXT_CMS_WRITE_PILOT_RUN'),'stageAllow'=>getenv('WEACT_STAGE_TEST_ALLOW'),'sessionChannel'=>$channel];
+        }
+        // Preserve request tuple indices used by the existing HTTP release fence.
+        return [$run,$request,['writeScope'=>$scope,'mode'=>$scope==='fixture'?'fixture':'draftPilot','draftPilotAllow'=>$allow,'draftPilotRun'=>$pilotRun,'provision'=>$provision]];
     }
     private static function pin(): void
     {
@@ -76,7 +91,9 @@ final class CmsPrivateFixtureReadonly
     private static function finish(): void
     {
         try {self::pin();self::require(function_exists('did_action')&&function_exists('doing_action')&&did_action('wp_loaded')>0&&!doing_action('wp_loaded')&&!doing_action('init')&&!doing_action('plugins_loaded'));self::require(!self::$state['poison']&&self::context()===self::$state['context']);self::require(in_array(self::checked(self::$state['db']->get_var('SELECT @@session.in_transaction')),[1,'1'],true));self::control('ROLLBACK');self::$state['owned']=false;self::require(in_array(self::checked(self::$state['db']->get_var('SELECT @@session.in_transaction')),[0,'0'],true));self::clean();
-            $s=self::$state;restore_exception_handler();remove_filter('query',$s['filter'],PHP_INT_MAX);mysqli_report($s['report']);$s['db']->suppress_errors($s['suppressed']);self::$state=null;
+            $s=self::$state;remove_filter('query',$s['filter'],PHP_INT_MAX);
+            if($s['context'][1][0]==='CLI'){global $wp_filter;foreach(($wp_filter['query']->callbacks??[])as$list)foreach($list as$entry)self::require(($entry['function']??null)!==$s['filter']);self::require(self::context()===$s['context']);}
+            restore_exception_handler();mysqli_report($s['report']);$s['db']->suppress_errors($s['suppressed']);self::$state=null;
         }catch(\Throwable $e){self::refuse();}
     }
     public static function register(): void
@@ -89,5 +106,11 @@ final class CmsPrivateFixtureReadonly
             add_filter('rest_pre_dispatch',static function($response,$server,$request){if(self::$state!==null){try{$path=explode('?',self::$state['context'][1][1],2)[0];self::require($response===null&&'/wp-json'.$request->get_route()===$path&&$request->get_method()===self::$state['context'][1][0]);self::finish();}catch(\Throwable $e){self::refuse();}}return$response;},PHP_INT_MAX,3);
             add_action('shutdown',static function():void{if(self::$state!==null&&self::$state['owned']){try{self::control('ROLLBACK');self::$state['owned']=false;self::clean();}catch(\Throwable $ignored){}}},PHP_INT_MAX);
         }catch(\Throwable $e){self::refuse();}
+    }
+    /** Fixed owned CLI only; never an HTTP or general CLI write exemption. */
+    public static function releaseForProvisioning(): void
+    {
+        try {self::require(self::$state!==null&&self::$state['context'][1][0]==='CLI');self::finish();}
+        catch(\Throwable $e){self::refuse();}
     }
 }
