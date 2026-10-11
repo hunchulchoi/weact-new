@@ -6,7 +6,7 @@ import {ClientPermissionDraft} from './ClientPermissionDraft';
 import {ClientPermissionChangeReview,type ClientPermissionReviewProof} from './ClientPermissionChangeReview';
 import './client-permission-editor.css';
 
-export type ClientPermissionEditorProps={currentPage:ClientPermissionsPage;targetId:number;scopeToken:unknown;authorityEpoch:number;enabled?:boolean;onConfirm?:(patch:ClientPermissionPatch,proof:ClientPermissionReviewProof)=>void|Promise<void>};
+export type ClientPermissionEditorProps={currentPage:ClientPermissionsPage;targetId:number;scopeToken:unknown;authorityEpoch:number;enabled?:boolean;confirmationReady?:boolean;onConfirm?:(patch:ClientPermissionPatch,proof:ClientPermissionReviewProof)=>void|Promise<void>};
 function sourceStamp(page:ClientPermissionsPage):string|null{try{
  if(!page||Object.keys(page).length!==5||Object.keys(page).some(key=>!['actor','version','canEdit','resources','clients'].includes(key))||!page.actor||!Number.isSafeInteger(page.actor.id)||page.actor.id<1||!/^sha256:[a-f0-9]{64}$/.test(page.version)||page.canEdit!==false||!Array.isArray(page.resources)||page.resources.length!==IDS.length||!Array.isArray(page.clients)||page.clients.length>1000||page.clients.some(client=>client.id===page.actor.id))return null;
  return JSON.stringify(page);
@@ -37,7 +37,7 @@ export function ClientPermissionEditor(props:ClientPermissionEditorProps){
   finally{if(mounted.current&&ownerNow.current===owner&&sending.current===ticket){sending.current=null;setPendingOwner(null);}}
  }
  return <section ref={root} className="client-permission-editor" aria-label="클라이언트 권한 편집" onCompositionStart={()=>{composing.current=true;setComposition(true);}} onCompositionEnd={()=>{composing.current=false;setComposition(false);}}>
-  <h2>클라이언트 권한 변경</h2><p className="client-permission-editor__notice">저장 기능은 아직 연결되지 않았습니다. 변경한 권한을 편집하고 검토할 수 있습니다.</p>
+  <h2>클라이언트 권한 변경</h2><p className="client-permission-editor__notice">{props.confirmationReady===true&&hasConfirm?'변경 내용을 검토한 뒤 내 비밀번호로 확인합니다.':'저장 기능은 아직 연결되지 않았습니다. 변경한 권한을 편집하고 검토할 수 있습니다.'}</p>
   {!hasConfirm&&<p>로컬 검토만 가능합니다. 권한은 저장되지 않습니다.</p>}
   {!available?<p role="alert">현재 계정의 권한 정보를 다시 확인해 주세요.</p>:<>
    <div hidden={!!currentProposal} inert={currentProposal?true:undefined}><ClientPermissionDraft key={sequence.current.serial} currentPage={currentPage} targetId={targetId} scopeToken={scopeToken} authorityEpoch={authorityEpoch} enabled={enabled} busy={pending||!!currentProposal||composition} reviewResetToken={reset} onReview={(patch,proof)=>{

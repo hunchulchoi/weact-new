@@ -2,6 +2,9 @@
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {clientPermissionResourceType,CLIENT_PERMISSION_RESOURCES,type ClientPermissionsPage} from '@/contracts/client-permissions';
 import {ClientPermissionEditor} from './ClientPermissionEditor';
+import {ClientPermissionWorkflow} from './ClientPermissionWorkflow';
+import type {ClientPermissionChangeInput} from '@/contracts/client-permission-change';
+import type {ClientPermissionMutationResult} from '@/contracts/client-permission-mutation';
 import './permission-matrix-workspace.css';
 
 const IDS=CLIENT_PERMISSION_RESOURCES;
@@ -43,7 +46,8 @@ function reviewed(value:unknown):ClientPermissionsPage|null{try{
 
 function clientLabel(client:{id:number;label:string}){return client.label.trim()?client.label:`이름 미설정 · 계정 ${client.id}`;}
 
-export function PermissionMatrixWorkspace({initialPage,allowDraftReview=false}:{initialPage:ClientPermissionsPage;allowDraftReview?:boolean}){
+export function PermissionMatrixWorkspace({initialPage,allowDraftReview=false,ready=false,onConfirm,onComplete}:{initialPage:ClientPermissionsPage;allowDraftReview?:boolean;ready?:boolean;
+ onConfirm?:(input:ClientPermissionChangeInput,signal:AbortSignal)=>Promise<ClientPermissionMutationResult>;onComplete?:(result:ClientPermissionMutationResult)=>void}){
  const parsed=reviewed(initialPage),receiptKey=parsed?JSON.stringify(parsed):null;
  const page=useMemo(()=>parsed,[initialPage,receiptKey]);
  const current=useRef(initialPage);current.current=initialPage;
@@ -52,12 +56,13 @@ export function PermissionMatrixWorkspace({initialPage,allowDraftReview=false}:{
  const selected=page&&selection?.owner===initialPage&&selection.receiptKey===receiptKey?page.clients.find(client=>client.id===selection.id):null;
  const scopeToken=useMemo(()=>({receipt:initialPage,receiptKey,actorId:page?.actor.id,version:page?.version,targetId:selected?.id,optIn:allowDraftReview===true}),[initialPage,receiptKey,selected?.id,allowDraftReview]);
  const authority=useRef({scopeToken,epoch:0});if(authority.current.scopeToken!==scopeToken)authority.current={scopeToken,epoch:authority.current.epoch+1};
+ const confirmationReady=allowDraftReview===true&&ready===true&&typeof onConfirm==='function';
  return <div className="permission-matrix-workspace">
   <header className="permission-matrix-workspace__header"><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a><nav aria-label="관리 화면"><a href="/admin/dashboard">대시보드</a><a href="/admin">콘텐츠 관리</a></nav></header>
   <main id="main" className="permission-matrix-workspace__main"><h1>메뉴 권한 확인</h1>
    {!page?<p role="alert">{ERROR}</p>:<>
     <p className="permission-matrix-workspace__actor">{page.actor.label} · 개발자 정책 조회</p>
-    <p>현재 메뉴별 권한 설정을 읽기 전용으로 확인합니다.</p>
+    <p>{confirmationReady?'현재 메뉴별 권한을 확인하고 변경안을 검토할 수 있습니다. 저장 전에 내 비밀번호를 다시 확인합니다.':'현재 메뉴별 권한 설정을 읽기 전용으로 확인합니다.'}</p>
     {page.clients.length===0?<p>조회할 클라이언트 계정이 없습니다.</p>:<label className="permission-matrix-workspace__target">권한을 확인할 계정<select value={selected?.id??''} onChange={event=>{
      if(current.current!==initialPage||JSON.stringify(reviewed(current.current))!==receiptKey||!event.currentTarget.isConnected||event.currentTarget.closest('[inert],[aria-disabled="true"]'))return;
      const raw=event.currentTarget.value;if(raw===''){setSelection(null);return;}
@@ -73,8 +78,9 @@ export function PermissionMatrixWorkspace({initialPage,allowDraftReview=false}:{
      <ul className="permission-matrix-workspace__legend"><li>미설정은 기본 거부이며, 명시 거부는 허용과 구분됩니다.</li><li>안내 페이지 자체의 추가·삭제는 해당 없음입니다. 본문 안의 내용을 지우는 작업과 다릅니다.</li><li>계정 관리와 후원 현황 권한은 메뉴별 권한과 별개입니다.</li><li>개체 관리 권한은 비공개 관리 화면에 적용됩니다. 공개 가족을 기다려요 목록은 공개 상태 필터로 구분됩니다.</li></ul>
     </section>}
     {selected&&allowDraftReview===true&&!selected.disabled&&selected.id!==page.actor.id&&<section className="permission-matrix-workspace__review" aria-label="로컬 변경안 검토">
-     <h2>변경안 검토 · 아직 저장되지 않음</h2>
-     <ClientPermissionEditor key={authority.current.epoch} currentPage={initialPage} targetId={selected.id} scopeToken={scopeToken} authorityEpoch={authority.current.epoch} enabled/>
+     <h2>{confirmationReady?'메뉴 권한 변경':'변경안 검토 · 아직 저장되지 않음'}</h2>
+     {ready===true&&typeof onConfirm==='function'?<ClientPermissionWorkflow key={authority.current.epoch} page={initialPage} targetId={selected.id} scopeToken={scopeToken} authorityEpoch={authority.current.epoch}
+      ready onConfirm={onConfirm} onComplete={onComplete}/>:<ClientPermissionEditor key={authority.current.epoch} currentPage={initialPage} targetId={selected.id} scopeToken={scopeToken} authorityEpoch={authority.current.epoch} enabled/>}
     </section>}
    </>}
   </main>
