@@ -31,6 +31,13 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
         self.assertIn('next-cms:', source)
         self.assertIn('context: ./apps/cms', source)
 
+    def test_deployed_image_is_the_standalone_next_runtime(self):
+        dockerfile = (ROOT / 'apps/cms' / 'Dockerfile').read_text().lower()
+        self.assertIn('from node:', dockerfile)
+        for token in ('wordpress', 'php-fpm', 'wp-content/plugins', 'docker-php-ext-install'):
+            with self.subTest(token=token):
+                self.assertNotIn(token, dockerfile)
+
     def test_next_owns_the_entire_site_host_and_uses_approved_stage_stores(self):
         source = COMPOSE.read_text()
         self.assertIn('traefik.http.routers.weact-new.rule: "Host(`${TRAEFIK_HOST:-weact-new.devfor.link}`)"', source)

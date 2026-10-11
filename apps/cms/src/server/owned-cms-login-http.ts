@@ -2,6 +2,7 @@ import {CmsSessionError} from '../application/cms-session-resolver';
 import type {OwnedPasswordCredential} from '../contracts/owned-cms-credentials';
 import type {IssuedOwnedSession} from '../contracts/owned-cms-session-lifecycle';
 import {cmsSourceJson} from './cms-source-json';
+import {ownedCmsPublicOrigin} from './owned-cms-origin';
 
 export const OWNED_CMS_SESSION_COOKIE='__Host-weact-cms';
 const MAX_BODY_BYTES=5*1024,BODY_TIMEOUT_MS=5000;
@@ -40,7 +41,7 @@ function receipt(value:unknown,now:number):IssuedOwnedSession|null{
  return {token:outer.token.value,proof:{actorId:row.actorId,sessionId:row.sessionId,expiresAt:row.expiresAt as number,identityVersion:row.identityVersion}};
 }
 export function createOwnedCmsLoginHandler(options:{publicOrigin:string;issue:Issue;now?:()=>number}){
- const publicUrl=new URL(options.publicOrigin);if(publicUrl.protocol!=='https:'||publicUrl.username||publicUrl.password||publicUrl.pathname!=='/'||publicUrl.search||publicUrl.hash)throw new Error('Invalid CMS public origin');const expectedOrigin=publicUrl.origin;
+ const expectedOrigin=ownedCmsPublicOrigin(options.publicOrigin);
  return async function handle(request:Request):Promise<Response>{
   if(request.method!=='POST')return response(405,'METHOD_NOT_ALLOWED',{Allow:'POST'});
   const url=new URL(request.url);if(url.origin!==expectedOrigin||url.pathname!=='/api/cms/login'||url.search||url.hash)return response(400,'INVALID_REQUEST');

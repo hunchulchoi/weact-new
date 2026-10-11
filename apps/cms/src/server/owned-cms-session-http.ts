@@ -1,5 +1,6 @@
 import {CmsSessionError} from '../application/cms-session-resolver';
 import type {OwnedSessionProof} from '../contracts/owned-cms-session';
+import {ownedCmsPublicOrigin} from './owned-cms-origin';
 
 export const OWNED_CMS_SESSION_COOKIE='__Host-weact-cms';
 const HEADERS={'Cache-Control':'private, no-store','Pragma':'no-cache','Vary':'Cookie','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff'};
@@ -19,7 +20,7 @@ function proof(value:unknown,now:number):OwnedSessionProof|null{
 }
 /** Verifies only a Next-issued opaque cookie against the current PostgreSQL session and identity. */
 export function createOwnedCmsSessionHandler(options:{publicOrigin:string;resolve:Resolve;now?:()=>number}){
- const publicUrl=new URL(options.publicOrigin);if(publicUrl.protocol!=='https:'||publicUrl.username||publicUrl.password||publicUrl.pathname!=='/'||publicUrl.search||publicUrl.hash)throw new Error('Invalid CMS public origin');const expectedOrigin=publicUrl.origin;
+ const expectedOrigin=ownedCmsPublicOrigin(options.publicOrigin);
  return async function handle(request:Request):Promise<Response>{
   if(request.method!=='GET')return response(405,'METHOD_NOT_ALLOWED',{Allow:'GET'});
   const url=new URL(request.url);if(url.origin!==expectedOrigin||url.pathname!=='/api/cms/session'||url.search||url.hash)return response(400,'INVALID_REQUEST');
