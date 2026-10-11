@@ -10,6 +10,7 @@ import {PostgresOwnedDraftListReader} from './postgres-owned-draft-list-reader';
 import {PostgresLegacyCmsReadRepository} from './postgres-legacy-cms-read-repository';
 import {PostgresOwnedPopupRepository,type OwnedPopupSqlClient,type OwnedPopupSqlPool} from './postgres-owned-popup-repository';
 import {PostgresOwnedScheduleRepository,type OwnedScheduleSqlClient,type OwnedScheduleSqlPool} from './postgres-owned-schedule-repository';
+import {PostgresOwnedAnimalRepository,type OwnedAnimalSqlClient,type OwnedAnimalSqlPool} from './postgres-owned-animal-repository';
 
 const DATABASE_ENV='WEACT_CMS_DATABASE_URL';
 const DATABASE_NAME='weact';
@@ -110,6 +111,10 @@ function schedulePool(pool:CmsPool):OwnedScheduleSqlPool{return {async connect()
  const client=await pool.connect();return {async query(sql:string,values:readonly unknown[]=[]){const result=await client.query<Record<string,unknown>&QueryResultRow>(sql,[...values]);return {rows:result.rows,rowCount:result.rowCount};},release(){client.release();}};
 }};}
 
+function animalPool(pool:CmsPool):OwnedAnimalSqlPool{return {async connect():Promise<OwnedAnimalSqlClient>{
+ const client=await pool.connect();return {async query(sql:string,values:readonly unknown[]=[]){const result=await client.query<Record<string,unknown>&QueryResultRow>(sql,[...values]);return {rows:result.rows,rowCount:result.rowCount};},release(){client.release();}};
+}};}
+
 export type CmsPostgresRuntime={
  /** The concrete node-postgres pool used by every repository in this runtime. */
  pool:Pool;
@@ -124,6 +129,7 @@ export type CmsPostgresRuntime={
  legacyCmsReads:PostgresLegacyCmsReadRepository;
  popups:PostgresOwnedPopupRepository;
  schedules:PostgresOwnedScheduleRepository;
+ animals:PostgresOwnedAnimalRepository;
  close():Promise<void>;
 };
 
@@ -151,6 +157,7 @@ export function createCmsPostgresRuntime(options:{env?:NodeJS.ProcessEnv|Record<
   legacyCmsReads:new PostgresLegacyCmsReadRepository(pool,new PostgresOwnedCmsAccessRepository(queryClient)),
   popups:new PostgresOwnedPopupRepository(popupPool(pool)),
   schedules:new PostgresOwnedScheduleRepository(schedulePool(pool)),
+  animals:new PostgresOwnedAnimalRepository(animalPool(pool)),
   close:()=>pool.end(),
  };
 }
