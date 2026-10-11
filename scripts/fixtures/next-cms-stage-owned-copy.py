@@ -28,6 +28,11 @@ COPY_TIMEOUT = 120
 OPERATION_TIMEOUT = 300
 READBACK_PATHS = ('/target/wp-content/plugins/weact-core', '/target/wp-content/themes/weact',
                   '/target/wp-content/plugins/relevanssi', '/target/wp-config.php')
+CANDIDATE_GIT_ARCHIVES = tuple((remote, source) for kind, remote, source in e.ARCHIVES
+                               if kind == 'wordpress' and not remote.startswith('/var/www/html/'))
+OFFICIAL_ENTRYPOINT = '/usr/local/bin/docker-entrypoint.sh'
+CANDIDATE_PATHS = tuple(remote for remote, _ in CANDIDATE_GIT_ARCHIVES) + (
+    '/opt/weact/plugins/relevanssi', e.TEMPLATE_PATH, OFFICIAL_ENTRYPOINT)
 REASON = {'invalidRun', 'invalidRequest', 'nameExists', 'sourceUnavailable', 'sourceChanged',
           'codeUnverified', 'imageUnverified', 'copyFailed', 'copyTimeout', 'readbackFailed',
           'apiFailed', 'operationTimeout', 'ownershipRejected', 'cleanupFailed'}
@@ -60,7 +65,7 @@ def volume_path(name):
 
 def archive_path(identifier, remote):
     if not re.fullmatch('[a-f0-9]{64}', identifier): fail('invalidRequest')
-    if remote not in READBACK_PATHS + ('/opt/weact/plugins/relevanssi',): fail('invalidRequest')
+    if remote not in READBACK_PATHS + CANDIDATE_PATHS: fail('invalidRequest')
     return PREFIX + '/containers/' + identifier + '/archive?path=' + urllib.parse.quote(remote, safe='')
 
 
@@ -97,11 +102,12 @@ class Requests:
 
 class OwnedCopy:
     """Issued in-process handle, not a JSON permission/proof or a cleanup selector."""
-    def __init__(self, run, labels, image, env, body, source_ids):
+    def __init__(self, run, labels, image, env, body, source_ids, candidate=False):
         self._run = run; self._labels = copy.deepcopy(labels); self._image = image; self._env = list(env); self._body = copy.deepcopy(body)
         self._id = None; self._volume_created = False; self._container_created = False; self._complete = False
         self._volume_attempted = False; self._container_attempted = False
         self._source_ids = frozenset(source_ids)
+        self._candidate = candidate; self._prestart_verified = False
 
     def __repr__(self): return '<OwnedCopy COPY-only; private proof omitted>'
 
@@ -110,6 +116,7 @@ class OwnedCopy:
                 'qualifiedCommit': e.QUALIFIED_COMMIT, 'sourceStackId': 38, 'endpointId': 3,
                 'copiedCodeVerified': self._complete, 'copiedConfigMatchesSource': self._complete,
                 'sourceStable': self._complete, 'nativeStartupReadOnly': False, 'acceptanceCompleted': False,
+                'candidateImageUsed': self._candidate, 'candidateImageManifestVerified': self._prestart_verified,
                 'publishedFixtureAllowed': False, 'applicationProcessesStarted': 0, 'publicPorts': 0,
                 'originalVolumeWritable': False, 'databaseOrObjectOperations': 0}
 
@@ -133,7 +140,8 @@ def _body(run, labels, image):
                 'PortBindings': {}, 'PublishAllPorts': False, 'Privileged': False, 'ReadonlyRootfs': True,
                 'CapDrop': ['ALL'], 'CapAdd': ['CHOWN', 'DAC_OVERRIDE', 'FOWNER'],
                 'SecurityOpt': ['no-new-privileges:true'], 'RestartPolicy': {'Name': 'no'},
-                'Tmpfs': {'/tmp': 'rw,nosuid,nodev,size=64m,mode=1777'}},
+                'Tmpfs': {'/tmp': 'rw,nosuid,nodev,size=64m,mode=1777',
+                          '/var/www/html': 'ro,nosuid,nodev,size=1m,mode=0555'}},
             'Healthcheck': {'Test': ['NONE']}}
 
 
@@ -142,17 +150,34 @@ def _exists(request, path):
     return status == 200
 
 
-def _image(request, identifier):
-    row = _json(request.get(PREFIX + '/images/' + identifier + '/json', e.JSON_LIMIT))
-    if type(row) is not dict or row.get('Id') != identifier or type(row.get('Config')) is not dict: fail('imageUnverified')
-    env = e.private_env(row['Config'])
+def _validated_image(row, identifier=None):
+    if (type(row) is not dict or not re.fullmatch('sha256:[a-f0-9]{64}', str(row.get('Id', ''))) or
+        (identifier is not None and row['Id'] != identifier) or type(row.get('Config')) is not dict): fail('imageUnverified')
+    try: env = e.private_env(row['Config'])
+    except Exception: fail('imageUnverified')
     if row['Config'].get('Entrypoint') != e.ENTRIES['wordpress']: fail('imageUnverified')
+    if row['Config'].get('Volumes') != {'/var/www/html': {}}: fail('imageUnverified')
     # Image defaults are inherited even when create Env=[]. No live DB/S3/worker
     # values may be inherited by the network-none shell operation.
     for key in env:
         if key.startswith(('WORDPRESS_DB_', 'WEACT_', 'AWS_', 'MINIO_', 'PORTAINER_')) or key == 'WORDPRESS_CONFIG_EXTRA' or any(word in key for word in ('PASSWORD', 'SECRET', 'TOKEN')):
             fail('imageUnverified')
     return row['Config']['Env']
+
+
+def _image(request, identifier):
+    status, raw = request('GET', PREFIX + '/images/' + identifier + '/json', statuses=(200, 404))
+    if status == 200:
+        return identifier, _validated_image(_json(raw), identifier), False
+    # Only a missing operating image ID permits the one fixed tag candidate.
+    # The tag is never passed to container create and cannot prove code identity.
+    tag = _json(request.get(PREFIX + '/images/weact-new-wordpress/json', e.JSON_LIMIT))
+    _validated_image(tag)
+    candidate = tag['Id']
+    pinned = _json(request.get(PREFIX + '/images/' + candidate + '/json', e.JSON_LIMIT))
+    env = _validated_image(pinned, candidate)
+    if pinned['Config'] != tag['Config']: fail('imageUnverified')
+    return candidate, env, True
 
 
 def _volume(request, handle):
@@ -211,9 +236,20 @@ def _container(request, handle):
         host.get('ExtraHosts') not in (None, [])): fail('ownershipRejected')
     expected = [{'Type': 'volume', 'Name': m['Source'], 'Destination': m['Target'], 'RW': not m['ReadOnly']} for m in handle._body['HostConfig']['Mounts']]
     mounts = row.get('Mounts')
-    if type(mounts) is not list or len(mounts) != 2: fail('ownershipRejected')
-    for current, approved in zip(mounts, expected):
-        if type(current) is not dict or any(current.get(k) != v for k, v in approved.items()) or type(current.get('RW')) is not bool: fail('ownershipRejected')
+    if type(mounts) is not list or not 2 <= len(mounts) <= 4: fail('ownershipRejected')
+    approved_volumes = {v['Destination']: v for v in expected}; seen = set()
+    for current in mounts:
+        if type(current) is not dict or type(current.get('RW')) is not bool: fail('ownershipRejected')
+        destination = current.get('Destination')
+        if type(destination) is not str or destination in seen: fail('ownershipRejected')
+        seen.add(destination)
+        if current.get('Type') == 'volume':
+            approved = approved_volumes.get(destination)
+            if approved is None or any(current.get(k) != v for k, v in approved.items()): fail('ownershipRejected')
+        elif current.get('Type') == 'tmpfs' and destination in ('/tmp', '/var/www/html'):
+            if current['RW'] != (destination == '/tmp') or current.get('Name') not in (None, '') or current.get('Source') not in (None, ''): fail('ownershipRejected')
+        else: fail('ownershipRejected')
+    if not set(approved_volumes) <= seen: fail('ownershipRejected')
     if set(row.get('NetworkSettings', {}).get('Networks', {})) not in (set(), {'none'}): fail('ownershipRejected')
     state = row.get('State')
     if type(state) is not dict or type(state.get('Running')) is not bool or type(state.get('ExitCode')) is not int: fail('ownershipRejected')
@@ -233,6 +269,27 @@ def _config(request, identifier):
     except Exception: fail('sourceUnavailable')
     if set(files) != {'wp-config.php'} or len(files['wp-config.php']) > e.CONFIG_LIMIT: fail('sourceUnavailable')
     return files['wp-config.php']
+
+
+def _one_file(request, identifier, path):
+    files = _read_archive(request, identifier, path)
+    root = path.rsplit('/', 1)[-1]
+    if set(files) != {root} or len(files[root]) > e.CONFIG_LIMIT: fail('imageUnverified')
+    return files[root]
+
+
+def _candidate_manifest(request, handle, manifest, vendor, template, official):
+    state = _container(request, handle)['State']
+    if state.get('Status') != 'created' or state['Running']: fail('ownershipRejected')
+    for remote, source in CANDIDATE_GIT_ARCHIVES:
+        root = remote.rsplit('/', 1)[-1]
+        expected = ({root + '/' + path[len(source) + 1:]: value for path, value in manifest.items() if path.startswith(source + '/')}
+                    if source in e.CODE_PREFIXES else {root: manifest[source]})
+        if _read_archive(request, handle._id, remote) != expected: fail('imageUnverified')
+    if (_read_archive(request, handle._id, '/opt/weact/plugins/relevanssi') != vendor or
+        _one_file(request, handle._id, e.TEMPLATE_PATH) != template or
+        _one_file(request, handle._id, OFFICIAL_ENTRYPOINT) != official): fail('imageUnverified')
+    handle._prestart_verified = True
 
 
 def _cleanup(handle, request):
@@ -294,12 +351,15 @@ def prepare_copy(run, trustedDockerApi, repository, *, now=None, monotonic=time.
         observation = e.collect_read_evidence(request.get, manifest)
         if not observation['observed']['qualifiedCodeMatches'] or not observation['observed']['configEnvironmentReferences']: fail('codeUnverified')
         before = e.read_snapshot(request.get)
-        identifier = before['wordpress']['Id']; image = before['wordpress']['Image']
-        env = _image(request, image)
+        identifier = before['wordpress']['Id']
+        image, env, candidate = _image(request, before['wordpress']['Image'])
         original_config = _config(request, identifier)
         vendor = _read_archive(request, identifier, '/opt/weact/plugins/relevanssi')
+        template = _one_file(request, identifier, e.TEMPLATE_PATH) if candidate else None
+        official = _one_file(request, identifier, OFFICIAL_ENTRYPOINT) if candidate else None
+        if candidate and e.config_observations(original_config, template) != (True, True): fail('codeUnverified')
         if before != e.read_snapshot(request.get): fail('sourceChanged')
-        body = _body(run, labels, image); handle = OwnedCopy(run, labels, image, env, body, (row['Id'] for row in before.values()))
+        body = _body(run, labels, image); handle = OwnedCopy(run, labels, image, env, body, (row['Id'] for row in before.values()), candidate)
         handle._volume_attempted = True
         _, raw = request('POST', PREFIX + '/volumes/create', {'Name': owned['volume'], 'Driver': 'local', 'Labels': labels}, statuses=(201,))
         row = _json(raw)
@@ -311,7 +371,18 @@ def prepare_copy(run, trustedDockerApi, repository, *, now=None, monotonic=time.
         row = _json(raw)
         if type(row) is not dict or set(row) != {'Id', 'Warnings'} or not re.fullmatch('[a-f0-9]{64}', str(row.get('Id', ''))) or row['Warnings'] not in (None, []): fail('apiFailed')
         handle._id = row['Id']; handle._container_created = True
-        _container(request, handle)
+        state = _container(request, handle)['State']
+        if state.get('Status') != 'created' or state['Running']: fail('ownershipRejected')
+        if candidate:
+            _candidate_manifest(request, handle, manifest, vendor, template, official)
+            if (template != _one_file(request, identifier, e.TEMPLATE_PATH) or
+                official != _one_file(request, identifier, OFFICIAL_ENTRYPOINT) or
+                vendor != _read_archive(request, identifier, '/opt/weact/plugins/relevanssi')): fail('sourceChanged')
+            # Candidate review can span multiple archive reads. Reuse actual
+            # live/baked code evidence before permitting the first shell start.
+            fresh = e.collect_read_evidence(request.get, manifest)
+            if not fresh['observed']['qualifiedCodeMatches'] or not fresh['observed']['configEnvironmentReferences']: fail('sourceChanged')
+        if original_config != _config(request, identifier): fail('sourceChanged')
         if before != e.read_snapshot(request.get): fail('sourceChanged')
         request('POST', PREFIX + '/containers/' + handle._id + '/start', statuses=(204,))
         wait_until = monotonic() + COPY_TIMEOUT

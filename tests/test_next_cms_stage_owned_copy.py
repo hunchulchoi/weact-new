@@ -29,6 +29,8 @@ class Api:
         self.read = fixtures.FakeGet(manifest); self.manifest = manifest
         self.calls = []; self.volume = None; self.container = None; self.hook = None; self.exit_code = 0; self.running = False
         self.vendor = {'relevanssi/plugin.php': b'qualified synthetic vendor'}
+        self.missing_source_image = False; self.candidate_id = 'sha256:' + '4' * 64
+        self.official_entry = b'#!/bin/sh\n# synthetic official entrypoint\n'
 
     def request(self, method, path, body=None, *, limit, timeout):
         self.calls.append((method, path, copy.deepcopy(body)))
@@ -44,9 +46,17 @@ class Api:
             if path == c.container_path('9' * 64):
                 return (200, json.dumps(self.container).encode()) if self.container else (404, b'')
             if '/images/' in path:
-                return 200, json.dumps({'Id': 'sha256:' + '1' * 64, 'Config': {'Env': ['PATH=/usr/bin'], 'Entrypoint': c.e.ENTRIES['wordpress']}}).encode()
+                if self.missing_source_image and path == c.PREFIX + '/images/sha256:' + '1' * 64 + '/json': return 404, b''
+                identifier = self.candidate_id if self.missing_source_image else 'sha256:' + '1' * 64
+                return 200, json.dumps({'Id': identifier, 'Config': {'Env': ['PATH=/usr/bin'], 'Entrypoint': c.e.ENTRIES['wordpress'], 'Volumes': {'/var/www/html': {}}}}).encode()
             if '/archive?' in path and '/containers/' + '9' * 64 + '/' in path:
                 remote = c.archive_remote(path)
+                if remote == '/usr/local/bin/docker-entrypoint.sh': return 200, fixtures.archive({'docker-entrypoint.sh': self.official_entry})
+                if remote == c.e.TEMPLATE_PATH: return 200, self.read.responses[c.e.archive_path('1' * 64, c.e.TEMPLATE_PATH)]
+                for kind, candidate_remote, source in c.e.ARCHIVES:
+                    if kind == 'wordpress' and candidate_remote == remote:
+                        return 200, self.read.responses[c.e.archive_path('1' * 64, remote)]
+                if remote == '/opt/weact/plugins/relevanssi': return 200, fixtures.archive(self.vendor)
                 if remote == '/target/wp-config.php':
                     return 200, self.read.responses[c.e.archive_path('1' * 64, c.e.CONFIG_PATH)]
                 if remote == '/target/wp-content/plugins/relevanssi': return 200, fixtures.archive(self.vendor)
@@ -55,6 +65,7 @@ class Api:
                 values = {root + '/' + p[len(source) + 1:]: v for p, v in self.manifest.items() if p.startswith(source + '/')}
                 return 200, fixtures.archive(values)
             if '/archive?' in path and c.archive_remote(path) == '/opt/weact/plugins/relevanssi': return 200, fixtures.archive(self.vendor)
+            if '/archive?' in path and c.archive_remote(path) == '/usr/local/bin/docker-entrypoint.sh': return 200, fixtures.archive({'docker-entrypoint.sh': self.official_entry})
             return 200, self.read(path, limit)
         if method == 'POST' and path == c.PREFIX + '/volumes/create':
             self.volume = {'Name': body['Name'], 'Labels': body['Labels'], 'Driver': 'local', 'Scope': 'local', 'Options': None}
@@ -320,6 +331,119 @@ class OwnedCopy(unittest.TestCase):
         with self.assertRaises(c.CopyError): self.prepare()
         self.assertFalse(any(method == 'POST' and path.endswith('/start') for method, path, _ in api.calls))
         self.assertFalse(any(method == 'DELETE' and '/containers/' + '1' * 64 in path for method, path, _ in api.calls))
+
+    def test_missing_operating_image_uses_fixed_tag_candidate_only_after_stopped_manifest(self):
+        self.api.missing_source_image = True
+        result = self.prepare(); safe = result.safe_summary()
+        self.assertTrue(safe['candidateImageUsed']); self.assertTrue(safe['candidateImageManifestVerified'])
+        created = next(body for method, path, body in self.api.calls if method == 'POST' and '/containers/create?' in path)
+        self.assertEqual(created['Image'], self.api.candidate_id)
+        start = next(i for i, (method, path, _) in enumerate(self.api.calls) if method == 'POST' and path.endswith('/start'))
+        prior = {c.archive_remote(path) for method, path, _ in self.api.calls[:start] if method == 'GET' and '/containers/' + '9' * 64 + '/archive?' in path}
+        self.assertEqual(prior, {'/opt/weact/plugins/weact-core', '/opt/weact/themes/weact', '/workspace/scripts/fixtures', '/usr/local/bin/weact-entrypoint.sh', '/usr/local/etc/php/conf.d/weact-uploads.ini', '/opt/weact/plugins/relevanssi', c.e.TEMPLATE_PATH, '/usr/local/bin/docker-entrypoint.sh'})
+        self.assertFalse(safe['nativeStartupReadOnly']); self.assertFalse(safe['acceptanceCompleted'])
+
+    def test_every_candidate_manifest_mismatch_has_zero_start_and_owned_cleanup(self):
+        paths = ('/opt/weact/plugins/weact-core', '/opt/weact/themes/weact', '/workspace/scripts/fixtures', '/usr/local/bin/weact-entrypoint.sh', '/usr/local/etc/php/conf.d/weact-uploads.ini', '/opt/weact/plugins/relevanssi', c.e.TEMPLATE_PATH, '/usr/local/bin/docker-entrypoint.sh')
+        for selected in paths:
+            api = Api(self.manifest); api.missing_source_image = True
+            def hook(method, path, body):
+                if method == 'GET' and '/containers/' + '9' * 64 + '/archive?' in path and c.archive_remote(path) == selected:
+                    return 200, fixtures.archive({selected.rsplit('/', 1)[-1]: b'wrong-' + SECRET.encode()})
+                return None
+            api.hook = hook
+            with mock.patch.object(self, 'api', api), self.assertRaises(c.CopyError) as caught: self.prepare()
+            self.assertEqual(caught.exception.cleanup, 'completed')
+            self.assertFalse(any(method == 'POST' and path.endswith('/start') for method, path, _ in api.calls))
+            self.assertIsNone(api.container); self.assertIsNone(api.volume)
+            self.assertNotIn(SECRET, str(caught.exception))
+
+    def test_non404_image_error_never_uses_tag_and_tag_never_is_creation_selector(self):
+        for status in (401, 403, 500, 503):
+            api = Api(self.manifest); api.hook = lambda method, path, body: (status, b'') if '/images/' in path else None
+            with mock.patch.object(self, 'api', api), self.assertRaises(c.CopyError): self.prepare()
+            self.assertFalse(any('/images/weact-new-wordpress/' in path for _, path, _ in api.calls))
+            self.assertTrue(all(method == 'GET' for method, _, _ in api.calls))
+
+    def test_candidate_id_reinspection_and_db_env_must_pass_before_any_create(self):
+        for kind in ('malformed', 'missing', 'different', 'dbEnv'):
+            api = Api(self.manifest); api.missing_source_image = True
+            def hook(method, path, body):
+                if kind == 'malformed' and path == c.PREFIX + '/images/weact-new-wordpress/json': return 200, b'{"Id":"latest","Config":{}}'
+                if path == c.PREFIX + '/images/' + api.candidate_id + '/json':
+                    if kind == 'missing': return 404, b''
+                    identifier = 'sha256:' + '5' * 64 if kind == 'different' else api.candidate_id
+                    env = ['WORDPRESS_DB_PASSWORD=' + SECRET] if kind == 'dbEnv' else ['PATH=/usr/bin']
+                    return 200, json.dumps({'Id': identifier, 'Config': {'Env': env, 'Entrypoint': c.e.ENTRIES['wordpress'], 'Volumes': {'/var/www/html': {}}}}).encode()
+                return None
+            api.hook = hook
+            with mock.patch.object(self, 'api', api), self.assertRaises(c.CopyError): self.prepare()
+            self.assertTrue(all(method == 'GET' for method, _, _ in api.calls))
+
+    def test_declared_volume_mask_never_creates_anonymous_wp_volume(self):
+        result = self.prepare()
+        self.assertEqual(result._body['HostConfig']['Tmpfs']['/var/www/html'], 'ro,nosuid,nodev,size=1m,mode=0555')
+        self.api.container['Mounts'].reverse()
+        self.api.container['Mounts'].append({'Type': 'tmpfs', 'Destination': '/var/www/html', 'RW': False})
+        self.assertTrue(c.cleanup_copy(result, self.api)['ownedCopyRemoved'])
+
+    def test_unknown_image_volume_or_anonymous_mount_is_rejected(self):
+        api = Api(self.manifest)
+        api.hook = lambda method, path, body: (200, json.dumps({'Id': 'sha256:' + '1' * 64, 'Config': {'Env': ['PATH=/usr/bin'], 'Entrypoint': c.e.ENTRIES['wordpress'], 'Volumes': {'/var/www/html': {}, '/extra': {}}}}).encode()) if '/images/' in path else None
+        with mock.patch.object(self, 'api', api), self.assertRaises(c.CopyError): self.prepare()
+        self.assertTrue(all(method == 'GET' for method, _, _ in api.calls))
+        result = self.prepare(); self.api.container['Mounts'].append({'Type': 'volume', 'Name': 'anonymous', 'Destination': '/var/www/html', 'RW': False})
+        before = len(self.api.calls)
+        with self.assertRaises(c.CopyError): c.cleanup_copy(result, self.api)
+        self.assertTrue(all(method == 'GET' for method, _, _ in self.api.calls[before:]))
+
+    def test_source_code_changes_during_candidate_review_never_start_copy(self):
+        self.api.missing_source_image = True
+        original = self.api.request
+        def request(method, path, body=None, *, limit, timeout):
+            response = original(method, path, body, limit=limit, timeout=timeout)
+            if method == 'GET' and path == c.archive_path('9' * 64, c.OFFICIAL_ENTRYPOINT):
+                source = c.e.archive_path('1' * 64, '/var/www/html/wp-content/plugins/weact-core')
+                self.api.read.responses[source] = fixtures.archive({'weact-core/file.php': b'changed'})
+            return response
+        self.api.request = request
+        with self.assertRaises(c.CopyError) as caught: self.prepare()
+        self.assertEqual(caught.exception.cleanup, 'completed')
+        self.assertFalse(any(method == 'POST' and path.endswith('/start') for method, path, _ in self.api.calls))
+
+    def test_candidate_archive_traversal_is_rejected_before_start(self):
+        self.api.missing_source_image = True
+        self.api.hook = lambda method, path, body: (200, fixtures.archive({'weact-core/../escape': b'unsafe'})) if method == 'GET' and path == c.archive_path('9' * 64, '/opt/weact/plugins/weact-core') else None
+        with self.assertRaises(c.CopyError) as caught: self.prepare()
+        self.assertEqual(caught.exception.cleanup, 'completed')
+        self.assertFalse(any(method == 'POST' and path.endswith('/start') for method, path, _ in self.api.calls))
+
+    def test_candidate_is_stopped_and_source_template_entrypoint_config_are_reread(self):
+        for kind in ('running', 'template', 'official', 'config'):
+            api = Api(self.manifest); api.missing_source_image = True
+            original = api.request
+            def request(method, path, body=None, *, limit, timeout):
+                response = original(method, path, body, limit=limit, timeout=timeout)
+                if method == 'POST' and '/containers/create?' in path and kind == 'running':
+                    api.container['State'].update(Status='running', Running=True)
+                if method == 'GET' and path == c.archive_path('9' * 64, c.OFFICIAL_ENTRYPOINT):
+                    if kind == 'official': api.official_entry = b'changed'
+                    if kind == 'template': api.read.responses[c.e.archive_path('1' * 64, c.e.TEMPLATE_PATH)] = fixtures.archive({'wp-config-docker.php': b'changed'})
+                    if kind == 'config': api.read.responses[c.e.archive_path('1' * 64, c.e.CONFIG_PATH)] = fixtures.archive({'wp-config.php': b'changed'})
+                return response
+            api.request = request
+            with mock.patch.object(self, 'api', api), self.assertRaises(c.CopyError) as caught: self.prepare()
+            self.assertEqual(caught.exception.cleanup, 'completed')
+            self.assertFalse(any(method == 'POST' and path.endswith('/start') for method, path, _ in api.calls))
+
+    def test_actual_immutable_manifest_checks_candidate_without_tag_selector(self):
+        self.patch.stop()
+        manifest = c.e.qualified_git_manifest(ROOT)
+        api = Api(manifest); api.missing_source_image = True
+        result = c.prepare_copy(RUN, api, ROOT, now=NOW, monotonic=self.clock.monotonic, sleep=self.clock.sleep)
+        self.assertTrue(result.safe_summary()['candidateImageManifestVerified'])
+        self.assertGreater(len(manifest), 100)
+        self.assertEqual(result._image, api.candidate_id)
 
 
 if __name__ == '__main__': unittest.main()

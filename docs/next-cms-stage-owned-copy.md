@@ -1,4 +1,4 @@
-# CP371 — 소유된 Stage COPY-only primitive
+# CP371 / CP378 — 소유된 Stage COPY-only primitive
 
 CMS fixture의 **복사 검증 단계만** 수행하는 DI 모듈이다. 현재 개발 증거는 synthetic Docker state machine이며 실제 Stage 실행은 Root 후속 작업이다. 기본 Docker API, 자격증명 로더, CLI, 자동 실행은 없다. CP362 계획과 CP368 읽기 증거의 기존 파일은 변경하지 않았다.
 
@@ -25,7 +25,7 @@ Root의 신뢰된 adapter는 지정 timeout을 실제로 강제하고 응답을 
 1. run-owned 이름의 container와 volume을 조회한다. 어느 이름이든 이미 있으면 POST/DELETE 없이 거절한다.
 2. CP368 `qualified_git_manifest` + `collect_read_evidence`를 실제 읽기 흐름에 적용한다. baked/live core·theme·fixture·nginx·entrypoint 코드, salts 외 config-template 일치, 정적 환경 참조와 closed process env가 필요하다.
 3. stack 38 configured/actual deployment hash가 Stage 360과 일치하고, 현재 WordPress container ID/image SHA 및 원본 volume이 `weact-new_wp_data`인지 확인한다.
-4. source image inspect의 ID가 실제 source container image SHA와 같아야 한다. 이미지의 기본 Env에 DB/S3/worker/private credential 설정이 있으면 거절한다. image inspect 404나 caller boolean으로 통과시키지 않는다.
+4. source image inspect가 200이면 실제 source container image SHA와 ID가 같아야 한다. 404일 때만 CP378의 고정 후보 검증을 허용한다. 다른 오류는 fallback 없이 거절한다. 이미지의 기본 Env에 DB/S3/worker/private credential 설정이 있으면 거절한다. caller boolean은 증거가 아니다.
 5. 실제 원본 wp-config와 baked Relevanssi 원문을 메모리에 읽고, 생성 직전 전체 source snapshot을 재확인한다.
 
 CP368의 미증명 Next compiled-image 출처는 미증명으로 남는다. 이 primitive는 Next를 만들거나 실행하지 않는다.
@@ -38,6 +38,7 @@ CP368의 미증명 Next compiled-image 출처는 미증명으로 남는다. 이 
 - container는 실제 image SHA, `/bin/sh -eu -c`와 **CP362의 고정 copy command만** 사용한다. WordPress entrypoint/php-fpm/nginx/Next를 실행하지 않는다.
 - `Env:[]`, network mode `none`, 추가 network/DB 환경/공개 port/privileged/host namespace 없음, read-only root filesystem, 재시작 없음이다.
 - 원본 volume은 `/source` **RO**, 새 소유 volume은 `/target` RW다. 두 mount의 `VolumeOptions.NoCopy=true`로 Docker의 초기 volume population도 금지한다.
+- image의 선언된 volume은 `/var/www/html` 하나만 허용한다. 이 위치를 `ro,nosuid,nodev,size=1m,mode=0555` tmpfs로 가려 익명 volume 생성을 방지한다. 실제 inspect의 두 소유 volume 외 mount는 `/tmp` RW 또는 `/var/www/html` RO tmpfs만 허용한다. 다른 volume/type/destination은 거절한다.
 - root shell의 복사에 필요한 CHOWN/DAC_OVERRIDE/FOWNER만 추가하고 나머지 capabilities는 drop한다. no-new-privileges를 적용한다.
 
 명시적 `POST volumes/create`, `POST containers/create`, `POST container/start`는 각각 한 번뿐이다. copy container의 시작은 앱 시작으로 표시하지 않는다. source container 설정·원본 mount는 변경하지 않는다.
@@ -85,3 +86,33 @@ safe summary는 copied-code/config/source 일치만 표시한다. `nativeStartup
 - 최종 새 25 tests GREEN: `artifacts/next-cms-cp371-owned-copy-green.log`
 
 실제 고정 Git manifest 전체를 synthetic copy/readback에 연결한 회귀가 포함된다. 실제 Portainer/Docker 호출·Stage 생성·DB/S3 변경은 이 개발 과정에서 0이다.
+
+## CP378 — 운영 이미지 ID 404의 후보 검증
+
+Root의 실제 CP371 조회 3회는 운영 image ID inspect 404 때문에 POST 0으로 막혔다. 현재 fixed tag의 ID가 운영 ID와 다르므로 태그 존재만으로 복사 권한을 만들지 않는다. 관찰 기록은 `artifacts/next-cms-cp371-actual-copy.json`, `next-cms-cp371-image-read.json`, `next-cms-cp378-image-profile.json`이다. 이 기록은 COPY 성공이나 CMS 저장 수용시험 증거가 아니다.
+
+운영 image ID가 **404일 때만** `weact-new-wordpress`를 GET한다. 반환된 immutable `sha256:` ID를 다시 inspect하여 ID/config/entrypoint/Env/volume 선언을 검증하고, container create에는 이 SHA만 넘긴다. tag 이름으로 create하지 않는다. network-none의 소유 container를 **정지된 created 상태**로 만든 뒤 다음 8개 archive를 RAM에서 비교한다.
+
+| 후보 baked 경로 | 비교 정본 |
+| --- | --- |
+| `/opt/weact/plugins/weact-core` | Stage360 Git core 전체 |
+| `/opt/weact/themes/weact` | Stage360 Git theme 전체 |
+| `/workspace/scripts/fixtures` | Stage360 Git fixture 전체 |
+| `/usr/local/bin/weact-entrypoint.sh` | Stage360 Git custom entrypoint |
+| `/usr/local/etc/php/conf.d/weact-uploads.ini` | Stage360 Git uploads 설정 |
+| `/opt/weact/plugins/relevanssi` | 현재 원본 container의 baked vendor 원문 |
+| `/usr/src/wordpress/wp-config-docker.php` | 현재 원본 container의 template 원문 |
+| `/usr/local/bin/docker-entrypoint.sh` | 현재 원본 container의 official entrypoint 원문 |
+
+원본 template/official entrypoint/vendor를 다시 읽고, CP368의 실제 baked/live code evidence와 원본 config/runtime snapshot도 start 직전에 재확인한다. 불일치·위험 TAR·이미 시작된 후보는 start 0이며, 이번 attempt의 소유 자원만 guarded cleanup한다. 이미지 raw Env와 config/template/entrypoint 원문 및 config 관련 해시는 출력하거나 artifact에 저장하지 않는다.
+
+후보 검증은 native startup이나 compiled Next 출처 증명으로 승격하지 않는다. `candidateImageUsed`와 `candidateImageManifestVerified`는 COPY handle의 안전 요약에만 추가되며 `acceptanceCompleted:false`, `nativeStartupReadOnly:false`, 공개 fixture 금지는 그대로다. 고정 Git manifest 전체의 synthetic 후보/복사/readback 회귀를 포함한다. 실제 Docker tmpfs 직렬화·실제 COPY·cleanup 검증은 Root 실행이 필요하다.
+
+CP378 TDD:
+
+- 후보/volume mask 실제 baseline RED: `artifacts/next-cms-cp378-candidate-copy-red.log` — 31 tests, 2 failures + 2 errors.
+- 원본 코드 변경의 pre-start fence RED: `artifacts/next-cms-cp378-source-fence-red.log` — 35 tests, 1 failure.
+- 최종 표적 GREEN: `artifacts/next-cms-cp378-candidate-copy-green.log` — 35 tests.
+- 관련 Stage pure 회귀: `artifacts/next-cms-cp378-stage-related.log`.
+
+CP378 개발자의 실제 API/Stage 실행은 0이다. archive 비교는 관찰한 파일의 순차 읽기 검증이며 원본 파일시스템 전역 CAS나 원자 snapshot을 보장하지 않는다.
