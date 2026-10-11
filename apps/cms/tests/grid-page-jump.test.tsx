@@ -1,0 +1,20 @@
+import {describe,it,expect,vi} from 'vitest';
+import {render,screen,fireEvent} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {GridPageJump} from '@/components/GridPageJump';
+const base=()=>({page:2,maxPage:30,scope:'a',disabled:false,onPageChange:vi.fn()});
+const input=()=>screen.getByRole('textbox',{name:'이동할 페이지'});
+const submit=()=>screen.getByRole('button',{name:'페이지 이동'});
+describe('bounded page number navigation',()=>{
+ it('moves by keyboard exactly once until a fresh frame',async()=>{const p=base();render(<GridPageJump {...p}/>);const u=userEvent.setup();await u.clear(input());await u.type(input(),'17{Enter}');fireEvent.click(submit());expect(p.onPageChange).toHaveBeenCalledExactlyOnceWith(17);expect(submit()).toHaveProperty('disabled',true);});
+ it.each(['0','01','31','100001','-2','2.0','2e1','+3',' 3','３',''])('rejects invalid number %j',value=>{const p=base();render(<GridPageJump {...p}/>);fireEvent.change(input(),{target:{value}});fireEvent.click(submit());expect(p.onPageChange).not.toHaveBeenCalled();expect(screen.getByRole('alert').textContent).toContain('1부터 30');expect(input()).toHaveProperty('ariaInvalid','true');});
+ it('does not re-request the current page',()=>{const p=base();render(<GridPageJump {...p}/>);fireEvent.click(submit());expect(p.onPageChange).not.toHaveBeenCalled();});
+ it('resets draft and error on another frame',()=>{const p=base(),v=render(<GridPageJump {...p}/>);fireEvent.change(input(),{target:{value:'40'}});fireEvent.click(submit());v.rerender(<GridPageJump {...p} page={4} scope="b"/>);expect(input()).toHaveProperty('value','4');expect(screen.queryByRole('alert')).toBeNull();fireEvent.change(input(),{target:{value:'5'}});fireEvent.click(submit());expect(p.onPageChange).toHaveBeenCalledExactlyOnceWith(5);});
+ it.each(['disabled','inert','ime'] as const)('blocks %s',mode=>{const p=base(),v=render(<GridPageJump {...p} disabled={mode==='disabled'}/>);fireEvent.change(input(),{target:{value:'3'}});if(mode==='inert')v.container.setAttribute('inert','');if(mode==='ime')fireEvent.compositionStart(input());fireEvent.click(submit());expect(p.onPageChange).not.toHaveBeenCalled();if(mode==='ime'){fireEvent.compositionEnd(input());fireEvent.click(submit());expect(p.onPageChange).toHaveBeenCalledExactlyOnceWith(3);}});
+ it('accepts the existing 100000 bound',()=>{const p=base();render(<GridPageJump {...p} maxPage={100000}/>);fireEvent.change(input(),{target:{value:'100000'}});fireEvent.click(submit());expect(p.onPageChange).toHaveBeenCalledExactlyOnceWith(100000);});
+ it('can revisit the same page frame after another completed navigation',()=>{const p=base(),v=render(<GridPageJump {...p}/>);fireEvent.change(input(),{target:{value:'3'}});fireEvent.click(submit());v.rerender(<GridPageJump {...p} page={3} scope="b"/>);v.rerender(<GridPageJump {...p}/>);fireEvent.change(input(),{target:{value:'4'}});fireEvent.click(submit());expect(p.onPageChange.mock.calls).toEqual([[3],[4]]);});
+ it('blocks detached old forms',()=>{const p=base(),v=render(<GridPageJump {...p}/>),form=input().closest('form')!;fireEvent.change(input(),{target:{value:'3'}});v.unmount();fireEvent.submit(form);expect(p.onPageChange).not.toHaveBeenCalled();});
+ it.each([0,100001,1.5,NaN])('hides invalid bound %s',maxPage=>{expect(renderToStaticMarkup(<GridPageJump {...base()} maxPage={maxPage}/>)).toBe('');});
+ it('is inert on SSR and never fetches or persists',()=>{const f=vi.fn(),s=vi.spyOn(Storage.prototype,'setItem');vi.stubGlobal('fetch',f);expect(renderToStaticMarkup(<GridPageJump {...base()}/>)).toContain('이동할 페이지');render(<GridPageJump {...base()}/>);fireEvent.change(input(),{target:{value:'3'}});fireEvent.click(submit());expect(f).not.toHaveBeenCalled();expect(s).not.toHaveBeenCalled();s.mockRestore();vi.unstubAllGlobals();});
+});

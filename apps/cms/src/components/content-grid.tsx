@@ -3,6 +3,7 @@
 import './workspace.css';
 import './grid-columns.css';
 import './grid-bulk-publication.css';
+import {GridPageJump} from './GridPageJump';
 import {
   flexRender,
   getCoreRowModel,
@@ -281,6 +282,11 @@ export function ContentGrid({
   const total = result?.total ?? 0;
   const hasPrev = page > 1;
   const hasNext = Boolean(result?.hasMore);
+  const pageFrameProof=JSON.stringify([resource,filters,result,loading,error,locked]);
+  const pageFrame={proof:pageFrameProof,callback:onPageChange};
+  const latestPageFrame=useRef(pageFrame);latestPageFrame.current=pageFrame;
+  const maxJumpPage=result&&Number.isSafeInteger(result.total)&&result.total>=0&&Number.isSafeInteger(result.perPage)&&result.perPage>0
+    ?Math.min(100000,Math.max(1,Math.ceil(result.total/result.perPage))):0;
 
   return (
     <div className="weact-grid" ref={gridRoot}>
@@ -453,6 +459,13 @@ export function ContentGrid({
             <span>
               전체 {total}건 · {page}페이지
             </span>
+            <GridPageJump page={page} maxPage={maxJumpPage} scope={pageFrameProof}
+              disabled={locked||filterComposing||!resource.operations.view}
+              onPageChange={requested=>{
+                if(latestPageFrame.current!==pageFrame||locked||loading||error||queryComposing.current||!resource.operations.view
+                  ||JSON.stringify([resource,filters,result,loading,error,locked])!==pageFrameProof)return;
+                onPageChange(requested);
+              }}/>
             <div className="weact-grid__pager-actions">
               <button
                 type="button"
