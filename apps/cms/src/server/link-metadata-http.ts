@@ -36,9 +36,25 @@ async function body(request:Request):Promise<Input>{
   const card=normalizeLinkCard(row.url as string,'링크');if(!card)invalid();
   return {resource:row.resource as string,id:row.id as string,version:row.version as string,url:card.url};
 }
-function authorized(document:EditorDocument,input:Input):void{
+function authorized(document:EditorDocument,input:Input,ordinary=false):void{
   if(document.id!==input.id || document.resource!==input.resource || document.operations.view!==true || document.operations.edit!==true || document.compatibility.editable!==true)throw new CmsSourceError('FORBIDDEN',403);
+  // The ordinary transport flag grants nothing: consume only the current native
+  // object projection, and require the same attenuation again after lookup.
+  if(ordinary && (document.editingScope!=='save-only' || (document.status!=='draft' && document.status!=='publish')))throw new CmsSourceError('FORBIDDEN',403);
   if(document.version!==input.version)throw new CmsSourceError('CONFLICT',409);
+}
+async function current<T>(signal:AbortSignal,operation:()=>Promise<T>):Promise<T>{
+  const unavailable=()=>new CmsSourceError('SOURCE_UNAVAILABLE',503);
+  if(signal.aborted)throw unavailable();
+  let rejectAbort!:(error:CmsSourceError)=>void;
+  const aborted=new Promise<never>((_,reject)=>{rejectAbort=reject;});
+  const abort=()=>rejectAbort(unavailable());signal.addEventListener('abort',abort,{once:true});
+  try{
+    if(signal.aborted)throw unavailable();
+    const result=await Promise.race([operation(),aborted]);
+    if(signal.aborted)throw unavailable();
+    return result;
+  }finally{signal.removeEventListener('abort',abort);}
 }
 export function createLinkMetadataHandler(deps:Dependencies={}){
   return async(request:Request):Promise<Response>=>{
@@ -46,16 +62,18 @@ export function createLinkMetadataHandler(deps:Dependencies={}){
       const cookie=selectSourceCookie(request.headers.get('Cookie'));if(!cookie)throw new CmsSourceError('AUTH_REQUIRED',401);
       const config=(deps.config??loadConfig)();
       if(request.headers.get('Origin')!==config.publicOrigin || request.headers.get('Sec-Fetch-Site')==='cross-site')throw new CmsSourceError('FORBIDDEN',403);
-      if(!config.writesEnabled)throw new CmsSourceError('WRITE_DISABLED',503);
+      const ordinary=!config.writesEnabled && config.contentWriteScope==='cms';
+      if(!config.writesEnabled && !ordinary)throw new CmsSourceError('WRITE_DISABLED',503);
       const url=new URL(request.url);if(url.pathname!=='/api/cms/link-metadata' || url.search || request.method!=='POST')invalid();
       const input=await body(request);const signal=AbortSignal.any([request.signal,AbortSignal.timeout(15000)]);signal.throwIfAborted();
       const source=(deps.sourceFactory??(origin=>new WordPressSource(origin)))(config.sourceOrigin);
-      const session=await source.authenticate(cookie);authorized(await source.detail(session,input.resource,input.id),input);
-      const result=await (deps.service??linkMetadataService).get({...input,actorId:session.actorId},signal);
+      const session=await current(signal,()=>source.authenticate(cookie));
+      authorized(await current(signal,()=>source.detail(session,input.resource,input.id)),input,ordinary);
+      const result=await current(signal,()=>(deps.service??linkMetadataService).get({...input,actorId:session.actorId},signal));
       signal.throwIfAborted();
       // A cached result grants no authority. Re-bootstrap the current cookie and reload canonical state.
-      const fresh:ValidatedSourceSession=await source.authenticate(cookie);if(fresh.actorId!==session.actorId)throw new CmsSourceError('FORBIDDEN',403);
-      authorized(await source.detail(fresh,input.resource,input.id),input);signal.throwIfAborted();
+      const fresh:ValidatedSourceSession=await current(signal,()=>source.authenticate(cookie));if(fresh.actorId!==session.actorId)throw new CmsSourceError('FORBIDDEN',403);
+      authorized(await current(signal,()=>source.detail(fresh,input.resource,input.id)),input,ordinary);signal.throwIfAborted();
       return Response.json(result,{headers:HEADERS});
     }catch(error){
       const safe=error instanceof CmsSourceError || error instanceof LinkMetadataError?error:new CmsSourceError('SOURCE_UNAVAILABLE',503);
