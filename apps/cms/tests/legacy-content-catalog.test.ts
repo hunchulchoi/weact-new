@@ -6,6 +6,15 @@ import {parseLegacyContentBatch,PostgresLegacyContentCatalog} from '@/infrastruc
 const id='c1f25310-f478-4e61-9bc7-e3b120f153fd';
 const row={publicId:id,sourcePostId:812,sourceUrl:'https://weactkorea.org/base/board/press_read.php?com_board_basic=read_form&com_board_idx=70&com_board_id=19',slug:'hope',kind:'story',category:'press',sourceStatus:'publish',publicationStatus:'published',publishedAt:'2026-08-02T00:00:00+09:00',modifiedAt:'2026-10-08T22:21:20.314596+00:00',title:'기사',summary:'요약',bodyHtml:'<p>원문</p>',mediaReferences:[{attachmentId:91,uuid:'b2607a80-41aa-4f00-a6f5-9d9dc864c972',originalKey:'cms/originals/91/legacy-source.jpg',variants:{card_320:'cms/derivatives/91/card_320.webp'}}]};
 const batch={version:1,records:[row]};
+function publicMediaReference(){
+ const uuid='b2607a80-41aa-4f00-a6f5-9d9dc864c972';
+ const variants=['card_320','card_640','detail_960','detail_1600'] as const;
+ return {source_owner_id:812,source_attachment_id:91,source_asset_uuid:uuid,asset_version:1,
+  original_key:`weact-new/cms/originals/${uuid}/v1/source.jpg`,
+  variants:Object.fromEntries(variants.map(name=>[name,`weact-new/cms/derivatives/${uuid}/v1/webp-v1/${name}.webp`])),
+  variant_metadata:Object.fromEntries(variants.map((name,index)=>[name,{sha256:String(index+1).repeat(64),byte_size:200+index,width:[320,640,960,1600][index],height:200}])),
+  alt_text:'구조 현장 사진',rights_status:'authorized',rights_evidence:'Legacy published article referenced this attachment.',publication_status:'published'};
+}
 
 describe('legacy PostgreSQL content catalog import and read seam',()=>{
  it('validates source identity, category and media references without rewriting source dates or keys',()=>{
@@ -33,6 +42,17 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
   query.mockImplementation(async(sql:string)=>({rows:sql.includes('RETURNING')?[]:sql.includes('SELECT')?[{content_id:id,source_post_id:row.sourcePostId,source_url:row.sourceUrl,projection_sha256:'sha256:'+'b'.repeat(64)}]:[],rowCount:1}));
   await expect(catalog.import(batch)).rejects.toMatchObject({code:'SOURCE_UNAVAILABLE'});
   expect(query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK');
+ });
+ it('imports only complete authorized media grants bound to the content projection',async()=>{
+  const media=publicMediaReference(),input={version:1,records:[{...row,mediaReferences:[media]}]};
+  const query=vi.fn(async(sql:string,_values?:readonly unknown[]):Promise<{rows:Record<string,unknown>[];rowCount:number}>=>({rows:sql.includes('cms_legacy_public_content_media')?[{content_id:id}]:[{content_id:id,projection_sha256:'sha256:'+'a'.repeat(64)}],rowCount:1}));
+  const client={query,release:vi.fn()},pool={connect:vi.fn(async()=>client)};
+  const catalog=new PostgresLegacyContentCatalog(pool as never,()=> 'sha256:'+'a'.repeat(64));
+  await expect(catalog.import(input)).resolves.toEqual({inserted:1,replayed:0});
+  const mediaCall=query.mock.calls.find(([sql])=>sql.includes('INSERT INTO weact_cms.cms_legacy_public_content_media'));
+  expect(mediaCall?.[0]).toMatch(/source_reference[\s\S]*document_version[\s\S]*rights_status[\s\S]*publication_status/);
+  expect(mediaCall?.[1]).toContain(JSON.stringify(media));
+  expect(query.mock.calls.map(([sql])=>sql.trim().split(/\s+/)[0])).toEqual(['BEGIN','INSERT','INSERT','COMMIT']);
  });
  it('reads only published, non-future canonical UUID content and preserves its legacy media keys',async()=>{
   const dbRow={content_id:id,source_post_id:row.sourcePostId,source_url:row.sourceUrl,slug:row.slug,kind:row.kind,category:row.category,source_status:row.sourceStatus,publication_status:row.publicationStatus,published_at_source:row.publishedAt,modified_at_source:row.modifiedAt,title:row.title,summary:row.summary,body_html:row.bodyHtml,media_references:row.mediaReferences,projection_sha256:'sha256:'+'a'.repeat(64),source_dates_consistent:true};

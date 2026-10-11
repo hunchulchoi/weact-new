@@ -93,6 +93,43 @@ function canonical(value:unknown):string{
 }
 function digest(value:unknown):string{return 'sha256:'+createHash('sha256').update(canonical(value)).digest('hex');}
 export function legacyContentProjectionDigest(value:LegacyContentRecord):string{return digest(value);}
+const PUBLIC_MEDIA_VARIANTS=['card_320','card_640','detail_960','detail_1600'] as const;
+const PUBLIC_MEDIA_SUFFIX:Record<PublicMediaVariant,'320'|'640'|'960'|'1600'>={card_320:'320',card_640:'640',detail_960:'960',detail_1600:'1600'};
+type PublicMediaVariant=typeof PUBLIC_MEDIA_VARIANTS[number];
+type PublicMediaGrant={reference:Record<string,unknown>;sourceReference:string;documentVersion:string;owner:number;attachment:number;uuid:string;version:number;rightsStatus:'pending'|'authorized'|'self_created'|'rejected';rightsEvidence:string|null;publicationStatus:'published'|'hidden'|'archived';alt:string;variants:Record<PublicMediaVariant,{key:string;sha256:string;bytes:number;width:number;height:number}>};
+function publicMediaGrant(value:unknown,documentVersion:string):PublicMediaGrant|null{
+ if(!object(value))return null;
+ const identityFields=['source_owner_id','source_attachment_id','source_asset_uuid','asset_version'];
+ if(!identityFields.some(key=>Object.hasOwn(value,key)))return null;
+ const owner=value.source_owner_id,attachment=value.source_attachment_id,assetUuid=value.source_asset_uuid,version=value.asset_version;
+ if(typeof owner!=='number'||!Number.isSafeInteger(owner)||owner<1||typeof attachment!=='number'||!Number.isSafeInteger(attachment)||attachment<1||typeof assetUuid!=='string'||!uuid.test(assetUuid)||typeof version!=='number'||!Number.isSafeInteger(version)||version<1)return invalid();
+ const rightsStatus=value.rights_status??'pending',publicationStatus=value.publication_status??'hidden';
+ if(!['pending','authorized','self_created','rejected'].includes(rightsStatus as string)||!['published','hidden','archived'].includes(publicationStatus as string))return invalid();
+ if(publicationStatus==='published'&&!['authorized','self_created'].includes(rightsStatus as string))return invalid();
+ const rightsEvidence=value.rights_evidence??null;
+ if(['authorized','self_created'].includes(rightsStatus as string)){if(typeof rightsEvidence!=='string')return invalid();text(rightsEvidence,4000);}
+ else if(rightsEvidence!==null&&typeof rightsEvidence!=='string')return invalid();
+ const alt=text(value.alt_text??'',2000,true),originalKey=value.original_key;
+ const validKey=(input:unknown):input is string=>typeof input==='string'&&input.startsWith('weact-new/')&&input.length<=1024&&!/[\\\u0000-\u0020\u007f?#%]/.test(input)&&input.split('/').every(part=>part!==''&&part!=='.'&&part!=='..');
+ if(!validKey(originalKey))return invalid();
+ if(!object(value.variants)||!object(value.variant_metadata))return invalid();
+ const variants={} as Record<PublicMediaVariant,{key:string;sha256:string;bytes:number;width:number;height:number}>;
+ for(const name of PUBLIC_MEDIA_VARIANTS){
+  const key=value.variants[name],metadata=value.variant_metadata[name],maximum=Number(name.split('_')[1]);
+  if(!validKey(key)||!object(metadata)||typeof metadata.sha256!=='string'||!/^[a-f0-9]{64}$/.test(metadata.sha256)||typeof metadata.byte_size!=='number'||!Number.isSafeInteger(metadata.byte_size)||metadata.byte_size<12||metadata.byte_size>20*1024*1024||typeof metadata.width!=='number'||!Number.isSafeInteger(metadata.width)||metadata.width<1||metadata.width>maximum||typeof metadata.height!=='number'||!Number.isSafeInteger(metadata.height)||metadata.height<1||metadata.height>40000||metadata.width*metadata.height>40000000)return invalid();
+  variants[name]={key,sha256:metadata.sha256,bytes:metadata.byte_size,width:metadata.width,height:metadata.height};
+ }
+ if(Object.keys(value.variants).length!==PUBLIC_MEDIA_VARIANTS.length||Object.keys(value.variant_metadata).length!==PUBLIC_MEDIA_VARIANTS.length)return invalid();
+ const sourceReference=JSON.stringify(value);if(Buffer.byteLength(sourceReference)>16384)return invalid();
+ return {reference:value,sourceReference,documentVersion,owner,attachment,uuid:assetUuid,version,rightsStatus:rightsStatus as PublicMediaGrant['rightsStatus'],rightsEvidence:typeof rightsEvidence==='string'?rightsEvidence:null,publicationStatus:publicationStatus as PublicMediaGrant['publicationStatus'],alt,variants};
+}
+function publicMediaRowMatches(row:Record<string,unknown>,grant:PublicMediaGrant):boolean{
+ let sourceReference=row.source_reference;
+ if(typeof sourceReference==='string'){try{sourceReference=JSON.parse(sourceReference) as unknown;}catch{return false;}}
+ if(canonical(sourceReference)!==canonical(grant.reference)||row.document_version!==grant.documentVersion||Number(row.source_owner_id)!==grant.owner||Number(row.source_attachment_id)!==grant.attachment||row.source_asset_uuid!==grant.uuid||Number(row.asset_version)!==grant.version||row.rights_status!==grant.rightsStatus||row.rights_evidence!==grant.rightsEvidence||row.publication_status!==grant.publicationStatus||row.alt_text!==grant.alt)return false;
+ for(const name of PUBLIC_MEDIA_VARIANTS){const suffix=PUBLIC_MEDIA_SUFFIX[name],expected=grant.variants[name];if(row[`object_key_${suffix}`]!==expected.key||row[`sha256_${suffix}`]!==expected.sha256||Number(row[`byte_size_${suffix}`])!==expected.bytes||Number(row[`width_${suffix}`])!==expected.width||Number(row[`height_${suffix}`])!==expected.height)return false;}
+ return true;
+}
 function publicDate(value:string|null):string|null{return value===null?null:new Date(value).toISOString().slice(0,19)+'Z';}
 function teaser(value:string):string{
  let output='',bytes=0,count=0;
@@ -119,15 +156,38 @@ export class PostgresLegacyContentCatalog{
      (content_id,source_post_id,source_url,slug,kind,category,source_status,publication_status,published_at,published_at_source,modified_at,modified_at_source,title,summary,body_html,media_references,projection_sha256)
      VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9::timestamptz,$10,$11::timestamptz,$12,$13,$14,$15,$16::jsonb,$17)
      ON CONFLICT DO NOTHING RETURNING content_id,projection_sha256`,[item.publicId,item.sourcePostId,item.sourceUrl,item.slug,item.kind,item.category,item.sourceStatus,item.publicationStatus,item.publishedAt,item.publishedAtSource,item.modifiedAt,new Date(item.modifiedAt).toISOString(),item.title,item.summary,item.bodyHtml,JSON.stringify(item.mediaReferences),projectionHash]);
-    if(result.rows.length===1){if(result.rows[0]!.projection_sha256!==projectionHash)return invalid();inserted++;continue;}
-    if(result.rows.length!==0)return invalid();
-    const existing=await client.query<{content_id:string;source_post_id:number;source_url:string;projection_sha256:string}>(`SELECT content_id::text AS content_id,source_post_id,source_url,projection_sha256
-      FROM weact_cms.cms_legacy_content_catalog WHERE content_id=$1::uuid OR source_post_id=$2 OR source_url=$3`,[item.publicId,item.sourcePostId,item.sourceUrl]);
-    if(existing.rows.length!==1||existing.rows[0]!.content_id!==item.publicId||Number(existing.rows[0]!.source_post_id)!==item.sourcePostId||existing.rows[0]!.source_url!==item.sourceUrl||existing.rows[0]!.projection_sha256!==projectionHash)return invalid();
-    replayed++;
+    if(result.rows.length===1){if(result.rows[0]!.projection_sha256!==projectionHash)return invalid();inserted++;}
+    else{
+     if(result.rows.length!==0)return invalid();
+     const existing=await client.query<{content_id:string;source_post_id:number;source_url:string;projection_sha256:string}>(`SELECT content_id::text AS content_id,source_post_id,source_url,projection_sha256
+       FROM weact_cms.cms_legacy_content_catalog WHERE content_id=$1::uuid OR source_post_id=$2 OR source_url=$3`,[item.publicId,item.sourcePostId,item.sourceUrl]);
+     if(existing.rows.length!==1||existing.rows[0]!.content_id!==item.publicId||Number(existing.rows[0]!.source_post_id)!==item.sourcePostId||existing.rows[0]!.source_url!==item.sourceUrl||existing.rows[0]!.projection_sha256!==projectionHash)return invalid();
+     replayed++;
+    }
+    await this.importPublicMedia(client,item,projectionHash);
    }
    await client.query('COMMIT');return {inserted,replayed};
   }catch{try{await client.query('ROLLBACK');}catch{}throw unavailable();}finally{client.release();}
+ }
+ private async importPublicMedia(client:LegacySqlClient,item:LegacyContentRecord,documentVersion:string):Promise<void>{
+  for(let ordinal=0;ordinal<item.mediaReferences.length;ordinal++){
+   const grant=publicMediaGrant(item.mediaReferences[ordinal],documentVersion);if(!grant)continue;
+   const values:unknown[]=[item.publicId,ordinal,grant.sourceReference,grant.documentVersion,grant.owner,grant.attachment,grant.uuid,grant.version];
+   for(const name of PUBLIC_MEDIA_VARIANTS){const variant=grant.variants[name];values.push(variant.key,variant.sha256,variant.bytes,variant.width,variant.height);}
+   values.push(grant.alt,grant.rightsStatus,grant.rightsEvidence,grant.publicationStatus);
+   const columns=['object_key_320','sha256_320','byte_size_320','width_320','height_320','object_key_640','sha256_640','byte_size_640','width_640','height_640','object_key_960','sha256_960','byte_size_960','width_960','height_960','object_key_1600','sha256_1600','byte_size_1600','width_1600','height_1600'];
+   const insert=await client.query(`INSERT INTO weact_cms.cms_legacy_public_content_media
+     (content_id,reference_ordinal,source_reference,document_version,source_owner_id,source_attachment_id,source_asset_uuid,asset_version,${columns.slice(0,5).join(',')},${columns.slice(5,10).join(',')},${columns.slice(10,15).join(',')},${columns.slice(15).join(',')},alt_text,rights_status,rights_evidence,publication_status)
+     VALUES ($1::uuid,$2,$3::jsonb,$4,$5,$6,$7::uuid,$8,${Array.from({length:20},(_,i)=>`$${i+9}`).join(',')},$29,$30,$31,$32)
+     ON CONFLICT DO NOTHING RETURNING content_id`,values);
+   if(insert.rows.length===1)continue;if(insert.rows.length!==0)return invalid();
+   const selected=await client.query(`SELECT source_reference,document_version,source_owner_id,source_attachment_id,source_asset_uuid::text AS source_asset_uuid,asset_version,
+      object_key_320,sha256_320,byte_size_320,width_320,height_320,object_key_640,sha256_640,byte_size_640,width_640,height_640,
+      object_key_960,sha256_960,byte_size_960,width_960,height_960,object_key_1600,sha256_1600,byte_size_1600,width_1600,height_1600,
+      alt_text,rights_status,rights_evidence,publication_status
+     FROM weact_cms.cms_legacy_public_content_media WHERE content_id=$1::uuid AND reference_ordinal=$2`,[item.publicId,ordinal]);
+   if(selected.rows.length!==1||!publicMediaRowMatches(selected.rows[0]!,grant))return invalid();
+  }
  }
  private async readDetail(id:string):Promise<{record:LegacyContentRecord;version:string}|null>{
   if(typeof id!=='string'||!uuid.test(id))throw new PublicContentSourceError('INVALID_REQUEST',400);
