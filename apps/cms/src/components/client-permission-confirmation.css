@@ -1,0 +1,14 @@
+.client-permission-confirmation{border:1px solid #cddbd4;border-radius:12px;padding:1rem;color:#223d2d;background:#fff;max-width:38rem;overflow-wrap:anywhere}
+.client-permission-confirmation h3{margin:0 0 1rem;color:#146d63}
+.client-permission-confirmation dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.5rem 1rem}
+.client-permission-confirmation dd{margin:0}
+.client-permission-confirmation form,.client-permission-confirmation label{display:grid;gap:.5rem}
+.client-permission-confirmation input{box-sizing:border-box;width:100%;min-width:0;border:1px solid #738d82;border-radius:6px;padding:.65rem;font:inherit}
+.client-permission-confirmation button{margin:.5rem .5rem 0 0;padding:.65rem 1rem;border:1px solid #146d63;border-radius:6px;color:#146d63;background:#fff;font:inherit;cursor:pointer}
+.client-permission-confirmation button[type=submit]{background:#146d63;color:white}
+.client-permission-confirmation :is(input,button):focus-visible{outline:3px solid #b38a30;outline-offset:3px}
+.client-permission-confirmation [role=alert]{color:#9b2832}
+.client-permission-confirmation__spinner{display:inline-block;width:1em;height:1em;margin-right:.5rem;vertical-align:middle;border:2px solid #cddbd4;border-top-color:#146d63;border-radius:50%;animation:client-permission-confirmation-spin .8s linear infinite}
+@keyframes client-permission-confirmation-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.client-permission-confirmation__spinner{animation:none}}
+@media(max-width:500px){.client-permission-confirmation dl{grid-template-columns:minmax(0,1fr);gap:.25rem}.client-permission-confirmation dd{margin-bottom:.5rem}.client-permission-confirmation button{max-width:100%}}
