@@ -74,3 +74,7 @@ missing-module RED부터 synthetic roundtrip을 개발했다. 고정 요청·coo
 Python Exec는 provisioning과 별도 `bounded_http_failure()`로 이 envelope를 검증한다. outer unknown 필드는 전체 거절하고, diagnostic의 unknown 필드/enum/잘못된 status는 generic FAIL만 남긴다. `ExecError.boundedFailure`는 HTTP 실패도 담을 수 있으며, provisioning 전용 `bounded_failure()`는 기존 계약 그대로이다. HTTP failure marker는 completed 검사 전에 채집하지만, 기존 ExitCode0/Runningfalse/full-profile 검사와 `execution_uncertain` 판정은 완화하지 않는다. 별도 quiescence와 cleanup 증거가 필요하다.
 
 Pinned PHP synthetic callback은 9단계 상태 오류와 transport/header/JSON/DTO/context/deadline 분류를 검증한다. readonly/user33/network-none 실제 CLI main은 기본 응답 불변과 명시적 진단 opt-in을 검증한다. 이 테스트에서는 실제 Next/Stage HTTP, DB, 계정 또는 Exec를 실행하지 않는다. CP470의 137바이트 관측만으로 어떤 HTTP 단계가 실패했다고 판정하지 않는다.
+
+## Native menu and object operations
+
+The workspace resource has no selected post: native `CmsBridge::ops(null, resource)` reports `edit: false`. The fixed driver requires that exact resource shape while retaining `create: true` for the dedicated synthetic draft flow. Individual draft summaries/details independently require view/edit true and create/delete false. The previous oracle incorrectly required menu-level edit true. A production native method test now checks the null-owner behavior, and malformed menu/object grants remain rejected. This corrects the expected DTO; it does not add write permission or prove which step the earlier Stage attempt reached.
