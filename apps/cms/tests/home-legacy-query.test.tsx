@@ -2,9 +2,10 @@ import {describe,expect,it,vi} from 'vitest';
 import HomePage,{generateMetadata} from '@/app/page';
 import {PublicHomePage} from '@/components/PublicHomePage';
 
-const h=vi.hoisted(()=>({page:vi.fn(),metadata:vi.fn(),article:vi.fn(),articleMetadata:vi.fn()}));
+const h=vi.hoisted(()=>({page:vi.fn(),metadata:vi.fn(),article:vi.fn(),articleMetadata:vi.fn(),fixed:vi.fn(),fixedMetadata:vi.fn()}));
 vi.mock('@/app/public/stories/page',()=>({default:h.page,generateMetadata:h.metadata}));
 vi.mock('@/app/public/content/[id]/page',()=>({default:h.article,generateMetadata:h.articleMetadata}));
+vi.mock('@/app/public/pages/[page]/page',()=>({default:h.fixed,generateMetadata:h.fixedMetadata}));
 
 describe('home route preserves the canonical root stories query',()=>{
  it('renders the public WEACT home for a bare root request',async()=>{
@@ -36,5 +37,16 @@ describe('home route preserves the canonical root stories query',()=>{
   h.articleMetadata.mockResolvedValueOnce({alternates:{canonical:'https://weact-new.devfor.link/?content='+id}});
   await expect(generateMetadata({searchParams:Promise.resolve({content:id})})).resolves.toEqual({alternates:{canonical:'https://weact-new.devfor.link/?content='+id}});
   expect(h.articleMetadata).toHaveBeenCalledWith({params:expect.any(Promise),searchParams:expect.any(Promise)});
+ });
+ it('renders a fixed public page for the original root view URL',async()=>{
+  const result=await HomePage({searchParams:Promise.resolve({view:'about'})});
+  expect(result.type).toBe(h.fixed);
+  await expect(result.props.params).resolves.toEqual({page:'about'});
+  await expect(result.props.searchParams).resolves.toEqual({});
+ });
+ it('uses public page metadata for the original root view URL',async()=>{
+  h.fixedMetadata.mockResolvedValueOnce({alternates:{canonical:'https://weact-new.devfor.link/?view=about'}});
+  await expect(generateMetadata({searchParams:Promise.resolve({view:'about'})})).resolves.toEqual({alternates:{canonical:'https://weact-new.devfor.link/?view=about'}});
+  expect(h.fixedMetadata).toHaveBeenCalledWith({params:expect.any(Promise),searchParams:expect.any(Promise)});
  });
 });

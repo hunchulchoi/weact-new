@@ -9,6 +9,9 @@ describe('legacy public root query dispatch',()=>{
  it('maps the original UUID article URL without rewriting its identity',()=>{
   expect(publicRootQuery({content:'c1f25310-f478-4e61-9bc7-e3b120f153fd'})).toEqual({kind:'article',id:'c1f25310-f478-4e61-9bc7-e3b120f153fd'});
  });
+ it.each(['about','volunteer','donate'])('maps the original fixed-page URL ?view=%s to the Next public page',page=>{
+  expect(publicRootQuery({view:page})).toEqual({kind:'page',page});
+ });
  it.each([
   {view:['stories','animals']},{view:'stories',tab:['press','rescue']},{view:'stories',page:['1','2']},
   {view:'stories',tab:'all'},{view:'stories',page:'01'},{view:'stories',page:'0'},
