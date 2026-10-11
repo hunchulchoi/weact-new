@@ -7,6 +7,11 @@ COMPOSE = ROOT / 'compose.deploy.yaml'
 
 
 class NextCmsDeploymentContractTests(unittest.TestCase):
+    def test_repository_has_no_alternate_wordpress_application_image(self):
+        # Portainer and local operators must use the Node/Next image referenced
+        # by the Next-only compose, with no root-level WP/PHP image build.
+        self.assertFalse((ROOT / 'Dockerfile').exists())
+
     def test_transition_overlays_and_portainer_planners_are_retired(self):
         retired = (
             'compose.next-cms.deploy.yaml',
