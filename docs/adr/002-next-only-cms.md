@@ -18,6 +18,8 @@ CP500 manifest는 고정된 구 코드에서 오프라인 43개 검사를 통과
 
 2026-10-11 추가 read-only 확인에서 Portainer의 `/postgres` 컨테이너는 TLS를 제공하지 않는 것으로 응답했다. PostgreSQL 호스트 포트 5432는 전체 인터페이스에 바인딩되어 있고, 컨테이너는 다른 앱도 연결된 비격리 `postgres_default` 브리지에 있다. Next `parseCmsPostgresConfig`는 `sslmode`를 요구하므로 현재 확인된 접속 경로는 앱에서 사용할 수 없다. TLS 설정이나 분리·검증된 DB 네트워크 경로를 먼저 제공해야 한다. TLS handshake만 시도했고 DB 비밀번호는 보내지 않았으며, Portainer 상태 조회 외 DB/MinIO 쓰기·DDL·배포는 없었다. 앱 DB/schema의 현재 존재 상태는 이 검사로 확인하지 못했다.
 
+같은 날 원본 MariaDB의 TLS 연결도 `--ssl --ssl-verify-server-cert`로 검사했으며 서버 인증서가 self-signed여서 검증이 실패했다. Portainer HTTPS는 유효한 인증서로 연결됐고, 읽기 전용 Docker inspect는 공유 MariaDB 컨테이너와 `/etc/mysql/conf.d/wordpress.cnf` 마운트를 확인했지만 그 설정에 CA/certificate 경로는 없었다. MariaDB 로그인이나 SQL 요청은 보내지 않았다. 따라서 기존 `content UUID ↔ source post ID ↔ 게시판 URL` 매핑도 아직 안전하게 추출되지 않았다. 로컬 수집 자료에는 게시판 URL·본문·미디어 URL이 있지만 `content_id`, `source_post_id`, 검증된 공개 미디어 권리/키 연결이 없다. 인증된 원본 DB export는 검증 가능한 CA 또는 승인된 터널/격리 경로가 준비된 뒤에만 진행한다.
+
 ## 전환 순서
 
 1. Next 편집기에서 MinIO 업로드와 Next media URL 삽입·서빙을 완성하고 권리 상태를 연결한다.
@@ -28,7 +30,7 @@ CP500 manifest는 고정된 구 코드에서 오프라인 43개 검사를 통과
 6. credentialed migration을 하기 전에 독립 Stage DB와 사전·사후 전체 UUID/행수/hash/URL/미디어키 census, 롤백 가능한 단일-writer cutover runbook, 실제 파일럿 격리/정리 증거를 확보한다. CP500 현재 증거는 이 gate를 충족하지 않는다.
 7. 승인된 Next-only compose로 호스트 라우팅을 전환하고 WordPress, nginx FastCGI, wp-cli, PHP 플러그인/저장/API 경로와 WP 데이터 의존을 제거한다. 이 경로를 실제 HTTPS에서 acceptance 한 뒤에만 전환 완료로 본다.
 
-현재 `feat/next-cms`는 TDD 체크포인트로 커밋·push한다. migration 파일은 저장소에만 있고 Stage 적용은 관찰되지 않았다. CP500 실제 호출 0이 cleanup 결과를 증명하지 않으며 현재 Stage PostgreSQL TLS 경로도 수용되지 않았으므로 Stage DB/MinIO 쓰기와 배포는 하지 않는다. 합성/오프라인 검사 결과를 Stage 검증으로 표현하지 않는다.
+현재 `feat/next-cms`는 TDD 체크포인트로 커밋·push한다. migration 파일은 저장소에만 있고 Stage 적용은 관찰되지 않았다. CP500 실제 호출 0이 cleanup 결과를 증명하지 않으며 Stage PostgreSQL TLS와 원본 MariaDB 인증서 검증 경로도 수용되지 않았으므로 Stage DB/MinIO 쓰기와 배포는 하지 않는다. 합성/오프라인 검사 결과를 Stage 검증으로 표현하지 않는다.
 
 ## 임시 코드 경계
 
