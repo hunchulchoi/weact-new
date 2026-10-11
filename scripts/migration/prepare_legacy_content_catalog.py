@@ -115,6 +115,45 @@ def _index(records, name):
     return indexed
 
 
+def audit(identity_payload, collection_payload):
+    """Report UUID/source coverage without producing an importable batch."""
+    if not isinstance(identity_payload, dict) or set(identity_payload) != {'version', 'records'} or identity_payload['version'] != 1:
+        raise ValueError('Unsupported identity export version')
+    identity_records = identity_payload['records']
+    if not isinstance(identity_records, list) or not identity_records or len(identity_records) > MAX_RECORDS:
+        raise ValueError('Identity record count is out of bounds')
+    if any(not isinstance(item, dict) or set(item) != IDENTITY_FIELDS for item in identity_records):
+        raise ValueError('Identity record fields do not match the v1 export contract')
+    collection_records = _records(collection_payload, 'Prepared collection')
+    identities = _index(identity_records, 'identity export')
+    collection = _index(collection_records, 'prepared collection')
+    exact_titles = 0
+    for key in identities.keys() & collection.keys():
+        source_title = identities[key].get('source_title')
+        collection_title = collection[key].get('title')
+        if not isinstance(source_title, str) or not isinstance(collection_title, str):
+            raise ValueError('Source titles must be text')
+        _safe_text(source_title, 'source title', 1200, empty=True)
+        _safe_text(collection_title, 'collection title', 1200, empty=True)
+        if source_title == collection_title:
+            exact_titles += 1
+    order = lambda key: (int(key[0]), int(key[1]))
+    return {
+        'type': 'mapping_audit',
+        'identity_records': len(identity_records),
+        'collection_records': len(collection_records),
+        'matched_records': len(identities.keys() & collection.keys()),
+        'exact_title_matches': exact_titles,
+        'title_drift_records': len(identities.keys() & collection.keys()) - exact_titles,
+        'identity_without_collection': [
+            {'board': board, 'idx': idx} for board, idx in sorted(identities.keys() - collection.keys(), key=order)
+        ],
+        'collection_without_identity': [
+            {'board': board, 'idx': idx} for board, idx in sorted(collection.keys() - identities.keys(), key=order)
+        ],
+    }
+
+
 def _safe_text(value, field, maximum, *, empty=False):
     try:
         byte_length = len(value.encode('utf-8')) if isinstance(value, str) else -1
@@ -294,9 +333,15 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--identities', required=True, help='Reviewed, offline identity export JSON')
     parser.add_argument('--collection', required=True, help='Prepared offline CMS collection JSON')
+    parser.add_argument('--audit', action='store_true', help='Report source mapping coverage without emitting an import batch')
     args = parser.parse_args(argv)
     try:
-        batch, report = prepare(_read_json(args.identities), _read_json(args.collection))
+        identity_payload = _read_json(args.identities)
+        collection_payload = _read_json(args.collection)
+        if args.audit:
+            print(json.dumps(audit(identity_payload, collection_payload), ensure_ascii=False, separators=(',', ':')))
+            return 0
+        batch, report = prepare(identity_payload, collection_payload)
     except (OSError, ValueError) as error:
         print(f'legacy content preflight failed: {error}', file=sys.stderr)
         return 2
