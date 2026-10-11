@@ -5,7 +5,8 @@
 # networks. Do not add image: or source bind mounts: Portainer builds from Git.
 #
 # Required Portainer stack variables:
-#   WEACT_CMS_DATABASE_URL                 PostgreSQL URL for database `weact`, sslmode=verify-full
+#   WEACT_CMS_DATABASE_URL                 PostgreSQL URL for database `weact`
+#   WEACT_CMS_PG_INTERNAL_PLAINTEXT        Set to 1 only for sslmode=disable via postgres-shared
 #   WEACT_CMS_PUBLIC_ORIGIN                https://weact-new.devfor.link
 #   WEACT_CMS_SESSION_TTL_SECONDS           900–86400; defaults to 28800 (8 hours)
 #   WEACT_S3_ACCESS_KEY / WEACT_S3_SECRET_KEY
@@ -25,7 +26,8 @@ services:
       minio: {}
       opensearch: {}
     environment:
-      WEACT_CMS_DATABASE_URL: "${WEACT_CMS_DATABASE_URL:?set verified PostgreSQL URL in stack env}"
+      WEACT_CMS_DATABASE_URL: "${WEACT_CMS_DATABASE_URL:?set PostgreSQL URL as documented in the Stage deployment guide}"
+      WEACT_CMS_PG_INTERNAL_PLAINTEXT: "${WEACT_CMS_PG_INTERNAL_PLAINTEXT:-0}"
       WEACT_CMS_PUBLIC_ORIGIN: "${WEACT_CMS_PUBLIC_ORIGIN:?set public origin in stack env}"
       WEACT_CMS_SESSION_TTL_SECONDS: "${WEACT_CMS_SESSION_TTL_SECONDS:-28800}"
       WEACT_CMS_SEARCH_BACKEND: native
@@ -72,7 +74,7 @@ networks:
     name: "${TRAEFIK_NETWORK:-traefik_default}"
   postgres:
     external: true
-    name: "${POSTGRES_NETWORK:-postgres_default}"
+    name: "${POSTGRES_NETWORK:-postgres-shared}"
   minio:
     external: true
     name: "${MINIO_NETWORK:-minio_default}"

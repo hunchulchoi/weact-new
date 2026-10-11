@@ -57,9 +57,18 @@ class DeploymentContractTests(unittest.TestCase):
         self.assertTrue(all(network['external'] for network in config['networks'].values()))
         service = config['services']['next-cms']
         self.assertEqual(set(service['networks']), {'traefik', 'postgres', 'minio', 'opensearch'})
-        self.assertEqual(config['networks']['postgres']['name'], 'postgres_default')
+        self.assertEqual(config['networks']['postgres']['name'], 'postgres-shared')
         self.assertEqual(config['networks']['minio']['name'], 'minio_default')
         self.assertEqual(service['environment']['WEACT_S3_ENDPOINT'], 'http://minio:9000')
+
+    def test_internal_postgres_plaintext_is_explicit_and_scoped_to_shared_stage_network(self):
+        config = self.config({
+            'WEACT_CMS_DATABASE_URL': 'postgresql://weact:synthetic@postgres:5432/weact?sslmode=disable',
+            'WEACT_CMS_PG_INTERNAL_PLAINTEXT': '1',
+        })
+        env = config['services']['next-cms']['environment']
+        self.assertEqual(env['WEACT_CMS_PG_INTERNAL_PLAINTEXT'], '1')
+        self.assertEqual(config['networks']['postgres']['name'], 'postgres-shared')
 
     def test_native_storage_environment_is_required_and_write_gates_stay_closed(self):
         config = self.config({'WEACT_CMS_WRITE_ENABLED': '1', 'WEACT_CMS_WRITE_SCOPE': 'fixture'})

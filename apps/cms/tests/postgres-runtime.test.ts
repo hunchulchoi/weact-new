@@ -18,6 +18,13 @@ describe('Next CMS PostgreSQL runtime',()=>{
  it.each(['sslmode=require','sslmode=verify-ca','sslmode=disable','sslmode=verify-full&sslmode=verify-full'])('requires PostgreSQL certificate and hostname verification: %s',mode=>{
   expect(()=>parseCmsPostgresConfig({WEACT_CMS_DATABASE_URL:`postgresql://user:secret@stage.devfor.link/weact?${mode}`})).toThrow();
  });
+ it('allows plaintext only for the exact shared-network service with an explicit opt-in',()=>{
+  const env={WEACT_CMS_DATABASE_URL:'postgresql://user:secret@postgres:5432/weact?sslmode=disable',WEACT_CMS_PG_INTERNAL_PLAINTEXT:'1'};
+  expect(parseCmsPostgresConfig(env).connectionString).toBe(env.WEACT_CMS_DATABASE_URL);
+  expect(()=>parseCmsPostgresConfig({...env,WEACT_CMS_PG_INTERNAL_PLAINTEXT:'0'})).toThrow();
+  expect(()=>parseCmsPostgresConfig({...env,WEACT_CMS_DATABASE_URL:'postgresql://user:secret@stage.devfor.link/weact?sslmode=disable'})).toThrow();
+  expect(()=>parseCmsPostgresConfig({...env,WEACT_CMS_DATABASE_URL:'postgresql://user:secret@postgres/weact?sslmode=verify-full'})).not.toThrow();
+ });
  it('accepts a remote weact database and sets bounded pool defaults',()=>{
   const parsed=parseCmsPostgresConfig({WEACT_CMS_DATABASE_URL:valid});
   expect(parsed).toEqual(config());
