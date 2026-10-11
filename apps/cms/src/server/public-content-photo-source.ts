@@ -1,13 +1,20 @@
 import 'server-only';
 import sharp from 'sharp';
 import {createHash} from 'node:crypto';
-import {PUBLIC_CONTENT_PHOTO_MAX_BYTES,type PublicContentPhotoInput,type PublicContentPhotoReceipt,type PublicContentPhotoResult} from '@/contracts/public-content-photo';
-import {loadConfig} from './config';
+import {GetObjectCommand,S3Client} from '@aws-sdk/client-s3';
+import type {PublicContentPhotoInput,PublicContentPhotoResult} from '@/contracts/public-content-photo';
+import {cmsPostgresRuntime} from './cms-postgres-runtime';
+import {PostgresLegacyPublicReadRepository,type LegacyPublicSqlPool} from '@/infrastructure/postgres-legacy-public-read-repository';
+import {parseS3ObjectStoreConfig,type S3ObjectResponse} from '@/infrastructure/s3-object-store';
 import {PublicContentSourceError} from './public-content-error';
-import {publicContentPhotoInput,publicContentPhotoJson,publicContentPhotoValue} from './public-content-photo-value';
-type Fetcher=(input:string,init:RequestInit)=>Promise<Response>;
-const MAX_JSON_BYTES=64*1024,unavailable=()=>new PublicContentSourceError('SOURCE_UNAVAILABLE',503),conflict=()=>new PublicContentSourceError('CONFLICT',409);
-function cancel(target:{cancel():Promise<unknown>}|null|undefined){try{if(target)void target.cancel().catch(()=>{});}catch{/* Cleanup never waits or exposes producer exceptions. */}}
+import {publicContentPhotoInput} from './public-content-photo-value';
+import type {LegacyPublicPhotoRepository} from '../infrastructure/postgres-legacy-public-read-repository';
+const MAX_BYTES=20*1024*1024,unavailable=()=>new PublicContentSourceError('SOURCE_UNAVAILABLE',503),conflict=()=>new PublicContentSourceError('CONFLICT',409);
+type ObjectReader=(input:{bucket:string;key:string;signal:AbortSignal})=>Promise<S3ObjectResponse>;
+type Dependencies={pool?:LegacyPublicSqlPool;repository?:Pick<LegacyPublicPhotoRepository,'contentPhoto'>;readObject?:ObjectReader;env?:Record<string,string|undefined>};
+function keyValid(key:string):boolean{return key.startsWith('weact-new/')&&key.length<=1024&&!/[\\\u0000-\u0020\u007f?#%]/.test(key)&&key.split('/').every(part=>part!==''&&part!=='.'&&part!=='..');}
+async function bytesOf(body:S3ObjectResponse['body'],signal:AbortSignal):Promise<Uint8Array>{if(signal.aborted)throw unavailable();if(body instanceof Uint8Array){if(body.byteLength>MAX_BYTES)throw unavailable();return Uint8Array.from(body);}const chunks:Uint8Array[]=[];let size=0;for await(const chunk of body){if(signal.aborted||!(chunk instanceof Uint8Array))throw unavailable();size+=chunk.byteLength;if(size>MAX_BYTES)throw unavailable();chunks.push(chunk);}const result=new Uint8Array(size);let offset=0;for(const chunk of chunks){result.set(chunk,offset);offset+=chunk.byteLength;}return result;}
+function defaultReader(config:ReturnType<typeof parseS3ObjectStoreConfig>):ObjectReader{const client=new S3Client({endpoint:config.endpoint,region:config.region,forcePathStyle:true,maxAttempts:2,credentials:{accessKeyId:config.accessKeyId,secretAccessKey:config.secretAccessKey}});return async input=>{const response=await client.send(new GetObjectCommand({Bucket:input.bucket,Key:input.key}),{abortSignal:input.signal});if(!response.Body)throw unavailable();return {body:response.Body.transformToWebStream() as unknown as AsyncIterable<Uint8Array>,contentType:response.ContentType,contentLength:response.ContentLength};};}
 /** Static WebP topology copied from the private preview validator. Independent
  * module avoids altering frozen auth/media paths. Exact RIFF/chunk bounds,
  * single image frame and consistent extended canvas/metadata flags are required.
@@ -37,52 +44,18 @@ export function publicPhotoWebpStructure(bytes:Buffer):boolean{
  return !(frameType==='VP8L'&&seen.has('ALPH'));
 }
 export class PublicContentPhotoSource{
- private readonly origin:string;
- constructor(origin:string,private readonly fetcher:Fetcher=fetch){this.origin=loadConfig({...process.env,WEACT_API_BASE_URL:origin}).sourceOrigin;}
- private async buffer(path:string,binary:boolean,signal:AbortSignal,expectedSize?:number):Promise<Uint8Array>{
-  let response:Response|undefined,reader:ReadableStreamDefaultReader<Uint8Array>|undefined;
-  let canceledTarget:object|undefined,released=false;
-  const cleanup=()=>{
-   const target=reader??response?.body;
-   if(target&&target!==canceledTarget){canceledTarget=target;cancel(target);}
-   if(reader&&!released){released=true;try{reader.releaseLock();}catch{/* A blocked read cannot extend the caller deadline. */}}
-  };
-  signal.addEventListener('abort',cleanup,{once:true});
-  try{
-   if(signal.aborted)throw unavailable();response=await this.fetcher(this.origin+path,{method:'GET',headers:{Accept:binary?'image/webp':'application/json'},credentials:'omit',cache:'no-store',redirect:'error',signal});if(signal.aborted)throw unavailable();
-   if([401,403,404].includes(response.status))throw new PublicContentSourceError('NOT_FOUND',404);if(response.status===400)throw new PublicContentSourceError('INVALID_REQUEST',400);if(response.status===409)throw conflict();
-   if(response.status!==200||response.redirected||!(binary?/^image\/webp(?:\s*;|$)/i:/^application\/json(?:\s*;|$)/i).test(response.headers.get('content-type')??''))throw unavailable();
-   const max=binary?PUBLIC_CONTENT_PHOTO_MAX_BYTES:MAX_JSON_BYTES,length=response.headers.get('content-length');if(length!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(length)||Number(length)>max||(binary&&Number(length)<12)||(expectedSize!==undefined&&Number(length)!==expectedSize)))throw unavailable();
-   reader=response.body?.getReader();if(!reader)throw unavailable();const chunks:Uint8Array[]=[];let size=0;
-   for(;;){const next=await reader.read();if(signal.aborted)throw unavailable();if(next.done)break;if(!(next.value instanceof Uint8Array))throw unavailable();size+=next.value.byteLength;if(size>max||(length!==null&&size>Number(length))||(expectedSize!==undefined&&size>expectedSize))throw unavailable();chunks.push(next.value.slice());}
-   if((binary&&size<12)||(length!==null&&size!==Number(length))||(expectedSize!==undefined&&size!==expectedSize))throw unavailable();const bytes=new Uint8Array(size);let at=0;for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.byteLength;}return bytes;
-  }finally{signal.removeEventListener('abort',cleanup);cleanup();}
- }
- private async metadata(input:PublicContentPhotoInput,signal:AbortSignal):Promise<PublicContentPhotoReceipt>{
-  const bytes=await this.buffer('/wp-json/weact/v1/public-cms/contents/'+input.publicId+'/photo?'+new URLSearchParams({variant:input.variant}),false,signal);
-  const value=publicContentPhotoValue(publicContentPhotoJson(bytes),input);if(value.documentVersion!==input.documentVersion)throw conflict();return value;
- }
+ private readonly repository:Pick<LegacyPublicPhotoRepository,'contentPhoto'>;
+ private readonly config:ReturnType<typeof parseS3ObjectStoreConfig>;
+ private readonly readObject:ObjectReader;
+ constructor(_legacyOrigin?:string,deps:Dependencies={}){this.config=parseS3ObjectStoreConfig(deps.env??process.env);if(this.config.keyPrefix!=='weact-new/')throw unavailable();this.repository=deps.repository??new PostgresLegacyPublicReadRepository(deps.pool??cmsPostgresRuntime().pool);this.readObject=deps.readObject??defaultReader(this.config);}
+ private async manifest(id:string,variant:PublicContentPhotoInput['variant']){try{return await this.repository.contentPhoto(id,variant);}catch(error){if(error instanceof PublicContentSourceError)throw error;throw unavailable();}}
  async read(value:PublicContentPhotoInput,external?:AbortSignal):Promise<PublicContentPhotoResult>{
   let input:PublicContentPhotoInput;try{input=Object.freeze(publicContentPhotoInput(value));}catch{throw new PublicContentSourceError('INVALID_REQUEST',400);}
-  const controller=new AbortController(),signal=external?AbortSignal.any([controller.signal,external]):controller.signal;
-  let rejectAbort!:(error:unknown)=>void;const aborted=new Promise<never>((_,reject)=>{rejectAbort=reject;}),abort=()=>rejectAbort(unavailable());if(signal.aborted)abort();else signal.addEventListener('abort',abort,{once:true});
-  const timer=setTimeout(()=>controller.abort(),5000);
-  const operation=(async()=>{
-   if(signal.aborted)throw unavailable();const before=await this.metadata(input,signal);
-   const path='/wp-json/weact/v1/cms-media/'+before.owner+'/'+before.attachment+'/'+before.uuid+'/v'+before.assetVersion+'/'+before.sha+'/'+before.variant+'.webp';
-   const bytes=await this.buffer(path,true,signal,before.byteSize),buffer=Buffer.from(bytes),sha=createHash('sha256').update(bytes).digest('hex');
-   if(sha!==before.sha||!publicPhotoWebpStructure(buffer))throw unavailable();
-   const decoder=sharp(buffer,{limitInputPixels:40000000,failOn:'error',animated:false});let destroyed=false;const destroy=()=>{if(!destroyed){destroyed=true;try{decoder.destroy();}catch{/* Cleanup does not publish bytes or errors. */}}};
-   signal.addEventListener('abort',destroy,{once:true});
-   try{
-    if(signal.aborted)throw unavailable();const meta=await decoder.metadata();if(signal.aborted)throw unavailable();
-    if(meta.format!=='webp'||meta.width!==before.width||meta.height!==before.height||(meta.pages!==undefined&&meta.pages!==1))throw unavailable();
-    // Force pixel decoding: dimensions in a header alone are not a valid image.
-    const decoded=await decoder.raw().toBuffer({resolveWithObject:true});if(decoded.info.width!==before.width||decoded.info.height!==before.height)throw unavailable();
-   }finally{signal.removeEventListener('abort',destroy);destroy();}
-   if(signal.aborted)throw unavailable();const current=await this.metadata(input,signal);if(signal.aborted)throw unavailable();if(JSON.stringify(current)!==JSON.stringify(before))throw conflict();
-   return {bytes,mime:'image/webp' as const,width:current.width,height:current.height,alt:current.alt,sha};
-  })();
-  try{return await Promise.race([operation,aborted]);}catch(error){if(error instanceof PublicContentSourceError)throw error;throw unavailable();}finally{clearTimeout(timer);signal.removeEventListener('abort',abort);controller.abort();}
+  if(external?.aborted)throw unavailable();const before=await this.manifest(input.publicId,input.variant);if(!before)throw new PublicContentSourceError('NOT_FOUND',404);if(before.documentVersion!==input.documentVersion)throw conflict();if(!keyValid(before.objectKey)||!/^[a-f0-9]{64}$/.test(before.sha256)||!Number.isSafeInteger(before.width)||before.width<1||before.width>(input.variant==='card_320'?320:640)||!Number.isSafeInteger(before.height)||before.height<1||before.width*before.height>40000000||!Number.isSafeInteger(before.byteSize)||before.byteSize<12||before.byteSize>MAX_BYTES)throw unavailable();
+  const signal=external?AbortSignal.any([external,AbortSignal.timeout(5000)]):AbortSignal.timeout(5000);
+  try{const response=await this.readObject({bucket:this.config.buckets.derivatives,key:before.objectKey,signal});if(response.contentType?.split(';',1)[0]?.trim().toLowerCase()!=='image/webp'||response.contentLength!==undefined&&Number(response.contentLength)!==before.byteSize)throw unavailable();const bytes=await bytesOf(response.body,signal),buffer=Buffer.from(bytes);if(bytes.byteLength!==before.byteSize||createHash('sha256').update(bytes).digest('hex')!==before.sha256||!publicPhotoWebpStructure(buffer))throw unavailable();
+   const decoder=sharp(buffer,{limitInputPixels:40000000,failOn:'error',animated:false});const metadata=await decoder.metadata();if(signal.aborted||metadata.format!=='webp'||metadata.width!==before.width||metadata.height!==before.height||(metadata.pages!==undefined&&metadata.pages!==1))throw unavailable();const decoded=await decoder.raw().toBuffer({resolveWithObject:true});if(signal.aborted||decoded.info.width!==before.width||decoded.info.height!==before.height)throw unavailable();
+   const current=await this.manifest(input.publicId,input.variant);if(!current)throw new PublicContentSourceError('NOT_FOUND',404);if(JSON.stringify(current)!==JSON.stringify(before))throw conflict();return {bytes,mime:'image/webp',width:current.width,height:current.height,alt:current.alt,sha:current.sha256};
+  }catch(error){if(error instanceof PublicContentSourceError)throw error;throw unavailable();}
  }
 }
