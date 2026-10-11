@@ -1,5 +1,7 @@
 # CP162 공개 검색 결과 SSR 시범 화면
 
+> 검색 source 설명은 [Next-only public search runtime](./next-cms-public-search-next-runtime.md)을 따릅니다. 과거 CP162의 native GET / Relevanssi 설명은 현재 구현의 동작 증거가 아닙니다.
+
 ## 범위
 
 `/public/search?q=검색어&page=1`은 기존 WordPress Relevanssi + Nori 검색 정본을 소비하는 읽기 전용 SSR 화면입니다. 검색 색인이나 순위 계산을 새로 구현하지 않습니다. 기존 `/` 라우팅, 검색 폼의 제출 위치, 헤더 자동완성 및 native API는 변경하지 않습니다. 공개 사이트 전환 여부는 별도 체크포인트입니다.

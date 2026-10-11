@@ -1,5 +1,7 @@
 # CP159 공개 검색 자동완성 BFF
 
+> 검색 source 설명은 [Next-only public search runtime](./next-cms-public-search-next-runtime.md)을 따릅니다. 과거 CP154 adapter 설명은 현재 구현의 동작 증거가 아닙니다.
+
 신규 GET `/public/search/suggestions?q=...`는 CP154 `PublicSearchSource.search({q,page:1,mode:'suggest'})`를 읽는다. mode/page/URL을 사용자에게 맡기지 않고 기존 native Relevanssi+Nori 검색 순서를 사용한다. source는 한 GET만 수행하며 별도색인·빈결과 fallback·동일순위 반복조회/CAS를 만들지 않는다. 화면/헤더/전체검색 SSR/native endpoint 수정은 없다.
 
 요청은 정확한 pathname과 단 하나의 q만 허용한다. unknown/duplicate/encoded key alias, invalid UTF8 replacement가 생긴 raw percent표기, fragment 및 `URLSearchParams({q}).toString()`과 다른 표기를 거절한다. space는 `+`, literal plus는 `%2B`, UTF8 percent hex는 대문자다. 입력 widget은 같은 URLSearchParams로 조립해야 한다. 정규형 query도 native SearchText raw480UTF8bytes/control/normalized120scalar 검증을 거친다. q원문을 native canonical query로 바꿔 source에 전달하므로 응답 query가 DOM입력 원문과 다를 수 있다. typed DOM값을 덮는 기능이 아니다.

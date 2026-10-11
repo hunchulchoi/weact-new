@@ -3,7 +3,7 @@ import 'server-only';
 export class ConfigError extends Error {
   constructor() { super('CMS 서버 설정을 확인해 주세요.'); this.name = 'ConfigError'; }
 }
-export type CmsConfig = { sourceOrigin: string; writesEnabled: boolean; prototypeEnabled: boolean; publicOrigin: string; searchBackend?: 'wordpress' | 'native'; draftPilotRun?: string; contentWriteScope?: 'cms' };
+export type CmsConfig = { sourceOrigin: string; writesEnabled: boolean; prototypeEnabled: boolean; publicOrigin: string; searchBackend?: 'native'; draftPilotRun?: string; contentWriteScope?: 'cms' };
 type Environment = Record<string, string | undefined>;
 function flag(value: string | undefined): boolean {
   if (value === undefined || value === '0') return false;
@@ -12,7 +12,7 @@ function flag(value: string | undefined): boolean {
 }
 export function loadConfig(env: Environment = process.env): CmsConfig {
   const searchBackend = env.WEACT_CMS_SEARCH_BACKEND;
-  if (searchBackend !== undefined && searchBackend !== 'wordpress' && searchBackend !== 'native') throw new ConfigError();
+  if (searchBackend !== undefined && searchBackend !== 'native') throw new ConfigError();
   const raw = env.WEACT_API_BASE_URL;
   const privateConfigured = env.WEACT_CMS_PRIVATE_FIXTURE !== undefined || env.WEACT_CMS_PRIVATE_FIXTURE_RUN !== undefined;
   const privateRun = env.WEACT_CMS_PRIVATE_FIXTURE_RUN;

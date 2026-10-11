@@ -1,5 +1,7 @@
 # Next public search backend selection
 
+> Superseded by [Next-only public search runtime](./next-cms-public-search-next-runtime.md). The backend selector no longer routes to PHP/WordPress; only `native` is accepted and it now means the Next PostgreSQL + direct Nori path. Deployment settings and legacy-corpus import still require the migration gate described there.
+
 MVP WK158999-61, CP246.
 
 Server-only `WEACT_CMS_SEARCH_BACKEND` accepts `wordpress` or `native`.
