@@ -27,7 +27,7 @@ def session():return {'cookieName':'wordpress_logged_in_'+'a'*32,'cookieValue':'
 
 class Api(next_model.Api):
  def __init__(self,original):
-  super().__init__(original);self.execs={};self.exec_calls=[];self.exec_hook=None;self.output=None;self.exit_code=0
+  super().__init__(original);self.execs={};self.exec_calls=[];self.exec_hook=None;self.output=None;self.exit_code=0;self.created_exit_code=None
  def request(self,m,p,b=None,*,limit,timeout):
   if '/exec/' in p or p.endswith('/exec'):
    assert 0<timeout<=150 and 0<limit<=131072
@@ -37,9 +37,10 @@ class Api(next_model.Api):
     if result is not None:return result
    eid='a'*64
    if p.endswith('/exec'):
-    env=dict(row.split('=',1) for row in b['Env']);self.execs[eid]={'ID':eid,'ContainerID':'8'*64,'Running':False,'ExitCode':0,'OpenStdin':False,'OpenStdout':True,'OpenStderr':False,'ProcessConfig':{'tty':False,'entrypoint':'php','arguments':[b['Cmd'][1]],'user':'www-data'},'Pid':0};self.exec_env=env
+    env=dict(row.split('=',1) for row in b['Env']);self.execs[eid]={'ID':eid,'ContainerID':'8'*64,'Running':False,'ExitCode':self.created_exit_code,'OpenStdin':False,'OpenStdout':True,'OpenStderr':False,'ProcessConfig':{'tty':False,'entrypoint':'php','arguments':[b['Cmd'][1]],'user':'www-data'},'Pid':0};self.exec_env=env
     return 201,json.dumps({'Id':eid}).encode()
    if p.endswith('/start'):
+    self.execs[eid]['ExitCode']=self.exit_code
     if self.output is not None:return 200,self.output
     mode=self.exec_env.get('WEACT_NEXT_CMS_PRIVATE_PROVISION_MODE')
     raw=(json.dumps(session()) if mode=='issue_session' else 'WEACT_PRIVATE_PROVISION_JSON='+json.dumps(proof(mode)))+'\n'
@@ -117,6 +118,44 @@ class PrivateExec(unittest.TestCase):
     if p.endswith('/json')and'/exec/'in p:return 200,json.dumps({**self.api.execs['a'*64],**mutation}).encode()
    self.api.exec_hook=hook
    with self.assertRaises(x.ExecError):self.provision()
+ def test_created_null_exit_code_can_start_and_complete_with_zero(self):
+  # Actual Docker CP414: newly created, not yet started Exec has explicit null.
+  for value in (None,0):
+   with self.subTest(value=value):
+    self.api.created_exit_code=value;self.api.exec_calls=[]
+    result=self.provision('setup')
+    self.assertEqual(result['mode'],'setup')
+    self.assertEqual(sum(p.endswith('/start')for m,p,b in self.api.exec_calls),1)
+    self.assertEqual(sum(p.endswith('/json')and'/exec/'in p for m,p,b in self.api.exec_calls),2)
+    self.assertEqual(self.api.execs['a'*64]['ExitCode'],0)
+ def test_created_exit_code_requires_explicit_null_or_integer_zero(self):
+  for value in (1,-1,True,False,'0',0.0,[],{}):
+   with self.subTest(value=value):
+    self.api.created_exit_code=value;self.api.exec_calls=[]
+    with self.assertRaises(x.ExecError)as caught:self.provision()
+    self.assertFalse(caught.exception.execution_uncertain)
+    self.assertFalse(any(p.endswith('/start')for m,p,b in self.api.exec_calls))
+  def missing(m,p,b):
+   if '/exec/'in p and p.endswith('/json'):
+    row=copy.deepcopy(self.api.execs['a'*64]);row.pop('ExitCode');return 200,json.dumps(row).encode()
+  self.api.created_exit_code=None;self.api.exec_calls=[];self.api.exec_hook=missing
+  with self.assertRaises(x.ExecError)as caught:self.provision()
+  self.assertFalse(caught.exception.execution_uncertain)
+  self.assertFalse(any(p.endswith('/start')for m,p,b in self.api.exec_calls))
+ def test_completed_exit_code_requires_explicit_integer_zero(self):
+  for value in (None,1,-1,True,False,'0',0.0,[],{}):
+   with self.subTest(value=value):
+    self.api.exit_code=value;self.api.exec_calls=[]
+    with self.assertRaises(x.ExecError)as caught:self.provision()
+    self.assertTrue(caught.exception.execution_uncertain)
+    self.assertEqual(sum(p.endswith('/start')for m,p,b in self.api.exec_calls),1)
+  def missing(m,p,b):
+   if '/exec/'in p and p.endswith('/json')and any(q.endswith('/start')for _,q,_ in self.api.exec_calls):
+    row=copy.deepcopy(self.api.execs['a'*64]);row.pop('ExitCode');return 200,json.dumps(row).encode()
+  self.api.exit_code=0;self.api.exec_calls=[];self.api.exec_hook=missing
+  with self.assertRaises(x.ExecError)as caught:self.provision()
+  self.assertTrue(caught.exception.execution_uncertain)
+  self.assertEqual(sum(p.endswith('/start')for m,p,b in self.api.exec_calls),1)
  def test_late_source_change_prevents_start(self):
   def hook(m,p,b):
    if p.endswith('/exec'):

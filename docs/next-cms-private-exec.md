@@ -20,7 +20,7 @@ Docker Exec create 대상은 발급된 native ID 하나다. `User=www-data`, `At
 - `['php', '/workspace/scripts/fixtures/next-cms-private-provision.php']`
 - `['php', '/workspace/scripts/fixtures/next-cms-private-draft-http.php']`
 
-명령·path·user·추가 Env를 caller가 지정하는 API는 없다. Exec create/start는 각각 한 번이며 before/after Exec inspect의 ID, ContainerID, ProcessConfig, attachments, Running=false/ExitCode=0을 대조한다. 외부 helper나 셸을 호출하지 않는다.
+명령·path·user·추가 Env를 caller가 지정하는 API는 없다. Exec create/start는 각각 한 번이며 before/after Exec inspect의 ID, ContainerID, ProcessConfig, attachments, Running=false를 대조한다. 실행 전에는 명시적인 `ExitCode:null` 또는 정수 `0`만 허용하고, attached start 완료 후에는 명시적인 정수 `0`만 허용한다. ExitCode 누락·boolean·float·문자열·비정상 종료는 어느 단계에서도 거절한다. 외부 helper나 셸을 호출하지 않는다.
 
 Provision Env만 CP393의 mode/session channel과 CP386의 exact run/allow/Stage test/remote DB opt-in을 전달한다. DB는 inherited `stage.devfor.link:3306`이어야 하며 DB 이름/user/password, salts, 원본 native Env를 변경하지 않는다. 실제 native의 inherited S3가 `http://minio:9000`이면 CP386의 remote scope 검사와 맞지 않아 기본값은 거절한다. Root가 `provision_s3_endpoint='https://stage.devfor.link'`를 명시한 경우에만 **그 Exec 프로세스에 한해** 고정 endpoint를 override한다. 이 옵션에는 다른 URL이 허용되지 않는다. CP386 provisioning의 S3 호출0 경계와 storage write0 검증을 유지하며 native HTTP media의 원래 MinIO Env는 그대로다. 이 flag 자체가 외부 storage 작업을 허가하는 것은 아니다.
 
@@ -47,3 +47,7 @@ Root는 어떤 실패에서도 먼저 실행 요청이 더 진행되지 않도�
 ## 증거
 
 missing-module RED를 `artifacts/next-cms-cp401-private-exec-red.log`에 보존했다. 전용 테스트는 실제 issued Git/COPY/native/Next chain을 synthetic Docker ports와 조합하여 고정 명령/Env, source/code/MU/RO profile/TTL/network, create allowlist, split frames/byte caps/strict JSON, RAM cookie와 동일 issuer, late timeout/권한 frame 변경, 모호한 POST의 재시도0, safe result를 검증한다. 실제 Stage/API/DB/S3 실행 및 실제 HTTP acceptance는 Root 후속 작업이다.
+
+## CP415 — 생성된 Exec의 실제 Docker 상태
+
+Root의 CP414 safe 진단에서 attach start 전 신설 Exec 두 개가 `Running:false, ExitCode:null`을 반환했다. 기존 검증이 이 상태를 정수 0으로만 제한하여 provisioning과 cleanup을 실행 전에 거절한 실제 호환 오류였다. CP415는 실행 전 상태만 위 규칙으로 구분한다. 완료 후 null은 성공으로 인정하지 않으며 실행 불확실 상태로 거절한다. 새 synthetic 모델은 생성 시 null, start 완료 시 0으로 전환한다. 기존 0 생성 상태도 회귀로 검증한다. absent/nonzero/boolean/float/string 사례와 start 전 거절·start 후 거절의 실행 불확실 표시는 유지한다. 고정 명령·환경·출력·issuer·물리적 HTTP 증거 계약에는 변경이 없다. RED 로그는 `artifacts/next-cms-cp415-private-exec-red.log`이며 이 변경의 Stage 재실행은 Root가 별도로 수행한다.

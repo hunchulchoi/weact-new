@@ -93,7 +93,9 @@ def _http_receipt(row,run,root):
 
 def _inspect(request,identifier,ns,path,*,completed=False):
     row=native._json(request.get(native.PREFIX+'/exec/'+identifier+'/json',65536))
-    _require(type(row) is dict and row.get('ID')==identifier and row.get('ContainerID')==ns['id'] and row.get('Running') is False and type(row.get('ExitCode')) is int and row['ExitCode']==0)
+    _require(type(row) is dict and row.get('ID')==identifier and row.get('ContainerID')==ns['id'] and row.get('Running') is False and 'ExitCode'in row)
+    # Docker's created, not-started Exec reports null; completed Exec must be 0.
+    _require((type(row['ExitCode']) is int and row['ExitCode']==0)or(not completed and row['ExitCode'] is None))
     _require(row.get('OpenStdin') is False and row.get('OpenStdout') is True and row.get('OpenStderr') is False)
     process=row.get('ProcessConfig');_require(type(process) is dict and process.get('tty') is False and process.get('entrypoint')=='php' and process.get('arguments')==[path] and process.get('user')=='www-data' and process.get('privileged',False) is False)
     return row
