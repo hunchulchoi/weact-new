@@ -17,13 +17,18 @@ it('keeps every legacy admin API route off the former WordPress adapters', () =>
   const routes = [
     'animals/route.ts', 'animals/[id]/route.ts', 'animals/[id]/history/route.ts', 'animals/[id]/name/route.ts',
     'animals/[id]/photos/route.ts', 'animals/[id]/photos/[asset]/route.ts', 'animals/[id]/state/route.ts', 'animals/thumbnails/route.ts',
-    'client-accounts/route.ts', 'client-accounts/change/route.ts', 'client-permissions/route.ts', 'client-permissions/change/route.ts',
+    'client-accounts/change/route.ts', 'client-permissions/change/route.ts',
     'content/[id]/preview/route.ts', 'content/[id]/preview-photo/route.ts', 'link-metadata/route.ts', 'link-thumbnail/route.ts',
   ];
   for (const route of routes) {
     const source = readFileSync(resolve(process.cwd(), 'src/app/api/cms', route), 'utf8');
     expect(source, route).toContain('legacy-editor-retirement-http');
     expect(source, route).not.toMatch(/WordPressSource|animal-source|content-preview-source|link-metadata-http|client-management-route/);
+  }
+  for(const route of ['client-accounts/route.ts','client-permissions/route.ts']){
+    const source=readFileSync(resolve(process.cwd(),'src/app/api/cms',route),'utf8');
+    expect(source,route).toContain('client-management-native-http');
+    expect(source,route).not.toMatch(/legacy-editor-retirement-http|client-management-http|wp-admin|wp-json/i);
   }
 });
 
@@ -34,7 +39,6 @@ it('retires old WP-backed admin API families without invoking upstream transport
   const requests: Array<[string, 'GET' | 'POST', (request: Request) => Response | Promise<Response>]> = [
     ['/api/cms/animals', 'GET', animalsGet],
     ['/api/cms/animals/00000000-0000-4000-8000-000000000001/name', 'POST', animalNamePost],
-    ['/api/cms/client-permissions', 'GET', clientPermissionsGet],
     ['/api/cms/client-permissions/change', 'POST', clientPermissionChangePost],
     ['/api/cms/content/legacy%3A00000000-0000-4000-8000-000000000001/preview', 'POST', contentPreviewPost],
     ['/api/cms/content/legacy%3A00000000-0000-4000-8000-000000000001/preview-photo', 'GET', contentPreviewPhotoGet],
