@@ -71,7 +71,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const mediaReceipts=useRef(currentMediaReceipts);mediaReceipts.current=currentMediaReceipts;
   const setMediaReceipts=(rows:readonly CmsCurrentMediaReceipt[])=>{mediaReceipts.current=rows;setCurrentMediaReceipts(rows);};
   const [result,setResult]=useState(initialPage);const [document,setDocumentState]=useState<EditorDocument|null>(initialDocument);
-  const setDocument=(value:EditorDocument|null)=>{const previous=documentRef.current;if(!value||previous?.id!==value.id||previous.resource!==value.resource||previous.version!==value.version||!value.operations.view||!value.operations.edit||!value.compatibility.editable)setMediaReceipts([]);abortMetadata();documentRef.current=value;setDocumentState(value);};
+  const setDocument=(value:EditorDocument|null)=>{const previous=documentRef.current;if(!value||previous?.id!==value.id||previous.resource!==value.resource||previous.version!==value.version||previous.editingScope!==value.editingScope||!value.operations.view||!value.operations.edit||!value.compatibility.editable)setMediaReceipts([]);abortMetadata();documentRef.current=value;setDocumentState(value);};
   documentRef.current=document;
   const [loading,setLoading]=useState(false);const [error,setError]=useState<string|null>(null);
   const [photoToInsert,setPhotoToInsert]=useState<{token:string;asset:CmsMediaLibraryItem;version:string}|null>(null);
@@ -246,7 +246,8 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   };
   const save=async(input:EditorSaveInput)=>{
     const payload={id:input.id,resource:input.resource,version:input.version,title:input.title,html:input.html,category:input.category,intent:input.intent,...(Object.hasOwn(input,'featuredMedia')?{featuredMedia:input.featuredMedia}:{})};
-    const initiated=generation.current;
+    const initiated=generation.current,owner=documentRef.current;
+    if(owner?.editingScope==='save-only' && (input.intent!=='save' || Object.hasOwn(input,'featuredMedia') || input.id!==owner.id || input.resource!==owner.resource || input.version!==owner.version || input.category!==owner.category || !owner.operations.view || !owner.operations.edit || !owner.compatibility.editable || !['draft','publish'].includes(owner.status)))throw new EditorRequestError('FORBIDDEN');
     if(comparing.current || loggingOut.current || restoring.current || trashing.current || changingVisibility.current || document?.status==='trash')throw new EditorRequestError('FORBIDDEN');
     if(conflictBaseline&&missingConflictPhotos(input,conflictBaseline,mediaReceipts.current)>0)throw new EditorRequestError('UNSUPPORTED_CONTENT');
     saving.current=true;setSaveBusy(true);setRestoreNotice(null);setTrashNotice(null);setVisibilityNotice(null);
@@ -257,6 +258,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     const response=await fetch('/api/cms/save',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,mutationId})});
     if(!response.ok){const data=await response.json().catch(()=>null);throw new EditorRequestError(typeof data?.error?.code==='string'?data.error.code:'SOURCE_UNAVAILABLE');}
     const saved:EditorDocument=await response.json();
+    if(owner?.editingScope==='save-only' && (!saved || saved.editingScope!=='save-only' || (['id','resource','source','sourceId','publicId','status','category','author','createdAt','publishedAt','publicUrl'] as const).some(key=>saved[key]!==owner[key]) || JSON.stringify(saved.featuredPhoto??null)!==JSON.stringify(owner.featuredPhoto??null)))throw new EditorRequestError('SOURCE_UNAVAILABLE');
     if(pending.current?.id===mutationId)pending.current=null;
     if(generation.current===initiated){active.current?.abort();setDocument(saved);setConflictBaseline(null);setConflictMediaNotice(null);setHistory(null);setHistoryBusy(false);setHistoryError(null);}
     return saved;
@@ -265,11 +267,11 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const conflictLatest=async(input:EditorSaveInput,signal:AbortSignal)=>{
     const owner=documentRef.current,initiated=generation.current;if(!owner||owner.id!==input.id||owner.resource!==input.resource||owner.version!==input.version||saving.current||restoring.current||trashing.current||changingVisibility.current||uploading.current||composition.current||loggingOut.current)throw new EditorRequestError('FORBIDDEN');
     const controller=new AbortController();conflictController.current?.abort();conflictController.current=controller;const abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
-    try{const latest=await readConflictDocument(owner,controller.signal);if(controller.signal.aborted||generation.current!==initiated||documentRef.current!==owner)throw new EditorRequestError('SOURCE_UNAVAILABLE');return latest;}finally{signal.removeEventListener('abort',abort);if(conflictController.current===controller)conflictController.current=null;}
+    try{const latest=await readConflictDocument(owner,controller.signal);if(owner.editingScope==='save-only' && latest.editingScope!=='save-only')throw new EditorRequestError('SOURCE_UNAVAILABLE');if(controller.signal.aborted||generation.current!==initiated||documentRef.current!==owner)throw new EditorRequestError('SOURCE_UNAVAILABLE');return latest;}finally{signal.removeEventListener('abort',abort);if(conflictController.current===controller)conflictController.current=null;}
   };
-  const conflictRebase=(latest:EditorDocument)=>{const owner=documentRef.current;if(!owner||latest.id!==owner.id||latest.resource!==owner.resource||latest.version===owner.version||saving.current||restoring.current||trashing.current||changingVisibility.current||uploading.current||composition.current||loggingOut.current)return;pending.current=null;active.current?.abort();setDocument(latest);setConflictBaseline(latest);setDirty(true);setHistory(null);setHistoryError(null);setHistoryBusy(false);};
+  const conflictRebase=(latest:EditorDocument)=>{const owner=documentRef.current;if(!owner||owner.editingScope==='save-only' && latest.editingScope!=='save-only'||latest.id!==owner.id||latest.resource!==owner.resource||latest.version===owner.version||saving.current||restoring.current||trashing.current||changingVisibility.current||uploading.current||composition.current||loggingOut.current)return;pending.current=null;active.current?.abort();setDocument(latest);setConflictBaseline(latest);setDirty(true);setHistory(null);setHistoryError(null);setHistoryBusy(false);};
   const restore=async(input:EditorRestoreInput,signal:AbortSignal)=>{
-    if(loggingOut.current || !document || !resourceId || input.id!==document.id || input.resource!==document.resource || input.version!==document.version || !['draft','publish'].includes(document.status) || !document.operations.edit || !document.compatibility.editable || !history?.canRestore || history.version!==document.version || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current)throw new EditorRequestError('FORBIDDEN');
+    if(documentRef.current?.editingScope==='save-only' || loggingOut.current || !document || !resourceId || input.id!==document.id || input.resource!==document.resource || input.version!==document.version || !['draft','publish'].includes(document.status) || !document.operations.edit || !document.compatibility.editable || !history?.canRestore || history.version!==document.version || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current)throw new EditorRequestError('FORBIDDEN');
     const initiated=generation.current;const original=document;const controller=new AbortController();active.current?.abort();active.current=controller;
     const abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)controller.abort();
     restoring.current=true;setRestoreBusy(true);setRestoreNotice(null);setVisibilityNotice(null);
@@ -284,7 +286,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     }finally{signal.removeEventListener('abort',abort);if(generation.current===initiated){restoring.current=false;setRestoreBusy(false);}}
   };
   const trashAction=async(operation:'trash'|'untrash',input:EditorTrashInput,signal:AbortSignal)=>{
-    if(loggingOut.current || !document || input.id!==document.id || input.resource!==document.resource || input.version!==document.version || document.operations.view!==true || document.trash?.[operation]!==true || (operation==='trash'?!['draft','publish'].includes(document.status):document.status!=='trash') || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current)throw new EditorRequestError('FORBIDDEN');
+    if(documentRef.current?.editingScope==='save-only' || loggingOut.current || !document || input.id!==document.id || input.resource!==document.resource || input.version!==document.version || document.operations.view!==true || document.trash?.[operation]!==true || (operation==='trash'?!['draft','publish'].includes(document.status):document.status!=='trash') || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current)throw new EditorRequestError('FORBIDDEN');
     const original=document,initiated=generation.current,controller=new AbortController();active.current?.abort();active.current=controller;
     const abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)controller.abort();
     trashing.current=true;setTrashBusy(true);setTrashNotice(null);setRestoreNotice(null);setVisibilityNotice(null);
@@ -299,7 +301,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     }finally{signal.removeEventListener('abort',abort);if(initiated===generation.current){trashing.current=false;setTrashBusy(false);}}
   };
   const visibilityAction=async(input:EditorVisibilityInput,signal:AbortSignal)=>{
-    if(loggingOut.current || !document || input.id!==document.id || input.resource!==document.resource || input.version!==document.version || document.operations.view!==true || document.visibility?.[input.intent]!==true || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current)throw new EditorRequestError('FORBIDDEN');
+    if(documentRef.current?.editingScope==='save-only' || loggingOut.current || !document || input.id!==document.id || input.resource!==document.resource || input.version!==document.version || document.operations.view!==true || document.visibility?.[input.intent]!==true || saving.current || restoring.current || trashing.current || changingVisibility.current || uploading.current || composition.current)throw new EditorRequestError('FORBIDDEN');
     const original=document,initiated=generation.current,controller=new AbortController();active.current?.abort();active.current=controller;
     const abort=()=>controller.abort();signal.addEventListener('abort',abort,{once:true});if(signal.aborted)controller.abort();
     changingVisibility.current=true;setVisibilityBusy(true);setVisibilityNotice(null);setTrashNotice(null);setRestoreNotice(null);
@@ -328,31 +330,31 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   };
   const metadataGeneration=generation.current;
   const requestMediaUpload=(input:{resource:string;id:string;version:string;mode:'photo'|'gallery'})=>{
-    const allowed=()=>metadataGeneration===generation.current && metadataAllowed(input) && !bulkProcessing.current && !creatingDraft.current;
+    const allowed=()=>documentRef.current?.editingScope!=='save-only' && metadataGeneration===generation.current && metadataAllowed(input) && !bulkProcessing.current && !creatingDraft.current;
     if(!allowed())return false;
     return uploadPicker.current?.open(input,allowed)??false;
   };
   const linkMetadata=async(input:LinkMetadataInput,signal:AbortSignal)=>{
-    if(metadataGeneration!==generation.current || !metadataAllowed(input))throw new EditorRequestError('FORBIDDEN');
+    if(documentRef.current?.editingScope==='save-only' || metadataGeneration!==generation.current || !metadataAllowed(input))throw new EditorRequestError('FORBIDDEN');
     if(signal.aborted)throw new EditorRequestError('SOURCE_UNAVAILABLE');
     const initiated=generation.current,controller=new AbortController();metadataRequests.current.add(controller);
     const combined=AbortSignal.any([signal,controller.signal]);
     try{
       const result=await requestLinkMetadata(input,combined);
       if(combined.aborted)throw new EditorRequestError('SOURCE_UNAVAILABLE');
-      if(initiated!==generation.current || !metadataAllowed(input))throw new EditorRequestError('FORBIDDEN');
+      if(documentRef.current?.editingScope==='save-only' || initiated!==generation.current || !metadataAllowed(input))throw new EditorRequestError('FORBIDDEN');
       return result;
     }finally{metadataRequests.current.delete(controller);}
   };
   const linkThumbnail=async(input:LinkThumbnailInput,signal:AbortSignal)=>{
-    if(metadataGeneration!==generation.current || !metadataAllowed(input))throw new EditorRequestError('FORBIDDEN');
+    if(documentRef.current?.editingScope==='save-only' || metadataGeneration!==generation.current || !metadataAllowed(input))throw new EditorRequestError('FORBIDDEN');
     if(signal.aborted)throw new EditorRequestError('SOURCE_UNAVAILABLE');
     const initiated=generation.current,controller=new AbortController();metadataRequests.current.add(controller);
     const combined=AbortSignal.any([signal,controller.signal]);
     try{
       const result=await requestLinkThumbnail(input,combined);
       if(combined.aborted)throw new EditorRequestError('SOURCE_UNAVAILABLE');
-      if(initiated!==generation.current || !metadataAllowed(input))throw new EditorRequestError('FORBIDDEN');
+      if(documentRef.current?.editingScope==='save-only' || initiated!==generation.current || !metadataAllowed(input))throw new EditorRequestError('FORBIDDEN');
       return result;
     }finally{metadataRequests.current.delete(controller);}
   };
@@ -387,7 +389,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
     setBulkState({intent,snapshot});
   };
   const startBulk=async(intent:BulkPublicationIntent,targets:BulkPublicationTarget[])=>{
-    if(!resource||resource.type!=='stories'||!resource.operations.view||!resource.operations.edit||!result||document||creating||loading||bulkOperation.current||bulkProcessing.current||loggingOut.current||saving.current||restoring.current||trashing.current||changingVisibility.current||uploading.current||composition.current)return;
+    if(!resource||resource.bulkPublication===false||resource.type!=='stories'||!resource.operations.view||!resource.operations.edit||!result||document||creating||loading||bulkOperation.current||bulkProcessing.current||loggingOut.current||saving.current||restoring.current||trashing.current||changingVisibility.current||uploading.current||composition.current)return;
     if(targets.length<1||targets.length>20||new Set(targets.map(row=>row.id)).size!==targets.length||targets.some(target=>!result.items.some(row=>row.id===target.id&&row.version===target.version&&row.title===target.title&&row.status===target.status&&row.resource===resource.id&&row.source==='wordpress'&&row.operations.view&&row.operations.edit&&(intent==='publish'?row.status==='draft':row.status==='publish'))))return;
     const initiated=++generation.current,controller=new AbortController();active.current?.abort();abortMetadata();bulkNetwork.current=controller;
     let operation:BulkPublicationController;
@@ -422,7 +424,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   };
   // Callback closures carry the same native owner and actor generation as their producer.
   const selectionGeneration=generation.current,selectionScopeSnapshot=selectionScopeLive.current;
-  const selectionAllowed=()=>{const current=documentRef.current,keys=Object.keys(selectionScopeSnapshot) as (keyof typeof selectionScopeSnapshot)[];return keys.every(key=>selectionScopeLive.current[key]===selectionScopeSnapshot[key]&&scope.current[key]===selectionScopeSnapshot[key])&&metadataMounted.current&&selectionHost.current?.isConnected===true&&!selectionHost.current.closest('[inert], [aria-disabled="true"]')&&generation.current===selectionGeneration&&current!==null&&document!==null&&current.id===document.id&&current.resource===document.resource&&current.version===document.version&&current.operations.view&&current.operations.edit&&current.compatibility.editable&&!comparing.current&&!saving.current&&!restoring.current&&!trashing.current&&!changingVisibility.current&&!composition.current&&!loggingOut.current;};
+  const selectionAllowed=()=>{const current=documentRef.current,keys=Object.keys(selectionScopeSnapshot) as (keyof typeof selectionScopeSnapshot)[];return keys.every(key=>selectionScopeLive.current[key]===selectionScopeSnapshot[key]&&scope.current[key]===selectionScopeSnapshot[key])&&metadataMounted.current&&selectionHost.current?.isConnected===true&&!selectionHost.current.closest('[inert], [aria-disabled="true"]')&&generation.current===selectionGeneration&&current!==null&&document!==null&&current.id===document.id&&current.resource===document.resource&&current.version===document.version&&current.editingScope!=='save-only'&&current.operations.view&&current.operations.edit&&current.compatibility.editable&&!comparing.current&&!saving.current&&!restoring.current&&!trashing.current&&!changingVisibility.current&&!composition.current&&!loggingOut.current;};
   const acceptSelection=(assets:CmsMediaLibraryItem[],receipts?:readonly CmsMediaSelectionReceipt[],sourceTokens?:readonly string[])=>{
     const current=documentRef.current;if(!selectionAllowed()||!current)return false;
     if(receipts!==undefined){
@@ -439,6 +441,7 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
   const choosePhoto=(asset:CmsMediaLibraryItem,token:string,receipt?:CmsMediaSelectionReceipt)=>{if(acceptSelection([asset],receipt?[receipt]:undefined,receipt?[token]:undefined))setPhotoToInsert({asset,token,version:documentRef.current!.version});};
   const chooseFeatured=(asset:CmsMediaLibraryItem,token:string,receipt?:CmsMediaSelectionReceipt)=>{if(acceptSelection([asset],receipt?[receipt]:undefined))setFeaturedToSelect({asset,token,version:documentRef.current!.version});};
   const chooseGallery=(assets:CmsMediaLibraryItem[],token:string,sourceTokens?:string[],receipts?:CmsMediaSelectionReceipt[])=>{if(acceptSelection(assets,receipts,sourceTokens))setGalleryToInsert({assets,token,sourceTokens,version:documentRef.current!.version});};
+  const saveOnly=document?.editingScope==='save-only';
   return <><p className="prototype-note" role="status">메뉴를 선택해 자료를 확인하세요.</p>
     <WorkspaceShell resources={resources} selectedResourceId={resourceId} actorLabel={actorLabel}
       onLogout={logout} logoutPending={logoutPending} logoutBlocked={conflictReadBusy || bulkBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing || createBusy} logoutError={logoutError}
@@ -446,19 +449,19 @@ export function AuthenticatedWorkspace({actorLabel,resources,initialResourceId,i
       onSelect={id=>{if(allowedIds.includes(id))navigateList({resource:id,id:null,filters:{...DEFAULT_CMS_FILTERS},page:1});}}>
       {!resource?<p>열람할 수 있는 업무 메뉴가 없습니다.</p>:creating===resource.id && category?<WorkspacePanel resource={resource}><DraftCreateForm key={resource.id} resource={resource.id as EditorCreateInput['resource']} category={category} onCreate={create} onDirtyChange={setDirty} onCancel={()=>{if(leave())setCreating(null);}}/></WorkspacePanel>:document?<div ref={selectionHost} className="prototype-editor">
         <button type="button" className="button" onClick={returnToList}>{isFixedPageResource(resource)?'페이지 다시 확인':'목록으로'}</button>
-        <TrashActions key={'trash:'+document.resource+':'+document.id+':'+document.version} document={document} blocked={conflictReadBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onAction={trashAction}/>
+        {!saveOnly && <TrashActions key={'trash:'+document.resource+':'+document.id+':'+document.version} document={document} blocked={conflictReadBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onAction={trashAction}/>}
         {trashNotice && <p role="status">{trashNotice}</p>}
         {document.status!=='trash' && <>
-        <VisibilityActions key={'visibility:'+document.resource+':'+document.id+':'+document.version} document={document} blocked={conflictReadBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onAction={visibilityAction}/>
+        {!saveOnly && <VisibilityActions key={'visibility:'+document.resource+':'+document.id+':'+document.version} document={document} blocked={conflictReadBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onAction={visibilityAction}/>}
         {visibilityNotice && <p role="status">{visibilityNotice}</p>}
         <button type="button" className="button" disabled={conflictReadBusy || historyBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy} onClick={revisions}>{historyBusy?'이력 불러오는 중…':'수정 이력'}</button>
         {historyError && <p role="alert">{historyError}</p>}
         {restoreNotice && <p role="status">{restoreNotice}</p>}
-        {history && <RevisionHistory key={'history:'+document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} version={document.version} page={history} enabled={['draft','publish'].includes(document.status) && document.operations.edit && document.compatibility.editable} blocked={conflictReadBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onRestore={restore} currentDocument={{id:document.id,resource:document.resource,version:document.version,title:document.title,html:document.html}}/>}
-        <DocumentMedia key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} enabled={document.operations.edit && document.compatibility.editable && !conflictReadBusy && !restoreBusy && !trashBusy && !visibilityBusy} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>
-        {document.operations.edit && document.compatibility.editable && <PendingMediaUploads pickerRef={uploadPicker} key={'upload:'+document.resource+':'+document.id+':'+editorEpoch} resource={document.resource} id={document.id} version={document.version} enabled={!conflictReadBusy && !restoreBusy && !trashBusy && !visibilityBusy} onBusyChange={busy=>{uploading.current=busy;setUploadBusy(busy);}} insertedTokens={insertedTokens} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>}
+        {history && <RevisionHistory key={'history:'+document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} version={document.version} page={history} enabled={!saveOnly && ['draft','publish'].includes(document.status) && document.operations.edit && document.compatibility.editable} blocked={conflictReadBusy || saveBusy || restoreBusy || trashBusy || visibilityBusy || uploadBusy || composing} dirty={dirty} onRestore={restore} currentDocument={{id:document.id,resource:document.resource,version:document.version,title:document.title,html:document.html}}/>}
+        {!saveOnly && <DocumentMedia key={document.resource+':'+document.id+':'+document.version} resource={document.resource} id={document.id} enabled={document.operations.edit && document.compatibility.editable && !conflictReadBusy && !restoreBusy && !trashBusy && !visibilityBusy} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>}
+        {!saveOnly && document.operations.edit && document.compatibility.editable && <PendingMediaUploads pickerRef={uploadPicker} key={'upload:'+document.resource+':'+document.id+':'+editorEpoch} resource={document.resource} id={document.id} version={document.version} enabled={!conflictReadBusy && !restoreBusy && !trashBusy && !visibilityBusy} onBusyChange={busy=>{uploading.current=busy;setUploadBusy(busy);}} insertedTokens={insertedTokens} onInsert={choosePhoto} onFeatured={chooseFeatured} onInsertGallery={chooseGallery}/>}
         {conflictMediaNotice&&<p role="alert">{conflictMediaNotice}</p>}
-        <div data-revision-editor-lock inert={restoreBusy || trashBusy || visibilityBusy} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}><BlogEditor currentMediaReceipts={currentMediaReceipts} onRequestMediaUpload={metadataEnabled?requestMediaUpload:undefined} key={'editor:'+document.resource+':'+document.id+':'+editorEpoch} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} onConflictLatest={conflictLatest} onConflictRebase={conflictRebase} onConflictBusyChange={busy=>{comparing.current=busy;setConflictReadBusy(busy);}} onContentPreview={previewEnabled?contentPreview:undefined} onPreviewAuthorityDenied={previewDenied} previewScopeToken={previewScopeToken} onLinkMetadata={metadataEnabled?linkMetadata:undefined} onLinkThumbnail={metadataEnabled?linkThumbnail:undefined} allowPublish={document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy?save:undefined}/></div>
+        <div data-revision-editor-lock inert={restoreBusy || trashBusy || visibilityBusy} onCompositionStartCapture={()=>{composition.current=true;setComposing(true);}} onCompositionEndCapture={endComposition}><BlogEditor currentMediaReceipts={currentMediaReceipts} onRequestMediaUpload={!saveOnly && metadataEnabled?requestMediaUpload:undefined} key={'editor:'+document.resource+':'+document.id+':'+editorEpoch} featuredToSelect={featuredToSelect} galleryToInsert={galleryToInsert} onFeaturedSelected={token=>setFeaturedToSelect(current=>current?.token===token?null:current)} onGalleryInserted={token=>{if(galleryToInsert?.token===token)setInsertedTokens(rows=>[...new Set([...rows,...(galleryToInsert.sourceTokens??[])])]);setGalleryToInsert(current=>current?.token===token?null:current);}} photoToInsert={photoToInsert} onPhotoInserted={token=>{setInsertedTokens(rows=>rows.includes(token)?rows:[...rows,token]);setPhotoToInsert(current=>current?.token===token?null:current);}} initialDocument={document} onConflictLatest={conflictLatest} onConflictRebase={conflictRebase} onConflictBusyChange={busy=>{comparing.current=busy;setConflictReadBusy(busy);}} onContentPreview={previewEnabled?contentPreview:undefined} onPreviewAuthorityDenied={previewDenied} previewScopeToken={previewScopeToken} onLinkMetadata={!saveOnly && metadataEnabled?linkMetadata:undefined} onLinkThumbnail={!saveOnly && metadataEnabled?linkThumbnail:undefined} allowPublish={!saveOnly && document.lifecycle?.publish===true} onDirtyChange={setDirty} onSave={(!saveOnly || ['draft','publish'].includes(document.status)) && document.operations.view && document.operations.edit && document.compatibility.editable && !restoreBusy && !trashBusy && !visibilityBusy?save:undefined}/></div>
         </>}
       </div>:isFixedPageResource(resource)?<WorkspacePanel resource={resource}>
         {loading?<p role="status">안내 페이지를 불러오는 중…</p>:error?<p role="alert">{error}</p>:<p role="status">{result?.total===0?FIXED_PAGE_MISSING:result&&result.total>1?FIXED_PAGE_AMBIGUOUS:'안내 페이지를 확인해 주세요.'}</p>}

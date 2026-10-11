@@ -34,7 +34,7 @@ export type ContentPage = {
   items: ContentSummary[]; total: number; page: number; perPage: number; hasMore: boolean;
 };
 export type ContentCompatibility = { editable: boolean; warnings: string[] };
-export type EditorDocument = ContentSummary & { html: string; compatibility: ContentCompatibility; featuredPhoto?:CmsMediaLibraryItem|null; lifecycle?:{publish:boolean;unpublish:boolean};trash?:{trash:boolean;untrash:boolean};visibility?:VisibilityFlags;scheduledAt?:string|null };
+export type EditorDocument = ContentSummary & { html: string; compatibility: ContentCompatibility; editingScope?:'save-only'; featuredPhoto?:CmsMediaLibraryItem|null; lifecycle?:{publish:boolean;unpublish:boolean};trash?:{trash:boolean;untrash:boolean};visibility?:VisibilityFlags;scheduledAt?:string|null };
 export type EditorSaveInput = {
   id: string; resource: string; version: string; title: string; html: string;
   category: StoryCategory | null; intent: 'draft' | 'save' | 'publish' | 'unpublish'; mutationId?: string; featuredMedia?:CmsMediaIdentity|null;
