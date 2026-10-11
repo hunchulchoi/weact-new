@@ -4,7 +4,11 @@
 
 This is the desired Compose configuration; it is **not the current Stage deployment**. The 2026-10-12 read-only Portainer audit found that Stack #38's stored file still defines `wordpress`, `nginx`, and `wpcli`; the live `next-cms` container is path-routed separately and has neither a PostgreSQL URL nor MinIO credentials or network attachment. The shared `/postgres` PostgreSQL 18 instance reports SSL off and has no `weact` database. No Stage migration or data import has been applied.
 
-The Next application already has PostgreSQL-backed sessions, owned drafts/publication/media, public content readers, and Nori-based search. Client account and permission screens are still disconnected from the new store; legacy attachment routes fail closed until identity and rights manifests exist. Content import and publication remain gated on source identity and explicit media-rights evidence. Do not cut over the host until the database/TLS/access, MinIO, import, and public/admin qualification gates below are complete.
+The Next application has PostgreSQL-backed account and permission reads/writes, owned drafts/publication/media, public content readers, and Nori-based search. Native login and session/logout cutover is in progress. The `/api/cms/animals` management routes still depend on WordPress; the current animal editor is limited to a separate Next-owned draft model. Imported legacy articles are readable from PostgreSQL but remain read-only in the administrator UI. Legacy attachment URLs fail closed until their exact object keys, asset versions, and publication rights are imported. Do not cut over the host until the database/TLS/access, MinIO, import, and public/admin qualification gates below are complete.
+
+### Content migration evidence
+
+The latest read-only comparison against the Stage WordPress identity metadata found 655 existing article identities matched to the Agy collection, preserving their current UUIDs and URLs. There are 26 title differences to reconcile. Another 200 Agy collection records have no matching WordPress identity row (81 board 16, 21 board 7, and 98 board 8); assign stable new native UUIDs from canonical source URLs only after the import policy is reviewed. Do not invent WordPress post IDs or MinIO object keys for these records. The current manifest schema requires affirmative media rights and existing derivative object keys before an image can be published.
 
 ## Required Portainer stack environment
 
@@ -32,7 +36,7 @@ Compose verification uses synthetic values only and creates no infrastructure:
 docker compose --env-file /path/to/controlled-stack.env -f compose.deploy.yaml config --quiet
 ```
 
-Do not publish the expanded `config` output: it includes injected secrets. Before cutover, provide a PostgreSQL TLS endpoint with full certificate verification, create the dedicated database and least-privilege CMS account, attach Next to that database and the existing MinIO service, apply the guarded migrations, and run approved UUID/source-identity/media-rights imports. Then qualify login, draft editing, image upload/read, public article and search routes, and the full-host Traefik route on Stage. The 2026-10-12 audit confirmed that the current Next container has none of the required DB or MinIO settings; existing WordPress data volumes must be retained through qualification.
+Do not publish the expanded `config` output: it includes injected secrets. Before cutover, provide a PostgreSQL TLS endpoint with full certificate verification, create the dedicated database and least-privilege CMS account, attach Next to that database and the existing MinIO service, apply the guarded migrations, and run approved UUID/source-identity/media-rights imports. Complete the remaining native login/logout, animal management, and existing-article editing paths. Then qualify login, account and permission changes, animal workflows, draft editing, image upload/read, public article and search routes, and the full-host Traefik route on Stage. The 2026-10-12 audit confirmed that the current Next container has none of the required DB or MinIO settings; existing WordPress data volumes must be retained through qualification.
 
 ## Migration artifacts
 
