@@ -30,6 +30,20 @@ npm test
 npm run build
 ```
 
+### 기존 콘텐츠를 PostgreSQL로 가져오기
+
+먼저 오프라인 원본 identity export와 준비된 CMS collection을 대조합니다. 이 preflight는 검증 보고서와 배치 JSON을 각각 한 줄로 출력합니다. 전체 출력을 보호된 파일로 저장해 importer에 전달하면, 보고서의 record 수와 배치를 다시 대조한 뒤 적재합니다.
+
+```sh
+python3 ../../scripts/migration/prepare_legacy_content_catalog.py \
+  --identities /secure/path/legacy-identities.json \
+  --collection /secure/path/prepared-cms-content.json \
+  > /secure/path/cms-preflight.jsonl
+npm run import:legacy-content -- /secure/path/cms-preflight.jsonl
+```
+
+실행 환경은 `WEACT_CMS_DATABASE_URL`을 secret manager에서 받아야 하며 전용 `weact` DB를 가리키고 `sslmode=verify-full`로 서버 인증서를 확인해야 합니다. `db/migrations/20261011_006_legacy_content_catalog.sql`과 `db/migrations/20261011_010_legacy_public_content_media.sql`을 적용한 뒤 실행합니다. importer는 오프라인 배치만 읽고 동일한 UUID/source identity의 정확한 재실행만 허용합니다. WordPress API에 접속하지 않습니다. Stage PostgreSQL의 TLS와 DB/schema가 준비되지 않은 현재는 운영 import를 실행할 수 없습니다.
+
 ## 배포 구성
 
 `compose.deploy.yaml`은 `next-cms` 하나만 빌드하고 Traefik, PostgreSQL, MinIO, OpenSearch 네트워크를 외부 리소스로 연결합니다. 이미지 빌드 컨텍스트는 `apps/cms`입니다. `.env`와 자격 증명을 이미지에 포함하지 않습니다. 로컬 구성은 `compose.yaml`과 `scripts/dev/up.sh`를 사용합니다.
