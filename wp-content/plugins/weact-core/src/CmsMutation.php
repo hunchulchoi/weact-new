@@ -12,13 +12,40 @@ final class CmsMutation
         return getenv('WEACT_NEXT_CMS_BRIDGE_ENABLED')==='1' && getenv('WEACT_NEXT_CMS_WRITE_SCOPE')==='fixture'
             && getenv('WEACT_DATA_SCOPE')==='weact-new' && wp_get_environment_type()==='staging' && $wpdb->prefix==='weactnew_';
     }
+    /** Read restrictions remain restrictions: an absent scope supplies no write grant. */
+    private static function scopeAuthority(): array|false|null
+    {
+        if(!class_exists(CmsDemoScope::class))return null;
+        try{
+            global $wpdb;wp_cache_delete(get_current_user_id(),'user_meta');$wpdb->last_error='';
+            $authority=CmsDemoScope::authority();
+            return $wpdb->last_error===''?$authority:false;
+        }catch(\Throwable $ignored){return false;}
+    }
+    private static function scopeMatches(\WP_Post $post,array|false|null $expected): bool
+    {
+        if($expected===false || self::scopeAuthority()!==$expected)return false;
+        if($expected===null)return true;
+        if($expected['present']){
+            if(!class_exists(CmsCategory::class) || !CmsDemoScope::allowsPost($post,'stories.'.CmsCategory::category($post)))return false;
+            // Scope membership must not select the first of conflicting native identities.
+            foreach(['_weact_board_tab','_weact_public_id']as$key){
+                $rows=get_post_meta($post->ID,$key,false);
+                if(!is_array($rows) || !array_is_list($rows) || count($rows)!==1)return false;
+            }
+        }
+        global $wpdb;
+        return $wpdb->last_error==='' && self::scopeAuthority()===$expected;
+    }
     public static function editable(\WP_Post $post): bool
     {
-        return self::enabled() && ($post->post_status==='draft' || ($post->post_status==='publish' && class_exists(CmsLifecycle::class) && !(CmsLifecycle::authorize($post,'editPublished') instanceof \WP_Error))
+        if(!self::enabled() || !(($post->post_status==='draft' || ($post->post_status==='publish' && class_exists(CmsLifecycle::class) && !(CmsLifecycle::authorize($post,'editPublished') instanceof \WP_Error))
             || (in_array($post->post_status,['private','future'],true) && class_exists(CmsVisibility::class) && !(CmsVisibility::authorize($post,$post->post_status==='private'?'editPrivate':'editScheduled') instanceof \WP_Error)))
-            && $post->post_password==='' && (int)$post->post_author===get_current_user_id()
-            && is_string($marker=get_post_meta($post->ID,'_weact_next_cms_fixture_run',true))
-            && (bool)preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D',$marker);
+            && $post->post_password==='' && (int)$post->post_author===get_current_user_id()))return false;
+        $rows=get_post_meta($post->ID,'_weact_next_cms_fixture_run',false);
+        if(!is_array($rows) || !array_is_list($rows) || count($rows)!==1 || !is_string($rows[0])
+            || !preg_match('/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/D',$rows[0]))return false;
+        return self::scopeMatches($post,self::scopeAuthority());
     }
     public static function register(): void
     {
@@ -118,6 +145,7 @@ final class CmsMutation
         if(!isset($input['mutationId']))return self::error('INVALID_REQUEST',400);
         $id=(int)substr($input['id'],3);$actor=get_current_user_id();
         $post=CmsBridge::postFor($input['resource'],$id,$trashing?'delete':'edit');if($post instanceof \WP_Error)return$post;
+        $scopeAuthority=self::scopeAuthority();if(!self::scopeMatches($post,$scopeAuthority))return self::error('FORBIDDEN',403);
         if(!$trashing && !$visibility && !self::editable($post))return self::error('FORBIDDEN',403);
         $trashAuthority=$trashing?CmsTrash::authorize($post,$trashAction):null;if($trashAuthority instanceof \WP_Error)return $trashAuthority;
         $restoreAuthority=$restoring?CmsRevision::authorize($post):null;if($restoreAuthority instanceof \WP_Error)return $restoreAuthority;
@@ -153,7 +181,7 @@ final class CmsMutation
             if(function_exists('clean_user_cache')){clean_user_cache($actor);wp_cache_delete($actor,'user_meta');wp_set_current_user(0);}
             $post=CmsBridge::postFor($input['resource'],$id,$trashing?'delete':'edit');
             if($post instanceof \WP_Error)return self::rollback($post,$id);
-            if((!$trashing && !$visibility && !self::editable($post)) || get_current_user_id()!==$actor)return self::rollback(self::error('FORBIDDEN',403),$id);
+            if((!$trashing && !$visibility && !self::editable($post)) || get_current_user_id()!==$actor || !self::scopeMatches($post,$scopeAuthority))return self::rollback(self::error('FORBIDDEN',403),$id);
             if($action!==null){$currentAuthority=CmsLifecycle::authorize($post,$action);
                 if($currentAuthority instanceof \WP_Error)return self::rollback($currentAuthority,$id);
                 if($currentAuthority!==$authority)return self::rollback(self::error('FORBIDDEN',403),$id);
@@ -289,7 +317,7 @@ final class CmsMutation
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
             $fresh=CmsBridge::postFor($input['resource'],$id,$trashing?'delete':'edit');
             if($fresh instanceof \WP_Error)return self::rollback($fresh,$id);
-            if(get_current_user_id()!==$actor || (!$trashing && !$visibility && !self::editable($fresh)))return self::rollback(self::error('FORBIDDEN',403),$id);
+            if(get_current_user_id()!==$actor || (!$trashing && !$visibility && !self::editable($fresh)) || !self::scopeMatches($fresh,$scopeAuthority))return self::rollback(self::error('FORBIDDEN',403),$id);
             if($action!==null){$currentAuthority=CmsLifecycle::authorize($fresh,$action);
                 if($currentAuthority instanceof \WP_Error)return self::rollback($currentAuthority,$id);
                 if($currentAuthority!==$authority)return self::rollback(self::error('FORBIDDEN',403),$id);
@@ -321,6 +349,8 @@ final class CmsMutation
                     || get_post_meta($id,'_weact_next_cms_original_snapshot',true)!==$originalBody)throw new \RuntimeException('Lifecycle identity or original changed');
                 self::verifyProjection($fresh,$canonical,$target);
             }
+            // Metadata/body validation hooks can change a scoped actor after postFor().
+            if(get_current_user_id()!==$actor || !self::scopeMatches($fresh,$scopeAuthority))return self::rollback(self::error('FORBIDDEN',403),$id);
             if($wpdb->query('COMMIT')===false)throw new \RuntimeException('Commit failed');$transaction=false;$committed=true;
             clean_post_cache($id);wp_cache_delete($id,'post_meta');
             // The versioned worker is the only search handoff: a delayed old nonpublic enqueue

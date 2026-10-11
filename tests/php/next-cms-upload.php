@@ -9,7 +9,7 @@ class WP_Error {function __construct(public string $code,public string $message,
 function get_current_user_id(){return $GLOBALS['actor'];}
 function wp_get_environment_type(){return 'staging';}
 function get_post($id){return $GLOBALS['posts'][$id]??null;}
-function get_post_meta($id,$key,$single=true){return $GLOBALS['meta'][$id][$key]??'';}
+function get_post_meta($id,$key,$single=true){$value=$GLOBALS['meta'][$id][$key]??null;return $single?($value??''):($value===null?[]:[$value]);}
 function update_post_meta($id,$key,$value){if($GLOBALS['wpdb']->failMeta){$GLOBALS['wpdb']->last_error='private SQL';return false;}$GLOBALS['meta'][$id][$key]=$value;return true;}
 function clean_post_cache($id){$GLOBALS['cleared'][]=$id;}
 function wp_cache_delete($id,$group){$GLOBALS['cleared'][]=$id;}
