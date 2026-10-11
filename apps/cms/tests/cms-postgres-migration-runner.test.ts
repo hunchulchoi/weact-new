@@ -79,9 +79,14 @@ describe('dedicated PostgreSQL schema migration runner',()=>{
   }
  });
 
- it('keeps popup validation Unicode escapes representable in PostgreSQL text',()=>{
-  const sql=readFileSync(resolve(process.cwd(),'../../db/migrations/20261011_008_owned_cms_popups.sql'),'utf8');
-  expect(sql).not.toContain(String.raw`U&'[\0000`);
-  expect(sql).toContain(String.raw`U&'[\0001-\001F\007F]'`);
+ it('keeps all migration Unicode escapes representable in PostgreSQL text',()=>{
+  const directory=resolve(process.cwd(),'../../db/migrations');
+  const files=readdirSync(directory).filter(name=>/^\d{8}_\d{3}_[a-z0-9_]+\.sql$/.test(name));
+  for(const file of files){
+   const sql=readFileSync(resolve(directory,file),'utf8');
+   expect(sql,`migration ${file}`).not.toContain(String.raw`U&'[\0000`);
+  }
+  const popup=readFileSync(resolve(directory,'20261011_008_owned_cms_popups.sql'),'utf8');
+  expect(popup).toContain(String.raw`U&'[\0001-\001F\007F]'`);
  });
 });

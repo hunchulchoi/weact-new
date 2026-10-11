@@ -18,7 +18,7 @@ CREATE TABLE weact_cms.cms_owned_schedules (
     CHECK ((starts_at IS NULL AND ends_at IS NULL) OR (starts_at IS NOT NULL AND ends_at IS NOT NULL AND ends_at > starts_at)),
     CHECK (ends_at IS NULL OR ends_at <= starts_at + interval '366 days'),
     CHECK (publication <> 'enabled' OR starts_at IS NOT NULL),
-    CHECK (location IS NULL OR (octet_length(location) BETWEEN 1 AND 640 AND location !~ U&'[\0000-\001F\007F]')),
+    CHECK (location IS NULL OR (octet_length(location) BETWEEN 1 AND 640 AND location !~ U&'[\0001-\001F\007F]')),
     CHECK (details_url IS NULL OR (octet_length(details_url) BETWEEN 1 AND 2000 AND details_url ~ '^https://|^/')),
     CHECK (updated_at >= created_at)
 );
