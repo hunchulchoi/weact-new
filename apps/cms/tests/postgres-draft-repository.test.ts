@@ -107,6 +107,7 @@ describe('PostgresDraftRepository offline adapter',()=>{
  it('defines service-owned UUID uniqueness, draft/version history, actor-scoped idempotency and absent-key indexes',()=>{
   const migration=readFileSync(resolve(process.cwd(),'../../db/migrations/20261011_001_owned_cms_drafts.sql'),'utf8');
   expect(migration).toMatch(/CREATE TABLE\s+weact_cms\.cms_owned_drafts/i);expect(migration).toMatch(/id uuid PRIMARY KEY/i);
+  expect(migration).toMatch(/created_at timestamptz NOT NULL,\s*updated_at timestamptz NOT NULL,\s*CHECK \(updated_at >= created_at\)/i);
   expect(migration).toMatch(/CREATE TABLE\s+weact_cms\.cms_owned_draft_revisions/i);expect(migration).toMatch(/PRIMARY KEY\s*\(draft_id,\s*version\)/i);expect(migration).toMatch(/UNIQUE\s*\(actor_id,\s*mutation_id\)/i);
   expect(migration).toMatch(/CREATE TABLE\s+weact_cms\.cms_owned_draft_mutation_receipts/i);expect(migration).toMatch(/PRIMARY KEY\s*\(actor_id,\s*mutation_id\)/i);expect(migration).toMatch(/UNIQUE\s*\(draft_id,\s*after_version\)/i);expect(migration).toMatch(/before_version IS NOT NULL/i);
  });

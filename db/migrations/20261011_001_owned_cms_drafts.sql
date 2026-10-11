@@ -16,7 +16,8 @@ CREATE TABLE weact_cms.cms_owned_drafts (
     title text NOT NULL CHECK (octet_length(title) <= 1200 AND btrim(title, ' ') <> ''),
     body text NOT NULL CHECK (octet_length(body) <= 2097152),
     created_at timestamptz NOT NULL,
-    updated_at timestamptz NOT NULL CHECK (updated_at >= created_at)
+    updated_at timestamptz NOT NULL,
+    CHECK (updated_at >= created_at)
 );
 
 CREATE INDEX cms_owned_drafts_resource_updated_idx
