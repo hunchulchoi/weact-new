@@ -36,11 +36,12 @@ export default async function AdminPage() {
 
     return <main id="main" className="entry admin-home">
       <img className="entry-logo" src="/brand/weact-logo.svg" width="149" height="81" alt="위액트" />
-      <h1>위액트 CMS</h1>
-      <p>활동 소식과 운영 메뉴를 관리합니다.</p>
+      <p className="cms-eyebrow">YOUR WORKSPACE</p>
+      <h1>오늘도 함께, 위액트.</h1>
+      <p>새로운 소식을 기록하고 운영 현황을 관리하세요.</p>
       <EntryLogout />
       <nav aria-label="관리 메뉴" className="admin-tools">
-        {links.map(link => <a className="button button-primary" href={link.href} key={link.href}>{link.label}</a>)}
+        {links.map((link,index) => <a className="cms-menu-card" href={link.href} key={link.href}><span className="cms-card-index">0{index+1}</span><h2>{link.label}</h2><p>{({'/admin/dashboard':'콘텐츠와 운영 현황을 한눈에 확인하세요.','/admin/owned-drafts':'활동의 순간을 기록하고 소식을 관리하세요.','/admin/popups':'방문자에게 전할 안내 문구를 관리하세요.','/admin/animals':'보호 중인 동물의 기록을 살펴보세요.','/admin/schedules':'위액트의 활동 일정을 확인하고 관리하세요.'} as Record<string,string>)[link.href]}</p><span className="cms-card-link">관리 화면 열기 <span aria-hidden="true">↗</span></span></a>)}
       </nav>
     </main>;
   } catch {
