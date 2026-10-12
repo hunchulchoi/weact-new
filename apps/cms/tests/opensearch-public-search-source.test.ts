@@ -26,6 +26,12 @@ describe('OpenSearch public search source',()=>{
   h.fetch.mockResolvedValueOnce(response([{_id:'../private'}]));
   await expect(source.search({q:'긴급',page:1,mode:'results'})).rejects.toMatchObject({status:503});expect(h.query).not.toHaveBeenCalled();
  });
+ it('does not advertise an endless next page after the bounded candidate window',async()=>{
+  const ids=Array.from({length:1000},(_,index)=>`00000000-0000-4000-8000-${String(index+1).padStart(12,'0')}`);
+  h.fetch.mockResolvedValueOnce(response(ids.map(candidate=>({_index:'weact-cms-search-a'.padEnd(81,'a'),_id:candidate,_score:1}))));
+  h.query.mockResolvedValueOnce({rows:ids.map(content_id=>({...row,content_id})),rowCount:ids.length});
+  await expect(new OpenSearchPublicSearchSource(pool,h.fetch,'http://opensearch:9200','weact-public-v1').search({q:'긴급',page:43,mode:'results'})).resolves.toMatchObject({items:[],hasMore:false});
+ });
  it('rejects untrusted endpoint or index names before making requests',()=>{
   expect(()=>new OpenSearchPublicSearchSource(pool,h.fetch,'https://opensearch:9200','weact')).toThrow();
   expect(()=>new OpenSearchPublicSearchSource(pool,h.fetch,'http://attacker.example:9200','weact')).toThrow();
