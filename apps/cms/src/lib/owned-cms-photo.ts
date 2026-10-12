@@ -31,6 +31,7 @@ function photo(value:unknown):value is OwnedCmsPhotoAttrs{
  const variants=value.variants as Record<string,unknown>;
  return OWNED_CMS_MEDIA_VARIANTS.every(name=>{const v=variants[name];return record(v)&&Object.keys(v).sort().join(',')==='byteSize,height,sha256,width'&&typeof v.sha256==='string'&&SHA.test(v.sha256)&&Number.isSafeInteger(v.width)&&(v.width as number)>0&&(v.width as number)<=WIDTHS[name]&&Number.isSafeInteger(v.height)&&(v.height as number)>0&&(v.height as number)<=10000&&Number.isSafeInteger(v.byteSize)&&(v.byteSize as number)>0&&(v.byteSize as number)<=20*1024*1024;});
 }
+export function isOwnedCmsPhotoAttrs(value:unknown):value is OwnedCmsPhotoAttrs{return photo(value);}
 export function ownedCmsMediaUrl(assetId:string,variant:OwnedCmsMediaVariant,sha:string):string{
  return `/api/cms/owned-media/${assetId}?${new URLSearchParams({variant,sha})}`;
 }
