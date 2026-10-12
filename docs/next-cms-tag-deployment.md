@@ -5,6 +5,10 @@ Portainer manages `weact-next-git` on Docker environment 3 from this repository 
 The Forgejo Actions build/deploy workflow and its dedicated runner stack are retired.
 
 Runtime credentials remain in the Portainer stack Environment. Never commit them.
+The login page shows one-click demo login only when both
+`WEACT_CMS_DEMO_LOGIN_ID` and `WEACT_CMS_DEMO_LOGIN_PASSWORD` are configured.
+The demo identity has read-only grants; its password stays in Portainer and is
+never sent to the browser.
 Git polling checks `refs/heads/agent/native-client-management-writes` every five minutes. Push changes to that
 branch to deploy; verify `/api/health/ready` and container health after deployment.
 
