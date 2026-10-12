@@ -88,14 +88,14 @@ export class NextPublicSearchSource{
    if(!terms.length)return{query:query.q,mode:query.mode,page:query.page,hasMore:false,terms:[],items:[]};
    let rows:NextPublicSearchRow[];
    try{
-    const result=await this.pool.query(`SELECT content_id, resource, title, summary, document, body_html, source_type
+    const result=await this.pool.query(`SELECT content_id, resource, title, summary, document, body_html, source_type, publication_status
       FROM (
-       SELECT content_id::text AS content_id, resource, title, summary, document, NULL::text AS body_html, 'next'::text AS source_type,
+       SELECT content_id::text AS content_id, resource, title, summary, document, NULL::text AS body_html, 'next'::text AS source_type, status AS publication_status,
         published_at, modified_at
        FROM weact_cms.cms_owned_publications
        WHERE status = 'published' AND (published_at IS NULL OR published_at <= statement_timestamp())
        UNION ALL
-       SELECT content_id::text AS content_id, 'stories.' || category AS resource, title, summary, NULL::jsonb AS document, body_html, 'legacy'::text AS source_type,
+       SELECT content_id::text AS content_id, 'stories.' || category AS resource, title, summary, NULL::jsonb AS document, body_html, 'legacy'::text AS source_type, publication_status,
         published_at, modified_at
        FROM weact_cms.cms_legacy_content_catalog
        WHERE publication_status = 'published' AND (published_at IS NULL OR published_at <= statement_timestamp())
@@ -110,7 +110,7 @@ export class NextPublicSearchSource{
    const documents:{row:NextPublicSearchRow;body:string;title:string;summary:string;fields:string[][];frequencies:number[]}[]=[];
    for(const row of rows){
     if(signal.aborted)return fail();
-    if(typeof row.content_id!=='string'||!/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(row.content_id)||typeof row.resource!=='string'||!Object.hasOwn(LABEL,row.resource)||!['legacy','next'].includes(String(row.source_type)))return fail();
+    if(row.publication_status!=='published'||typeof row.content_id!=='string'||!/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(row.content_id)||typeof row.resource!=='string'||!Object.hasOwn(LABEL,row.resource)||!['legacy','next'].includes(String(row.source_type)))return fail();
     const title=boundedText(row.title,1200),summary=boundedText(row.summary,65536),body=row.source_type==='legacy'?legacyHtmlText(row.body_html):documentText(row.document),plain=`${title} ${summary} ${body}`;
     if(encoder.encode(plain).byteLength>MAX_FIELD_BYTES)return fail();
     const fields=[words(title),words(summary),words(body)],frequencies=terms.map(term=>fields.reduce((total,field,fieldIndex)=>total+field.filter(token=>token===term).length*[6,1,1][fieldIndex]!,0));
