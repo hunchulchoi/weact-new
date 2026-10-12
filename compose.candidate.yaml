@@ -9,6 +9,7 @@ services:
     init: true
     stop_grace_period: 30s
     networks:
+      traefik: {}
       postgres: {}
       minio: {}
       opensearch: {}
@@ -35,6 +36,16 @@ services:
       WEACT_DATA_SCOPE: weact-new
       WEACT_ALLOW_STAGE_HTTP: "1"
       WEACT_ALLOW_STAGE_INTERNAL_S3: "1"
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: "${TRAEFIK_NETWORK:-traefik_default}"
+      traefik.http.routers.weact-next.rule: "Host(`weact-next.devfor.link`)"
+      traefik.http.routers.weact-next.entrypoints: "web,websecure"
+      traefik.http.routers.weact-next.tls: "true"
+      traefik.http.routers.weact-next.tls.certresolver: "${TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      traefik.http.routers.weact-next.service: weact-next
+      traefik.http.routers.weact-next.middlewares: crowdsec-bouncer@file,global-ratelimit@file
+      traefik.http.services.weact-next.loadbalancer.server.port: "3000"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
@@ -43,6 +54,9 @@ services:
       start_period: 15s
 
 networks:
+  traefik:
+    external: true
+    name: "${TRAEFIK_NETWORK:-traefik_default}"
   postgres:
     external: true
     name: "${POSTGRES_NETWORK:-postgres_default}"

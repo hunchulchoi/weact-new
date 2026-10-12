@@ -13,6 +13,12 @@ it('loads the native public origin without requiring a legacy WordPress API URL'
   expect(loadNativeCmsConfig()).toEqual({publicOrigin:'https://weact-new.devfor.link'});
 });
 
+it('accepts the dedicated Stage candidate hostname as a native public origin',()=>{
+  vi.stubEnv('NODE_ENV','production');
+  vi.stubEnv('WEACT_CMS_PUBLIC_ORIGIN','https://weact-next.devfor.link');
+  expect(loadNativeCmsConfig()).toEqual({publicOrigin:'https://weact-next.devfor.link'});
+});
+
 it('validates the public origin independently from database, storage, and legacy origin settings',()=>{
   vi.stubEnv('NODE_ENV','production');
   vi.stubEnv('WEACT_CMS_PUBLIC_ORIGIN','https://weact-new.devfor.link');

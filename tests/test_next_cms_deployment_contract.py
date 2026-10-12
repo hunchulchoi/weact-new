@@ -32,11 +32,17 @@ class NextCmsDeploymentContractTests(unittest.TestCase):
         config = json.loads(result.stdout)
         self.assertEqual(set(config['services']), {'next-cms-candidate'})
         service = config['services']['next-cms-candidate']
-        self.assertEqual(set(service['networks']), {'postgres', 'minio', 'opensearch'})
+        self.assertEqual(set(service['networks']), {'traefik', 'postgres', 'minio', 'opensearch'})
         self.assertFalse(service.get('ports'))
-        self.assertFalse(service.get('labels'))
+        labels = service['labels']
+        self.assertEqual(labels['traefik.http.routers.weact-next.rule'], 'Host(`weact-next.devfor.link`)')
+        self.assertEqual(labels['traefik.http.routers.weact-next.tls'], 'true')
+        self.assertEqual(labels['traefik.http.routers.weact-next.service'], 'weact-next')
+        self.assertEqual(labels['traefik.http.services.weact-next.loadbalancer.server.port'], '3000')
+        self.assertNotIn('weact-new.devfor.link', labels['traefik.http.routers.weact-next.rule'])
         self.assertEqual(service['environment']['WEACT_CMS_WRITE_ENABLED'], '0')
         self.assertEqual(service['environment']['WEACT_CMS_NATIVE_CLIENT_WRITES_ENABLED'], '0')
+        self.assertEqual(config['networks']['traefik']['name'], 'traefik_default')
         self.assertEqual(config['networks']['postgres']['name'], 'postgres_default')
         self.assertEqual(config['networks']['minio']['name'], 'minio_default')
 
