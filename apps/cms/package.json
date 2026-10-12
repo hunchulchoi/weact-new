@@ -14,7 +14,8 @@
     "test": "vitest run",
     "db:migrate": "tsx src/scripts/migrate-cms-postgres.ts",
     "import:legacy-content": "tsx src/scripts/import-legacy-content.ts",
-    "import:legacy-public-media": "tsx src/scripts/import-legacy-public-content-media.ts",
+    "import:legacy-public-media": "tsx --conditions=react-server src/scripts/import-legacy-public-content-media.ts",
+    "import:legacy-public-animal-media": "tsx --conditions=react-server src/scripts/import-legacy-public-animal-media.ts",
     "import:accounts": "tsx src/scripts/import-owned-accounts.ts"
   },
   "dependencies": {

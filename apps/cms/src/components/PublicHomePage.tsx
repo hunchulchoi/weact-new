@@ -7,6 +7,8 @@ import type {PublicAnimalsPage} from '@/contracts/public-animals';
 import type {PublicStoriesPage} from '@/contracts/public-stories';
 import './public-home-page.css';
 
+/** Same hero asset the WordPress home used (animal 가영, gallery position 0), served by the revocable public photo route. */
+const HERO_PHOTO_SRC='/public/animal-photos/d7abde46-857f-5760-ba61-7913f097410d?variant=card_640&position=0';
 const dateLabel=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',year:'numeric',month:'long',day:'numeric'});
 function storyDate(value:string|null){return value===null?'날짜 미상':dateLabel.format(new Date(value));}
 
@@ -17,7 +19,7 @@ export function PublicHomeView({stories,animals}:Props){
   <PublicSiteHeader pilotNavigation/>
   <main id="main" className="weact-home">
    <section className="weact-home__hero" aria-labelledby="weact-home-title">
-    <div className="weact-home__hero-art" aria-hidden="true"><span/><span/><span/></div>
+    <div className="weact-home__hero-art" aria-hidden="true"><img className="weact-home__hero-image" src={HERO_PHOTO_SRC} alt="" width={640} height={640} fetchPriority="high" decoding="async" referrerPolicy="no-referrer"/><span/><span/><span/></div>
     <div className="weact-home__hero-copy">
      <p className="weact-home__eyebrow">WE ACT FOR EVERY LIFE</p>
      <h1 id="weact-home-title">우리는 생명을<br/>끝까지 지킵니다.</h1>

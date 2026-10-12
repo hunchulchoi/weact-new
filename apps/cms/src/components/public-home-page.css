@@ -1,6 +1,8 @@
 .weact-home{--home-ink:#203d37;--home-muted:#61736d;--home-green:#086872;--home-line:#d9e4df;--home-surface:#f1f6f4;color:var(--home-ink)}
 .weact-home__container,.weact-home__intro,.weact-home__together,.weact-home__news{width:min(1280px,calc(100% - 64px));margin-inline:auto}
 .weact-home__hero{position:relative;isolation:isolate;display:flex;align-items:center;min-height:570px;margin:0 16px;overflow:hidden;background:linear-gradient(112deg,#063f3d 0%,#08716f 55%,#77a99a 100%);color:#fff}
+.weact-home__hero-image{position:absolute;top:0;right:0;bottom:0;width:min(58%,820px);height:100%;object-fit:cover;object-position:72% 28%;filter:saturate(.92) brightness(.97)}
+@media(max-width:600px){.weact-home__hero-image{width:100%;left:0;object-position:70% 22%}}
 .weact-home__hero:after{position:absolute;z-index:-1;inset:0;content:"";background:linear-gradient(90deg,rgba(3,43,40,.68),rgba(3,43,40,.08) 85%)}
 .weact-home__hero-art{position:absolute;z-index:-2;inset:0;overflow:hidden;background:radial-gradient(ellipse at 72% 38%,#d8e4d487 0%,transparent 23%),radial-gradient(ellipse at 68% 89%,#143d32 0%,transparent 33%),linear-gradient(145deg,#9bb4a4,#366e63 56%,#174940)}
 .weact-home__hero-art span{position:absolute;border:1px solid #ffffff30;border-radius:50%;transform:rotate(-28deg)}
