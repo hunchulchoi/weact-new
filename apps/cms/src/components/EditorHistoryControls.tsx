@@ -1,4 +1,5 @@
 'use client';
+import {EditorToolbarIcon} from './EditorToolbarIcon';
 import {useEffect,useRef,useState} from 'react';
 import type {Editor} from '@tiptap/core';
 import {EditorState} from '@tiptap/pm/state';
@@ -21,5 +22,5 @@ export function EditorHistoryControls({editor,disabled,canAct}:{editor:Editor|nu
   if(!mounted.current || live.disabled || !live.editor || live.editor!==editor || live.editor.isDestroyed || !live.editor.isEditable || !live.canAct() || !live.editor.can()[action]())return;
   live.editor.chain().focus()[action]().run();
  };
- return <span className="be-history-controls"><button type="button" disabled={!undo} onClick={()=>run('undo')}>실행 취소</button><button type="button" disabled={!redo} onClick={()=>run('redo')}>다시 실행</button></span>;
+ return <span className="be-history-controls be-tool-group" role="group" aria-label="편집 기록"><button type="button" className="be-icon-button" aria-label="실행 취소" title="실행 취소 (⌘/Ctrl+Z)" disabled={!undo} onClick={()=>run('undo')}><EditorToolbarIcon name="undo"/><span className="be-tool-label">실행 취소</span></button><button type="button" className="be-icon-button" aria-label="다시 실행" title="다시 실행 (⌘/Ctrl+Shift+Z)" disabled={!redo} onClick={()=>run('redo')}><EditorToolbarIcon name="redo"/><span className="be-tool-label">다시 실행</span></button></span>;
 }

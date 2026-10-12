@@ -1,4 +1,5 @@
 'use client';
+import {EditorToolbarIcon} from './EditorToolbarIcon';
 import {LegacyFeaturedPhoto} from './LegacyFeaturedPhoto';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -860,10 +861,7 @@ export function BlogEditor(props: BlogEditorProps) {
       <div className="be-toolbar be-toolbar--actions" role="toolbar" aria-label="서식 도구">
         <EditorHistoryControls editor={editor} disabled={composing || busy!==null || lastSource.current.id!==initialDocument.id || lastSource.current.resource!==initialDocument.resource || lastSource.current.source!==initialDocument.source || document.id!==initialDocument.id || document.resource!==initialDocument.resource || document.source!==initialDocument.source || !initialDocument.operations.view || !initialDocument.operations.edit || !initialDocument.compatibility.editable || !Object.is(lastHistoryScope.current,props.previewScopeToken)} canAct={()=>canEditInlineLink() && lastSource.current.id===initialDocument.id && lastSource.current.resource===initialDocument.resource && lastSource.current.source===initialDocument.source && document.id===initialDocument.id && document.resource===initialDocument.resource && document.source===initialDocument.source && Object.is(lastHistoryScope.current,props.previewScopeToken)}/>
 
-        <button type="button" disabled={formattingDisabled} aria-pressed={formattingState?.bold??false} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleBold().run();}}>굵게</button>
-        <button type="button" disabled={formattingDisabled} aria-pressed={formattingState?.italic??false} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleItalic().run();}}>기울임</button>
-        <button type="button" disabled={formattingDisabled} aria-pressed={formattingState?.underline??false} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleUnderline().run();}}>밑줄</button>
-        <button type="button" disabled={formattingDisabled} aria-pressed={formattingState?.strike??false} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleStrike().run();}}>취소선</button>
+        <div className="be-tool-group" role="group" aria-label="글자 서식">
         <select
           aria-label="글자 크기"
           disabled={formattingDisabled || !!tableContext}
@@ -879,19 +877,29 @@ export function BlogEditor(props: BlogEditorProps) {
           <option value="h2">큰 제목</option>
           <option value="h3">중간 제목</option>
         </select>
-        <span className="be-sep" aria-hidden="true" />
-        <button type="button" disabled={formattingDisabled || !!tableContext} aria-pressed={formattingState?.left??false} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().setTextAlign('left').run();}}>왼쪽</button>
-        <button type="button" disabled={formattingDisabled || !!tableContext} aria-pressed={formattingState?.center??false} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().setTextAlign('center').run();}}>가운데</button>
-        <button type="button" disabled={formattingDisabled || !!tableContext} aria-pressed={formattingState?.right??false} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().setTextAlign('right').run();}}>오른쪽</button>
-        <span className="be-sep" aria-hidden="true" />
-        <button type="button" disabled={formattingDisabled || !!tableContext} aria-pressed={formattingState?.bulletList??false} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().toggleBulletList().run();}}>· 목록</button>
-        <button type="button" disabled={formattingDisabled || !!tableContext} aria-pressed={formattingState?.orderedList??false} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().toggleOrderedList().run();}}>1. 목록</button>
-        <span className="be-sep" aria-hidden="true" />
-        <button type="button" disabled={saveOnly || !editor || !editable || busy!==null || composing || (!onUpload && !props.onRequestMediaUpload) || !!tableContext} title={onUpload || props.onRequestMediaUpload ? undefined : '사진 연결은 아직 준비되지 않았습니다'} onClick={()=>requestUploadPicker('photo')}>사진</button>
-        <button type="button" disabled={saveOnly || !editor || !editable || busy!==null || composing || (!onUpload && !props.onRequestMediaUpload) || !!tableContext} title={onUpload || props.onRequestMediaUpload ? undefined : '갤러리 연결은 아직 준비되지 않았습니다'} onClick={()=>requestUploadPicker('gallery')}>갤러리</button>
-        <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} aria-expanded={!!tableInsert} onClick={openTableInsert}>표</button>
-        <button type="button" disabled={!editor || !editor.schema.marks.link || !!tableContext || composing || busy!==null || formattingState?.code || formattingState?.codeBlock} onClick={openInlineLink}>링크</button>
-        <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} onClick={()=>{if(!editor || composing || busyRef.current || editor.view.composing)return;cancelMetadata();linkCardSubmitted.current=false;setLinkCardForm(true);setLinkCardError('');}}>링크 카드</button>
+
+        <button type="button" className="be-icon-button" aria-label="굵게" title="굵게" disabled={formattingDisabled} aria-pressed={formattingState?.bold??false} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleBold().run();}}><EditorToolbarIcon name="bold"/><span className="be-tool-label">굵게</span></button>
+        <button type="button" className="be-icon-button" aria-label="기울임" title="기울임" disabled={formattingDisabled} aria-pressed={formattingState?.italic??false} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleItalic().run();}}><EditorToolbarIcon name="italic"/><span className="be-tool-label">기울임</span></button>
+        <button type="button" className="be-icon-button" aria-label="밑줄" title="밑줄" disabled={formattingDisabled} aria-pressed={formattingState?.underline??false} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleUnderline().run();}}><EditorToolbarIcon name="underline"/><span className="be-tool-label">밑줄</span></button>
+        <button type="button" className="be-icon-button" aria-label="취소선" title="취소선" disabled={formattingDisabled} aria-pressed={formattingState?.strike??false} onClick={event => {if(formattingAllowed(event.currentTarget))editor?.chain().focus().toggleStrike().run();}}><EditorToolbarIcon name="strike"/><span className="be-tool-label">취소선</span></button>
+
+        </div>
+        <div className="be-tool-group" role="group" aria-label="정렬">
+        <button type="button" className="be-icon-button" aria-label="왼쪽" title="왼쪽" disabled={formattingDisabled || !!tableContext} aria-pressed={formattingState?.left??false} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().setTextAlign('left').run();}}><EditorToolbarIcon name="left"/><span className="be-tool-label">왼쪽</span></button>
+        <button type="button" className="be-icon-button" aria-label="가운데" title="가운데" disabled={formattingDisabled || !!tableContext} aria-pressed={formattingState?.center??false} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().setTextAlign('center').run();}}><EditorToolbarIcon name="center"/><span className="be-tool-label">가운데</span></button>
+        <button type="button" className="be-icon-button" aria-label="오른쪽" title="오른쪽" disabled={formattingDisabled || !!tableContext} aria-pressed={formattingState?.right??false} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().setTextAlign('right').run();}}><EditorToolbarIcon name="right"/><span className="be-tool-label">오른쪽</span></button>
+        </div>
+        <div className="be-tool-group" role="group" aria-label="목록">
+        <button type="button" className="be-icon-button" aria-label="· 목록" title="· 목록" disabled={formattingDisabled || !!tableContext} aria-pressed={formattingState?.bulletList??false} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().toggleBulletList().run();}}><EditorToolbarIcon name="bullet"/><span className="be-tool-label">· 목록</span></button>
+        <button type="button" className="be-icon-button" aria-label="1. 목록" title="1. 목록" disabled={formattingDisabled || !!tableContext} aria-pressed={formattingState?.orderedList??false} onClick={event => {if(formattingAllowed(event.currentTarget,true))editor?.chain().focus().toggleOrderedList().run();}}><EditorToolbarIcon name="ordered"/><span className="be-tool-label">1. 목록</span></button>
+        </div>
+        <div className="be-tool-group" role="group" aria-label="삽입">
+        <button type="button" disabled={saveOnly || !editor || !editable || busy!==null || composing || (!onUpload && !props.onRequestMediaUpload) || !!tableContext} title={onUpload || props.onRequestMediaUpload ? undefined : '사진 연결은 아직 준비되지 않았습니다'} onClick={()=>requestUploadPicker('photo')}><EditorToolbarIcon name="photo"/><span>사진</span></button>
+        <button type="button" disabled={saveOnly || !editor || !editable || busy!==null || composing || (!onUpload && !props.onRequestMediaUpload) || !!tableContext} title={onUpload || props.onRequestMediaUpload ? undefined : '갤러리 연결은 아직 준비되지 않았습니다'} onClick={()=>requestUploadPicker('gallery')}><EditorToolbarIcon name="gallery"/><span>갤러리</span></button>
+        <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} aria-expanded={!!tableInsert} onClick={openTableInsert}><EditorToolbarIcon name="table"/><span>표</span></button>
+        <button type="button" disabled={!editor || !editor.schema.marks.link || !!tableContext || composing || busy!==null || formattingState?.code || formattingState?.codeBlock} onClick={openInlineLink}><EditorToolbarIcon name="link"/><span>링크</span></button>
+        <button type="button" disabled={!editor || !!tableContext || composing || busy!==null} onClick={()=>{if(!editor || composing || busyRef.current || editor.view.composing)return;cancelMetadata();linkCardSubmitted.current=false;setLinkCardForm(true);setLinkCardError('');}}><EditorToolbarIcon name="card"/><span>링크 카드</span></button>
+      </div>
       </div>
       {tableContext && <div className="be-table-tools" role="group" aria-label="표 편집">
         <span>{tableContext.rows}행 · {tableContext.cols}열</span>
