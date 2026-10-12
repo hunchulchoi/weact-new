@@ -2,7 +2,7 @@ import 'server-only';
 import {headers} from 'next/headers';
 import {clientAccountsValue} from '@/contracts/client-account-values';
 import {clientPermissionsValue} from '@/contracts/client-permission-values';
-import type {AdminQuery} from './admin-navigation';
+import type {CmsAdminQuery} from './cms-admin-query';
 import {CmsSessionError} from '@/application/cms-session-resolver';
 import {ClientManagementRepositoryError} from '@/infrastructure/postgres-client-management-repository';
 import {AuthenticatedClientAccounts} from '@/components/AuthenticatedClientAccounts';
@@ -13,7 +13,7 @@ import {ownedCmsSessionRuntime} from './owned-cms-session-runtime';
 import {readOwnedCmsSessionToken} from './owned-cms-session-http';
 import {clientManagementWritesEnabled} from './client-management-write-gate';
 
-export async function clientManagementEntry(mode:'permissions'|'accounts'='accounts',searchParams?:Promise<AdminQuery>){
+export async function clientManagementEntry(mode:'permissions'|'accounts'='accounts',searchParams?:Promise<CmsAdminQuery>){
  const title=mode==='permissions'?'메뉴 권한':'클라이언트 계정',rawCookie=(await headers()).get('cookie');
  const token=readOwnedCmsSessionToken(new Request('https://weact.invalid/admin',{headers:{cookie:rawCookie??''}}));
  if(searchParams&&Object.keys(await searchParams).length)return <main id="main" className="entry"><h1>{title}</h1><p role="status">요청 주소를 확인해 주세요.</p></main>;
