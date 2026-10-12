@@ -14,7 +14,9 @@
     "test": "vitest run",
     "db:migrate": "tsx src/scripts/migrate-cms-postgres.ts",
     "import:legacy-content": "tsx src/scripts/import-legacy-content.ts",
-    "import:accounts": "node --conditions=react-server --import tsx src/scripts/import-owned-accounts.ts"
+    "import:accounts": "node --conditions=react-server --import tsx src/scripts/import-owned-accounts.ts",
+    "search:index-snapshot": "node --conditions=react-server --import tsx src/scripts/write-public-search-snapshot.ts",
+    "search:index-drain": "node --conditions=react-server --import tsx src/scripts/drain-public-search-index-outbox.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1149.0",
