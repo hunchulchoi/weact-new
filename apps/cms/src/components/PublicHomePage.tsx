@@ -1,6 +1,6 @@
 import {PublicSiteHeader} from './PublicSiteHeader';
 import {PublicSiteFooter} from './PublicSiteFooter';
-import {PublicAnimalPhoto} from './PublicAnimalPhoto';
+import {PublicHomeAnimalCarousel} from './PublicHomeAnimalCarousel';
 import {loadPublicAnimalsPage} from '@/server/public-animals-page';
 import {loadPublicStoriesPage} from '@/server/public-stories-page';
 import type {PublicAnimalsPage} from '@/contracts/public-animals';
@@ -37,11 +37,7 @@ export function PublicHomeView({stories,animals}:Props){
    <section className="weact-home__animals" aria-labelledby="weact-home-animals-title">
     <div className="weact-home__container">
      <div className="weact-home__section-heading"><div><p className="weact-home__eyebrow">FIND YOUR COMPANION</p><h2 id="weact-home-animals-title">우리의 다음 가족은<br/>당신일지도 몰라요.</h2><p>각자의 속도로 새로운 시작을 기다리는 친구들을 만나보세요.</p></div><a className="weact-home__text-link" href="/public/animals">모두 만나기 <span aria-hidden="true">↗</span></a></div>
-     {animals&&animals.items.length>0?<div className="weact-home__animal-grid">{animals.items.slice(0,4).map(animal=><article className="weact-home__animal" key={animal.publicId}>
-      <a className="weact-home__animal-photo" href={'/public/animals/'+animal.publicId} aria-label={animal.name+' 자세히 보기'}><PublicAnimalPhoto publicId={animal.publicId} variant="card_320"/><span>가족을 기다려요</span></a>
-      <h3><a href={'/public/animals/'+animal.publicId}>{animal.name}</a></h3>
-      <p>{animal.species==='dog'?'개':animal.species==='cat'?'고양이':animal.species==='rabbit'?'토끼':'동물'} · {animal.sex==='female'?'여아':animal.sex==='male'?'남아':'성별 확인 중'}</p>
-     </article>)}</div>:<p className="weact-home__empty" role="status">{animals?'현재 가족을 기다리는 친구가 없습니다.':'친구 목록을 불러올 수 없습니다.'}</p>}
+     {animals&&animals.items.length>0?<PublicHomeAnimalCarousel items={animals.items}/>:<p className="weact-home__empty" role="status">{animals?'현재 가족을 기다리는 친구가 없습니다.':'친구 목록을 불러올 수 없습니다.'}</p>}
     </div>
    </section>
 
