@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-const mock = vi.hoisted(() => ({ resolve: vi.fn(), reader: { workspace: vi.fn(), items: vi.fn() } }));
+const mock = vi.hoisted(() => ({ resolve: vi.fn(), reader: { workspace: vi.fn(), items: vi.fn() }, access: { resolve: vi.fn() }, animals: { dashboardSummary: vi.fn() } }));
 vi.mock('../src/server/owned-cms-session-runtime', () => ({ ownedCmsSessionRuntime: { resolve: mock.resolve } }));
-vi.mock('../src/server/cms-postgres-runtime', () => ({ cmsPostgresRuntime: () => ({ legacyCmsReads: mock.reader }) }));
+vi.mock('../src/server/cms-postgres-runtime', () => ({ cmsPostgresRuntime: () => ({ legacyCmsReads: mock.reader, access: mock.access }) }));
+vi.mock('../src/server/animal-management-runtime', () => ({ animalManagementRuntime: { dashboardSummary: mock.animals.dashboardSummary } }));
 import * as route from '../src/app/api/cms/dashboard/route';
 import { dashboardRequest } from '../src/server/dashboard-http';
 import { CmsSessionError } from '../src/application/cms-session-resolver';
@@ -12,14 +13,30 @@ const session=()=>({actorId,sessionId:'eeaef62a-3931-43c0-ae41-7c7caa6a2db3',exp
 const resources=['stories.rescue','stories.animal_updates'].map(id=>({id,label:id,type:'stories',operations:{view:true}}));
 const page={items:[],total:0,page:1,perPage:5,hasMore:false};
 function request(path='/api/cms/dashboard',value=cookie,method='GET'){return new Request(origin+path,{method,headers:value?{Cookie:value}:{}});}
-function setup(){mock.resolve.mockResolvedValue(session());mock.reader.workspace.mockResolvedValue({actor:{id:actorId,label:'담당자'},resources,writesEnabled:false});mock.reader.items.mockResolvedValue(page);}
+function setup(){mock.resolve.mockResolvedValue(session());mock.reader.workspace.mockResolvedValue({actor:{id:actorId,label:'담당자'},resources,writesEnabled:false});mock.reader.items.mockResolvedValue(page);mock.access.resolve.mockResolvedValue({actorId,resource:'animals',view:true});mock.animals.dashboardSummary.mockResolvedValue({status:'ready',counts:{total:3,inCare:2,adopted:1,underReview:1,recruiting:1},latestModifiedAt:'2026-10-11T08:20:00Z'});}
 beforeEach(setup);afterEach(()=>{vi.clearAllMocks();vi.unstubAllGlobals();});
 describe('Next-only private dashboard',()=>{
- it('loads visible board summaries from PostgreSQL and leaves unmigrated animal counts empty',async()=>{
+ it('loads board and authorized animal read-model summaries while keeping donations disconnected',async()=>{
   const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);const response=await route.GET(request());expect(response.status).toBe(200);expect(response.headers.get('Cache-Control')).toBe('private, no-store');
-  expect(mock.resolve).toHaveBeenCalledTimes(2);expect(mock.reader.workspace).toHaveBeenCalledOnce();expect(mock.reader.items).toHaveBeenCalledTimes(2);
+  expect(mock.resolve).toHaveBeenCalledTimes(2);expect(mock.access.resolve).toHaveBeenCalledTimes(2);expect(mock.animals.dashboardSummary).toHaveBeenCalledOnce();expect(mock.reader.workspace).toHaveBeenCalledOnce();expect(mock.reader.items).toHaveBeenCalledTimes(2);
   expect(mock.reader.items).toHaveBeenCalledWith(actorId,{resource:'stories.rescue',page:1,perPage:5,q:'',status:'all',sort:'modified_desc'});
-  expect(await response.json()).toMatchObject({actorLabel:'담당자',animals:null,contentMode:'modified',content:[{status:'ready'},{status:'ready'}]});expect(fetcher).not.toHaveBeenCalled();
+  expect(await response.json()).toMatchObject({actorLabel:'담당자',animals:{status:'ready',counts:{total:3},latestModifiedAt:'2026-10-11T08:20:00Z'},contentMode:'modified',content:[{status:'ready'},{status:'ready'}],donations:{status:'not_connected'}});expect(fetcher).not.toHaveBeenCalled();
+ });
+ it('does not query or expose animal counts without an explicit current animals.view grant',async()=>{
+  mock.access.resolve.mockResolvedValue({actorId,resource:'animals',view:false});const response=await dashboardRequest(request());
+  expect(response.status).toBe(200);expect(mock.animals.dashboardSummary).not.toHaveBeenCalled();expect(await response.json()).toMatchObject({animals:null,donations:{status:'not_connected'}});
+ });
+ it('surfaces a source with no imported animals as not_imported rather than zero',async()=>{
+  mock.animals.dashboardSummary.mockResolvedValue({status:'not_imported'});const response=await dashboardRequest(request());
+  expect(await response.json()).toMatchObject({animals:{status:'not_imported'},donations:{status:'not_connected'}});
+ });
+ it('hides buffered animal aggregates if animals.view is revoked before response',async()=>{
+  mock.access.resolve.mockResolvedValueOnce({actorId,resource:'animals',view:true}).mockResolvedValueOnce({actorId,resource:'animals',view:false});
+  const response=await dashboardRequest(request());expect(await response.json()).toMatchObject({animals:null});
+ });
+ it('reports authorized animal source failures as unavailable without fabricated counts',async()=>{
+  mock.animals.dashboardSummary.mockRejectedValue(new Error('database details'));const response=await dashboardRequest(request());
+  expect(await response.json()).toMatchObject({animals:{status:'unavailable'}});
  });
  it('uses published ordering only for the published selection',async()=>{await dashboardRequest(request('/api/cms/dashboard?content=published'));expect(mock.reader.items).toHaveBeenCalledWith(actorId,expect.objectContaining({status:'publish',sort:'published_desc'}));});
  it('rejects WordPress cookies and invalid query state without reaching a data source',async()=>{

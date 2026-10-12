@@ -11,6 +11,7 @@ function service(){
  return new AnimalManagementService({sessions,access:db.access,repository});
 }
 export const animalManagementRuntime={
+ dashboardSummary(){const db=cmsPostgresRuntime();return new PostgresAnimalManagementRepository(db.pool as unknown as AnimalManagementSqlPool).dashboardSummary();},
  list(token:string,filters:unknown){return service().list(token,filters);},
  detail(token:string,id:string){return service().detail(token,id);},
  history(token:string,id:string,version:number){return service().history(token,id,version);},

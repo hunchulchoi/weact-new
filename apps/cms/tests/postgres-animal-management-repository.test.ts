@@ -7,6 +7,26 @@ const row={id,version:3,name:'나무',species:'dog',sex:'female',protection:'in_
 const client=(query:ReturnType<typeof vi.fn>)=>({query,release:vi.fn()});
 
 describe('PostgresAnimalManagementRepository',()=>{
+ it('summarizes the animal read model and reports its latest source row change',async()=>{
+  const query=vi.fn(async(sql:string)=>sql.startsWith('SELECT')?{rows:[{total:'7',in_care:'5',adopted:'2',under_review:'1',recruiting:'3',latest_modified_at:'2026-10-11T08:20:00Z'}],rowCount:1}:{rows:[],rowCount:1});
+  const repo=new PostgresAnimalManagementRepository({connect:async()=>client(query)} as never);
+  await expect(repo.dashboardSummary()).resolves.toEqual({status:'ready',counts:{total:7,inCare:5,adopted:2,underReview:1,recruiting:3},latestModifiedAt:'2026-10-11T08:20:00Z'});
+  const aggregate=String(query.mock.calls.find(([sql])=>String(sql).startsWith('SELECT'))?.[0]);
+  expect(aggregate).toContain('FROM weact_cms.cms_legacy_public_animals');
+  expect(aggregate).toContain('max(modified_at)');
+  expect(query.mock.calls.map(([sql])=>String(sql).trim())).toEqual(['BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY',"SET LOCAL statement_timeout = '2000ms'",expect.stringContaining('SELECT'),'COMMIT']);
+ });
+ it('distinguishes an empty unimported source from real zero counts',async()=>{
+  const query=vi.fn(async(sql:string)=>sql.startsWith('SELECT')?{rows:[{total:'0',in_care:'0',adopted:'0',under_review:'0',recruiting:'0',latest_modified_at:null}],rowCount:1}:{rows:[],rowCount:1});
+  const repo=new PostgresAnimalManagementRepository({connect:async()=>client(query)} as never);
+  await expect(repo.dashboardSummary()).resolves.toEqual({status:'not_imported'});
+ });
+ it('fails closed on malformed aggregate values and releases the read-only transaction',async()=>{
+  const release=vi.fn(),query=vi.fn(async(sql:string)=>sql.startsWith('SELECT')?{rows:[{total:'0',in_care:'1',adopted:'0',under_review:'0',recruiting:'0',latest_modified_at:null}],rowCount:1}:{rows:[],rowCount:1});
+  const repo=new PostgresAnimalManagementRepository({connect:async()=>({query,release})} as never);
+  await expect(repo.dashboardSummary()).rejects.toMatchObject({code:'SOURCE_UNAVAILABLE'});
+  expect(query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK');expect(release).toHaveBeenCalledOnce();
+ });
  it('lists filtered animal records from the native UUID table without changing canonical IDs',async()=>{
   const query=vi.fn(async(sql:string,_values:readonly unknown[]=[]):Promise<{rows:Record<string,unknown>[];rowCount:number}>=>{
    if(sql.startsWith('SELECT count(*)'))return {rows:[{total:'1'}],rowCount:1};

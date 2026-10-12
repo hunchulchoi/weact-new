@@ -3,7 +3,7 @@ import {describe,it,expect} from 'vitest';
 import {DashboardWorkspace} from '@/components/DashboardWorkspace';
 import {dashboardAnimalLink} from '@/lib/dashboard-animal-links';
 import type {CmsDashboard} from '@/contracts/dashboard';
-const base:CmsDashboard={actorLabel:'합성 운영자',asOf:'2026-10-10T09:00:00Z',timeZone:'Asia/Seoul',animals:{status:'ready',asOf:'2026-10-10T09:00:00Z',counts:{total:10,inCare:9,adopted:3,underReview:1}},content:[],donations:{status:'not_connected'}};
+const base:CmsDashboard={actorLabel:'합성 운영자',asOf:'2026-10-10T09:00:00Z',timeZone:'Asia/Seoul',animals:{status:'ready',latestModifiedAt:'2026-10-10T09:00:00Z',counts:{total:10,inCare:9,adopted:3,underReview:1}},content:[],donations:{status:'not_connected'}};
 function show(counts:Record<string,unknown>){return render(<DashboardWorkspace initialDashboard={{...base,animals:{...base.animals,counts} as never}}/>);}
 describe('existing public available tab recruitment dashboard',()=>{
  it('links the real public available tab without substituting current adopted totals',()=>{expect(dashboardAnimalLink('recruiting' as never)).toBe('/admin/animals?publicTab=available');});
