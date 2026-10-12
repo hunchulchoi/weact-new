@@ -3,23 +3,14 @@ import { readOwnedCmsSessionToken } from '@/server/owned-cms-session-http';
 import { ownedCmsSessionRuntime } from '@/server/owned-cms-session-runtime';
 import { cmsPostgresRuntime } from '@/server/cms-postgres-runtime';
 import { EntryLogout } from '@/components/EntryLogout';
+import {redirect} from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
-
-function Entry({ message = '위액트 CMS 계정으로 로그인해 업무를 시작합니다.', showLogout = false }: { message?: string; showLogout?: boolean }) {
-  return <main id="main" className="entry">
-    <img className="entry-logo" src="/brand/weact-logo.svg" width="149" height="81" alt="위액트" />
-    <h1>관리자 로그인</h1>
-    <p role="status">{message}</p>
-    <a className="button" href="/admin/login">CMS 계정으로 로그인</a>
-    {showLogout && <EntryLogout />}
-  </main>;
-}
 
 export default async function AdminPage() {
   const cookie = (await headers()).get('cookie');
   const token = readOwnedCmsSessionToken(new Request('https://weact.invalid/admin', { headers: { cookie: cookie ?? '' } }));
-  if (!token) return <Entry />;
+  if (!token) redirect('/admin/login');
 
   try {
     const session = await ownedCmsSessionRuntime.resolve(token);
@@ -53,6 +44,6 @@ export default async function AdminPage() {
       </nav>
     </main>;
   } catch {
-    return <Entry message="로그인이 만료되었거나 이 계정에 CMS 자료 열람 권한이 없습니다." showLogout />;
+    redirect('/admin/login');
   }
 }

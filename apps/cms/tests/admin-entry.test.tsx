@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach,beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const mocks = vi.hoisted(() => ({
@@ -12,7 +12,7 @@ vi.mock('next/headers', () => ({ headers: async () => new Headers(mocks.cookie ?
 vi.mock('next/navigation', () => ({ redirect: (path: string) => mocks.redirect(path) }));
 vi.mock('@/server/owned-cms-session-runtime', () => ({ ownedCmsSessionRuntime: { resolve: mocks.resolve } }));
 vi.mock('@/server/cms-postgres-runtime', () => ({ cmsPostgresRuntime: () => ({ access: { resolve: mocks.access } }) }));
-vi.mock('@/components/OwnedCmsLoginForm', () => ({ OwnedCmsLoginForm: () => <form>native login</form> }));
+vi.mock('@/components/OwnedCmsLoginForm', () => ({ OwnedCmsLoginForm: ({demoEnabled=false}:{demoEnabled?:boolean}) => <form data-demo-enabled={String(demoEnabled)}>native login</form> }));
 
 import AdminPage from '../src/app/admin/page';
 import LoginPage from '../src/app/admin/login/page';
@@ -24,12 +24,13 @@ beforeEach(() => {
   mocks.access.mockReset().mockResolvedValue(null);
   mocks.redirect.mockReset();
 });
+afterEach(()=>vi.unstubAllEnvs());
 
 describe('native admin SSR entry', () => {
-  it('shows the native login route without consulting PostgreSQL when no Next session cookie exists', async () => {
-    const html = renderToStaticMarkup(await AdminPage());
-    expect(html).toContain('href="/admin/login"');
-    expect(html).not.toContain('wp-login.php');
+  it('redirects the operator entry straight to the native login page without consulting PostgreSQL', async () => {
+    mocks.redirect.mockImplementation((path:string)=>{throw new Error('redirect:'+path);});
+    await expect(AdminPage()).rejects.toThrow('redirect:/admin/login');
+    expect(mocks.redirect).toHaveBeenCalledWith('/admin/login');
     expect(mocks.resolve).not.toHaveBeenCalled();
   });
 
@@ -50,8 +51,9 @@ describe('native admin SSR entry', () => {
   it('fails closed to native login when the session is expired or access is denied', async () => {
     mocks.cookie = `__Host-weact-cms=${token}`;
     mocks.resolve.mockRejectedValueOnce(new Error('AUTH_REQUIRED'));
-    const html = renderToStaticMarkup(await AdminPage());
-    expect(html).toContain('href="/admin/login"');
+    mocks.redirect.mockImplementation((path:string)=>{throw new Error('redirect:'+path);});
+    await expect(AdminPage()).rejects.toThrow('redirect:/admin/login');
+    expect(mocks.redirect).toHaveBeenCalledWith('/admin/login');
     expect(mocks.access).not.toHaveBeenCalled();
   });
 
@@ -66,5 +68,13 @@ describe('native admin SSR entry', () => {
     const html = renderToStaticMarkup(await LoginPage());
     expect(html).toContain('native login');
     expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it('renders only a demo availability flag while keeping configured credentials server-side',async()=>{
+    vi.stubEnv('WEACT_CMS_DEMO_LOGIN_ID','demo-only-identifier');
+    vi.stubEnv('WEACT_CMS_DEMO_LOGIN_PASSWORD','demo-only-password');
+    const html=renderToStaticMarkup(await LoginPage());
+    expect(html).toContain('data-demo-enabled="true"');
+    expect(html).not.toContain('demo-only-identifier');expect(html).not.toContain('demo-only-password');
   });
 });

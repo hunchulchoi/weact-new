@@ -8,6 +8,18 @@ const request=(payload=body,headers:Record<string,string>={})=>new Request(`${or
 function setup(){const issue=vi.fn(async()=>({token,proof:{actorId:'actor:staff',sessionId:'eeaef62a-3931-43c0-ae41-7c7caa6a2db3',expiresAt,identityVersion:'sha256:'+'a'.repeat(64)}}));return {issue,handle:createOwnedCmsLoginHandler({publicOrigin:origin,issue,now:()=>issuedAt})};}
 
 describe('WP-independent owned CMS login HTTP boundary',()=>{
+ it('resolves configured demo credentials on the server and issues the same native session cookie',async()=>{
+  const demo={login:'demo-account',password:'server-only-secret'},issue=vi.fn(async()=>({token,proof:{actorId:'actor:demo',sessionId:'eeaef62a-3931-43c0-ae41-7c7caa6a2db3',expiresAt,identityVersion:'sha256:'+'a'.repeat(64)}}));
+  const demoCredential=vi.fn(()=>demo),handle=createOwnedCmsLoginHandler({publicOrigin:origin,issue,demoCredential,now:()=>issuedAt});
+  const response=await handle(request(JSON.stringify({demo:true})));
+  expect(response.status).toBe(200);expect(demoCredential).toHaveBeenCalledOnce();expect(issue).toHaveBeenCalledWith(demo);
+  expect(response.headers.get('set-cookie')).toContain(`${OWNED_CMS_SESSION_COOKIE}=${token}`);
+  expect(await response.text()).not.toContain('server-only-secret');
+ });
+ it('does not invoke credential verification when demo login is not configured',async()=>{
+  const {handle,issue}=setup();const response=await handle(request(JSON.stringify({demo:true})));
+  expect(response.status).toBe(503);expect(issue).not.toHaveBeenCalled();
+ });
  it('issues only an opaque HttpOnly host cookie on exact same-origin credentials',async()=>{
   const {issue,handle}=setup(),response=await handle(request());expect(response.status).toBe(200);expect(await response.clone().json()).toEqual({authenticated:true,expiresAt:new Date(expiresAt).toISOString()});
   expect(issue).toHaveBeenCalledExactlyOnceWith({login:'staff',password:'not-trimmed '});
