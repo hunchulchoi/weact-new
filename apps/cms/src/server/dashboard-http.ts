@@ -5,6 +5,7 @@ import { CmsSessionError } from '../application/cms-session-resolver';
 import { readOwnedCmsSessionToken } from './owned-cms-session-http';
 import { ownedCmsSessionRuntime } from './owned-cms-session-runtime';
 import { cmsPostgresRuntime } from './cms-postgres-runtime';
+import { animalManagementRuntime } from './animal-management-runtime';
 import { dashboardSearchSelection } from './dashboard-selection';
 
 const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie', 'X-Content-Type-Options': 'nosniff' };
@@ -24,6 +25,19 @@ async function readDashboard(request: Request): Promise<CmsDashboard> {
   if (url.pathname !== '/api/cms/dashboard' || url.hash) throw fail('INVALID_REQUEST', 400);
   const mode = modeQuery(url.search);
   const reader = cmsPostgresRuntime().legacyCmsReads;
+  const database = cmsPostgresRuntime();
+  const canViewAnimals = async () => {
+    try {
+      const grant = await database.access.resolve(session.actorId, 'animals');
+      return grant?.actorId === session.actorId && grant.resource === 'animals' && grant.view === true;
+    } catch { return false; }
+  };
+  const hasAnimalGrant = await canViewAnimals();
+  let animals: CmsDashboard['animals'] = null;
+  if (hasAnimalGrant) {
+    try { animals = await animalManagementRuntime.dashboardSummary(); }
+    catch { animals = { status: 'unavailable' }; }
+  }
   const workspace = await reader.workspace(session.actorId);
   const resources = workspace.resources.filter(resource => resource.type === 'stories' && resource.operations.view).slice(0, 5);
   const content: DashboardContentCard[] = [];
@@ -44,8 +58,9 @@ async function readDashboard(request: Request): Promise<CmsDashboard> {
   // Check the PostgreSQL session again after buffered reads so revocation discards the response.
   const current = await ownedCmsSessionRuntime.resolve(token);
   if (current.actorId !== session.actorId || current.sessionId !== session.sessionId || current.identityVersion !== session.identityVersion) throw fail('AUTH_REQUIRED', 401);
+  if (hasAnimalGrant && !(await canViewAnimals())) animals = null;
   return { actorLabel: workspace.actor.label, asOf: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'), timeZone: 'Asia/Seoul',
-    animals: null, content, contentMode: mode, donations: { status: 'not_connected' } };
+    animals, content, contentMode: mode, donations: { status: 'not_connected' } };
 }
 
 export async function dashboardRequest(request: Request): Promise<Response> {

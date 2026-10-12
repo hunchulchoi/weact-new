@@ -27,11 +27,11 @@ function dashboardValue(value:unknown):CmsDashboard{
  if(contentMode!=='modified'&&contentMode!=='published')throw new Error();
  if(v.timeZone!=='Asia/Seoul'||donations.status!=='not_connected'||Object.keys(donations).length!==1||!Array.isArray(v.content)||v.content.length>5)throw new Error();
  let animals:DashboardAnimalCard|null=null;
- if(v.animals!==null){const a=record(v.animals);if(a.status==='unavailable')animals={status:'unavailable'};else if(a.status==='ready'){
+ if(v.animals!==null){const a=record(v.animals);if(a.status==='unavailable')animals={status:'unavailable'};else if(a.status==='not_imported')animals={status:'not_imported'};else if(a.status==='ready'){
   const c=record(a.counts),total=count(c.total),inCare=count(c.inCare),adopted=count(c.adopted),underReview=count(c.underReview);
   const recruiting=Object.hasOwn(c,'recruiting')?count(c.recruiting):undefined;
-  if(Object.keys(c).length!==(recruiting===undefined?4:5)||[inCare,adopted,underReview,...(recruiting===undefined?[]:[recruiting])].some(n=>n>total))throw new Error();
-  animals={status:'ready',asOf:time(a.asOf),counts:{total,inCare,adopted,underReview,...(recruiting===undefined?{}:{recruiting})}};
+  if(total===0||Object.keys(c).length!==(recruiting===undefined?4:5)||[inCare,adopted,underReview,...(recruiting===undefined?[]:[recruiting])].some(n=>n>total))throw new Error();
+  animals={status:'ready',latestModifiedAt:time(a.latestModifiedAt),counts:{total,inCare,adopted,underReview,...(recruiting===undefined?{}:{recruiting})}};
  }else throw new Error();}
  const seen=new Set<string>();
  const content:DashboardContentCard[]=v.content.map(raw=>{
@@ -144,7 +144,7 @@ export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashb
    {dashboard&&<>
     <p className="dashboard-workspace__asof">기준 시각 <time dateTime={dashboard.asOf}>{TIME.format(new Date(dashboard.asOf))}</time> · Asia/Seoul · UTC+09:00</p>
     {dashboard.animals&&<section aria-label="현시점 개체 집계" className="dashboard-workspace__animals"><h2>현시점 개체 집계</h2><p className="dashboard-workspace__help">열람 가능한 개체의 현재 상태입니다. 보호·입양·신청 상태는 중복 집계될 수 있습니다.</p>
-     {dashboard.animals.status==='unavailable'?<p className="dashboard-workspace__unavailable">조회 불가</p>:<><div className="dashboard-workspace__metrics">{metrics.map(metric=><a key={metric.label} href={metric.href} aria-label={`${metric.label} ${metric.value} 마리`} className="dashboard-workspace__metric"><span>{metric.label}</span><strong>{metric.value}</strong><span className="dashboard-workspace__metric-unit">마리</span></a>)}</div><p className="dashboard-workspace__help">개체 집계 기준 <time dateTime={dashboard.animals.asOf}>{TIME.format(new Date(dashboard.animals.asOf))}</time> · Asia/Seoul</p></>}
+     {dashboard.animals.status==='unavailable'?<p className="dashboard-workspace__unavailable">조회 불가</p>:dashboard.animals.status==='not_imported'?<p className="dashboard-workspace__unavailable">자료 미적재</p>:<><div className="dashboard-workspace__metrics">{metrics.map(metric=><a key={metric.label} href={metric.href} aria-label={`${metric.label} ${metric.value} 마리`} className="dashboard-workspace__metric"><span>{metric.label}</span><strong>{metric.value}</strong><span className="dashboard-workspace__metric-unit">마리</span></a>)}</div><p className="dashboard-workspace__help">자료 내 최근 수정 <time dateTime={dashboard.animals.latestModifiedAt}>{TIME.format(new Date(dashboard.animals.latestModifiedAt))}</time> · Asia/Seoul</p></>}
     </section>}
     <section className="dashboard-workspace__content" aria-label="활동 소식"><h2>활동 소식</h2><p className="dashboard-workspace__help">열람할 수 있는 게시판별 {mode==='published'?'최근 공개 글':'최근 수정 글'}을 최대 5개씩 표시합니다.</p>
      {dashboard.content.length>0&&<label className="dashboard-workspace__board-filter">활동 소식 게시판<select aria-label="활동 소식 게시판" value={board} disabled={loading||logoutBusy} onChange={event=>{

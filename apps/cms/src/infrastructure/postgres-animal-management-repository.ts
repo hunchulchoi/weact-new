@@ -41,6 +41,8 @@ function checked(result:unknown,max:number):Record<string,unknown>[] {
 function hash(value:unknown){return 'sha256:'+createHash('sha256').update(JSON.stringify(value)).digest('hex');}
 function text(value:unknown):string {if(typeof value!=='string')fail('SOURCE_UNAVAILABLE');return value;}
 function version(value:unknown):number {const number=Number(value);if(!Number.isSafeInteger(number)||number<1||number>=Number.MAX_SAFE_INTEGER)fail('SOURCE_UNAVAILABLE');return number;}
+function countValue(value:unknown):number {if(typeof value!=='string'||!/^\d{1,7}$/.test(value))fail('SOURCE_UNAVAILABLE');const number=Number(value);if(!Number.isSafeInteger(number)||number>1000000)fail('SOURCE_UNAVAILABLE');return number;}
+function sourceTime(value:unknown):string {if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value)||!Number.isFinite(Date.parse(value))||new Date(value).toISOString()!==value.replace('Z','.000Z'))fail('SOURCE_UNAVAILABLE');return value;}
 function filterSql(filters:DomainAnimalFilters){
  const q='%'+filters.q.replace(/[\\%_]/g,'\\$&')+'%';
  const conditions=[`name ILIKE $1 ESCAPE E'\\\\'`,`($2::text IS NULL OR protection_status=$2)`,`($3::text IS NULL OR adoption_status=$3)`,`($4::text IS NULL OR application_status=$4)`,`($5::text IS NULL OR publication_status=$5)`,
@@ -52,6 +54,28 @@ async function rollback(client:AnimalManagementSqlClient){try{await client.query
 /** Native staff management over imported records; `public_id` remains the durable animal identity. */
 export class PostgresAnimalManagementRepository {
  constructor(private readonly pool:AnimalManagementSqlPool){}
+ async dashboardSummary():Promise<{status:'ready';counts:{total:number;inCare:number;adopted:number;underReview:number;recruiting:number};latestModifiedAt:string}|{status:'not_imported'}> {
+  const client=await this.pool.connect();let active=false;
+  try{
+   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');active=true;
+   await client.query("SET LOCAL statement_timeout = '2000ms'");
+   const rows=checked(await client.query(`SELECT count(*)::text AS total,
+    count(*) FILTER (WHERE protection_status='in_care')::text AS in_care,
+    count(*) FILTER (WHERE adoption_status='adopted')::text AS adopted,
+    count(*) FILTER (WHERE application_status='under_review')::text AS under_review,
+    count(*) FILTER (WHERE publication_status='published' AND protection_status='in_care' AND adoption_status='available' AND application_status='open')::text AS recruiting,
+    to_char(max(modified_at) AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS latest_modified_at
+    FROM weact_cms.cms_legacy_public_animals`),1);
+   if(rows.length!==1)fail('SOURCE_UNAVAILABLE');const row=rows[0]!;
+   const total=countValue(row.total),inCare=countValue(row.in_care),adopted=countValue(row.adopted),underReview=countValue(row.under_review),recruiting=countValue(row.recruiting);
+   if([inCare,adopted,underReview,recruiting].some(value=>value>total))fail('SOURCE_UNAVAILABLE');
+   let result:{status:'ready';counts:{total:number;inCare:number;adopted:number;underReview:number;recruiting:number};latestModifiedAt:string}|{status:'not_imported'};
+   if(total===0){if(inCare!==0||adopted!==0||underReview!==0||recruiting!==0||row.latest_modified_at!==null)fail('SOURCE_UNAVAILABLE');result={status:'not_imported'};}
+   else result={status:'ready',counts:{total,inCare,adopted,underReview,recruiting},latestModifiedAt:sourceTime(row.latest_modified_at)};
+   await client.query('COMMIT');active=false;return result;
+  }catch(error){if(active)await rollback(client);if(error instanceof AnimalManagementRepositoryError)throw error;fail('SOURCE_UNAVAILABLE');}
+  finally{client.release();}
+ }
  async list(filters:DomainAnimalFilters):Promise<{total:number;items:Record<string,unknown>[]}> {
   const client=await this.pool.connect();let active=false;
   try{
