@@ -13,7 +13,7 @@ export interface OwnedScheduleRepository{list():Promise<unknown[]>;save(actorId:
 type SessionPort={resolve(token:string):Promise<OwnedSessionProof>};
 type AccessPort={resolve(actorId:string,resource:string):Promise<OwnedCmsAccessGrant|null>};
 const fail=(code:ConstructorParameters<typeof CmsScheduleServiceError>[0]):never=>{throw new CmsScheduleServiceError(code)};
-const date=(epoch:number)=>new Date(epoch).toISOString().replace('.000Z','Z');
+const date=(epoch:number)=>new Date(Math.floor(epoch/1000)*1000).toISOString().replace('.000Z','Z');
 
 /** Schedule reads and writes require a current Next session and explicit schedules grant. */
 export class OwnedCmsScheduleService{

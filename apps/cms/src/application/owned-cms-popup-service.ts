@@ -13,7 +13,7 @@ export interface OwnedPopupRepository{list():Promise<unknown[]>;save(actorId:str
 type SessionPort={resolve(token:string):Promise<OwnedSessionProof>};
 type AccessPort={resolve(actorId:string,resource:string):Promise<OwnedCmsAccessGrant|null>};
 const fail=(code:ConstructorParameters<typeof CmsPopupServiceError>[0]):never=>{throw new CmsPopupServiceError(code)};
-const date=(epoch:number)=>new Date(epoch).toISOString().replace('.000Z','Z');
+const date=(epoch:number)=>new Date(Math.floor(epoch/1000)*1000).toISOString().replace('.000Z','Z');
 
 /** Next-owned popup service. Every request resolves a current native session and explicit popup grant. */
 export class OwnedCmsPopupService{
