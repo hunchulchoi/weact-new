@@ -1,3 +1,4 @@
+import {CmsPagination} from '@/components/CmsPagination';
 import {CmsLiveFilters} from '@/components/CmsLiveFilters';
 import {cmsAnimalSort} from '@/lib/cms-animal-sort';
 import {CmsAnimalGrid} from '@/components/CmsAnimalGrid';
@@ -30,7 +31,7 @@ export default async function AnimalPage({searchParams}:{searchParams:Promise<Re
     {name:'sort',label:'정렬',value:sort,options:[{value:'name_asc',label:'이름 오름차순'},{value:'name_desc',label:'이름 내림차순'},{value:'age_asc',label:'나이 오름차순'},{value:'age_desc',label:'나이 내림차순'},{value:'weight_asc',label:'체중 오름차순'},{value:'weight_desc',label:'체중 내림차순'}]},
    ]}/>
    <p className="cms-catalog-count">{tabs[query.tab]} 총 {page.total.toLocaleString('ko-KR')}마리 · {page.page}페이지</p><CmsAnimalGrid items={page.items} sort={sort} query={query}/>
-   <nav className="cms-catalog-pagination" aria-label="개체 페이지">{page.page>1&&<a className="button" href={href(query.tab,page.page-1)}>이전</a>}<span>{page.page}페이지</span>{page.hasMore&&<a className="button" href={href(query.tab,page.page+1)}>다음</a>}</nav>
+   <CmsPagination page={page.page} total={page.total} perPage={page.perPage} label="개체 페이지" href={target=>href(query.tab,target)}/>
   </main>;
  }catch(e){if(e instanceof CmsSessionError&&e.code==='AUTH_REQUIRED')redirect('/admin/login');return <main id="main" className="cms-catalog"><h1>개체관리</h1><p role="alert">개체 정보를 불러오지 못했습니다. 검색 조건을 확인하고 다시 시도해 주세요.</p><a className="button" href="/admin/animals">목록 다시 불러오기</a></main>;}
 }

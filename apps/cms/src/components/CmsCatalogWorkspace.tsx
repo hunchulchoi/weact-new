@@ -8,6 +8,7 @@ import {EntryLogout} from './EntryLogout';
 import {useRouter} from 'next/navigation';
 import {CmsLiveFilters} from './CmsLiveFilters';
 import {CmsGridThumbnail} from './CmsGridThumbnail';
+import {CmsPagination} from './CmsPagination';
 import {CmsDataGrid} from './CmsDataGrid';
 import type {ColumnDef} from '@tanstack/react-table';
 const status:Record<string,string>={publish:'공개',draft:'초안',private:'비공개',pending:'검토 대기',future:'예약',trash:'휴지통',archived:'보관',hidden:'숨김'};
@@ -40,7 +41,7 @@ export function CmsCatalogWorkspace({resources,selection,page,initialDocument}:{
     {name:'sort',label:'정렬',value:selection.filters.sort,options:[{value:'modified_desc',label:'최근 수정순'},{value:'modified_asc',label:'오래된 수정순'},{value:'published_desc',label:'최근 공개순'},{value:'title_asc',label:'제목 오름차순'},{value:'title_desc',label:'제목 내림차순'}]},
    ]}/>
    <p className="cms-catalog-count">총 {page.total.toLocaleString('ko-KR')}건 · {page.page}페이지</p><CmsDataGrid data={page.items} columns={columns} serverSort={{value:selection.filters.sort,keys:{title:{asc:'title_asc',desc:'title_desc'},modifiedAt:{asc:'modified_asc',desc:'modified_desc'}},onChange:sort=>router.replace(catalogUrl(selection,{page:1,id:null,filters:{...selection.filters,sort:sort as typeof selection.filters.sort}}),{scroll:false})}} getRowId={item=>item.id} label="활동 소식 목록" emptyMessage="검색 조건에 맞는 소식이 없습니다."/>
-   <nav className="cms-catalog-pagination" aria-label="소식 페이지">{page.page>1&&<a className="button" href={catalogUrl(selection,{page:page.page-1})}>이전</a>}<span>{page.page}페이지</span>{page.hasMore&&<a className="button" href={catalogUrl(selection,{page:page.page+1})}>다음</a>}</nav>
+   <CmsPagination page={page.page} total={page.total} perPage={page.perPage} label="소식 페이지" href={target=>catalogUrl(selection,{page:target,id:null})}/>
   </>}
  </main>;
 }
