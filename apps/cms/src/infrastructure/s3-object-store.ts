@@ -84,6 +84,15 @@ function stageHttpAllowed(url: URL, env: Env): boolean {
     env.WEACT_S3_KEY_PREFIX === "weact-new/"
   );
 }
+function approvedHttpsEndpoint(hostname: string): boolean {
+  return (
+    hostname === "stage.devfor.link" ||
+    hostname === "s3.amazonaws.com" ||
+    /^s3(?:\.[a-z0-9-]+|-[a-z0-9-]+)\.amazonaws\.com$/.test(hostname) ||
+    /^s3\.dualstack\.[a-z0-9-]+\.amazonaws\.com$/.test(hostname) ||
+    /^[a-f0-9]{32}\.r2\.cloudflarestorage\.com$/.test(hostname)
+  );
+}
 export function parseS3ObjectStoreConfig(
   env: Env = process.env,
 ): S3ObjectStoreConfig {
@@ -103,7 +112,7 @@ export function parseS3ObjectStoreConfig(
       return fail();
     if (
       url.protocol === "https:"
-        ? url.hostname !== "stage.devfor.link"
+        ? !approvedHttpsEndpoint(url.hostname) || !!url.port
         : !stageHttpAllowed(url, env)
     )
       return fail();

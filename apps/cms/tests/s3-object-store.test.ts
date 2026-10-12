@@ -79,6 +79,53 @@ describe("S3 object storage configuration and exact references", () => {
     ])
       expect(() => parseS3ObjectStoreConfig({ ...env, ...patch })).toThrow();
   });
+  it.each([
+    {
+      WEACT_S3_ENDPOINT: "https://s3.us-east-2.amazonaws.com",
+      WEACT_S3_REGION: "us-east-2",
+    },
+    {
+      WEACT_S3_ENDPOINT:
+        "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com",
+      WEACT_S3_REGION: "auto",
+    },
+  ])("accepts a TLS-only production S3-compatible endpoint %#", (patch) => {
+    const config = parseS3ObjectStoreConfig(
+      Object.assign({}, env, {
+        WEACT_S3_ENDPOINT: undefined,
+        WEACT_ALLOW_STAGE_HTTP: undefined,
+        WEACT_ALLOW_STAGE_INTERNAL_S3: undefined,
+        WEACT_DATA_SCOPE: undefined,
+        WEACT_S3_KEY_PREFIX: "",
+      }, patch),
+    );
+    expect(config).toMatchObject({
+      endpoint: patch.WEACT_S3_ENDPOINT,
+      region: patch.WEACT_S3_REGION,
+      forcePathStyle: true,
+      keyPrefix: "",
+    });
+  });
+  it("rejects insecure or unrecognized production storage endpoints", () => {
+    for (const endpoint of [
+      "http://s3.us-east-2.amazonaws.com",
+      "https://s3.us-east-2.amazonaws.com:9443",
+      "https://attacker.amazonaws.com",
+      "https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com.evil.test",
+      "https://r2.cloudflarestorage.com",
+      "https://s3.us-east-2.amazonaws.com/other-path",
+    ])
+      expect(() =>
+        parseS3ObjectStoreConfig({
+          ...env,
+          WEACT_S3_ENDPOINT: endpoint,
+          WEACT_ALLOW_STAGE_HTTP: undefined,
+          WEACT_ALLOW_STAGE_INTERNAL_S3: undefined,
+          WEACT_DATA_SCOPE: undefined,
+          WEACT_S3_KEY_PREFIX: "",
+        }),
+      ).toThrow();
+  });
   it("binds an existing CMS attachment identity to the resolved immutable manifest", async () => {
     const t = transport(),
       store = new S3ObjectStore({
