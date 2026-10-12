@@ -22,6 +22,12 @@ describe('bounded authenticated metadata service',()=>{
   await expect(service.get(videoIdentity)).rejects.toMatchObject({status:422});
   expect(youtube).toHaveBeenCalledTimes(2);
  });
+ it('rejects a thumbnail candidate with an unexpected path or query',async()=>{
+  const videoIdentity={...identity,url:'https://www.youtube.com/watch?v=abcdefghijk'};
+  const youtube=vi.fn(async()=>({title:'구조 영상',thumbnailUrl:'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg?redirect=127.0.0.1'}));
+  const service=new LinkMetadataService({youtube});
+  await expect(service.get(videoIdentity)).rejects.toMatchObject({status:422});
+ });
  it('caches success for ten minutes and partitions actor/doc/version',async()=>{const f=fixture();await f.service.get(identity);await f.service.get(identity);expect(f.fetch).toHaveBeenCalledTimes(1);await f.service.get({...identity,actorId:8});await f.service.get({...identity,id:'wp:11'});await f.service.get({...identity,version:'sha256:'+'b'.repeat(64)});expect(f.fetch).toHaveBeenCalledTimes(4);f.advance(600001);await f.service.get(identity);expect(f.fetch).toHaveBeenCalledTimes(5);});
  it('counts cache requests against actor quota',async()=>{const f=fixture();for(let i=0;i<20;i++)await f.service.get(identity);await expect(f.service.get(identity)).rejects.toMatchObject({status:429});expect(f.fetch).toHaveBeenCalledTimes(1);f.advance(60000);await f.service.get(identity);expect(f.fetch).toHaveBeenCalledTimes(1);});
  it('coalesces same isolated key and limits inflight to four',async()=>{let resolve!:(v:{url:string;html:string})=>void;const fetch=vi.fn(()=>new Promise<{url:string;html:string}>(r=>resolve=r));const service=new LinkMetadataService({fetch,extract:()=>metadata});const first=service.get(identity),second=service.get(identity);await Promise.resolve();expect(fetch).toHaveBeenCalledTimes(1);resolve({url:identity.url,html:'x'});expect(await first).toEqual(await second);

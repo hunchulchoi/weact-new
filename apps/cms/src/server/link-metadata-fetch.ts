@@ -154,8 +154,8 @@ export async function fetchYoutubeOembed(videoId:string,signal?:AbortSignal,opti
   if(typeof rawThumbnail==='string' && rawThumbnail.length<=2048){
     try{
       const candidate=new URL(rawThumbnail);
-      if(candidate.protocol==='https:' && candidate.hostname==='i.ytimg.com' && !candidate.port && !candidate.username && !candidate.password && !candidate.hash
-        && candidate.pathname.startsWith(`/vi/${videoId}/`) && /\.(?:jpe?g|png|webp)$/i.test(candidate.pathname) && candidate.href===rawThumbnail)thumbnailUrl=candidate.href;
+      if(candidate.protocol==='https:' && candidate.hostname==='i.ytimg.com' && !candidate.port && !candidate.username && !candidate.password && !candidate.hash && !candidate.search
+        && new RegExp(`^/vi/${videoId}/[A-Za-z0-9._-]+\\.(?:jpe?g|png|webp)$`,'i').test(candidate.pathname) && candidate.href===rawThumbnail)thumbnailUrl=candidate.href;
     }catch{/* Invalid thumbnails remain absent; they are never requested. */}
   }
   if(typeof value.title!=='string')throw new LinkMetadataFetchError();

@@ -61,7 +61,7 @@ export class LinkMetadataService {
           const normalizedTitle=title.normalize('NFC').trim().replace(/\s+/gu,' ');
           if(!normalizedTitle || normalizedTitle.length>300)throw new LinkMetadataError(422);
           const thumbnail=fetched.thumbnailUrl;
-          if(thumbnail!==null){let safe=false;try{const parsed=new URL(thumbnail);safe=parsed.href===thumbnail && parsed.protocol==='https:' && parsed.hostname==='i.ytimg.com' && !parsed.port && !parsed.username && !parsed.password && !parsed.hash && parsed.pathname.startsWith(`/vi/${card.videoId}/`) && /\.(?:jpe?g|png|webp)$/i.test(parsed.pathname);}catch{/* Keep invalid metadata out of the thumbnail pipeline. */}if(!safe)throw new LinkMetadataError(422);}
+          if(thumbnail!==null){let safe=false;try{const parsed=new URL(thumbnail);safe=parsed.href===thumbnail && parsed.protocol==='https:' && parsed.hostname==='i.ytimg.com' && !parsed.port && !parsed.username && !parsed.password && !parsed.hash && !parsed.search && new RegExp(`^/vi/${card.videoId}/[A-Za-z0-9._-]+\\.(?:jpe?g|png|webp)$`,'i').test(parsed.pathname);}catch{/* Keep invalid metadata out of the thumbnail pipeline. */}if(!safe)throw new LinkMetadataError(422);}
           result={url:card.url,title:normalizedTitle,description:null,source:card.source,provider:'youtube',videoId:card.videoId,fetchedAt:new Date(this.now()).toISOString()};imageUrl=thumbnail;
         }else{
           const fetched=await this.fetcher(card.url,signal,options);

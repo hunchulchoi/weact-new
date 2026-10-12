@@ -75,6 +75,10 @@ describe('pinned credential-free HTTPS metadata transport',()=>{
     expect(requests[0]!.options.path).toBe('/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabcdefghijk&format=json');
     expect((requests[0]!.options.headers as Record<string,string>).Accept).toBe('application/json');
   });
+  it.each(['https://evil.example/vi/abcdefghijk/hqdefault.jpg','https://i.ytimg.com/vi/aaaaaaaaaaa/hqdefault.jpg','https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg?token=x'])('omits an oEmbed thumbnail outside the exact safe path: %s',async thumbnail_url=>{
+    hops.push({headers:{'content-type':'application/json'},body:[Buffer.from(JSON.stringify({title:'영상',thumbnail_url}))]});
+    await expect(fetchYoutubeOembed('abcdefghijk')).resolves.toEqual({title:'영상',thumbnailUrl:null});
+  });
   it('rejects unsafe video ids and never resolves their network destination',async()=>{
     await expect(fetchYoutubeOembed('../abcdefgh')).rejects.toMatchObject({name:'LinkMetadataFetchError'});
     expect(mocks.resolve4).not.toHaveBeenCalled();expect(mocks.request).not.toHaveBeenCalled();
