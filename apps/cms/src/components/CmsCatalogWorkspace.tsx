@@ -7,6 +7,7 @@ import {BlogEditor} from './blog-editor';
 import {EntryLogout} from './EntryLogout';
 import {useRouter} from 'next/navigation';
 import {CmsLiveFilters} from './CmsLiveFilters';
+import {CmsGridThumbnail} from './CmsGridThumbnail';
 import {CmsDataGrid} from './CmsDataGrid';
 import type {ColumnDef} from '@tanstack/react-table';
 const status:Record<string,string>={publish:'공개',draft:'초안',private:'비공개',pending:'검토 대기',future:'예약',trash:'휴지통',archived:'보관',hidden:'숨김'};
@@ -14,6 +15,7 @@ export function CmsCatalogWorkspace({resources,selection,page,initialDocument}:{
  const router=useRouter();
  const [document,setDocument]=useState(initialDocument),[dirty,setDirty]=useState(false),[saving,setSaving]=useState(false);
  const columns=useMemo<ColumnDef<ContentSummary>[]>(()=>[
+  {id:'photo',header:'사진',cell:({row:{original:item}})=><CmsGridThumbnail id={item.id} resource={item.resource} label={item.title||'제목 없음'} href={catalogUrl(selection,{id:item.id})}/>},
   {accessorKey:'title',header:'제목',cell:({row:{original:item}})=><a href={catalogUrl(selection,{id:item.id})}>{item.title||'제목 없음'}</a>},
   {accessorKey:'status',header:'상태',cell:({row:{original:item}})=><span className="cms-catalog-badge">{status[item.status]}</span>},
   {accessorKey:'modifiedAt',header:'수정일',cell:({row:{original:item}})=>item.modifiedAt?<time dateTime={item.modifiedAt}>{new Date(item.modifiedAt).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})}</time>:'미상'},

@@ -4,8 +4,10 @@ import {useRouter} from 'next/navigation';
 import type {CmsAnimalSort} from '@/lib/cms-animal-sort';
 import type {PublicAnimalsQuery} from '@/contracts/public-animals';
 import type {PublicAnimal} from '@/contracts/public-animals';
+import {CmsGridThumbnail} from './CmsGridThumbnail';
 import {CmsDataGrid} from './CmsDataGrid';
 const columns: ColumnDef<PublicAnimal>[] = [
+ {id:'photo',header:'사진',cell:({row:{original:a}})=><CmsGridThumbnail id={a.publicId} resource="animals" label={a.name} href={'/public/animals/'+a.publicId}/>},
  {accessorKey:'name',header:'이름',cell:({row})=><a href={'/public/animals/'+row.original.publicId}>{row.original.name}</a>},
  {id:'breed',header:'종·품종',cell:({row:{original:a}})=>a.breedLabel??(a.species==='dog'?'강아지':a.species==='cat'?'고양이':a.species)},
  {accessorKey:'sex',header:'성별',cell:({row:{original:a}})=>a.sex==='female'?'암컷':a.sex==='male'?'수컷':'미상'},
