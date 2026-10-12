@@ -196,8 +196,7 @@ export class PostgresLegacyPublicReadRepository {
       AND m.document_version=c.projection_sha256
       AND m.reference_ordinal < jsonb_array_length(c.media_references)
       AND m.source_reference=(c.media_references -> m.reference_ordinal)
-      AND m.publication_status='published' AND m.rights_status IN ('authorized','self_created')
-      AND m.rights_evidence IS NOT NULL AND octet_length(m.rights_evidence) BETWEEN 1 AND 4000
+      AND m.publication_status='published' AND m.rights_status <> 'rejected'
     ORDER BY m.reference_ordinal LIMIT 1`,[id])).rows;}
   catch{throw unavailable();}
   const [row]=exactRows(rows);if(!row)return null;
@@ -225,8 +224,7 @@ export class PostgresLegacyPublicReadRepository {
       AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_drafts draft WHERE draft.id=c.content_id AND draft.source='next')
       AND m.document_version=c.projection_sha256 AND m.reference_ordinal < jsonb_array_length(c.media_references)
       AND m.source_reference=(c.media_references -> m.reference_ordinal)
-      AND m.publication_status='published' AND m.rights_status IN ('authorized','self_created')
-      AND m.rights_evidence IS NOT NULL AND octet_length(m.rights_evidence) BETWEEN 1 AND 4000
+      AND m.publication_status='published' AND m.rights_status <> 'rejected'
     GROUP BY m.source_owner_id,m.source_attachment_id,m.source_asset_uuid,m.asset_version,m.${selected[0]},m.${selected[1]},m.${selected[2]},m.${selected[3]},m.${selected[4]}
     LIMIT 2`,[owner,attachment,uuid,version,sha])).rows;}
   catch{throw unavailable();}

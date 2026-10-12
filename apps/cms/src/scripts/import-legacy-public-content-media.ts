@@ -9,7 +9,7 @@ type ImportPool={connect:()=>Promise<unknown>;end:()=>Promise<void>};
 type Options={file:string;env?:NodeJS.ProcessEnv|Record<string,string|undefined>;openPool?:(connectionString:string)=>ImportPool};
 
 /** Imports a reviewed offline media mapping manifest into the isolated public media read model. */
-export async function runLegacyPublicContentMediaImport(options:Options):Promise<{inserted:number;replayed:number;records:number}>{
+export async function runLegacyPublicContentMediaImport(options:Options):Promise<{inserted:number;replayed:number;published:number;records:number}>{
  let bytes:Buffer;
  try{const info=await lstat(options.file);if(info.isSymbolicLink()||!info.isFile()||info.size<1||info.size>MAX_IMPORT_BYTES)throw new Error();bytes=await readFile(options.file);}catch{throw new Error('Legacy public media manifest is unavailable or outside size limits');}
  let input:unknown;try{input=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)) as unknown;}catch{throw new Error('Legacy public media manifest must be strict UTF-8 JSON');}
@@ -17,7 +17,7 @@ export async function runLegacyPublicContentMediaImport(options:Options):Promise
  const config=parseCmsPostgresConfig(options.env??process.env);
  const open=options.openPool??((connectionString:string)=>new Pool({connectionString}) as unknown as ImportPool);
  const pool=open(config.connectionString);
- try{const result=await new PostgresLegacyContentMediaImporter(pool as never).import(input);return {inserted:result.inserted,replayed:result.replayed,records:result.total};}finally{await pool.end();}
+ try{const result=await new PostgresLegacyContentMediaImporter(pool as never).import(input);return {inserted:result.inserted,replayed:result.replayed,published:result.published,records:result.total};}finally{await pool.end();}
 }
 
 async function cli():Promise<void>{
