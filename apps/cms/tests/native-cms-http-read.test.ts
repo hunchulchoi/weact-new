@@ -54,3 +54,4 @@ describe('Next session legacy CMS reads',()=>{
   expect((await cmsRequest(retired,true)).status).toBe(410);expect(mock.writer.save).not.toHaveBeenCalled();expect(mock.resolve).toHaveBeenCalledExactlyOnceWith(token);
  });
 });
+it('defaults the CMS activity list to publication order while preserving explicit operating order',async()=>{mock.resolve.mockResolvedValue({actorId});mock.reader.items.mockResolvedValue({items:[]});expect((await cmsRequest(request('/api/cms/items?resource=stories.rescue'))).status).toBe(200);expect(mock.reader.items).toHaveBeenLastCalledWith(actorId,expect.objectContaining({sort:'published_desc'}));await cmsRequest(request('/api/cms/items?resource=stories.rescue&sort=modified_desc'));expect(mock.reader.items).toHaveBeenLastCalledWith(actorId,expect.objectContaining({sort:'modified_desc'}));});

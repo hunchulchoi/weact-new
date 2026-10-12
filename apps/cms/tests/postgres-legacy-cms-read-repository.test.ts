@@ -71,3 +71,4 @@ describe('PostgresLegacyCmsReadRepository',()=>{
   const tampered=fixture({grant:viewGrant,rows:[dbRow({projection_sha256:'sha256:'+'0'.repeat(64)})]});await expect(tampered.repository.items(actorId,{resource:'stories.rescue',page:1,perPage:20,q:'',status:'all',sort:'modified_desc'})).rejects.toMatchObject({code:'SOURCE_UNAVAILABLE'});
  });
 });
+it('uses the public catalogue publication order and the same modification/id tie-breaks',async()=>{const f=fixture({grant:viewGrant,rows:[dbRow()]});await f.repository.items(actorId,{resource:'stories.rescue',page:1,perPage:20,q:'',status:'publish',sort:'published_desc'});expect(f.query.mock.calls[1]?.[0]).toContain('ORDER BY c.published_at DESC NULLS LAST, c.modified_at DESC, c.content_id ASC');});

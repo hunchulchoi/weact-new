@@ -81,7 +81,7 @@ function modeLocation(mode:DashboardContentMode,push:boolean){
   else window.history.replaceState(window.history.state,'',path);
  }
 }
-function contentLink(resource:string,mode:DashboardContentMode,id?:string,status?:CmsStatus){return '/admin/content?'+new URLSearchParams({...{resource},...(id?{id}:{}),...(status?{status}:mode==='published'?{status:'publish'}:{}),...(mode==='published'?{sort:'published_desc'}:{})});}
+function contentLink(resource:string,mode:DashboardContentMode,id?:string,status?:CmsStatus){return '/admin/content?'+new URLSearchParams({...{resource},...(id?{id}:{}),...(status?{status}:mode==='published'?{status:'publish'}:{}),sort:mode==='published'?'published_desc':'modified_desc'});}
 function dateLabel(label:string,value:string|null){return value?<span>{label} <time dateTime={value}>{TIME.format(new Date(value))}</time></span>:<span>{label} 미상</span>;}
 
 export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashboard}){

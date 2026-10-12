@@ -54,7 +54,7 @@ async function legacyCatalogRead(request: Request, url: URL): Promise<Response> 
           perPage: integer(p.get('perPage'), 20),
           q: p.get('q') ?? '',
           status: (p.get('status') ?? 'all') as CmsFilters['status'],
-          sort: (p.get('sort') ?? 'modified_desc') as CmsFilters['sort'],
+          sort: (p.get('sort') ?? 'published_desc') as CmsFilters['sort'],
         });
         break;
       }
