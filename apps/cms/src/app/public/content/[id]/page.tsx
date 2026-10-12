@@ -3,6 +3,7 @@ import {notFound} from 'next/navigation';
 import {PublicRichContentArticle} from '@/components/PublicRichContentArticle';
 import {loadPublicRichContentPage} from '@/server/public-rich-content-page';
 import {publicRichContentId} from '@/server/public-rich-content-value';
+import {publicSiteOrigin} from '@/server/public-site-origin';
 export const dynamic='force-dynamic';
 type Props={params:Promise<{id:string}>;searchParams?:Promise<Record<string,string|string[]|undefined>>};
 const robots={index:false,follow:false,googleBot:{index:false,follow:false}};
@@ -17,7 +18,7 @@ async function receipt(props:Props){
 export async function generateMetadata(props:Props):Promise<Metadata>{
  const {result}=await receipt(props);
  if(result.kind!=='ready')return {title:{absolute:'활동 소식을 불러오는 중 · 위액트'},description:'공개된 글을 다시 불러와 주세요.',robots,alternates:{canonical:null},openGraph:null};
- const content=result.content,canonical='https://weact-new.devfor.link/?content='+content.publicId;
+ const content=result.content,canonical=publicSiteOrigin()+'/?content='+content.publicId;
  const description=Array.from(content.summary).slice(0,200).join('');
  return {title:{absolute:content.title+' · 위액트'},description,robots,alternates:{canonical},openGraph:{type:'article',title:content.title,description,url:canonical,...(content.publishedAt===null?{}:{publishedTime:content.publishedAt}),modifiedTime:content.modifiedAt}};
 }

@@ -21,7 +21,11 @@ export class OwnedCmsDraftAuthority implements DraftAuthorityPort{
   if(row.actorId!==proof.actorId||row.resource!==resource||
    !['view','fullRead','create','edit','delete','publish'].every(key=>typeof row[key]==='boolean'))return null;
   // These are independent permission bits. Roles and general view access never imply writes.
-  if(row.view!==true||row[operations[operation]]!==true)return null;
+  // Authors with create/edit may re-open their own drafts even without private fullRead.
+  if(row.view!==true)return null;
+  if(operation==='read'){
+   if(row.fullRead!==true&&row.edit!==true&&row.create!==true)return null;
+  }else if(row[operations[operation]]!==true)return null;
   return {actorId:proof.actorId,version:proof.identityVersion};
  }
 }

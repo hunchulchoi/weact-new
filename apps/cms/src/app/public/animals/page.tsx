@@ -2,6 +2,7 @@ import type {Metadata} from 'next';
 import {notFound} from 'next/navigation';
 import {PublicAnimalsList} from '@/components/PublicAnimalsList';
 import {loadPublicAnimalsPage,parsePublicAnimalsPageQuery,publicAnimalsPageUrl} from '@/server/public-animals-page';
+import {publicSiteOrigin} from '@/server/public-site-origin';
 export const dynamic='force-dynamic';
 type Props={searchParams?:Promise<Record<string,string|string[]|undefined>>};
 const LABELS={available:'가족을 기다려요',preparing:'만남을 준비해요',adopted:'가족을 만났어요',honorary:'명예의 전당'} as const;
@@ -15,7 +16,7 @@ async function receipt(props:Props){
 export async function generateMetadata(props:Props={}):Promise<Metadata>{
  const {query,result}=await receipt(props);
  if(result.kind!=='ready')return {title:{absolute:'친구 목록을 불러오는 중 · 위액트'},description:'공개 친구 목록을 다시 불러와 주세요.',robots,alternates:{canonical:null},openGraph:null};
- const label=LABELS[query.tab],description=label+' '+query.page+' 페이지',canonical='https://weact-new.devfor.link/?view=adopt&'+publicAnimalsPageUrl(query).split('?')[1];
+ const label=LABELS[query.tab],description=label+' '+query.page+' 페이지',canonical=publicSiteOrigin()+'/?view=adopt&'+publicAnimalsPageUrl(query).split('?')[1];
  return {title:{absolute:label+' · 위액트'},description,robots,alternates:{canonical},openGraph:{type:'website',title:label,description,url:canonical}};
 }
 /** Pilot only. Friendly source409/503 failures render HTML200, not status parity. */

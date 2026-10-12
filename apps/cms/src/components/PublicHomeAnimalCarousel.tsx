@@ -186,7 +186,7 @@ export function PublicHomeAnimalCarousel({items}: PublicHomeAnimalCarouselProps)
               href={'/public/animals/' + animal.publicId}
               aria-label={animal.name + ' 자세히 보기'}
             >
-              <PublicAnimalPhoto publicId={animal.publicId} variant="card_320" />
+              <PublicAnimalPhoto publicId={animal.publicId} variant="card_320" priority />
               <span>가족을 기다려요</span>
             </a>
             <h3>

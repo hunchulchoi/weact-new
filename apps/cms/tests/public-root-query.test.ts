@@ -12,6 +12,10 @@ describe('legacy public root query dispatch',()=>{
  it.each(['about','volunteer','donate'])('maps the original fixed-page URL ?view=%s to the Next public page',page=>{
   expect(publicRootQuery({view:page})).toEqual({kind:'page',page});
  });
+ it('maps the original adopt URL into the Next animals list without changing filters',()=>{
+  expect(publicRootQuery({view:'adopt'})).toMatchObject({kind:'adopt',query:{tab:'available',page:1}});
+  expect(publicRootQuery({view:'adopt',tab:'preparing',page:'2'})).toMatchObject({kind:'adopt',query:{tab:'preparing',page:2}});
+ });
  it.each([
   {view:['stories','animals']},{view:'stories',tab:['press','rescue']},{view:'stories',page:['1','2']},
   {view:'stories',tab:'all'},{view:'stories',page:'01'},{view:'stories',page:'0'},

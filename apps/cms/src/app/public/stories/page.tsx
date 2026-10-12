@@ -2,6 +2,7 @@ import type {Metadata} from 'next';
 import {notFound} from 'next/navigation';
 import {PublicStoriesView} from '@/components/PublicStoriesView';
 import {loadPublicStoriesPage,parsePublicStoriesPageQuery} from '@/server/public-stories-page';
+import {publicSiteOrigin} from '@/server/public-site-origin';
 export const dynamic='force-dynamic';
 type Props={searchParams?:Promise<Record<string,string|string[]|undefined>>};
 const LABELS={rescue:'구조 소식',animal_updates:'구조 동물 소식',press:'언론 보도',notice:'공지사항',report:'활동 보고'} as const;
@@ -14,7 +15,7 @@ async function receipt(props:Props){
 export async function generateMetadata(props:Props={}):Promise<Metadata>{
  const {result}=await receipt(props);
  if(result.kind!=='ready')return {title:{absolute:'활동 소식을 불러오는 중 · 위액트'},description:'공개 소식 목록을 다시 불러와 주세요.',robots,alternates:{canonical:null},openGraph:null};
- const page=result.page,label=LABELS[page.category],canonical='https://weact-new.devfor.link/?view=stories&tab='+page.category+'&page='+page.page;
+ const page=result.page,label=LABELS[page.category],canonical=publicSiteOrigin()+'/?view=stories&tab='+page.category+'&page='+page.page;
  return {title:{absolute:label+' · 위액트'},description:label+' '+page.page+' 페이지',robots,alternates:{canonical},openGraph:{type:'website',title:label,description:label+' '+page.page+' 페이지',url:canonical}};
 }
 /** Isolated pilot, with no public-root routing or layout changes. Friendly

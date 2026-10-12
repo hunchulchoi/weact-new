@@ -8,14 +8,18 @@ export class OwnedDraftListStorageError extends Error{
  constructor(){super('Owned draft list is unavailable');this.name='OwnedDraftListStorageError';}
 }
 function unavailable():never{throw new OwnedDraftListStorageError();}
+function versionOf(value:unknown):number{
+ const number=typeof value==='number'?value:typeof value==='string'&&/^[1-9][0-9]*$/.test(value)?Number(value):NaN;
+ if(!Number.isSafeInteger(number)||number<1)unavailable();return number;
+}
 function item(value:unknown):OwnedCmsDraftListItem{
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype||Reflect.ownKeys(value).length!==6) return unavailable();
- const row=value as Record<string,unknown>,resource=row.resource;
+ const row=value as Record<string,unknown>,resource=row.resource,version=versionOf(row.version);
  if(typeof row.id!=='string'||!UUID.test(row.id)||typeof resource!=='string'||!OWNED_DRAFT_RESOURCES.includes(resource as OwnedDraftResource)||
-  !Number.isSafeInteger(row.version)||(row.version as number)<1||typeof row.title!=='string'||!row.title.isWellFormed()||!row.title.trim()||[...row.title].length>300||Buffer.byteLength(row.title,'utf8')>1200||
+  typeof row.title!=='string'||!row.title.isWellFormed()||!row.title.trim()||[...row.title].length>300||Buffer.byteLength(row.title,'utf8')>1200||
   typeof row.updated_at!=='string'||!/^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(row.updated_at)||!Number.isFinite(Date.parse(row.updated_at))||new Date(row.updated_at).toISOString().replace('.000Z','Z')!==row.updated_at||
   !['draft','published','revoked','scheduled'].includes(row.status as string))return unavailable();
- return {id:row.id,resource:resource as OwnedDraftResource,version:row.version as number,title:row.title,updatedAt:row.updated_at,status:row.status as OwnedCmsDraftListItem['status']};
+ return {id:row.id,resource:resource as OwnedDraftResource,version,title:row.title,updatedAt:row.updated_at,status:row.status as OwnedCmsDraftListItem['status']};
 }
 function actor(value:unknown):string{
  if(typeof value!=='string'||!value||!value.isWellFormed()||[...value].length>128||Buffer.byteLength(value,'utf8')>512||/[\u0000-\u001f\u007f]/.test(value))return unavailable();return value;
@@ -34,7 +38,7 @@ export class PostgresOwnedDraftListReader{
    if(!order)return unavailable();
    const extra=parsed?` AND ($3 = '' OR d.title ILIKE $4 ESCAPE E'\\\\') AND ($5 = 'all' OR (${statusSql}) = $5)`:'';
    const values:unknown[]=[owner,limit+1];if(parsed)values.push(parsed.q,'%'+parsed.q.replace(/[\\%_]/g,'\\$&')+'%',parsed.status);
-   const result=await this.client.query(`SELECT d.id,d.resource,d.version,d.title,
+   const result=await this.client.query(`SELECT d.id,d.resource,d.version::float8 AS version,d.title,
     to_char(d.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
     CASE WHEN p.content_id IS NULL THEN 'draft'
       WHEN p.status = 'revoked' THEN 'revoked'

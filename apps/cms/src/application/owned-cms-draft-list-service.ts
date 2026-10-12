@@ -16,14 +16,18 @@ function proof(value:unknown):OwnedSessionProof{
  return {actorId:row.actorId,sessionId:row.sessionId,expiresAt:row.expiresAt as number,identityVersion:row.identityVersion};
 }
 function same(a:unknown,b:unknown):boolean{return JSON.stringify(a)===JSON.stringify(b);}
+function versionOf(value:unknown):number{
+ const number=typeof value==='number'?value:typeof value==='string'&&/^[1-9][0-9]*$/.test(value)?Number(value):NaN;
+ if(!Number.isSafeInteger(number)||number<1)fail('SOURCE_UNAVAILABLE');return number;
+}
 function item(value:unknown):OwnedCmsDraftListItem{
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype||Reflect.ownKeys(value).length!==6)fail('SOURCE_UNAVAILABLE');
- const row=value as Record<string,unknown>;
+ const row=value as Record<string,unknown>,version=versionOf(row.version);
  if(typeof row.id!=='string'||!UUID.test(row.id)||typeof row.resource!=='string'||!['stories.rescue','stories.animal_updates','stories.press','stories.notice','stories.report'].includes(row.resource)||
-  !Number.isSafeInteger(row.version)||(row.version as number)<1||typeof row.title!=='string'||!row.title.isWellFormed()||!row.title.trim()||[...row.title].length>300||Buffer.byteLength(row.title)>1200||
+  typeof row.title!=='string'||!row.title.isWellFormed()||!row.title.trim()||[...row.title].length>300||Buffer.byteLength(row.title)>1200||
   typeof row.updatedAt!=='string'||!/^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(row.updatedAt)||!Number.isFinite(Date.parse(row.updatedAt))||new Date(row.updatedAt).toISOString().replace('.000Z','Z')!==row.updatedAt||
   !['draft','published','revoked','scheduled'].includes(row.status as string))fail('SOURCE_UNAVAILABLE');
- return {id:row.id,resource:row.resource as OwnedDraftResource,version:row.version as number,title:row.title,updatedAt:row.updatedAt,status:row.status as OwnedCmsDraftListItem['status']};
+ return {id:row.id,resource:row.resource as OwnedDraftResource,version,title:row.title,updatedAt:row.updatedAt,status:row.status as OwnedCmsDraftListItem['status']};
 }
 function list(value:unknown,limit:number):OwnedCmsDraftList{
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype||Reflect.ownKeys(value).length!==2)fail('SOURCE_UNAVAILABLE');

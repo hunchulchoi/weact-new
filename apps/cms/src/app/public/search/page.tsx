@@ -2,6 +2,7 @@ import type {Metadata} from 'next';
 import {notFound} from 'next/navigation';
 import {PublicSearchResults} from '@/components/PublicSearchResults';
 import {loadPublicSearchPage,parsePublicSearchPageQuery} from '@/server/public-search-page';
+import {publicSiteOrigin} from '@/server/public-site-origin';
 export const dynamic='force-dynamic';
 type Props={searchParams?:Promise<Record<string,string|string[]|undefined>>};
 const robots={index:false,follow:false,googleBot:{index:false,follow:false}};
@@ -12,7 +13,7 @@ async function receipt(props:Props){
 export async function generateMetadata(props:Props={}):Promise<Metadata>{
  const {result}=await receipt(props);
  if(result.kind!=='ready')return {title:{absolute:'검색 결과 · 위액트'},description:'검색을 다시 시도해 주세요.',robots,alternates:{canonical:null},openGraph:null};
- const page=result.page,title=page.query+' 검색 결과 · 위액트',description=page.query+' 검색 결과 '+page.page+' 페이지',canonical='https://weact-new.devfor.link/?'+new URLSearchParams({view:'search',q:page.query,page:String(page.page)});
+ const page=result.page,title=page.query+' 검색 결과 · 위액트',description=page.query+' 검색 결과 '+page.page+' 페이지',canonical=publicSiteOrigin()+'/?'+new URLSearchParams({view:'search',q:page.query,page:String(page.page)});
  return {title:{absolute:title},description,robots,alternates:{canonical},openGraph:{type:'website',title,description,url:canonical}};
 }
 /** Read-only isolated SSR pilot. Friendly 409/503 failures render ordinary

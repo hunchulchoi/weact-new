@@ -22,6 +22,15 @@ describe('OwnedCmsDraftAuthority',()=>{
   const {authority}=setup(grant);
   await expect(authority.authorize(operation,resource,id)).resolves.toEqual(authorityProof);
  });
+ it.each(['edit','create'] as const)('allows draft read when the actor has %s without private fullRead',async(permission)=>{
+  const grant={actorId,resource,view:true,fullRead:false,create:false,edit:false,delete:false,publish:false,[permission]:true};
+  const {authority}=setup(grant);
+  await expect(authority.authorize('read',resource,id)).resolves.toEqual(authorityProof);
+ });
+ it('denies draft read when the actor only has bare view',async()=>{
+  const {authority}=setup({actorId,resource,view:true,fullRead:false,create:false,edit:false,delete:false,publish:false});
+  await expect(authority.authorize('read',resource,id)).resolves.toBeNull();
+ });
  it.each([
   null,
   {actorId,resource,view:true,fullRead:true,create:false,edit:false,delete:false,publish:false},

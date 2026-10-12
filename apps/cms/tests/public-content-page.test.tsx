@@ -20,7 +20,7 @@ describe('PostgreSQL public article route',()=>{
  it('preserves the public UUID URL, renders structured content, and shares one receipt with metadata',async()=>{
   const metadata=await generateMetadata(props());render(await PublicContentPage(props()));
   expect(metadata.title).toEqual({absolute:'공개 구조 소식 · 위액트'});
-  expect(metadata.alternates).toEqual({canonical:'https://weact-new.devfor.link/?content='+id});
+  expect(metadata.alternates).toEqual({canonical:'https://weact-next.devfor.link/?content='+id});
   expect(screen.getByText('안전한 본문')).toBeTruthy();expect(h.load).toHaveBeenCalledTimes(2);expect(h.load).toHaveBeenNthCalledWith(1,id);expect(h.load).toHaveBeenNthCalledWith(2,id);expect(dynamic).toBe('force-dynamic');
   expect(document.querySelector('img')).toBeNull();
  });

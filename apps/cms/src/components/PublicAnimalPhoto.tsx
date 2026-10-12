@@ -2,12 +2,13 @@
 import {useEffect,useRef,useState} from 'react';
 import {useViewportImage} from '@/lib/use-viewport-image';
 import {acquireImageRequest} from '@/lib/image-request-scheduler';
+import {PublicImagePlaceholder} from './PublicImagePlaceholder';
 import './public-animal-photo.css';
 
-export type PublicAnimalPhotoProps={publicId:string;variant?:'card_320'|'card_640';position?:number;galleryVersion?:string;alt?:string;onFailure?:()=>void};
+export type PublicAnimalPhotoProps={publicId:string;variant?:'card_320'|'card_640';position?:number;galleryVersion?:string;alt?:string;onFailure?:()=>void;priority?:boolean};
 type Variant=NonNullable<PublicAnimalPhotoProps['variant']>;
-function Failure(){return <p className="weact-animal-photo__fallback">친구 사진을 불러올 수 없습니다.</p>;}
-function Photo({src,variant,alt,onFailure}:{src:string;variant:Variant;alt:string;onFailure?:()=>void}){
+function Failure({variant='card_640'}:{variant?:'card_320'|'card_640'}){return <PublicImagePlaceholder variant={variant} className="weact-animal-photo__fallback"/>;}
+function Photo({src,variant,alt,onFailure,priority=false}:{src:string;variant:Variant;alt:string;onFailure?:()=>void;priority?:boolean}){
  const {ref:viewportRef,visible}=useViewportImage();
  const [started,setStarted]=useState(false),startedRef=useRef(false),release=useRef<(()=>void)|null>(null);
  const [state,setState]=useState<'loading'|'ready'|'error'>('loading'),[dimensions,setDimensions]=useState<{width:number;height:number}|null>(null);
@@ -15,9 +16,12 @@ function Photo({src,variant,alt,onFailure}:{src:string;variant:Variant;alt:strin
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++;active.current?.abort();};},[]);
  useEffect(()=>{
   if(!visible)return;let live=true;startedRef.current=false;setStarted(false);
+  // List/carousel cards set src immediately so above-fold cards are not empty grey
+  // boxes. Detail views keep the shared decode-slot gate.
+  if(priority){startedRef.current=true;setStarted(true);return()=>{live=false;startedRef.current=false;setStarted(false);};}
   const cancel=acquireImageRequest(()=>{if(live){startedRef.current=true;setStarted(true);}});release.current=cancel;
   return()=>{live=false;startedRef.current=false;if(release.current===cancel)release.current=null;cancel();setStarted(false);};
- },[visible]);
+ },[visible,priority]);
  const complete=()=>{const cancel=release.current;release.current=null;cancel?.();};
  const matches=(img:HTMLImageElement)=>startedRef.current&&mounted.current&&image.current===img&&img.getAttribute('src')===src;
  const fail=(img:HTMLImageElement)=>{
@@ -45,7 +49,7 @@ function Photo({src,variant,alt,onFailure}:{src:string;variant:Variant;alt:strin
  };
  return <figure className={'weact-animal-photo weact-animal-photo--'+variant+' weact-animal-photo--'+state} aria-label="친구 사진">
   <figcaption>친구 사진</figcaption>
-  <div ref={viewportRef} className="weact-animal-photo__frame">{state==='error'?<Failure/>:<>
+  <div ref={viewportRef} className="weact-animal-photo__frame">{state==='error'?<Failure variant={variant}/>:<>
    <img ref={image} src={started?src:undefined} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" width={dimensions?.width} height={dimensions?.height}
     onLoad={event=>void load(event.currentTarget)} onError={event=>fail(event.currentTarget)}/>
    {visible&&state==='loading'&&<p className="weact-animal-photo__loading" role="status">{started?'친구 사진을 불러오는 중…':'친구 사진을 불러올 준비 중…'}</p>}
@@ -53,8 +57,8 @@ function Photo({src,variant,alt,onFailure}:{src:string;variant:Variant;alt:strin
  </figure>;
 }
 /** Default cards stay decorative. Explicit selected positions may carry validated gallery ALT. */
-export function PublicAnimalPhoto({publicId,variant='card_640',position,galleryVersion,alt,onFailure}:PublicAnimalPhotoProps){
- if(typeof publicId!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(publicId)||!['card_320','card_640'].includes(variant)||(position!==undefined&&(!Number.isSafeInteger(position)||Object.is(position,-0)||position<0||position>39))||(galleryVersion!==undefined&&(position===undefined||typeof galleryVersion!=='string'||!/^[a-f0-9]{64}$/.test(galleryVersion)))||(position!==undefined&&alt!==undefined&&(typeof alt!=='string'||!alt.isWellFormed()||[...alt].length>500||new TextEncoder().encode(alt).byteLength>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(alt))))return <figure className="weact-animal-photo weact-animal-photo--error" aria-label="친구 사진"><figcaption>친구 사진</figcaption><Failure/></figure>;
+export function PublicAnimalPhoto({publicId,variant='card_640',position,galleryVersion,alt,onFailure,priority=false}:PublicAnimalPhotoProps){
+ if(typeof publicId!=='string'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(publicId)||!['card_320','card_640'].includes(variant)||(position!==undefined&&(!Number.isSafeInteger(position)||Object.is(position,-0)||position<0||position>39))||(galleryVersion!==undefined&&(position===undefined||typeof galleryVersion!=='string'||!/^[a-f0-9]{64}$/.test(galleryVersion)))||(position!==undefined&&alt!==undefined&&(typeof alt!=='string'||!alt.isWellFormed()||[...alt].length>500||new TextEncoder().encode(alt).byteLength>2000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(alt))))return <figure className="weact-animal-photo weact-animal-photo--error" aria-label="친구 사진"><figcaption>친구 사진</figcaption><Failure variant={variant==='card_320'?'card_320':'card_640'}/></figure>;
  const src='/public/animal-photos/'+publicId+'?variant='+variant+(position===undefined?'':'&position='+position)+(galleryVersion===undefined?'':'&galleryVersion='+galleryVersion);
- return <Photo key={src} src={src} variant={variant} alt={position===undefined?'':alt??''} onFailure={onFailure}/>;
+ return <Photo key={src} src={src} variant={variant} alt={position===undefined?'':alt??''} onFailure={onFailure} priority={priority===true}/>;
 }

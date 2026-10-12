@@ -3,6 +3,7 @@ import {notFound} from 'next/navigation';
 import {PublicRichPageView} from '@/components/PublicRichPageView';
 import {loadPublicRichPagePage} from '@/server/public-rich-page-page';
 import {publicPageSlug} from '@/server/public-page-value';
+import {publicSiteOrigin} from '@/server/public-site-origin';
 export const dynamic='force-dynamic';
 type Props={params:Promise<{page:string}>;searchParams?:Promise<Record<string,string|string[]|undefined>>};
 const robots={index:false,follow:false,googleBot:{index:false,follow:false}};
@@ -15,7 +16,7 @@ async function receipt(props:Props){
 export async function generateMetadata(props:Props):Promise<Metadata>{
  const {result,page}=await receipt(props);
  if(result.kind!=='ready')return{title:{absolute:'공개 안내 페이지 · 위액트'},description:'공개된 페이지를 다시 불러와 주세요.',robots,alternates:{canonical:null},openGraph:null};
- const content=result.content,canonical='https://weact-new.devfor.link/?view='+page,description=Array.from(content.summary).slice(0,200).join('');
+ const content=result.content,canonical=publicSiteOrigin()+'/?view='+page,description=Array.from(content.summary).slice(0,200).join('');
  return{title:{absolute:content.title+' · 위액트'},description,robots,alternates:{canonical},openGraph:{type:'website',title:content.title,description,url:canonical}};
 }
 /** SSR pilot errors use friendly HTML, not arbitrary 409/503 response statuses.

@@ -18,7 +18,7 @@ vi.mock('next/navigation',()=>({notFound:h.notFound}));
 const id='about';
 const content=():PublicRichPageReceipt=>({page:'about',version:'sha256:'+'a'.repeat(64),title:'위액트 소개',summary:'위액트 안내',document:{type:'doc',content:[{type:'paragraph',attrs:{textAlign:null},content:[{type:'text',text:'안전한 본문'}]}]},omittedMedia:1,omittedLinks:2,publishedAt:null,modifiedAt:'2026-10-11T00:00:00Z',publication:'published'});
 const props=(page=id)=>({params:Promise.resolve({page})});
-beforeEach(()=>{++h.request;h.config.mockReturnValue({sourceOrigin:'https://weact-new.devfor.link'});h.detail.mockResolvedValue(content());h.notFound.mockImplementation(()=>{throw new Error('NEXT_HTTP_ERROR_FALLBACK;404');});});
+beforeEach(()=>{++h.request;h.config.mockReturnValue({sourceOrigin:'https://weact-next.devfor.link'});h.detail.mockResolvedValue(content());h.notFound.mockImplementation(()=>{throw new Error('NEXT_HTTP_ERROR_FALLBACK;404');});});
 afterEach(()=>{vi.clearAllMocks();});
 describe('public native page SSR pilot, without root routing cutover',()=>{
  it('renders the native rich page through one anonymous validated page source call',async()=>{
@@ -33,7 +33,7 @@ describe('public native page SSR pilot, without root routing cutover',()=>{
   await generateMetadata(props());++h.request;h.detail.mockRejectedValueOnce(new PublicContentSourceError('NOT_FOUND',404));await expect(PublicPagePage(props())).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');expect(h.detail).toHaveBeenCalledTimes(2);
  });
  it('uses verified legacy canonical URL and unknown date without creating a publication timestamp',async()=>{
-  const metadata=await generateMetadata(props());expect(metadata.alternates).toEqual({canonical:'https://weact-new.devfor.link/?view='+id});expect(metadata.robots).toEqual({index:false,follow:false,googleBot:{index:false,follow:false}});expect(metadata.description).toBe('위액트 안내');expect(metadata.openGraph).toMatchObject({type:'website',url:'https://weact-new.devfor.link/?view='+id});expect(metadata.openGraph).not.toHaveProperty('publishedTime');expect(metadata.openGraph).not.toHaveProperty('modifiedTime');
+  const metadata=await generateMetadata(props());expect(metadata.alternates).toEqual({canonical:'https://weact-next.devfor.link/?view='+id});expect(metadata.robots).toEqual({index:false,follow:false,googleBot:{index:false,follow:false}});expect(metadata.description).toBe('위액트 안내');expect(metadata.openGraph).toMatchObject({type:'website',url:'https://weact-next.devfor.link/?view='+id});expect(metadata.openGraph).not.toHaveProperty('publishedTime');expect(metadata.openGraph).not.toHaveProperty('modifiedTime');
  });
  it('keeps verified publication date in the page without inventing article metadata',async()=>{h.detail.mockResolvedValue({...content(),publishedAt:'2026-01-01T00:00:00Z'});render(await PublicPagePage(props()));expect(document.querySelector('time')?.getAttribute('datetime')).toBe('2026-01-01T00:00:00Z');expect((await generateMetadata(props())).openGraph).not.toHaveProperty('publishedTime');});
  it.each(['wp:1','https://evil/',id.toUpperCase(),id+'?preview=true',id+'\n','../secret','stories.intro','stories-intro','adopt',''])('rejects malformed route identity as 404 before source/config %s',async value=>{
@@ -64,7 +64,7 @@ describe('four-slug SSR and metadata boundaries',()=>{
  it.each(['about','volunteer','donate','stories'] as const)('renders only the exact %s page and canonical view slug',async page=>{
   h.detail.mockResolvedValue({...content(),page,title:'확정 제목 '+page});
   const metadata=await generateMetadata(props(page)),html=renderToStaticMarkup(await PublicPagePage(props(page)));
-  expect(h.detail).toHaveBeenCalledExactlyOnceWith(page);expect(metadata.alternates).toEqual({canonical:'https://weact-new.devfor.link/?view='+page});expect(html).toContain('확정 제목 '+page);expect(html.match(/<main\b/g)).toHaveLength(1);expect(html).toContain('id="main"');expect(html).not.toMatch(/<script|<iframe|<img|nonce=|token=/);
+  expect(h.detail).toHaveBeenCalledExactlyOnceWith(page);expect(metadata.alternates).toEqual({canonical:'https://weact-next.devfor.link/?view='+page});expect(html).toContain('확정 제목 '+page);expect(html.match(/<main\b/g)).toHaveLength(1);expect(html).toContain('id="main"');expect(html).not.toMatch(/<script|<iframe|<img|nonce=|token=/);
  });
  it('waits for async route params and query before reading any source',async()=>{
   let resolve!:(value:{page:string})=>void;const pending=PublicPagePage({params:new Promise(done=>{resolve=done;}),searchParams:Promise.resolve({})});await Promise.resolve();expect(h.config).not.toHaveBeenCalled();resolve({page:'about'});await pending;expect(h.detail).toHaveBeenCalledExactlyOnceWith('about');

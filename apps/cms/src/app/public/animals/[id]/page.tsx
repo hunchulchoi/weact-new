@@ -5,6 +5,7 @@ import {loadPublicAnimalGalleryPage} from '@/server/public-animal-gallery-page';
 import {loadPublicAnimalDetailPage} from '@/server/public-animal-detail-page';
 import {publicContentId} from '@/server/public-content-value';
 import type {PublicAnimalDetail} from '@/contracts/public-animal-detail';
+import {publicSiteOrigin} from '@/server/public-site-origin';
 export const dynamic='force-dynamic';
 type Props={params:Promise<{id:string}>;searchParams?:Promise<Record<string,string|string[]|undefined>>};
 const robots={index:false,follow:false,googleBot:{index:false,follow:false}};
@@ -31,7 +32,7 @@ function description(animal:PublicAnimalDetail):string{
 export async function generateMetadata(props:Props):Promise<Metadata>{
  const {id,result}=await receipt(props);
  if(result.kind!=='ready')return {title:{absolute:'친구 정보를 불러오는 중 · 위액트'},description:'공개된 친구 정보를 다시 불러와 주세요.',robots,alternates:{canonical:null},openGraph:null};
- const animal=result.animal,canonical='https://weact-new.devfor.link/?animal='+id,summary=description(animal);
+ const animal=result.animal,canonical=publicSiteOrigin()+'/?animal='+id,summary=description(animal);
  return {title:{absolute:animal.name+' · 위액트'},description:summary,robots,alternates:{canonical},openGraph:{type:'website',title:animal.name,description:summary,url:canonical}};
 }
 /** Source 409/503 retry branches render ordinary HTML200: this page cannot set
