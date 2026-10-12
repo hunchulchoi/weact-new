@@ -25,6 +25,7 @@ services:
       opensearch: {}
     environment:
       WEACT_CMS_DATABASE_URL: "${WEACT_CMS_DATABASE_URL:?set verified PostgreSQL URL in stack env}"
+      WEACT_CMS_PG_INTERNAL_PLAINTEXT: "${WEACT_CMS_PG_INTERNAL_PLAINTEXT:-0}"
       WEACT_CMS_PUBLIC_ORIGIN: "${WEACT_CMS_PUBLIC_ORIGIN:?set public origin in stack env}"
       WEACT_CMS_SEARCH_BACKEND: native
       WEACT_CMS_NORI_ENDPOINT: "${WEACT_CMS_NORI_ENDPOINT:-http://opensearch-nori:9200}"
