@@ -7,6 +7,7 @@ export const REQUIRED_OWNED_CMS_SCHEMA_TABLES=[
  'cms_owned_media_assets','cms_owned_media_variants','cms_owned_media_mutation_receipts',
  'cms_owned_animals','cms_owned_animal_state_events','cms_owned_animal_mutation_receipts',
  'cms_owned_popups','cms_owned_schedules','cms_owned_board_layouts',
+ 'cms_public_search_index_outbox',
  'cms_legacy_content_catalog','cms_legacy_public_pages','cms_legacy_public_animals',
  'cms_legacy_public_animal_media','cms_legacy_public_content_media',
 ] as const;

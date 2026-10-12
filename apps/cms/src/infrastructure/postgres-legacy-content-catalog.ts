@@ -262,7 +262,7 @@ export class PostgresLegacyContentCatalog{
     SELECT p.content_id::text AS content_id,NULL::bigint AS source_post_id,NULL::text AS source_url,NULL::text AS slug,
      CASE WHEN p.resource IN ('stories.notice','stories.report') THEN replace(p.resource,'stories.','') ELSE 'story' END AS kind,
      replace(p.resource,'stories.','') AS category,'publish'::text AS source_status,'published'::text AS publication_status,
-     p.published_at AS published_at_source,p.modified_at AS modified_at_source,p.version AS projection_sha256,TRUE AS source_dates_consistent,
+     p.published_at::text AS published_at_source,p.modified_at::text AS modified_at_source,p.version AS projection_sha256,TRUE AS source_dates_consistent,
      p.title,p.summary,NULL::text AS body_html,'[]'::jsonb AS media_references,'owned'::text AS source_type,p.published_at,p.modified_at
     FROM weact_cms.cms_owned_publications p
     WHERE p.resource='stories.'||$1 AND p.status='published' AND (p.published_at IS NULL OR p.published_at<=statement_timestamp())
