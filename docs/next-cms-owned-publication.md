@@ -6,7 +6,7 @@ This checkpoint adds a server-side first-publish/revoke service and a PostgreSQL
 
 `CurrentSessionOwnedPublicationAuthority` resolves the supplied opaque 64-hex Next session through the current session resolver. The publication service rechecks that session and its identity version while the database transaction is open. It locks the current native draft and requires the request's resource, UUID, version, and author ID to match exactly.
 
-The migrated account data contains roles, capability JSON, and optional CMS policy JSON, but this repository has no verified exact publish/revoke grant mapping. This checkpoint therefore uses a deliberately narrow **owner-only** policy: a user may first-publish or revoke only a draft whose `author_id` equals their current session actor ID. It does not infer permission from role names or WordPress capability labels. This policy is a scoped MVP decision, not proof of parity with WordPress permissions.
+Ownership is necessary but does not grant publication. The runtime now supplies `db.access` to `CurrentSessionOwnedPublicationAuthority`. Each authorization reads the existing `PostgresOwnedCmsAccessRepository` for the current actor and exact resource: both operations require `view: true` and `edit: true`; publication additionally requires `publish: true`. Hiding does not require `publish`, `delete`, `create`, or `fullRead`, so an editor can remove public access without gaining publication rights. Missing or mismatched access receipts and absent adapters deny. Roles and caller-supplied permissions never grant access. The existing access repository retains its reviewed v1 policy/default-deny and explicit-denial precedence; its existing no-policy capability mapping is unchanged.
 
 ## Snapshot lifecycle
 
@@ -22,3 +22,12 @@ The migrated account data contains roles, capability JSON, and optional CMS poli
 - `GET /api/cms/owned-drafts?limit=N` returns at most 50 metadata records (`id`, `resource`, `version`, `title`, `updatedAt`, `status`) for the current session actor. It never selects draft bodies, publication documents, or revision data. `status` is `published` only for a current, non-future public snapshot; otherwise it is `draft`.
 - All routes use the existing lazy single-pool `cmsPostgresRuntime()` and the same dedicated TLS `weact` database. No WordPress fallback is in these routes.
 - Public rendering continues to read only rows with `status = 'published'` and a non-future `published_at`.
+
+
+## Menu-grant regression evidence (#48)
+
+The prior owned-publication authority checked only session validity. A current owner with an explicit `publish: false` resource policy could publish, and a late menu grant withdrawal was invisible to the service's repeated authority checks. The new offline suite reproduced those failures before the change (22 failures / 5 passes). The final ten related suites pass all 92 tests, and TypeScript checking passes. It now composes the actual authority, publication service, and current access reader, tests the real runtime wiring, and verifies initial denial before private-body rendering or transaction creation and late withdrawal at the second/final check with fake-transaction rollback.
+
+Access receipts must be plain exact actor/resource plus six boolean fields, without accessors or extra fields. Only actor/security-version proof leaves this internal boundary. The service still locks the exact owner/UUID/resource/draft version and rechecks authority three times; this change adds no menu grant, ownership override, mutation endpoint, schema or write-gate activation.
+
+These are offline fake-client tests, not Stage publication or PostgreSQL concurrency proof. Source policy/security writers still need to rotate identity versions atomically and obey the session/identity locking contract. Repeated current reads do not prove a global atomic policy snapshot through COMMIT, and later public serving must continue checking current publication. Real reviewed administrator/client account mappings, database migrations/privileges, permission revocation races and two-account HTTP/browser acceptance remain deployment gates. No Stage account or data was changed.

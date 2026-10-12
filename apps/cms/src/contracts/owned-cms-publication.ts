@@ -7,8 +7,8 @@ export type OwnedPublicationRequest={resource:OwnedDraftResource;id:string;versi
 export type OwnedPublicationAuthority={actorId:string;identityVersion:string};
 export interface OwnedPublicationAuthorityPort{
  /** Re-resolves the opaque current Next session for this exact UUID/action.
-  * No imported role/capability is interpreted here; the service's exact
-  * authorId comparison is the deliberately narrow owner-only publish policy. */
+  * Current view/edit grants are required for both actions and publish additionally
+  * requires its independent grant. The service also enforces exact ownership. */
  authorize(token:string,operation:'publish'|'revoke',resource:OwnedDraftResource,id:string):Promise<OwnedPublicationAuthority|null>;
 }
 export interface OwnedPublicationTransaction{
