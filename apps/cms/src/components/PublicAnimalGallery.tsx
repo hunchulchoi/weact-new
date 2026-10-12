@@ -35,7 +35,11 @@ function Gallery({metadata}:{metadata:PublicAnimalGalleryMetadata}){
   const timer=setTimeout(()=>{if(!mounted.current||composing.current||!root.current?.isConnected||root.current.closest('[inert],[aria-disabled="true"]'))return;setFailedPosition(null);setReadyPosition(null);setPosition(p=>(p+1)%metadata.photos.length);},5000);
   return()=>clearTimeout(timer);
  },[playing,hovered,focused,hidden,position,failedPosition,metadata.photos.length,inView,isComposing,readyPosition]);
- useEffect(()=>{const button=choices.current[position],strip=button?.parentElement;if(button&&strip){const left=button.offsetLeft-strip.offsetLeft;if(left<strip.scrollLeft)strip.scrollTo?.({left,behavior:reduced?'auto':'smooth'});else if(left+button.offsetWidth>strip.scrollLeft+strip.clientWidth)strip.scrollTo?.({left:left+button.offsetWidth-strip.clientWidth,behavior:reduced?'auto':'smooth'});}},[position,reduced]);
+ useEffect(()=>{
+  const button=choices.current[position],strip=button?.parentElement;if(!button||!strip)return;
+  const sync=()=>{const left=button.offsetLeft-strip.offsetLeft;if(left<strip.scrollLeft)strip.scrollTo?.({left,behavior:reduced?'auto':'smooth'});else if(left+button.offsetWidth>strip.scrollLeft+strip.clientWidth)strip.scrollTo?.({left:left+button.offsetWidth-strip.clientWidth,behavior:reduced?'auto':'smooth'});};
+  sync();if(typeof ResizeObserver==='undefined')return;const observer=new ResizeObserver(sync);observer.observe(strip);return()=>observer.disconnect();
+ },[position,reduced]);
  const available=(button:HTMLButtonElement)=>mounted.current&&button.isConnected&&!button.disabled&&!button.matches(':disabled')&&!composing.current&&!button.closest('[inert],[aria-disabled="true"]');
  const select=(next:number,button:HTMLButtonElement)=>{if(!available(button))return;setPlaying(false);if(next!==position){setFailedPosition(null);setReadyPosition(null);}setPosition(next);};
  const navigate=(event:ReactKeyboardEvent<HTMLButtonElement>,from:number)=>{

@@ -24,3 +24,9 @@ it('supports touch navigation without turning vertical scrolling into a slide ch
 it('starts paused for reduced motion and clears the autoplay timer on unmount',async()=>{
  vi.stubGlobal('matchMedia',()=>({matches:true,addEventListener:vi.fn(),removeEventListener:vi.fn()}));const view=render(<PublicAnimalGallery metadata={metadata}/>);await loaded();await advance();expect(current().src).toContain('position=0');expect(screen.getByRole('button',{name:'자동 재생 시작'})).toBeTruthy();view.unmount();expect(vi.getTimerCount()).toBe(0);
 });
+it('keeps the selected thumbnail visible when the strip gets narrower',()=>{
+ let resized=()=>{};vi.stubGlobal('ResizeObserver',class{constructor(callback:()=>void){resized=callback;}observe(){}disconnect(){}});
+ render(<PublicAnimalGallery metadata={metadata}/>);const strip=document.querySelector('.weact-animal-gallery__choices') as HTMLElement,button=screen.getByRole('button',{name:'3번째 사진 선택'});
+ Object.defineProperties(strip,{clientWidth:{value:200,configurable:true},offsetLeft:{value:0},scrollLeft:{value:0,writable:true}});Object.defineProperties(button,{offsetLeft:{value:176},offsetWidth:{value:78}});strip.scrollTo=vi.fn();
+ fireEvent.click(button);expect(strip.scrollTo).toHaveBeenLastCalledWith({left:54,behavior:'smooth'});Object.defineProperty(strip,'clientWidth',{value:100});act(()=>resized());expect(strip.scrollTo).toHaveBeenLastCalledWith({left:154,behavior:'smooth'});
+});
