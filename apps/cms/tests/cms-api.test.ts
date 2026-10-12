@@ -15,8 +15,8 @@ describe('Next-only private API boundary',()=>{
  });
  it('rejects legacy-cookie mutations and cross-origin requests before source access',async()=>{
   const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
-  expect((await POST(request('items',{method:'POST',headers:{Cookie:cookie,Origin:origin},body:'{"actorId":1}'}))).status).toBe(401);
-  expect((await POST(request('items',{method:'POST',headers:{Cookie:cookie,Origin:'https://evil.example'}}))).status).toBe(401);
+  expect((await POST(request('items',{method:'POST',headers:{Cookie:cookie,Origin:origin},body:'{"actorId":1}'}))).status).toBe(410);
+  expect((await POST(request('items',{method:'POST',headers:{Cookie:cookie,Origin:'https://evil.example'}}))).status).toBe(410);
   expect(fetcher).not.toHaveBeenCalled();
  });
 });

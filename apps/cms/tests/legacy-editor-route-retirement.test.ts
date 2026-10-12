@@ -5,7 +5,6 @@ import { resolve } from 'node:path';
 import { GET as animalsGet } from '../src/app/api/cms/animals/route';
 import { POST as animalNamePost } from '../src/app/api/cms/animals/[id]/name/route';
 import { GET as clientPermissionsGet } from '../src/app/api/cms/client-permissions/route';
-import { POST as clientPermissionChangePost } from '../src/app/api/cms/client-permissions/change/route';
 import { POST as contentPreviewPost } from '../src/app/api/cms/content/[id]/preview/route';
 import { GET as contentPreviewPhotoGet } from '../src/app/api/cms/content/[id]/preview-photo/route';
 import { POST as linkMetadataPost } from '../src/app/api/cms/link-metadata/route';
@@ -17,7 +16,6 @@ it('keeps every legacy admin API route off the former WordPress adapters', () =>
   const routes = [
     'animals/route.ts', 'animals/[id]/route.ts', 'animals/[id]/history/route.ts', 'animals/[id]/name/route.ts',
     'animals/[id]/photos/route.ts', 'animals/[id]/photos/[asset]/route.ts', 'animals/[id]/state/route.ts', 'animals/thumbnails/route.ts',
-    'client-accounts/change/route.ts', 'client-permissions/change/route.ts',
     'content/[id]/preview/route.ts', 'content/[id]/preview-photo/route.ts', 'link-metadata/route.ts', 'link-thumbnail/route.ts',
   ];
   for (const route of routes) {
@@ -30,6 +28,11 @@ it('keeps every legacy admin API route off the former WordPress adapters', () =>
     expect(source,route).toContain('client-management-native-http');
     expect(source,route).not.toMatch(/legacy-editor-retirement-http|client-management-http|wp-admin|wp-json/i);
   }
+  for(const route of ['client-accounts/change/route.ts','client-permissions/change/route.ts']){
+    const source=readFileSync(resolve(process.cwd(),'src/app/api/cms',route),'utf8');
+    expect(source,route).toContain('client-management-mutation-native-http');
+    expect(source,route).not.toMatch(/legacy-editor-retirement-http|wp-admin|wp-json/i);
+  }
 });
 
 it('retires old WP-backed admin API families without invoking upstream transport', async () => {
@@ -39,7 +42,6 @@ it('retires old WP-backed admin API families without invoking upstream transport
   const requests: Array<[string, 'GET' | 'POST', (request: Request) => Response | Promise<Response>]> = [
     ['/api/cms/animals', 'GET', animalsGet],
     ['/api/cms/animals/00000000-0000-4000-8000-000000000001/name', 'POST', animalNamePost],
-    ['/api/cms/client-permissions/change', 'POST', clientPermissionChangePost],
     ['/api/cms/content/legacy%3A00000000-0000-4000-8000-000000000001/preview', 'POST', contentPreviewPost],
     ['/api/cms/content/legacy%3A00000000-0000-4000-8000-000000000001/preview-photo', 'GET', contentPreviewPhotoGet],
     ['/api/cms/link-metadata', 'POST', linkMetadataPost],

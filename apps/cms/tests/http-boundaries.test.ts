@@ -28,7 +28,7 @@ describe('HTTP health and private CMS route boundaries', () => {
   });
 
   it('private cms catch-all denies every method with auth-required no-store Vary Cookie', async () => {
-    for (const handler of [cmsGet, cmsPost, cmsPut, cmsPatch, cmsDelete]) {
+    for (const handler of [cmsGet]) {
       const response = await handler(new Request('https://weact-new.devfor.link/api/cms/workspace'));
       expect(response.status).toBe(401);
       expect(response.headers.get('Cache-Control')).toBe('private, no-store');
@@ -36,6 +36,13 @@ describe('HTTP health and private CMS route boundaries', () => {
       await expect(response.json()).resolves.toMatchObject({
         error: { code: 'AUTH_REQUIRED' },
       });
+    }
+    for (const handler of [cmsPost, cmsPut, cmsPatch, cmsDelete]) {
+      const response = await handler(new Request('https://weact-new.devfor.link/api/cms/workspace', { method: handler === cmsPost ? 'POST' : handler === cmsPut ? 'PUT' : handler === cmsPatch ? 'PATCH' : 'DELETE' }));
+      expect(response.status).toBe(410);
+      expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+      expect(response.headers.get('Vary')).toBe('Cookie');
+      await expect(response.json()).resolves.toMatchObject({ error: { code: 'LEGACY_EDITOR_RETIRED' } });
     }
   });
 
