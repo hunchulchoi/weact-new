@@ -1,19 +1,13 @@
-# WEACT Next Stage tag deployment
+# WEACT Next Git deployment
 
-Pushing a `weact-next-*` tag rebuilds the Next CMS image on Docker environment 3 and updates Portainer stack 45 (`weact-next`). The job refuses tags whose commit is not an ancestor of `main`. It preserves the saved stack environment and verifies that the replacement container is healthy and the public readiness route responds.
+Portainer manages `weact-next-git` on Docker environment 3 from this repository and
+`compose.candidate.yaml`. It builds `apps/cms/Dockerfile` directly from Git.
+The Forgejo Actions build/deploy workflow and its dedicated runner stack are retired.
 
-Configure these repository Actions secrets in Forgejo:
+Runtime credentials remain in the Portainer stack Environment. Never commit them.
+Git polling checks `refs/heads/agent/native-client-management-writes` every five minutes. Push changes to that
+branch to deploy; verify `/api/health/ready` and container health after deployment.
 
-- `PORTAINER_URL`
-- `PORTAINER_ACCESS_TOKEN`
-
-Create and push a release tag only after its commit is on `main`, for example:
-
-```sh
-git switch main
-git pull --ff-only origin main
-git tag weact-next-2026.10.12-demo
-git push origin weact-next-2026.10.12-demo
-```
-
-Each tag builds an immutable image named `weact-next-next-cms-candidate:<tag>`. The preceding image remains available on the Stage Docker host for rollback by restoring its tag in the Portainer stack.
+For a pinned release or rollback, set the Portainer repository reference to a full
+`refs/tags/weact-next-*` ref, then use Pull and redeploy. Tags must contain
+`compose.candidate.yaml`; older tags made before the Git migration do not.
