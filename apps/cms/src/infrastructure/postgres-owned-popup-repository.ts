@@ -1,6 +1,7 @@
 import 'server-only';
-import type {PopupSaveInput} from '../contracts/popups';
+import type {PopupSaveInput,PublicPopupRecord} from '../contracts/popups';
 import type {OwnedPopupRepository} from '../application/owned-cms-popup-service';
+import {popupFields,popupId} from '../server/popup-input';
 
 export interface OwnedPopupSqlClient{query(sql:string,values?:readonly unknown[]):Promise<{rows:Record<string,unknown>[];rowCount:number|null}>;release():void}
 export interface OwnedPopupSqlPool{connect():Promise<OwnedPopupSqlClient>}
@@ -21,6 +22,25 @@ function validRows(result:unknown,maximum:number){if(!result||typeof result!=='o
 /** PostgreSQL backed popup catalog with optimistic version checks and safe create retries. */
 export class PostgresOwnedPopupRepository implements OwnedPopupRepository{
  constructor(private readonly pool:OwnedPopupSqlPool){}
+ async listActivePublic():Promise<PublicPopupRecord[]>{
+  const client=await this.pool.connect();let active=false;
+  try{
+   await client.query('BEGIN READ ONLY');active=true;await client.query("SET LOCAL statement_timeout = '2000ms'");
+   const result=await client.query(`SELECT id::text AS id,title,message,
+    to_char(starts_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS starts_at,
+    to_char(ends_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS ends_at,
+    button_label,button_url FROM weact_cms.cms_owned_popups
+    WHERE publication = 'enabled' AND starts_at <= statement_timestamp() AND ends_at > statement_timestamp()
+    ORDER BY starts_at ASC,id LIMIT 21`);
+   const rows=validRows(result,21);if(rows.length>20)fail('SOURCE_UNAVAILABLE');
+   const items:PublicPopupRecord[]=rows.map(row=>{
+    if(!popupId(row.id))fail('SOURCE_UNAVAILABLE');
+    let fields;try{fields=popupFields({title:row.title,message:row.message,startsAt:row.starts_at,endsAt:row.ends_at,buttonLabel:row.button_label,buttonUrl:row.button_url,publication:'enabled'});}catch{fail('SOURCE_UNAVAILABLE');}
+    return {id:row.id,title:fields.title,message:fields.message,startsAt:fields.startsAt,endsAt:fields.endsAt,buttonLabel:fields.buttonLabel,buttonUrl:fields.buttonUrl};
+   });
+   await client.query('COMMIT');active=false;return items;
+  }catch(error){if(active){try{await client.query('ROLLBACK');}catch{/* Preserve source failure. */}}if(error instanceof CmsPopupRepositoryError)throw error;fail('SOURCE_UNAVAILABLE');}finally{client.release();}
+ }
  async list(){
   const client=await this.pool.connect();let active=false;
   try{await client.query('BEGIN READ ONLY');active=true;await client.query("SET LOCAL statement_timeout = '2000ms'");const result=await client.query(`SELECT ${SELECT} FROM weact_cms.cms_owned_popups ORDER BY updated_at DESC,id LIMIT 21`);const rows=validRows(result,21);if(rows.length>20)fail('SOURCE_UNAVAILABLE');await client.query('COMMIT');active=false;return rows.map(shape);}

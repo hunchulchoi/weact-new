@@ -4,3 +4,4 @@ export type PopupFields={title:string;message:string;startsAt:string|null;endsAt
 export type PopupRecord=PopupFields & {id:string;version:number;updatedAt:string};
 export type PopupPage={items:PopupRecord[];operations:{view:true;create:boolean;edit:boolean;stop:boolean};asOf:string};
 export type PopupSaveInput=PopupFields & {id:string|null;version:number|null;mutationId:string};
+export type PublicPopupRecord=Pick<PopupRecord,'id'|'title'|'message'|'startsAt'|'endsAt'|'buttonLabel'|'buttonUrl'>;
