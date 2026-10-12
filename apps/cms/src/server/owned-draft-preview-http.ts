@@ -3,6 +3,7 @@ import {CmsSessionError} from '../application/cms-session-resolver';
 import {OWNED_DRAFT_RESOURCES} from '../contracts/owned-cms-draft';
 import type {OwnedDraftPreviewInput} from '../contracts/owned-cms-draft-preview';
 import {cmsSourceJson} from './cms-source-json';
+import {ownedCmsPublicOrigin,ownedCmsRequestUrl} from './owned-cms-origin';
 
 export const OWNED_CMS_SESSION_COOKIE='__Host-weact-cms';
 const MAX_BODY_BYTES=1024;
@@ -44,11 +45,11 @@ function input(value:unknown,id:string):OwnedDraftPreviewInput|null{
  return {id,resource:row.resource as OwnedDraftPreviewInput['resource'],version:row.version as number};
 }
 export function createOwnedDraftPreviewHandler(options:{publicOrigin:string;preview:Preview}){
- const expectedOrigin=new URL(options.publicOrigin).origin;
+ const expectedOrigin=ownedCmsPublicOrigin(options.publicOrigin);
  return async function handle(request:Request,id:string):Promise<Response>{
   if(request.method!=='POST')return response(405,'METHOD_NOT_ALLOWED',{Allow:'POST'});
-  const url=new URL(request.url);
-  if(url.pathname!==`/api/cms/owned-drafts/${id}/preview`||url.search||url.hash||url.origin!==expectedOrigin||!uuid(id))return response(400,'INVALID_REQUEST');
+  const url=ownedCmsRequestUrl(request,expectedOrigin);
+  if(!url||url.pathname!==`/api/cms/owned-drafts/${id}/preview`||url.search||url.hash||!uuid(id))return response(400,'INVALID_REQUEST');
   const origin=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
   if(origin!==expectedOrigin||site==='cross-site')return response(403,'ORIGIN_FORBIDDEN');
   const token=cookie(request);if(!token)return response(401,'AUTH_REQUIRED');

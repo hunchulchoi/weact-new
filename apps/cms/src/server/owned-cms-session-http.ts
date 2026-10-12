@@ -1,6 +1,6 @@
 import {CmsSessionError} from '../application/cms-session-resolver';
 import type {OwnedSessionProof} from '../contracts/owned-cms-session';
-import {ownedCmsPublicOrigin} from './owned-cms-origin';
+import {ownedCmsPublicOrigin,ownedCmsRequestUrl} from './owned-cms-origin';
 
 export const OWNED_CMS_SESSION_COOKIE='__Host-weact-cms';
 const HEADERS={'Cache-Control':'private, no-store','Pragma':'no-cache','Vary':'Cookie','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff'};
@@ -23,7 +23,7 @@ export function createOwnedCmsSessionHandler(options:{publicOrigin:string;resolv
  const expectedOrigin=ownedCmsPublicOrigin(options.publicOrigin);
  return async function handle(request:Request):Promise<Response>{
   if(request.method!=='GET')return response(405,'METHOD_NOT_ALLOWED',{Allow:'GET'});
-  const url=new URL(request.url);if(url.origin!==expectedOrigin||url.pathname!=='/api/cms/session'||url.search||url.hash)return response(400,'INVALID_REQUEST');
+  const url=ownedCmsRequestUrl(request,expectedOrigin);if(!url||url.pathname!=='/api/cms/session'||url.search||url.hash)return response(400,'INVALID_REQUEST');
   if(request.headers.get('origin')!==expectedOrigin||request.headers.get('sec-fetch-site')==='cross-site')return response(403,'ORIGIN_FORBIDDEN');
   const bearer=readOwnedCmsSessionToken(request);if(!bearer)return response(401,'AUTH_REQUIRED');
   try{

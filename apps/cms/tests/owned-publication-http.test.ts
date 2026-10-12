@@ -23,6 +23,12 @@ describe('owned Next CMS publication HTTP endpoint',()=>{
   expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');expect(response.headers.get('x-content-type-options')).toBe('nosniff');
  });
 
+ it('accepts publication requests routed through the configured HTTPS reverse proxy',async()=>{
+  const {handle,publish}=setup(),headers=new Headers({Origin:origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json',Cookie:`${OWNED_CMS_PUBLICATION_COOKIE}=${token}`,'X-Forwarded-Host':'weact-new.devfor.link','X-Forwarded-Proto':'https'});
+  const response=await handle(new Request(`http://weact-cms:3000/api/cms/owned-drafts/${id}/publish`,{method:'POST',headers,body:payload}),id,'publish');
+  expect(response.status).toBe(200);expect(publish).toHaveBeenCalledTimes(1);
+ });
+
  it('revokes through DELETE with the same current-session and version contract',async()=>{
   const {handle,revoke}=setup(),response=await handle(request('DELETE'),id,'revoke');
   expect(response.status).toBe(200);expect(await response.json()).toEqual({contentId:id,status:'revoked'});

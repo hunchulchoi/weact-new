@@ -3,6 +3,7 @@ import {CmsSessionError} from '../application/cms-session-resolver';
 import {OWNED_DRAFT_RESOURCES,type OwnedDraftResource} from '../contracts/owned-cms-draft';
 import type {OwnedPublicationRequest} from '../contracts/owned-cms-publication';
 import {cmsSourceJson} from './cms-source-json';
+import {ownedCmsPublicOrigin,ownedCmsRequestUrl} from './owned-cms-origin';
 
 export const OWNED_CMS_PUBLICATION_COOKIE='__Host-weact-cms';
 const MAX_BODY_BYTES=1024,BODY_TIMEOUT_MS=5000;
@@ -65,17 +66,16 @@ function isUuid(value:string):boolean{return UUID.test(value);}
 
 /** CSRF-checked, no-store HTTP boundary for owner-only native UUID publication. */
 export function createOwnedCmsPublicationHandler<T extends PublicationRequest=OwnedPublicationRequest>(options:{publicOrigin:string;publish:Publish<T>;revoke:Revoke;pathPrefix?:string;versionFormat?:'generation'|'legacy-cas'}){
- const origin=new URL(options.publicOrigin);
- if(origin.protocol!=='https:'||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)throw new Error('Invalid CMS public origin');
+ const origin=ownedCmsPublicOrigin(options.publicOrigin);
  const pathPrefix=options.pathPrefix??'/api/cms/owned-drafts';
  const versionFormat=options.versionFormat??'generation';
  if(!/^\/api\/cms\/[a-z-]+$/.test(pathPrefix))throw new Error('Invalid CMS publication path');
  return async function handle(request:Request,id:string,operation:'publish'|'revoke'):Promise<Response>{
   const method=operation==='publish'?'POST':'DELETE',path=`${pathPrefix}/${id}/publish`;
   if(request.method!==method)return response(405,'METHOD_NOT_ALLOWED',{Allow:method});
-  const url=new URL(request.url);
-  if(url.origin!==origin.origin||url.pathname!==path||url.search||url.hash||!isUuid(id))return response(400,'INVALID_REQUEST');
-  if(request.headers.get('origin')!==origin.origin||request.headers.get('sec-fetch-site')==='cross-site')return response(403,'ORIGIN_FORBIDDEN');
+  const url=ownedCmsRequestUrl(request,origin);
+  if(!url||url.pathname!==path||url.search||url.hash||!isUuid(id))return response(400,'INVALID_REQUEST');
+  if(request.headers.get('origin')!==origin||request.headers.get('sec-fetch-site')==='cross-site')return response(403,'ORIGIN_FORBIDDEN');
   const token=cookie(request);if(!token)return response(401,'AUTH_REQUIRED');
   if(request.headers.get('content-type')?.split(';',1)[0]?.trim().toLowerCase()!=='application/json')return response(400,'INVALID_REQUEST');
   const declared=request.headers.get('content-length');if(declared!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(declared)||Number(declared)>MAX_BODY_BYTES))return response(400,'INVALID_REQUEST');

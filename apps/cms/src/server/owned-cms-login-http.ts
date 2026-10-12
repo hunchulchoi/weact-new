@@ -2,7 +2,7 @@ import {CmsSessionError} from '../application/cms-session-resolver';
 import type {OwnedPasswordCredential} from '../contracts/owned-cms-credentials';
 import type {IssuedOwnedSession} from '../contracts/owned-cms-session-lifecycle';
 import {cmsSourceJson} from './cms-source-json';
-import {ownedCmsPublicOrigin} from './owned-cms-origin';
+import {ownedCmsPublicOrigin,ownedCmsRequestUrl} from './owned-cms-origin';
 
 export const OWNED_CMS_SESSION_COOKIE='__Host-weact-cms';
 const MAX_BODY_BYTES=5*1024,BODY_TIMEOUT_MS=5000;
@@ -44,7 +44,7 @@ export function createOwnedCmsLoginHandler(options:{publicOrigin:string;issue:Is
  const expectedOrigin=ownedCmsPublicOrigin(options.publicOrigin);
  return async function handle(request:Request):Promise<Response>{
   if(request.method!=='POST')return response(405,'METHOD_NOT_ALLOWED',{Allow:'POST'});
-  const url=new URL(request.url);if(url.origin!==expectedOrigin||url.pathname!=='/api/cms/login'||url.search||url.hash)return response(400,'INVALID_REQUEST');
+  const url=ownedCmsRequestUrl(request,expectedOrigin);if(!url||url.pathname!=='/api/cms/login'||url.search||url.hash)return response(400,'INVALID_REQUEST');
   if(request.headers.get('origin')!==expectedOrigin||request.headers.get('sec-fetch-site')==='cross-site')return response(403,'ORIGIN_FORBIDDEN');
   if(request.headers.get('content-type')?.split(';',1)[0]?.trim().toLowerCase()!=='application/json')return response(400,'INVALID_REQUEST');
   const length=request.headers.get('content-length');if(length!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(length)||Number(length)>MAX_BODY_BYTES))return response(400,'INVALID_REQUEST');

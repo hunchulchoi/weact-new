@@ -23,6 +23,14 @@ describe('WP-independent PostgreSQL-backed CMS session boundary',()=>{
   const {handle,resolve}=setup();expect((await handle(request({Origin:'https://evil.example'}))).status).toBe(403);
   expect((await handle(request({'Sec-Fetch-Site':'cross-site'}))).status).toBe(403);expect(resolve).not.toHaveBeenCalled();
  });
+ it('accepts the configured public origin behind the trusted HTTPS reverse proxy',async()=>{
+  const {handle,resolve}=setup();
+  const proxied=new Request('http://next-cms:3000/api/cms/session',{headers:{
+   Origin:origin,'Sec-Fetch-Site':'same-origin',Cookie:`${OWNED_CMS_SESSION_COOKIE}=${token}`,
+   Host:'next-cms:3000','X-Forwarded-Host':'weact-new.devfor.link','X-Forwarded-Proto':'https',
+  }});
+  expect((await handle(proxied)).status).toBe(200);expect(resolve).toHaveBeenCalledExactlyOnceWith(token);
+ });
  it('returns fixed unauthenticated responses for expired, revoked or stale principals',async()=>{
   const {handle,resolve}=setup();resolve.mockRejectedValueOnce(new CmsSessionError('AUTH_REQUIRED'));
   const response=await handle(request());expect(response.status).toBe(401);expect(await response.text()).not.toContain('actor:staff');
