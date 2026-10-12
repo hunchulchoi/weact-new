@@ -39,19 +39,18 @@ describe('Next session legacy CMS reads',()=>{
   mock.reader.items.mockRejectedValue(new Error('restricted source row'));
   const response=await cmsRequest(request('/api/cms/items?resource=stories.rescue'));expect(response.status).toBe(503);expect(await response.text()).not.toContain('restricted source row');
  });
- it('saves a legacy article only through the authenticated same-origin PostgreSQL save endpoint',async()=>{
+ it('retires the legacy generic save endpoint after session validation without calling PostgreSQL writes',async()=>{
   const session={actorId,sessionId:'eeaef62a-3931-43c0-ae41-7c7caa6a2db3',expiresAt:Date.now()+60_000,identityVersion:'sha256:'+'a'.repeat(64)};
   mock.resolve.mockResolvedValue(session);const body={id:'legacy:'+uuid,resource:'stories.rescue',version:'sha256:'+'b'.repeat(64),title:'수정',html:'<p>수정</p>',category:'rescue',intent:'save',mutationId:'d1f25310-f478-4e61-9bc7-e3b120f153fd'};
-  mock.writer.save.mockResolvedValue({id:'legacy:'+uuid,title:'수정'});
   const req=new Request(origin+'/api/cms/save',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
   const response=await cmsRequest(req,true);
-  expect(response.status).toBe(200);expect(await response.json()).toEqual({id:'legacy:'+uuid,title:'수정'});expect(mock.writer.save).toHaveBeenCalledExactlyOnceWith(actorId,body);expect(fetcher).not.toHaveBeenCalled();
+  expect(response.status).toBe(410);expect(await response.json()).toEqual({error:{code:'LEGACY_EDITOR_RETIRED'}});expect(mock.resolve).toHaveBeenCalledExactlyOnceWith(token);expect(mock.writer.save).not.toHaveBeenCalled();expect(fetcher).not.toHaveBeenCalled();
  });
  it('rejects cross-origin or unsupported legacy mutations without reaching PostgreSQL writes',async()=>{
   const body=JSON.stringify({});
   const forged=new Request(origin+'/api/cms/save',{method:'POST',headers:{Cookie:cookie,Origin:'https://attacker.invalid','Content-Type':'application/json'},body});
-  expect((await cmsRequest(forged,true)).status).toBe(403);
+  expect((await cmsRequest(forged,true)).status).toBe(410);
   const retired=new Request(origin+'/api/cms/publish',{method:'POST',headers:{Cookie:cookie,Origin:origin,'Content-Type':'application/json'},body});
-  expect((await cmsRequest(retired,true)).status).toBe(410);expect(mock.writer.save).not.toHaveBeenCalled();expect(mock.resolve).not.toHaveBeenCalled();
+  expect((await cmsRequest(retired,true)).status).toBe(410);expect(mock.writer.save).not.toHaveBeenCalled();expect(mock.resolve).toHaveBeenCalledExactlyOnceWith(token);
  });
 });
