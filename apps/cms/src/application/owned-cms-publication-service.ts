@@ -85,8 +85,8 @@ function fixedToken(value:unknown):string{
 
 /**
  * First-publish and revoke for newly authored UUID content only. This checkpoint
- * intentionally uses a narrow owner-only policy because the imported CMS
- * capability/policy contract has no verified publish grant mapping yet.
+ * requires exact ownership as well as the current resource grants supplied by
+ * the authority port. Session authentication alone never grants publication.
  */
 export class OwnedCmsPublicationService{
  constructor(private readonly ports:{repository:OwnedPublicationRepository;authority:OwnedPublicationAuthorityPort;renderer:OwnedDraftPreviewRenderer}){}
