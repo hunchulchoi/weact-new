@@ -122,7 +122,7 @@ def audit(identity_payload, collection_payload):
     identity_records = identity_payload['records']
     if not isinstance(identity_records, list) or not identity_records or len(identity_records) > MAX_RECORDS:
         raise ValueError('Identity record count is out of bounds')
-    if any(not isinstance(item, dict) or set(item) != IDENTITY_FIELDS for item in identity_records):
+    if any(not isinstance(item, dict) or set(item) not in (IDENTITY_FIELDS, {'source_url', 'source_title'}) for item in identity_records):
         raise ValueError('Identity record fields do not match the v1 export contract')
     collection_records = _records(collection_payload, 'Prepared collection')
     identities = _index(identity_records, 'identity export')

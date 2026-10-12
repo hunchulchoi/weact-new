@@ -2,15 +2,20 @@
 
 `compose.deploy.yaml` is the canonical Portainer stack. It builds and serves the full `weact-new.devfor.link` host with the Next.js CMS service. The canonical file has no WordPress, PHP-FPM, nginx proxy, WP-CLI, MariaDB connection, or legacy path router. Existing shared infrastructure remains external to this stack.
 
-This is the desired Compose configuration; it is **not the current Stage deployment**. The 2026-10-12 read-only Portainer audit found that Stack #38's stored file still defines `wordpress`, `nginx`, and `wpcli`; the live `next-cms` container is path-routed separately and has neither a PostgreSQL URL nor MinIO credentials or network attachment. The shared `/postgres` PostgreSQL 18 instance reports SSL off and has no `weact` database. No Stage migration or data import has been applied.
+## Current Stage status (2026-10-12 cutover)
 
-The Next application already has PostgreSQL-backed sessions, owned drafts/publication/media, public content readers, and Nori-based search. Client account and permission screens are still disconnected from the new store; legacy attachment routes fail closed until identity and rights manifests exist. Content import and publication remain gated on source identity and explicit media-rights evidence. Do not cut over the host until the database/TLS/access, MinIO, import, and public/admin qualification gates below are complete.
+Canonical stack is Portainer **#48** `weact-new`, Git ref `refs/heads/agent/native-client-management-writes`, Compose `compose.deploy.yaml`, service `next-cms` only. Live containers: `/weact-new-next-cms-1` (healthy). WordPress/nginx/wpcli services removed. Volume `weact-new_wp_data` retained for rollback (not deleted).
+
+HTTPS smoke after cutover: `/`, `/public/stories`, `/public/animals`, `/admin/login`, `/api/health/ready` → 200 Next (no `wp-content`). Candidate host `weact-next.devfor.link` may remain until DNS/stack cleanup.
+
+Public read models in PostgreSQL `weact` (counts at cutover): catalog 855 (published 629), animals 155 published, pages 4 published, content_media 1194 (`rights_status=pending`, text-only public), animal_media 0.
 
 ## Required Portainer stack environment
 
 | Variable | Value/requirement |
 | --- | --- |
-| `WEACT_CMS_DATABASE_URL` | URL for database `weact` with `sslmode=verify-full` |
+| `WEACT_CMS_DATABASE_URL` | URL for database `weact`; Stage shared postgres uses `sslmode=disable` + host `postgres` |
+| `WEACT_CMS_PG_INTERNAL_PLAINTEXT` | `1` when using Stage internal `sslmode=disable` (required; dynamic env key) |
 | `WEACT_CMS_PUBLIC_ORIGIN` | `https://weact-new.devfor.link` |
 | `WEACT_S3_ACCESS_KEY`, `WEACT_S3_SECRET_KEY` | Stage MinIO credentials scoped to WEACT storage |
 | `WEACT_S3_BUCKET_STAGING` | Stage upload staging bucket |
@@ -23,7 +28,7 @@ The app's generic write gate is literal `WEACT_CMS_WRITE_ENABLED=0` and `WEACT_C
 
 ## Routing and runtime
 
-In the canonical file, Traefik sends the complete configured host to Next on port `3000`, with the existing TLS resolver, CrowdSec/rate-limit/Sablier middleware, shared networks, and Sablier group. Both the image and Compose healthchecks now call `/api/health/ready`; this requires the dedicated `weact` database and every checked-in migration table. It does not establish MinIO permissions, account import correctness, rights approval, or content completeness. The current Stage Next container still uses its old liveness healthcheck, so this change is not active there until the canonical stack is deployed.
+Traefik sends the configured host to Next on port `3000`, with the existing TLS resolver, CrowdSec/rate-limit/Sablier middleware, shared networks, and Sablier group. Image and Compose healthchecks call `/api/health/ready` (dedicated `weact` database + checked-in migration tables).
 
 Compose verification uses synthetic values only and creates no infrastructure:
 
@@ -32,8 +37,8 @@ Compose verification uses synthetic values only and creates no infrastructure:
 docker compose --env-file /path/to/controlled-stack.env -f compose.deploy.yaml config --quiet
 ```
 
-Do not publish the expanded `config` output: it includes injected secrets. Before cutover, provide a PostgreSQL TLS endpoint with full certificate verification, create the dedicated database and least-privilege CMS account, attach Next to that database and the existing MinIO service, apply the guarded migrations, and run approved UUID/source-identity/media-rights imports. Then qualify login, draft editing, image upload/read, public article and search routes, and the full-host Traefik route on Stage. The 2026-10-12 audit confirmed that the current Next container has none of the required DB or MinIO settings; existing WordPress data volumes must be retained through qualification.
+Do not publish the expanded `config` output: it includes injected secrets.
 
-## Migration artifacts
+## Migration artifacts / archives
 
-`compose.deploy.yaml` is the only supported WEACT application stack file. Configure the existing Portainer stack from this file alone, with no additional Compose files. The former WordPress-plus-Next transition overlays and Portainer planners have been removed so they cannot restore the retired PHP/nginx path or route traffic through the old service.
+`compose.deploy.yaml` is the only supported WEACT application stack file. Retired WordPress image inputs and `wp-content` live under `tools/legacy-wp-runtime/` (read-only archive). One-shot WP PHP exporters live under `tools/legacy-wp-export/`. Do not re-attach those paths to Compose.

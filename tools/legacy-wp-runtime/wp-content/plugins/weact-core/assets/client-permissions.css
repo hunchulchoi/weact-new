@@ -1,0 +1,50 @@
+#weact-client-permissions{--cp-green:#00694e;--cp-ink:#20362b;--cp-muted:#617368;--cp-line:#dfe8e2;max-width:1180px;padding:20px 20px 45px;color:var(--cp-ink);font-size:14px;line-height:1.6}
+#weact-client-permissions *{box-sizing:border-box}
+#weact-client-permissions [hidden]{display:none!important}
+#weact-client-permissions .cp-header{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;margin-bottom:20px}
+#weact-client-permissions .cp-eyebrow{color:var(--cp-green);font-size:11px;font-weight:650;letter-spacing:.12em;margin:0}
+#weact-client-permissions h1{font-size:27px;font-weight:650;color:var(--cp-ink);margin:4px 0 10px;padding:0;line-height:1.4}
+#weact-client-permissions .cp-header p:last-child{color:var(--cp-muted);margin:0}
+#weact-client-permissions button{border:1px solid var(--cp-green);background:var(--cp-green);border-radius:6px;color:#fff;min-height:40px;padding:8px 16px;font-size:13px;font-weight:600;cursor:pointer}
+#weact-client-permissions button:hover{background:#00513c}
+#weact-client-permissions button:disabled{opacity:.4;cursor:default}
+#weact-client-permissions button:focus-visible,#weact-client-permissions input:focus-visible,#weact-client-permissions select:focus-visible{outline:3px solid #9cbc91;outline-offset:3px}
+#weact-client-permissions #cp-message{background:#fff;border:1px solid var(--cp-line);border-radius:8px;padding:12px 16px;color:var(--cp-muted);margin:0 0 20px;font-size:13px}
+#weact-client-permissions #cp-message.cp-error{background:#fff5f0;border-color:#e8c8bd;color:#8a3925}
+#weact-client-permissions section{background:#fff;border:1px solid var(--cp-line);border-radius:12px;padding:24px;min-width:0}
+#weact-client-permissions label{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0;color:var(--cp-ink);font-size:13px}
+#weact-client-permissions input:not([type="checkbox"]),#weact-client-permissions select{min-width:0;max-width:100%;min-height:40px;border:1px solid #bdcec2;border-radius:5px;padding:7px 10px;background:#fff;color:var(--cp-ink);font-size:14px}
+#weact-client-permissions label input:not([type="checkbox"]){display:block;width:min(400px,100%)}
+#weact-client-permissions #cp-client{width:min(450px,100%);margin-bottom:20px}
+#weact-client-permissions .cp-table-wrap{overflow-x:auto;max-width:100%}
+#weact-client-permissions #cp-matrix{border-collapse:collapse;width:100%;table-layout:fixed;font-size:13px}
+#weact-client-permissions #cp-matrix caption{text-align:left;font-size:16px;font-weight:650;margin-bottom:12px}
+#weact-client-permissions #cp-matrix th,#weact-client-permissions #cp-matrix td{padding:12px 8px;border-block:1px solid var(--cp-line);text-align:center;overflow-wrap:anywhere}
+#weact-client-permissions #cp-matrix th:first-child{width:42%;text-align:left;font-weight:550}
+#weact-client-permissions #cp-matrix thead th{background:#f5f8f3;font-size:12px;color:var(--cp-muted)}
+#weact-client-permissions #cp-matrix td{color:var(--cp-muted);font-size:11px}
+#weact-client-permissions input[type="checkbox"]{accent-color:var(--cp-green)}
+#weact-client-permissions fieldset{margin:24px 0;padding:16px 20px;border:1px solid var(--cp-line);border-radius:8px}
+#weact-client-permissions legend{font-weight:600;padding:0 6px}
+#weact-client-permissions .cp-summary{padding:16px 20px;background:#f4f8f2;border:1px solid var(--cp-line);border-radius:8px;margin:20px 0}
+#weact-client-permissions .cp-summary h3{font-size:15px;margin:0 0 10px;color:var(--cp-ink)}
+#weact-client-permissions .cp-summary ul{margin:0;padding-left:20px;font-size:13px}
+#weact-client-permissions .cp-summary p{margin:0;color:var(--cp-muted)}
+#weact-client-permissions .cp-account-row{display:flex;justify-content:space-between;align-items:center;gap:16px;border-bottom:1px solid var(--cp-line);padding:16px 0}
+#weact-client-permissions .cp-account-row strong{font-size:15px}
+#weact-client-permissions .cp-account-row p{margin:4px 0 0;font-size:12px;color:var(--cp-muted)}
+#weact-client-permissions .cp-danger{background:#fff;color:#8a3925;border-color:#d6b0a4}
+#weact-client-permissions .cp-danger:hover{background:#fff2ed}
+#weact-client-permissions #cp-create,#weact-client-permissions #cp-disable{border-top:1px solid var(--cp-line);padding-top:20px;margin-top:24px}
+#weact-client-permissions #cp-create p,#weact-client-permissions #cp-disable p{color:var(--cp-muted);font-size:13px;max-width:640px}
+@media(max-width:760px){
+ #weact-client-permissions{margin:0;padding:16px 10px 30px}
+ #weact-client-permissions h1{font-size:22px}
+ #weact-client-permissions .cp-header{gap:12px}
+ #weact-client-permissions section{padding:16px 12px}
+ #weact-client-permissions #cp-matrix th,#weact-client-permissions #cp-matrix td{padding:10px 3px;font-size:11px}
+ #weact-client-permissions #cp-matrix th:first-child{width:38%;font-size:12px}
+ #weact-client-permissions .cp-summary,#weact-client-permissions fieldset{padding:14px 12px}
+ #weact-client-permissions label{align-items:flex-start}
+ #weact-client-permissions input:not([type="checkbox"]),#weact-client-permissions select{font-size:16px}
+}

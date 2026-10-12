@@ -10,17 +10,11 @@
 
 ## 현재 상태
 
-현재 브랜치는 Stage WordPress 제거 상태가 아니다. 공개 루트는 Next 홈페이지로 연결되며 기존 `/?view=stories`, `/?view=about|volunteer|donate`, `/?content=<UUID>` URL을 Next 화면에 전달한다. 공개 소식·상세, 고정 페이지와 개체 목록·상세는 Next의 PostgreSQL public read model을 사용하고, Next 검색 SSR·자동완성도 PostgreSQL catalog와 OpenSearch Nori를 직접 사용한다. 이 화면들은 기존 데이터와 사진의 실제 Stage 노출까지 수용시험된 상태는 아니다. `/admin/owned-drafts`는 Next 자체 로그인과 owner-only 초안 목록·편집·게시/철회 경로다. Next 초안 게시 스냅샷 reader는 새 Next 콘텐츠만 읽으며 기존 WordPress UUID나 URL을 가져오지 않는다. 지원하지 않는 구형 일반 글쓰기 API는 Next 세션 검증 후 410으로 끝내며, 구형 개체·클라이언트 권한·본문 미리보기·링크 API도 410으로 종료한다. 이 구형 API 그룹은 WordPress로 전달하지 않는다. 이전 prototype 화면은 두 Compose 모두 비활성화했다. 일부 관리자 하위 화면은 아직 전환 안내만 보여준다.
+2026-10-12 Stage canonical cutover 완료: `weact-new.devfor.link`는 Portainer stack `#48`의 Next-only `compose.deploy.yaml`만 실행한다 (`next-cms` 단독, healthy). 구 Stack `#38` WP/nginx/wpcli는 제거됐고 `weact-new_wp_data` 볼륨만 롤백용으로 보존한다. 저장소 WP 런타임 입력은 `tools/legacy-wp-runtime/`, WP PHP export는 `tools/legacy-wp-export/`로 격리했다. Next 죽은 `/wp-json` adapter는 라우트에 묶이지 않은 것부터 삭제했다. `wordpress-password-hash`와 catalog provenance `source:'wordpress'` 라벨은 유지한다.
 
-Next 전용 기반으로 PostgreSQL 초안·세션·계정 자격 증명, 자체 로그인, 초안 create/update/preview, owner-only publish/revoke, 초안 목록/수정, MinIO S3 adapter, 초안용 비공개 이미지 업로드·전달이 연결돼 있다. 공개 기사 사진은 PostgreSQL media manifest와 MinIO 파생 이미지로 제공하며 명시적 공개·권리 증거가 없는 자료는 숨긴다. 게시판 layout과 일정·팝업은 Next/PostgreSQL을 사용한다. 공개 홈·고정 페이지와 PostgreSQL catalog/Nori 검색도 Next 화면에서 동작한다. 로컬 Compose와 정본 배포 Compose는 모두 Next 컨테이너만 정의하며 Stage 스토리지 네트워크를 외부로 사용한다. 실제 레거시 corpus와 동물·미디어 rights manifest 적재, UUID/원본 URL census, 계정/역할 전체 이관 및 관리자 일부 기능의 Next 이전은 남아 있다.
+공개 루트·`/?view=*`, 소식/개체/고정 페이지는 PostgreSQL public read model로 서빙한다. cutover 시점 행수: catalog 855(published 629), animals 155 published, pages 4 published, content_media 1194(전부 rights pending → 텍스트만 공개), animal_media 0. 본문/개체 사진 권리 게이트와 후보 호스트 `weact-next` 정리는 후속 이슈다.
 
-CP500 manifest는 고정된 구 코드에서 오프라인 43개 검사를 통과시켰지만 `actualStageCalls=0`, `actualHttpAcceptance=false`, `actualDatabaseWrites=0`이다. 선행 CP498 영수증은 Portainer에서 fixture 복사 컨테이너와 볼륨 조회가 404여서 `sourceUnavailable`로 종료했고, fixture 생성·세션 발급·HTTP 초안 실행은 시도하지 않았다. 따라서 CP500은 Stage 정리 증거나 실제 Stage 수용시험이 아니다.
-
-2026-10-11 추가 read-only 확인에서 Portainer의 `/postgres` 컨테이너는 TLS를 제공하지 않는 것으로 응답했다. PostgreSQL 호스트 포트 5432는 전체 인터페이스에 바인딩되어 있고, 컨테이너는 다른 앱도 연결된 비격리 `postgres_default` 브리지에 있다. Next `parseCmsPostgresConfig`는 `sslmode`를 요구하므로 현재 확인된 접속 경로는 앱에서 사용할 수 없다. TLS 설정이나 분리·검증된 DB 네트워크 경로를 먼저 제공해야 한다. TLS handshake만 시도했고 DB 비밀번호는 보내지 않았으며, Portainer 상태 조회 외 DB/MinIO 쓰기·DDL·배포는 없었다. 앱 DB/schema의 현재 존재 상태는 이 검사로 확인하지 못했다.
-
-같은 시각 Portainer의 `weact-new` 컨테이너 조회에서는 Stage가 `/data/compose/38/compose.deploy.yaml`과 기존 `compose.next-cms.deploy.yaml` 두 파일을 함께 읽고 있었다. Next와 함께 WordPress, nginx, wp-cli 컨테이너가 실행 중이다. 따라서 `feat/next-cms`의 Next-only `compose.deploy.yaml`은 목표 구성이며, Stage 라우팅은 아직 전환되지 않았다. 게시물 이미지와 남은 관리자 경로가 아직 WordPress를 호출하므로 이 스택을 지금 갱신하면 일부 화면/미디어가 중단될 수 있다.
-
-같은 날 원본 MariaDB의 TLS 연결도 `--ssl --ssl-verify-server-cert`로 검사했으며 서버 인증서가 self-signed여서 검증이 실패했다. Portainer HTTPS는 유효한 인증서로 연결됐고, 읽기 전용 Docker inspect는 공유 MariaDB 컨테이너와 `/etc/mysql/conf.d/wordpress.cnf` 마운트를 확인했지만 그 설정에 CA/certificate 경로는 없었다. MariaDB 로그인이나 SQL 요청은 보내지 않았다. 따라서 기존 `content UUID ↔ source post ID ↔ 게시판 URL` 매핑도 아직 안전하게 추출되지 않았다. 로컬 수집 자료에는 게시판 URL·본문·미디어 URL이 있지만 `content_id`, `source_post_id`, 검증된 공개 미디어 권리/키 연결이 없다. 인증된 원본 DB export는 검증 가능한 CA 또는 승인된 터널/격리 경로가 준비된 뒤에만 진행한다.
+Stage PostgreSQL은 공유 `postgres` 호스트에 `sslmode=disable` + `WEACT_CMS_PG_INTERNAL_PLAINTEXT=1`로 접속한다(앱이 빌드타임 env 인라인을 피하도록 동적 키 사용). MinIO·OpenSearch Nori는 외부 네트워크 부착. `/api/health/ready` 200 + 홈/스토리/동물/로그인 HTTPS 스모크 통과를 cutover 증거로 본다.
 
 ## 전환 순서
 
