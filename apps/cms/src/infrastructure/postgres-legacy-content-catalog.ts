@@ -1,4 +1,4 @@
-import {restoreLegacyStoryParagraphs} from '../server/legacy-story-paragraphs';
+import {restoreLegacyStoryParagraphs,legacyStoryPhotoPlacements} from '../server/legacy-story-paragraphs';
 import 'server-only';
 import {createHash} from 'node:crypto';
 import {PublicContentSourceError} from '../server/public-content-error';
@@ -206,6 +206,23 @@ export class PostgresLegacyContentCatalog{
  }
  async detail(id:string):Promise<LegacyContentRecord|null>{
   return (await this.readDetail(id))?.record??null;
+ }
+
+ async publicPhotoPlacements(id:string,version:string){
+  const loaded=await this.readDetail(id);if(!loaded||loaded.version!==version)return [];
+  return legacyStoryPhotoPlacements(loaded.record.bodyHtml,loaded.record.sourceUrl,loaded.record.mediaReferences);
+ }
+ async publicPhotoReference(id:string,version:string,ordinal:number):Promise<unknown|null>{
+  const loaded=await this.readDetail(id);if(!loaded)return null;
+  if(loaded.version!==version)throw new PublicContentSourceError('CONFLICT',409);
+  if(!Number.isSafeInteger(ordinal)||ordinal<0||ordinal>9999)throw new PublicContentSourceError('INVALID_REQUEST',400);
+  const reference=loaded.record.mediaReferences[ordinal];if(!reference||typeof reference!=='object'||!('source_url' in reference)||('rights_status' in reference&&reference.rights_status==='rejected'))return null;
+  // An existing media moderation decision remains authoritative even for original reads.
+  const result=await this.pool.query(`SELECT document_version,source_reference,rights_status,publication_status FROM weact_cms.cms_legacy_public_content_media WHERE content_id=$1::uuid AND reference_ordinal=$2`,[id,ordinal]);
+  if(result.rows.length>1)throw unavailable();
+  const mapping=result.rows[0];
+  if(mapping){if(mapping.rights_status==='rejected'||mapping.publication_status!=='published')return null;if(mapping.document_version!==version||canonical(mapping.source_reference)!==canonical(reference))throw new PublicContentSourceError('CONFLICT',409);}
+  return reference;
  }
  /** Legacy HTML is converted through the bounded structured projection.
   * Catalog media references never become display URLs here; the article page

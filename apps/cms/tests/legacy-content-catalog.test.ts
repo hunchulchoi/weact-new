@@ -120,3 +120,16 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
   expect(sql).toMatch(/publication_status IN \('published','draft','private','pending','future','archived','hidden'\)/);
  });
 });
+it('keeps media moderation and immutable source-reference checks on public original photo reads',async()=>{
+ const version='sha256:'+'a'.repeat(64),reference={source_url:'https://weactkorea.org/base/component/board/board_19/u_image/70/photo.jpg',rights_status:'pending'};
+ const dbRow={content_id:id,source_post_id:row.sourcePostId,source_url:row.sourceUrl,slug:row.slug,kind:row.kind,category:row.category,source_status:row.sourceStatus,publication_status:row.publicationStatus,published_at_source:row.publishedAt,modified_at_source:row.modifiedAt,title:row.title,summary:row.summary,body_html:row.bodyHtml,media_references:[reference],projection_sha256:version,source_dates_consistent:true};
+ const mapping={document_version:version,source_reference:reference,rights_status:'pending',publication_status:'published'};
+ let mappings:Record<string,unknown>[]=[],published=true;
+ const query=vi.fn(async(sql:string)=>({rows:sql.includes('cms_legacy_public_content_media WHERE')?mappings:published?[dbRow]:[],rowCount:1}));
+ const catalog=new PostgresLegacyContentCatalog({query} as never,()=>version);
+ await expect(catalog.publicPhotoReference(id,version,0)).resolves.toEqual(reference);
+ mappings=[mapping];await expect(catalog.publicPhotoReference(id,version,0)).resolves.toEqual(reference);
+ for(const patch of [{rights_status:'rejected'},{publication_status:'hidden'},{publication_status:'archived'}]){mappings=[{...mapping,...patch}];await expect(catalog.publicPhotoReference(id,version,0)).resolves.toBeNull();}
+ for(const patch of [{document_version:'sha256:'+'b'.repeat(64)},{source_reference:{...reference,source_url:'https://evil.test/photo.jpg'}}]){mappings=[{...mapping,...patch}];await expect(catalog.publicPhotoReference(id,version,0)).rejects.toMatchObject({status:409});}
+ published=false;await expect(catalog.publicPhotoReference(id,version,0)).resolves.toBeNull();
+});

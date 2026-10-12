@@ -7,7 +7,7 @@ import {PostgresOwnedPublicContentReader} from '@/infrastructure/postgres-owned-
 import {PostgresLegacyContentCatalog} from '@/infrastructure/postgres-legacy-content-catalog';
 import {PostgresLegacyPublicReadRepository} from '@/infrastructure/postgres-legacy-public-read-repository';
 import {cmsPostgresRuntime} from './cms-postgres-runtime';
-export type PublicRichContentPageResult={kind:'ready';content:PublicRichContentReceipt;showPhoto:boolean}|{kind:'not-found'}|{kind:'changed'}|{kind:'unavailable'};
+export type PublicRichContentPageResult={kind:'ready';content:PublicRichContentReceipt;showPhoto:boolean;inlinePhotos:import('../contracts/legacy-story-photo').LegacyStoryPhotoPlacement[]}|{kind:'not-found'}|{kind:'changed'}|{kind:'unavailable'};
 /** Primitive public UUID cache only shares one current source detail across
  * metadata/body within the renderer request. No process cache or text fallback.
  */
@@ -17,14 +17,17 @@ export const loadPublicRichContentPage=cache(async(id:string):Promise<PublicRich
   const pool=cmsPostgresRuntime().pool;
   let content=await new PostgresOwnedPublicContentReader(pool).detail(id);
   let showPhoto=false;
+  let inlinePhotos:import('../contracts/legacy-story-photo').LegacyStoryPhotoPlacement[]=[];
   if(content===null){
-   content=await new PostgresLegacyContentCatalog(pool).publicArticle(id);
+   const catalogue=new PostgresLegacyContentCatalog(pool);
+   content=await catalogue.publicArticle(id);
    if(content!==null){
     const photo=await new PostgresLegacyPublicReadRepository(pool).contentPhoto(id,'card_640');
-    showPhoto=photo?.documentVersion===content.version;
+    inlinePhotos=await catalogue.publicPhotoPlacements(id,content.version);
+    showPhoto=inlinePhotos.length===0&&photo?.documentVersion===content.version;
    }
   }
   if(content===null)return {kind:'not-found'};
-  return {kind:'ready',content:publicRichContentValue(content,id),showPhoto};
+  return {kind:'ready',content:publicRichContentValue(content,id),showPhoto,inlinePhotos};
  }catch(error){if(error instanceof PublicContentSourceError){if(error.status===400||error.status===404)return {kind:'not-found'};if(error.status===409)return {kind:'changed'};}return {kind:'unavailable'};}
 });

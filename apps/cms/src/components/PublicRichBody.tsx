@@ -1,4 +1,4 @@
-import type {ReactNode} from 'react';
+import {Fragment,type ReactNode} from 'react';
 import type {PublicRichBlock, PublicRichInline} from '@/contracts/public-rich-body';
 import {publicRichBodyValue} from '@/lib/public-rich-body';
 import './public-rich-body.css';
@@ -19,7 +19,7 @@ function inline(parts: PublicRichInline[]): ReactNode {
   });
 }
 /** Validated structured display. The caller must obtain a current public-authorized receipt. */
-export function PublicRichBody({document}: {document: unknown}) {
+export function PublicRichBody({document,beforeBlock}: {document: unknown;beforeBlock?:(index:number)=>ReactNode}) {
   const body = publicRichBodyValue(document);
   let tables = 0;
   const block = (node: PublicRichBlock, key: number): ReactNode => {
@@ -43,7 +43,8 @@ export function PublicRichBody({document}: {document: unknown}) {
     </div>;
   };
   return <div className="weact-public-rich-body">
-    {body.document.content.map(block)}
+    {body.document.content.map((node,index)=><Fragment key={index}>{beforeBlock?.(index)}{block(node,index)}</Fragment>)}
+    {beforeBlock?.(body.document.content.length)}
     {body.omittedMedia > 0 && <p className="weact-public-rich-body__notice">본문 사진은 아직 이 보기에서 표시되지 않습니다.</p>}
     {body.omittedLinks > 0 && <p className="weact-public-rich-body__notice">링크 이동과 미리보기는 이 보기에서 지원하지 않습니다.</p>}
   </div>;
