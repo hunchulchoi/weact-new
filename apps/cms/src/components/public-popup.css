@@ -1,0 +1,11 @@
+.public-popup-backdrop{position:fixed;z-index:1100;inset:0;display:grid;place-items:center;padding:20px;background:rgba(20,35,32,.48);backdrop-filter:blur(3px)}
+.public-popup{position:relative;width:min(100%,480px);max-height:min(80vh,720px);overflow:auto;padding:42px 36px 24px;border-radius:20px;background:#fff;color:#263c37;box-shadow:0 24px 80px rgba(12,34,30,.24)}
+.public-popup__close{position:absolute;top:15px;right:17px;width:38px;height:38px;border:0;border-radius:50%;background:#f1f6f4;color:#33534b;font-size:27px;line-height:1;cursor:pointer}
+.public-popup__eyebrow{margin:0 0 12px;color:#08737a;font-size:12px;font-weight:800;letter-spacing:.14em}
+.public-popup h2{margin:0;color:#203b35;font-size:clamp(23px,5vw,30px);line-height:1.3}
+.public-popup__message{margin:20px 0 24px;color:#526560;font-size:16px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+.public-popup__link{display:inline-flex;gap:12px;align-items:center;padding:12px 17px;border-radius:999px;background:#08737a;color:white;font-weight:700;text-decoration:none}
+.public-popup__actions{display:flex;justify-content:space-between;gap:12px;margin:30px -6px 0;padding-top:16px;border-top:1px solid #e7eeeb}
+.public-popup__actions button{border:0;background:transparent;color:#63736e;font-size:14px;cursor:pointer}
+.public-popup button:focus-visible,.public-popup a:focus-visible{outline:3px solid #e6a44f;outline-offset:3px}
+@media(max-width:520px){.public-popup-backdrop{padding:14px}.public-popup{padding:40px 23px 20px;border-radius:16px}.public-popup__actions{margin-top:23px}}
