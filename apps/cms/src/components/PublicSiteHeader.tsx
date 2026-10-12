@@ -38,11 +38,11 @@ export function PublicSiteHeader({active,pilotNavigation=false}:{active?:PublicS
  return <header className="public-site-header" onKeyDown={keyboard}>
   <div className="public-site-header__inner">
    <a className="public-site-header__brand" href="/" aria-label="WEACT 홈"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a>
+   <PublicSiteSearch resultsPath={pilotNavigation?'/public/search':'/'} pilotLinks={pilotNavigation}/>
    <button ref={toggle} type="button" className="public-site-header__toggle" hidden={!mobile} aria-expanded={open} aria-controls={'public-site-nav-'+id} onClick={()=>{if(open)close();else setOpen(true);}} onKeyDown={event=>{if(mobile&&event.key==='ArrowDown'){event.preventDefault();if(open)nav.current?.querySelector<HTMLAnchorElement>('a')?.focus();else{focusFirst.current=true;setOpen(true);}}}}>{open?'메뉴 닫기':'메뉴 열기'}<span aria-hidden="true">{open?'−':'+'}</span></button>
    <nav ref={nav} id={'public-site-nav-'+id} className="public-site-header__nav" aria-label="주 메뉴" hidden={mobile&&!open}>
     {MENUS.map(item=><a key={item.id} href={pilotNavigation?(item.id==='adopt'?'/public/animals':item.id==='stories'?'/public/stories':'/public/pages/'+item.id):item.href} aria-current={current===item.id?'page':undefined} className={item.id==='donate'?'public-site-header__donate':undefined} onClick={()=>{focusFirst.current=false;setOpen(false);}}>{item.label}</a>)}
    </nav>
-   <PublicSiteSearch resultsPath={pilotNavigation?'/public/search':'/'} pilotLinks={pilotNavigation}/>
   </div>
  </header>;
 }
