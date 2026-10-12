@@ -1,13 +1,21 @@
 'use client';
-import {useRef,useState} from 'react';
-import type {CmsResource,ContentPage,EditorDocument,EditorSaveInput} from '@/contracts/cms';
+import {useMemo,useRef,useState} from 'react';
+import type {CmsResource,ContentSummary,ContentPage,EditorDocument,EditorSaveInput} from '@/contracts/cms';
 import type {CmsGridNavigation} from '@/contracts/cms-grid-navigation';
 import {catalogUrl} from '@/lib/catalog-selection';
 import {BlogEditor} from './blog-editor';
 import {EntryLogout} from './EntryLogout';
+import {CmsDataGrid} from './CmsDataGrid';
+import type {ColumnDef} from '@tanstack/react-table';
 const status:Record<string,string>={publish:'공개',draft:'초안',private:'비공개',pending:'검토 대기',future:'예약',trash:'휴지통',archived:'보관',hidden:'숨김'};
 export function CmsCatalogWorkspace({resources,selection,page,initialDocument}:{resources:CmsResource[];selection:CmsGridNavigation;page:ContentPage;initialDocument:EditorDocument|null}){
  const [document,setDocument]=useState(initialDocument),[dirty,setDirty]=useState(false),[saving,setSaving]=useState(false);
+ const columns=useMemo<ColumnDef<ContentSummary>[]>(()=>[
+  {accessorKey:'title',header:'제목',cell:({row:{original:item}})=><a href={catalogUrl(selection,{id:item.id})}>{item.title||'제목 없음'}</a>},
+  {accessorKey:'status',header:'상태',cell:({row:{original:item}})=><span className="cms-catalog-badge">{status[item.status]}</span>},
+  {accessorKey:'modifiedAt',header:'수정일',cell:({row:{original:item}})=>item.modifiedAt?<time dateTime={item.modifiedAt}>{new Date(item.modifiedAt).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'})}</time>:'미상'},
+  {id:'detail',header:'상세',cell:({row:{original:item}})=><a href={catalogUrl(selection,{id:item.id})}>{item.operations.edit?'보기·수정':'보기'} ↗</a>},
+ ],[selection]);
  const mutation=useRef<{key:string;id:string}|null>(null);
  async function save(input:EditorSaveInput){setSaving(true);try{
   const command={id:input.id,resource:input.resource,version:input.version,title:input.title,html:input.html,category:input.category,intent:'save'},key=JSON.stringify(command);
@@ -22,7 +30,7 @@ export function CmsCatalogWorkspace({resources,selection,page,initialDocument}:{
   {document?<><p><a className="button" href={catalogUrl(selection,{id:null})}>← 목록으로</a></p><p className="cms-catalog-note">수정 내용은 CMS 초안으로 저장됩니다. 공개 원문은 게시 전까지 유지됩니다.</p><BlogEditor initialDocument={document} allowPublish={false} onDirtyChange={setDirty} onSave={document.operations.edit?save:undefined}/></>:<>
    <nav className="cms-catalog-tabs" aria-label="활동 소식 게시판">{resources.map(r=><a key={r.id} href={catalogUrl(selection,{resource:r.id,id:null,page:1})} aria-current={selection.resource===r.id?'page':undefined}>{r.label}</a>)}</nav>
    <form className="cms-catalog-filters" action="/admin/content"><input type="hidden" name="resource" value={selection.resource??''}/><label><span className="sr-only">소식 검색</span><input name="q" defaultValue={selection.filters.q} placeholder="제목 또는 내용 검색" maxLength={100}/></label><label><span className="sr-only">공개 상태</span><select name="status" defaultValue={selection.filters.status}><option value="all">전체 상태</option><option value="publish">공개</option></select></label><label><span className="sr-only">정렬</span><select name="sort" defaultValue={selection.filters.sort}><option value="modified_desc">최근 수정순</option><option value="published_desc">최근 공개순</option><option value="title_asc">제목순</option></select></label><button className="button" type="submit">검색</button></form>
-   <p className="cms-catalog-count">총 {page.total.toLocaleString('ko-KR')}건 · {page.page}페이지</p><div className="cms-catalog-table"><table aria-label="활동 소식 목록"><thead><tr><th>제목</th><th>상태</th><th>수정일</th><th>상세</th></tr></thead><tbody>{page.items.map(item=><tr key={item.id}><td><a href={catalogUrl(selection,{id:item.id})}>{item.title||'제목 없음'}</a></td><td><span className="cms-catalog-badge">{status[item.status]}</span></td><td>{item.modifiedAt?new Date(item.modifiedAt).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'미상'}</td><td><a href={catalogUrl(selection,{id:item.id})}>{item.operations.edit?'보기·수정':'보기'} ↗</a></td></tr>)}</tbody></table>{page.items.length===0&&<p className="cms-catalog-empty">검색 조건에 맞는 소식이 없습니다.</p>}</div>
+   <p className="cms-catalog-count">총 {page.total.toLocaleString('ko-KR')}건 · {page.page}페이지</p><CmsDataGrid data={page.items} columns={columns} getRowId={item=>item.id} label="활동 소식 목록" emptyMessage="검색 조건에 맞는 소식이 없습니다."/>
    <nav className="cms-catalog-pagination" aria-label="소식 페이지">{page.page>1&&<a className="button" href={catalogUrl(selection,{page:page.page-1})}>이전</a>}<span>{page.page}페이지</span>{page.hasMore&&<a className="button" href={catalogUrl(selection,{page:page.page+1})}>다음</a>}</nav>
   </>}
  </main>;

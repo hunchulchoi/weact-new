@@ -7,9 +7,9 @@ const page:SchedulePage={items:[record],operations:{view:true,create:false,edit:
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks();});
 describe('schedule workspace calendar integration',()=>{
  it('changes the existing list into an actual monthly calendar and back without extra network',()=>{
-  const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);render(<ScheduleWorkspace actorLabel="운영자" initialPage={page}/>);expect(document.querySelector('.schedule-workspace__list')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'달력 보기'}));expect(screen.getByRole('region',{name:'월별 일정'})).toBeTruthy();expect(document.querySelector('.schedule-workspace__list')).toBeNull();expect(screen.getByRole('button',{name:'달력 보기'}).getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(screen.getByRole('button',{name:'목록 보기'}));expect(screen.queryByRole('region',{name:'월별 일정'})).toBeNull();expect(document.querySelector('.schedule-workspace__list')).toBeTruthy();expect(fetcher).not.toHaveBeenCalled();
+  const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);render(<ScheduleWorkspace actorLabel="운영자" initialPage={page}/>);expect(screen.queryByRole('table',{name:'일정 목록'})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'달력 보기'}));expect(screen.getByRole('region',{name:'월별 일정'})).toBeTruthy();expect(screen.queryByRole('table',{name:'일정 목록'})).toBeNull();expect(screen.getByRole('button',{name:'달력 보기'}).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button',{name:'목록 보기'}));expect(screen.queryByRole('region',{name:'월별 일정'})).toBeNull();expect(screen.queryByRole('table',{name:'일정 목록'})).toBeTruthy();expect(fetcher).not.toHaveBeenCalled();
  });
  it('opens the real existing preview from an event and returns focus to the calendar trigger',()=>{
   render(<ScheduleWorkspace actorLabel="운영자" initialPage={page}/>);fireEvent.click(screen.getByRole('button',{name:'달력 보기'}));const trigger=screen.getByRole('button',{name:record.title+' 미리보기'});trigger.focus();fireEvent.click(trigger);

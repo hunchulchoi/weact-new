@@ -1,5 +1,6 @@
 'use client';
 import {EntryLogout} from './EntryLogout';
+import {CmsDataGrid} from './CmsDataGrid';
 import {useCallback,useEffect,useState} from 'react';
 import type {OwnedCmsDraftListItem} from '@/contracts/owned-cms-draft';
 import './owned-cms-draft-list.css';
@@ -38,11 +39,13 @@ export function OwnedCmsDraftList(){
   <p className="owned-draft-list__policy">초안은 글쓴이 본인만 관리할 수 있습니다. 공개 글을 철회하면 다시 게시할 수 없습니다.</p>
   {error==='AUTH_REQUIRED'?<section role="status" className="owned-draft-list__state"><p>로그인이 필요합니다.</p><a className="button" href="/admin/login">Next CMS 로그인</a></section>:error?<section role="alert" className="owned-draft-list__state"><p>소식 목록을 불러오지 못했습니다.</p><button type="button" className="button" onClick={()=>void load()}>다시 시도</button></section>:list===null?<p role="status" className="owned-draft-list__state">불러오는 중…</p>:<>
    {notice&&<p role="status" aria-live="polite">{notice}</p>}
-   {list.items.length===0?<p className="owned-draft-list__empty">아직 작성한 소식이 없습니다.</p>:<ul className="owned-draft-list__items">{list.items.map(item=><li key={item.id}>
-    <article><div className="owned-draft-list__copy"><p><span>{RESOURCES[item.resource]}</span><span className={'owned-draft-list__status owned-draft-list__status--'+item.status}>{labels[item.status]}</span></p>
-     <h2>{item.status==='draft'?<a href={`/admin/owned-drafts/new?id=${item.id}&resource=${item.resource}`}>{item.title}</a>:item.title}</h2><time dateTime={item.updatedAt}>{new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium'}).format(new Date(item.updatedAt))}</time>
-    </div><div className="owned-draft-list__item-actions">{item.status==='draft'&&<button type="button" className="button button-primary" disabled={busy!==null} onClick={()=>void publication(item,'publish')}>{busy===item.id?'처리 중…':'게시'}</button>}{item.status==='published'&&<button type="button" className="button" disabled={busy!==null} onClick={()=>void publication(item,'revoke')}>{busy===item.id?'처리 중…':'공개 철회'}</button>}</div></article>
-   </li>)}</ul>}
+   <CmsDataGrid data={list.items} getRowId={item=>item.id} label="활동 소식 초안 목록" emptyMessage="아직 작성한 소식이 없습니다." columns={[
+ {accessorKey:'title',header:'제목',cell:({row:{original:item}})=>item.status==='draft'?<a href={`/admin/owned-drafts/new?id=${item.id}&resource=${item.resource}`}>{item.title}</a>:item.title},
+ {accessorKey:'resource',header:'게시판',cell:({row})=>RESOURCES[row.original.resource]},
+ {accessorKey:'status',header:'상태',cell:({row:{original:item}})=><span className={'owned-draft-list__status owned-draft-list__status--'+item.status}>{labels[item.status]}</span>},
+ {accessorKey:'updatedAt',header:'수정일',cell:({row:{original:item}})=><time dateTime={item.updatedAt}>{new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium'}).format(new Date(item.updatedAt))}</time>},
+ {id:'actions',header:'관리',cell:({row:{original:item}})=><div className="cms-data-grid__actions">{item.status==='draft'&&<button type="button" className="button button-primary" disabled={busy!==null} onClick={()=>void publication(item,'publish')}>{busy===item.id?'처리 중…':'게시'}</button>}{item.status==='published'&&<button type="button" className="button" disabled={busy!==null} onClick={()=>void publication(item,'revoke')}>{busy===item.id?'처리 중…':'공개 철회'}</button>}</div>},
+ ]}/>
    {list.hasMore&&<p className="owned-draft-list__more">최근 50개까지 표시했습니다.</p>}
   </>}
  </main>;
