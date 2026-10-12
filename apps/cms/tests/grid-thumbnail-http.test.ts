@@ -1,11 +1,12 @@
 // @vitest-environment node
 import {beforeEach,afterEach,expect,it,vi} from 'vitest';
-const h=vi.hoisted(()=>({resolve:vi.fn(),access:vi.fn(),detail:vi.fn(),manifest:vi.fn(),contentRead:vi.fn(),animalRead:vi.fn()}));
+const h=vi.hoisted(()=>({resolve:vi.fn(),access:vi.fn(),detail:vi.fn(),manifest:vi.fn(),contentRead:vi.fn(),animalRead:vi.fn(),sourceRead:vi.fn()}));
 vi.mock('../src/server/owned-cms-session-runtime',()=>({ownedCmsSessionRuntime:{resolve:h.resolve}}));
 vi.mock('../src/server/cms-postgres-runtime',()=>({cmsPostgresRuntime:()=>({access:{resolve:h.access},legacyCmsReads:{detail:h.detail},pool:{}})}));
 vi.mock('../src/infrastructure/postgres-legacy-public-read-repository',()=>({PostgresLegacyPublicReadRepository:class{contentPhoto=h.manifest;}}));
 vi.mock('../src/server/public-content-photo-source',()=>({PublicContentPhotoSource:class{read=h.contentRead;}}));
 vi.mock('../src/server/public-animal-photo-source',()=>({PublicAnimalPhotoSource:class{read=h.animalRead;}}));
+vi.mock('../src/server/legacy-editor-photo-source',()=>({readLegacyEditorPhoto:h.sourceRead}));
 import {gridThumbnailRequest} from '../src/server/grid-thumbnail-http';
 import {CmsSourceError} from '../src/server/cms-source-error';
 const origin='https://weact-next.devfor.link',id='abcdef12-1234-4234-8234-123456789012',proof={actorId:'demo',identityVersion:'sha256:'+'a'.repeat(64)},version='sha256:'+'b'.repeat(64),image={bytes:new Uint8Array(20),mime:'image/webp',width:320,height:200,alt:'사진',sha:'a'.repeat(64)};
@@ -25,4 +26,9 @@ it('rejects ambiguous and malformed inline photo positions',async()=>{
  for(const suffix of ['&ordinal=-1','&ordinal=01','&ordinal=10000','&ordinal=0&ordinal=1','&unexpected=0']){const original=request();expect((await gridThumbnailRequest(new Request(original.url+suffix,{headers:original.headers}))).status).toBe(400);}
  const animal=request('animals',id);expect((await gridThumbnailRequest(new Request(animal.url+'&ordinal=0',{headers:animal.headers}))).status).toBe(400);
  expect(h.contentRead).not.toHaveBeenCalled();
+});
+
+it('loads an unmigrated inline photo only from the requested document catalogue reference',async()=>{
+ const reference={source_url:'https://weactkorea.org/base/component/board/board_16/u_image/192/photo.jpg'};h.detail.mockResolvedValueOnce({legacyMediaReferences:[reference]});h.manifest.mockResolvedValueOnce(null);h.sourceRead.mockResolvedValueOnce(image);
+ const original=request();expect((await gridThumbnailRequest(new Request(original.url+'&ordinal=0',{headers:original.headers}))).status).toBe(200);expect(h.sourceRead).toHaveBeenCalledWith(reference,expect.any(AbortSignal));expect(h.contentRead).not.toHaveBeenCalled();
 });

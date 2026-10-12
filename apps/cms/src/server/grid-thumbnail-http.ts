@@ -1,4 +1,5 @@
 import 'server-only';
+import {readLegacyEditorPhoto} from './legacy-editor-photo-source';
 import {ownedCmsRequestUrl} from './owned-cms-origin';
 import {readOwnedCmsSessionToken} from './owned-cms-session-http';
 import {ownedCmsSessionRuntime} from './owned-cms-session-runtime';
@@ -34,10 +35,12 @@ export async function gridThumbnailRequest(request:Request){
    if(resource==='animals')image=await new PublicAnimalPhotoSource(origin).read({publicId,variant:'card_320'},signal);
    else {
     // Bind the requested identifier to its actual board and current CMS read grant.
-    await db.legacyCmsReads.detail(proof.actorId,resource,id);
+    const document=await db.legacyCmsReads.detail(proof.actorId,resource,id);
     const repository=new PostgresLegacyPublicReadRepository(db.pool);
-    const photo=await repository.contentPhoto(publicId,variant,ordinal);if(!photo)throw new PublicContentSourceError('NOT_FOUND',404);
-    image=await new PublicContentPhotoSource(origin,ordinal===undefined?{}:{repository:{contentPhoto:(owner,size)=>repository.contentPhoto(owner,size,ordinal)}}).read({publicId,documentVersion:photo.documentVersion,variant},signal);
+    const photo=await repository.contentPhoto(publicId,variant,ordinal);
+    if(!photo&&ordinal!==undefined)image=await readLegacyEditorPhoto(document.legacyMediaReferences?.[ordinal],signal);
+    else {if(!photo)throw new PublicContentSourceError('NOT_FOUND',404);
+    image=await new PublicContentPhotoSource(origin,ordinal===undefined?{}:{repository:{contentPhoto:(owner,size)=>repository.contentPhoto(owner,size,ordinal)}}).read({publicId,documentVersion:photo.documentVersion,variant},signal);}
    }
    const current=await ownedCmsSessionRuntime.resolve(token);if(current.identityVersion!==proof.identityVersion)throw new CmsSessionError('AUTH_REQUIRED');await authorized();
    if(signal.aborted)throw new PublicContentSourceError('SOURCE_UNAVAILABLE',503);
