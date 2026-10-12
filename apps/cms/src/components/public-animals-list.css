@@ -19,14 +19,10 @@
 .weact-public-animals__card h2{margin:0 0 12px;font-size:22px;line-height:1.5;font-weight:650;letter-spacing:-.025em}
 .weact-public-animals__card h2 a{display:inline-block;min-height:44px;color:var(--animals-ink);padding-block:4px}
 .weact-public-animals__card .weact-animal-photo{margin:0 0 14px}
-.weact-public-animals__badges{margin:0 0 14px}
-.weact-public-animals__facts{display:grid;gap:10px;margin:0;font-size:14px}
-.weact-public-animals__facts>div{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px}
-.weact-public-animals__facts dt{color:var(--animals-muted)}
-.weact-public-animals__facts dd{margin:0}
+.weact-public-animals__badges{margin:0}
 .weact-public-animals__empty{margin:36px 0;padding:32px 16px;border:1px solid var(--animals-line);border-radius:12px;text-align:center;color:var(--animals-muted)}
 .weact-public-animals__pagination{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:12px;margin-top:36px;font-size:14px}
 .weact-public-animals__pagination>a,.weact-public-animals__pagination>span{display:inline-flex;align-items:center;min-height:44px;padding:8px 12px}
 .weact-public-animals__pagination>[aria-disabled="true"]{color:var(--animals-muted);opacity:.7}
 @media(max-width:900px){.weact-public-animals__grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:500px){.weact-public-animals{padding:24px 16px 36px}.weact-public-animals__grid{grid-template-columns:minmax(0,1fr);gap:16px}.weact-public-animals__card{padding:20px}.weact-public-animals__tabs a{padding-inline:12px;font-size:13px}.weact-public-animals__facts>div{grid-template-columns:68px minmax(0,1fr);gap:8px}.weact-public-animals__pagination{gap:4px}.weact-public-animals__pagination>a,.weact-public-animals__pagination>span{padding-inline:8px}}
+@media(max-width:500px){.weact-public-animals{padding:24px 16px 36px}.weact-public-animals__grid{grid-template-columns:minmax(0,1fr);gap:16px}.weact-public-animals__card{padding:20px}.weact-public-animals__tabs a{padding-inline:12px;font-size:13px}.weact-public-animals__pagination{gap:4px}.weact-public-animals__pagination>a,.weact-public-animals__pagination>span{padding-inline:8px}}

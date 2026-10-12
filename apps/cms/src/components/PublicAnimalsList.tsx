@@ -40,13 +40,11 @@ function pilotUrl(query:PublicAnimalsQuery,tab:PublicAnimalTab,page:number):stri
 }
 function AnimalCard({item,tab,showPhotos}:{item:PublicAnimal;tab:PublicAnimalTab;showPhotos:boolean}){
  const heading=useId();
- const age=item.ageMonths===null?'나이 확인 중':Math.floor(item.ageMonths/12)+'살 '+item.ageMonths%12+'개월'+(item.birthPrecision==='exact'?'':' (추정)');
  return <article className="weact-public-animals__card" aria-labelledby={heading}>
   <p className="weact-public-animals__placement"><span>공개 분류</span> <strong>{LABELS[tab]}</strong></p>
   <h2 id={heading}><a href={(showPhotos?'/public/animals/':'/?animal=')+item.publicId}>{item.name}</a></h2>
   {showPhotos&&<PublicAnimalPhoto publicId={item.publicId} variant="card_320"/>}
   <PublicAnimalMetaBadges className="weact-public-animals__badges" species={item.species} sex={item.sex} weightKg={item.weightKg}/>
-  <dl className="weact-public-animals__facts"><div><dt>나이</dt><dd>{age}</dd></div></dl>
  </article>;
 }
 export type PublicAnimalsListProps={page:PublicAnimalsPage;query?:PublicAnimalsQuery;showPhotos?:boolean};
