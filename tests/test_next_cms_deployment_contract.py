@@ -4,9 +4,42 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / 'compose.deploy.yaml'
+CANDIDATE = ROOT / 'compose.candidate.yaml'
 
 
 class NextCmsDeploymentContractTests(unittest.TestCase):
+    def test_candidate_is_private_and_attached_only_to_shared_stage_dependencies(self):
+        import json
+        import os
+        import subprocess
+
+        env = {key: os.environ[key] for key in ('PATH', 'HOME') if key in os.environ}
+        env.update(
+            WEACT_CMS_DATABASE_URL='postgresql://weact_cms_runtime:synthetic@postgres:5432/weact?sslmode=disable',
+            WEACT_CMS_PG_INTERNAL_PLAINTEXT='1',
+            WEACT_CMS_PUBLIC_ORIGIN='https://weact-new.devfor.link',
+            WEACT_S3_ACCESS_KEY='synthetic-access',
+            WEACT_S3_SECRET_KEY='synthetic-secret',
+            WEACT_S3_BUCKET_STAGING='weact-cms-staging',
+            WEACT_S3_BUCKET_ORIGINALS='weact-cms-originals',
+            WEACT_S3_BUCKET_DERIVATIVES='weact-cms-derivatives',
+        )
+        result = subprocess.run(
+            ['docker', 'compose', '--env-file', '/dev/null', '-f', str(CANDIDATE), 'config', '--format', 'json'],
+            cwd=ROOT, env=env, capture_output=True, text=True, timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        config = json.loads(result.stdout)
+        self.assertEqual(set(config['services']), {'next-cms-candidate'})
+        service = config['services']['next-cms-candidate']
+        self.assertEqual(set(service['networks']), {'postgres', 'minio', 'opensearch'})
+        self.assertFalse(service.get('ports'))
+        self.assertFalse(service.get('labels'))
+        self.assertEqual(service['environment']['WEACT_CMS_WRITE_ENABLED'], '0')
+        self.assertEqual(service['environment']['WEACT_CMS_NATIVE_CLIENT_WRITES_ENABLED'], '0')
+        self.assertEqual(config['networks']['postgres']['name'], 'postgres_default')
+        self.assertEqual(config['networks']['minio']['name'], 'minio_default')
+
     def test_repository_has_no_alternate_wordpress_application_image(self):
         # Portainer and local operators must use the Node/Next image referenced
         # by the Next-only compose, with no root-level WP/PHP image build.

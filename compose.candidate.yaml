@@ -1,0 +1,54 @@
+# Private Stage qualification stack. It has no public route or published port.
+# Remove only after the canonical Next-only stack has passed acceptance.
+services:
+  next-cms-candidate:
+    build:
+      context: ./apps/cms
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    networks:
+      postgres: {}
+      minio: {}
+      opensearch: {}
+    environment:
+      WEACT_CMS_DATABASE_URL: "${WEACT_CMS_DATABASE_URL:?set scoped Stage PostgreSQL URL}"
+      WEACT_CMS_PG_INTERNAL_PLAINTEXT: "${WEACT_CMS_PG_INTERNAL_PLAINTEXT:-0}"
+      WEACT_CMS_PUBLIC_ORIGIN: "${WEACT_CMS_PUBLIC_ORIGIN:?set canonical public origin}"
+      WEACT_CMS_SESSION_TTL_SECONDS: "${WEACT_CMS_SESSION_TTL_SECONDS:-28800}"
+      WEACT_CMS_SEARCH_BACKEND: native
+      WEACT_CMS_NORI_ENDPOINT: "${WEACT_CMS_NORI_ENDPOINT:-http://opensearch-nori:9200}"
+      WEACT_CMS_WRITE_ENABLED: "0"
+      WEACT_CMS_WRITE_SCOPE: disabled
+      WEACT_CMS_NATIVE_CLIENT_WRITES_ENABLED: "${WEACT_CMS_NATIVE_CLIENT_WRITES_ENABLED:-0}"
+      WEACT_CMS_PROTOTYPE_ENABLED: "0"
+      WEACT_S3_ENDPOINT: http://minio:9000
+      WEACT_S3_ACCESS_KEY: "${WEACT_S3_ACCESS_KEY:?set scoped Stage MinIO access key}"
+      WEACT_S3_SECRET_KEY: "${WEACT_S3_SECRET_KEY:?set scoped Stage MinIO secret key}"
+      WEACT_S3_REGION: "${WEACT_S3_REGION:-us-east-1}"
+      WEACT_S3_FORCE_PATH_STYLE: "true"
+      WEACT_S3_BUCKET_STAGING: "${WEACT_S3_BUCKET_STAGING:?set Stage staging bucket}"
+      WEACT_S3_BUCKET_ORIGINALS: "${WEACT_S3_BUCKET_ORIGINALS:?set Stage originals bucket}"
+      WEACT_S3_BUCKET_DERIVATIVES: "${WEACT_S3_BUCKET_DERIVATIVES:?set Stage derivatives bucket}"
+      WEACT_S3_KEY_PREFIX: weact-new/
+      WEACT_DATA_SCOPE: weact-new
+      WEACT_ALLOW_STAGE_HTTP: "1"
+      WEACT_ALLOW_STAGE_INTERNAL_S3: "1"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+networks:
+  postgres:
+    external: true
+    name: "${POSTGRES_NETWORK:-postgres_default}"
+  minio:
+    external: true
+    name: "${MINIO_NETWORK:-minio_default}"
+  opensearch:
+    external: true
+    name: "${OPENSEARCH_NETWORK:-opensearch_opensearch-net}"

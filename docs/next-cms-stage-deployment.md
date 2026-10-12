@@ -46,4 +46,4 @@ Do not publish the expanded `config` output: it includes injected secrets. Befor
 
 ## Migration artifacts
 
-`compose.deploy.yaml` is the only supported WEACT application stack file. Configure the existing Portainer stack from this file alone, with no additional Compose files. The former WordPress-plus-Next transition overlays and Portainer planners have been removed so they cannot restore the retired PHP/nginx path or route traffic through the old service.
+`compose.deploy.yaml` is the canonical public stack. `compose.candidate.yaml` is a private Stage qualification stack: it has no Traefik labels, published ports, or WordPress services and attaches only to the existing PostgreSQL, MinIO, and OpenSearch networks. Portainer may build this file as a separate Git stack from `refs/heads/feat/next-cms`; keep its account-write switches disabled while checking readiness and read-only routes. This candidate is a temporary verification path and does not change the production host route or the existing WordPress stack.
