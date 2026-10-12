@@ -8,7 +8,7 @@ CANDIDATE = ROOT / 'compose.candidate.yaml'
 
 
 class NextCmsDeploymentContractTests(unittest.TestCase):
-    def test_candidate_is_private_and_attached_only_to_shared_stage_dependencies(self):
+    def test_candidate_is_host_isolated_and_attached_only_to_shared_stage_dependencies(self):
         import json
         import os
         import subprocess

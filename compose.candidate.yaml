@@ -1,5 +1,5 @@
-# Private Stage qualification stack. It has no public route or published port.
-# Remove only after the canonical Next-only stack has passed acceptance.
+# Isolated Stage qualification stack with its own hostname and no published ports.
+# The canonical weact-new.devfor.link stack remains independent through acceptance.
 services:
   next-cms-candidate:
     build:
