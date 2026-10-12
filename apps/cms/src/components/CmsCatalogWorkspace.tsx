@@ -33,13 +33,13 @@ export function CmsCatalogWorkspace({resources,selection,page,initialDocument}:{
   setDocument(value);setDirty(false);return value;
  }finally{setSaving(false);}}
  return <main id="main" className="cms-catalog"><EntryLogout blocked={saving} onBeforeLogout={()=>!dirty||window.confirm('저장하지 않은 입력이 있습니다. 로그아웃할까요?')}/>
-  <div className="cms-catalog-heading"><div><p className="cms-eyebrow">ACTIVITY STORIES</p><h1>{document?'활동 소식 상세·수정':'활동 소식'}</h1><p>기본 목록은 사용자 화면과 같은 게시일순입니다. 수정일순은 정렬에서 선택할 수 있습니다.</p></div><div className="cms-catalog-actions"><a className="button" href="/admin/owned-drafts">작성한 초안</a><a className="button button-primary" href="/admin/owned-drafts/new">새 소식 작성</a></div></div>
+  <div className="cms-catalog-heading"><div><p className="cms-eyebrow">ACTIVITY STORIES</p><h1>{document?'활동 소식 상세·수정':'활동 소식'}</h1><p>기본 목록은 사용자 화면과 같은 최신 글순입니다. 수정일순은 정렬에서 선택할 수 있습니다.</p></div><div className="cms-catalog-actions"><a className="button" href="/admin/owned-drafts">작성한 초안</a><a className="button button-primary" href="/admin/owned-drafts/new">새 소식 작성</a></div></div>
   {document?<><p><a className="button" href={catalogUrl(selection,{id:null})}>← 목록으로</a></p><p className="cms-catalog-note">수정 내용은 CMS 초안으로 저장됩니다. 공개 원문은 게시 전까지 유지됩니다.</p><BlogEditor initialDocument={document} allowPublish={false} onDirtyChange={setDirty} onSave={document.operations.edit?save:undefined}/></>:<>
    <nav className="cms-catalog-tabs" aria-label="활동 소식 게시판">{resources.map(r=><a key={r.id} href={catalogUrl(selection,{resource:r.id,id:null,page:1})} aria-current={selection.resource===r.id?'page':undefined}>{r.label}</a>)}</nav>
    <CmsLiveFilters action="/admin/content" hidden={{resource:selection.resource??''}} fields={[
     {name:'q',label:'제목 또는 내용 검색',value:selection.filters.q},
     {name:'status',label:'공개 상태',value:selection.filters.status,options:[{value:'all',label:'전체 상태'},{value:'publish',label:'공개'}]},
-    {name:'sort',label:'정렬',value:selection.filters.sort,options:[{value:'modified_desc',label:'최근 수정순'},{value:'modified_asc',label:'오래된 수정순'},{value:'published_desc',label:'게시일 최신순 (사용자 화면 순서)'},{value:'title_asc',label:'제목 오름차순'},{value:'title_desc',label:'제목 내림차순'}]},
+    {name:'sort',label:'정렬',value:selection.filters.sort,options:[{value:'modified_desc',label:'최근 수정순'},{value:'modified_asc',label:'오래된 수정순'},{value:'published_desc',label:'최신 글순 (사용자 화면 순서)'},{value:'title_asc',label:'제목 오름차순'},{value:'title_desc',label:'제목 내림차순'}]},
    ]}/>
    <p className="cms-catalog-count">총 {page.total.toLocaleString('ko-KR')}건 · {page.page}페이지</p><CmsDataGrid data={page.items} columns={columns} serverSort={{value:selection.filters.sort,keys:{title:{asc:'title_asc',desc:'title_desc'},modifiedAt:{asc:'modified_asc',desc:'modified_desc'}},onChange:sort=>router.replace(catalogUrl(selection,{page:1,id:null,filters:{...selection.filters,sort:sort as typeof selection.filters.sort}}),{scroll:false})}} getRowId={item=>item.id} label="활동 소식 목록" emptyMessage="검색 조건에 맞는 소식이 없습니다."/>
    <CmsPagination page={page.page} total={page.total} perPage={page.perPage} label="소식 페이지" href={target=>catalogUrl(selection,{page:target,id:null})}/>

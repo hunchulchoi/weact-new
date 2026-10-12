@@ -19,8 +19,8 @@ it('shows all six photos in original order, preserves five paragraphs and surviv
  expect(saved.compatibility.editable).toBe(true);expect(saved.html.match(/<img /g)).toHaveLength(6);expect(saved.html).toContain('수정한 산불');
  editor.commands.setContent(saved.html);expect(editor.view.dom.querySelectorAll('img')).toHaveLength(6);expect(editor.view.dom.querySelectorAll('p')).toHaveLength(5);editor.destroy();
 });
-it('does not replace edited drafts or inject unmatched/rejected sources',()=>{
- const edited=fixture.html.replace('산불','수정한 산불');expect(restoreLegacyStoryEditorBody(edited,fixture.sourceUrl,context,references)).toBe(edited);
+it('keeps article text intact and excludes absent/rejected references',()=>{
+ const edited=fixture.html.replace('산불','수정한 산불');expect(restoreLegacyStoryEditorBody(edited,fixture.sourceUrl,context,references)).toContain(edited);
  expect(restoreLegacyStoryEditorBody(fixture.html,fixture.sourceUrl,context,[])).not.toContain('<img');
  expect(restoreLegacyStoryEditorBody(fixture.html,fixture.sourceUrl,context,references.map(r=>({...r,rights_status:'rejected'})))).not.toContain('<img');
 });

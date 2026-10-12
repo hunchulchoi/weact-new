@@ -1,5 +1,6 @@
 import {restoreLegacyStoryEditorBody} from '../server/legacy-story-paragraphs';
 import 'server-only';
+import {legacyStoryPublicationOrder} from '../server/legacy-story-order';
 import type {CmsFilters,CmsResource,ContentPage,ContentSummary,CmsStatus,StoryCategory,EditorDocument} from '../contracts/cms';
 import type {OwnedCmsAccessReader,OwnedCmsAccessResource,OwnedCmsAccessGrant} from './postgres-owned-cms-access-repository';
 import {legacyContentProjectionDigest,legacyContentRecordFromDatabaseRow,type LegacyContentCategory,type LegacyContentRecord} from './postgres-legacy-content-catalog';
@@ -71,7 +72,7 @@ function pageInput(input:CmsFilters&{resource:string;page:number;perPage:number}
  return {resource:resourceId,category:category(resourceId),page:input.page,perPage:input.perPage,q:search,status:input.status,sort:input.sort};
 }
 function sortSql(sort:CmsFilters['sort']):string{
- switch(sort){case 'modified_asc':return 'COALESCE(d.updated_at,c.modified_at) ASC, c.content_id ASC';case 'published_desc':return 'c.published_at DESC NULLS LAST, c.modified_at DESC, c.content_id ASC';case 'title_asc':return 'COALESCE(d.title,c.title) COLLATE "C" ASC, c.content_id ASC';case 'title_desc':return 'COALESCE(d.title,c.title) COLLATE "C" DESC, c.content_id ASC';default:return 'COALESCE(d.updated_at,c.modified_at) DESC, c.content_id ASC';}
+ switch(sort){case 'modified_asc':return 'COALESCE(d.updated_at,c.modified_at) ASC, c.content_id ASC';case 'published_desc':return legacyStoryPublicationOrder('c');case 'title_asc':return 'COALESCE(d.title,c.title) COLLATE "C" ASC, c.content_id ASC';case 'title_desc':return 'COALESCE(d.title,c.title) COLLATE "C" DESC, c.content_id ASC';default:return 'COALESCE(d.updated_at,c.modified_at) DESC, c.content_id ASC';}
 }
 function statusWhere(status:CmsFilters['status'],fullRead:boolean):{sql:string;values:string[]} {
  if(status==='all')return fullRead?{sql:"publication_status <> 'published' OR published_at IS NULL OR published_at<=statement_timestamp()",values:[]}:{sql:"publication_status='published' AND (published_at IS NULL OR published_at<=statement_timestamp())",values:[]};

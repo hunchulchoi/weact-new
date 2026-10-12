@@ -105,7 +105,7 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
   expect(pool.query.mock.calls[0]?.[1]).toEqual(['stories.press']);
   expect(pool.query.mock.calls[0]?.[0]).toContain('cms_owned_board_layouts');
   expect(pool.query.mock.calls[1]?.[1]).toEqual(['press',24]);
-  expect(pool.query.mock.calls[1]?.[0]).toMatch(/ORDER BY published_at DESC NULLS LAST, modified_at DESC, content_id ASC[\s\S]*LIMIT 25 OFFSET \$2/);
+  expect(pool.query.mock.calls[1]?.[0]).toContain("ORDER BY substring(source_url FROM '[?&]com_board_idx=([0-9]{1,9})(?:&|$)')::integer DESC NULLS LAST, published_at DESC NULLS LAST, modified_at DESC, content_id ASC LIMIT 25 OFFSET $2");
   expect(pool.query.mock.calls[1]?.[0]).toMatch(/category=\$1[\s\S]*publication_status='published'[\s\S]*published_at<=statement_timestamp\(\)/);
  });
  it('fails closed on a malformed row returned by the public story reader',async()=>{

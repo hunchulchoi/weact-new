@@ -1,5 +1,6 @@
 import {restoreLegacyStoryParagraphs,legacyStoryPhotoPlacements} from '../server/legacy-story-paragraphs';
 import 'server-only';
+import {legacyStoryPublicationOrder} from '../server/legacy-story-order';
 import {createHash} from 'node:crypto';
 import {PublicContentSourceError} from '../server/public-content-error';
 import type {PublicRichContentReceipt} from '../contracts/public-rich-content';
@@ -253,7 +254,7 @@ export class PostgresLegacyContentCatalog{
     (published_at IS NOT DISTINCT FROM published_at_source::timestamptz AND modified_at IS NOT DISTINCT FROM modified_at_source::timestamptz) AS source_dates_consistent,
     title,summary,body_html,media_references FROM weact_cms.cms_legacy_content_catalog
     WHERE category=$1 AND publication_status='published' AND (published_at IS NULL OR published_at<=statement_timestamp())
-    ORDER BY published_at DESC NULLS LAST, modified_at DESC, content_id ASC LIMIT 25 OFFSET $2`,[query.category,offset]);
+    ORDER BY ${legacyStoryPublicationOrder()} LIMIT 25 OFFSET $2`,[query.category,offset]);
    rows=result.rows;
   }catch(error){if(error instanceof PublicContentSourceError)throw error;throw unavailable();}
   if(rows.length>25)return invalid();

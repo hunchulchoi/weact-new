@@ -15,41 +15,33 @@ export function restoreLegacyStoryParagraphs(html:string,sourceUrl:string):strin
  paragraphs.push(chars.slice(start).join(''));return paragraphs.map(p=>'<p>'+escape(p)+'</p>').join('');
 }
 
-/** Reinsert only source images whose position and owner reference were collected together. */
+/** Insert catalogue photos only for initial imports. Existing saved drafts bypass this function. */
 export function restoreLegacyStoryEditorBody(html:string,sourceUrl:string,context:{resource:string;id:string},references:unknown[]):string{
- const restored=restoreLegacyStoryParagraphs(html,sourceUrl);
- const layout=(layouts as Record<string,{textSha256:string;images?:{before:number;sourceUrl:string}[]}>)[sourceUrl];
- if(!layout?.images?.length)return restored;
- const root=parseFragment(restored);
- if(root.childNodes.some(n=>!('tagName' in n)||n.tagName!=='p'||n.attrs.length||n.childNodes.some(c=>c.nodeName!=='#text')))return restored;
- const text=root.childNodes.map(n=>'childNodes' in n?n.childNodes.map(c=>'value' in c?c.value:'').join(''):'').join(' ').replace(/\s+/gu,' ').trim();
- if(createHash('sha256').update(text).digest('hex')!==layout.textSha256)return restored;
- const paragraphs=restored.match(/<p>[\s\S]*?<\/p>/g)??[];
+ const restored=restoreLegacyStoryParagraphs(html,sourceUrl),root=parseFragment(restored);
+ const containsImage=(node:typeof root.childNodes[number]):boolean=>('tagName' in node&&['img','figure'].includes(node.tagName))||('childNodes' in node&&node.childNodes.some(containsImage));
+ if(root.childNodes.some(containsImage))return restored;
+ const photos=legacyStoryPhotoPlacements(html,sourceUrl,references);if(!photos.length)return restored;
  const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
- const output:string[]=[];
- for(let index=0;index<=paragraphs.length;index++){
-  for(const image of layout.images.filter(i=>i.before===index)){
-   const ordinal=references.findIndex(r=>r&&typeof r==='object'&&'source_url' in r&&r.source_url===image.sourceUrl);
-   if(ordinal<0)continue;
-   const reference=references[ordinal] as {alt_text?:unknown;rights_status?:unknown};if(reference.rights_status==='rejected')continue;
-   output.push('<img src="'+escape(legacyEditorImageUrl(context,ordinal))+'" alt="'+escape(typeof reference.alt_text==='string'?reference.alt_text:'기존 본문 사진')+'">');
-  }
-  if(paragraphs[index])output.push(paragraphs[index]!);
- }
+ const image=(photo:import('../contracts/legacy-story-photo').LegacyStoryPhotoPlacement)=>'<img src="'+escape(legacyEditorImageUrl(context,photo.ordinal))+'" alt="'+escape(photo.alt)+'">';
+ const paragraphs=restored.match(/<p>[\s\S]*?<\/p>/g)??[];
+ const plain=root.childNodes.every(n=>'tagName' in n&&n.tagName==='p'&&!n.attrs.length&&n.childNodes.every(c=>c.nodeName==='#text'));
+ if(!plain)return photos.map(image).join('')+restored;
+ const output:string[]=[];for(let index=0;index<=paragraphs.length;index++){output.push(...photos.filter(p=>p.before===index).map(image));if(paragraphs[index])output.push(paragraphs[index]!);}
  return output.join('');
 }
 
-/** Media positions only; the independent public photo route authorizes every byte read. */
+/** Every allowed catalogue reference is displayed; verified layouts preserve inline positions. */
 export function legacyStoryPhotoPlacements(html:string,sourceUrl:string,references:unknown[]):import('../contracts/legacy-story-photo').LegacyStoryPhotoPlacement[]{
- const layout=(layouts as Record<string,{textSha256:string;breaks:number[];images?:{before:number;sourceUrl:string}[]}>)[sourceUrl];if(!layout?.images?.length)return [];
+ const layout=(layouts as Record<string,{textSha256:string;breaks:number[];images?:{before:number;sourceUrl:string}[]}>)[sourceUrl];
  const restored=restoreLegacyStoryParagraphs(html,sourceUrl),root=parseFragment(restored);
- if(root.childNodes.some(n=>!('tagName' in n)||n.tagName!=='p'||n.attrs.length||n.childNodes.some(c=>c.nodeName!=='#text'))||root.childNodes.length!==layout.breaks.length+1)return [];
+ const plain=root.childNodes.every(n=>'tagName' in n&&n.tagName==='p'&&!n.attrs.length&&n.childNodes.every(c=>c.nodeName==='#text'));
  const text=root.childNodes.map(n=>'childNodes' in n?n.childNodes.map(c=>'value' in c?c.value:'').join(''):'').join(' ').replace(/\s+/gu,' ').trim();
- if(createHash('sha256').update(text).digest('hex')!==layout.textSha256)return [];
- return layout.images.flatMap(image=>{
-  const ordinal=references.findIndex(r=>r&&typeof r==='object'&&'source_url' in r&&r.source_url===image.sourceUrl);
-  if(ordinal<0||ordinal>9999)return [];const r=references[ordinal] as {rights_status?:unknown;alt_text?:unknown};
-  if(r.rights_status==='rejected')return [];
-  return [{ordinal,before:image.before,alt:typeof r.alt_text==='string'?r.alt_text:'본문 사진'}];
+ const verified=plain&&!!layout&&root.childNodes.length===layout.breaks.length+1&&createHash('sha256').update(text).digest('hex')===layout.textSha256;
+ const positions=new Map<number,number>();
+ if(verified)for(const photo of layout.images??[]){const ordinal=references.findIndex(r=>r&&typeof r==='object'&&'source_url' in r&&r.source_url===photo.sourceUrl);if(ordinal>=0&&!positions.has(ordinal))positions.set(ordinal,photo.before);}
+ return references.flatMap((reference,ordinal)=>{
+  if(ordinal>9999||!reference||typeof reference!=='object'||!('source_url' in reference)||typeof reference.source_url!=='string'||('rights_status' in reference&&reference.rights_status==='rejected'))return [];
+  const r=reference as {alt_text?:unknown};
+  return [{ordinal,before:positions.get(ordinal)??(verified?root.childNodes.length:0),alt:typeof r.alt_text==='string'?r.alt_text:'본문 사진'}];
  });
 }
