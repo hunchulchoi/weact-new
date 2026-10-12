@@ -9,6 +9,7 @@ Non-destructive, zero-image-download text collector for WEACT animals and storie
 """
 
 import csv
+import html as html_module
 import json
 import os
 import re
@@ -106,7 +107,9 @@ def parse_story_html(url: str, html: str) -> dict:
     if body_m:
         raw_body = body_m.group(1).strip()
         fields["body_html"] = raw_body
-        fields["body_text"] = " ".join(re.sub(r"<[^>]+>", " ", raw_body).split())
+        breaks = re.sub(r"<(?:br\b[^>]*|/(?:p|div|li|h[1-6]|blockquote))>", "\n", raw_body, flags=re.I)
+        lines = [" ".join(html_module.unescape(re.sub(r"<[^>]+>", " ", line)).split()) for line in breaks.splitlines()]
+        fields["body_text"] = "\n".join(line for line in lines if line)
 
     return fields
 

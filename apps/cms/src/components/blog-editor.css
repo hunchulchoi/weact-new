@@ -139,3 +139,5 @@
 .be-table-insert-actions{display:flex;flex-wrap:wrap;gap:.5rem}.be-table-insert-actions button{min-height:44px;padding:.55rem .8rem;border:1px solid #146d63;border-radius:.4rem;background:#fff;color:#146d63;font:inherit;cursor:pointer}
 .be-table-insert-form button:disabled{opacity:.45;cursor:default}.be-table-insert-form :focus-visible{outline:2px solid #146d63;outline-offset:3px}.be-table-insert-form [role=alert]{margin:0;color:#8a2525;overflow-wrap:anywhere}
 @media(max-width:500px){.be-table-insert-form{margin:.5rem;padding:.75rem}.be-table-insert-actions>*{flex:1 1 auto}}
+.be-legacy-featured img{display:block;width:180px;height:180px;max-width:100%;object-fit:cover;border-radius:8px}.be-legacy-featured p{font-size:12px;color:#728171}
+.be-body .ProseMirror>p+p,.be-legacy p+p{margin-top:1em}

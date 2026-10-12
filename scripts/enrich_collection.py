@@ -10,6 +10,7 @@ Maintains 100% compliance with Animal.php and CollectionPlan.php schema bounds.
 """
 
 import json
+import html
 import os
 import re
 import shutil
@@ -212,7 +213,7 @@ def enrich_stories():
         if not paras:
             paras = [body_text]
         # Keep under 60,000 bytes per CmsImport bounds
-        html_p = "".join(f"<p>{p}</p>" for p in paras)
+        html_p = "".join(f"<p>{html.escape(p)}</p>" for p in paras)
         if len(html_p.encode("utf-8")) > 58000:
             html_p = html_p[:58000]
 

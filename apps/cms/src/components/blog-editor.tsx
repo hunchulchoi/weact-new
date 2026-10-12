@@ -1,4 +1,5 @@
 'use client';
+import {LegacyFeaturedPhoto} from './LegacyFeaturedPhoto';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor, useEditorState, EditorContent } from '@tiptap/react';
@@ -1018,7 +1019,7 @@ export function BlogEditor(props: BlogEditorProps) {
 
       <section className="be-featured" aria-label="대표 사진">
         <h3>대표 사진</h3>
-        {featured && featuredSrc?<><img src={featuredSrc} alt={featured.alt || '대표 사진'}/><p>{featured.caption || featured.alt || '설명 없는 사진'}</p></>:<p>{featured?'대표 사진을 확인할 수 없습니다.':'선택한 대표 사진이 없습니다.'}</p>}
+        {saveOnly&&document.source==='domain'&&/^legacy:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(document.id)?<LegacyFeaturedPhoto key={document.resource+':'+document.id} resource={document.resource} id={document.id} title={document.title}/>:featured && featuredSrc?<><img src={featuredSrc} alt={featured.alt || '대표 사진'}/><p>{featured.caption || featured.alt || '설명 없는 사진'}</p></>:<p>{featured?'대표 사진을 확인할 수 없습니다.':'선택한 대표 사진이 없습니다.'}</p>}
         <button type="button" hidden={!featured} disabled={saveOnly || !featured || composing || busy!==null} onClick={()=>{if(saveAuthority.current.source.editingScope==='save-only' || saveAuthority.current.document.editingScope==='save-only')return;setFeatured(null);featuredChanged.current=true;bump();}}>대표 사진 해제</button>
       </section>
 

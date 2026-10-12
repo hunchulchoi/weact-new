@@ -1,3 +1,4 @@
+import {restoreLegacyStoryParagraphs} from '../server/legacy-story-paragraphs';
 import 'server-only';
 import {createHash} from 'node:crypto';
 import {PublicContentSourceError} from '../server/public-content-error';
@@ -215,7 +216,7 @@ export class PostgresLegacyContentCatalog{
   const loaded=await this.readDetail(id);if(!loaded)return null;
   const {record:value,version}=loaded;
   let body;
-  try{body=await renderer.render(value.bodyHtml);}catch{throw unavailable();}
+  try{body=await renderer.render(restoreLegacyStoryParagraphs(value.bodyHtml,value.sourceUrl));}catch{throw unavailable();}
   // The bounded renderer removes source media and unsafe links before this
   // boundary. Keep the readable article available while carrying omission
   // counts; public image access remains a separate rights checked manifest.
