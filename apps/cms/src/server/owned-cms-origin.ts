@@ -9,3 +9,32 @@ export function ownedCmsPublicOrigin(value: string): string {
   if (!validShape || (!secure && !localDevelopment)) throw new Error('Invalid CMS public origin');
   return url.origin;
 }
+
+/**
+ * Reconstructs the browser-visible URL when Next's internal request URL uses
+ * its container host. The forwarded host/protocol must exactly identify the
+ * configured public origin; route handlers still enforce their Origin and
+ * Fetch-Metadata policy before reading or changing private data.
+ */
+export function ownedCmsRequestUrl(request: Request, publicOrigin: string): URL | null {
+  let incoming: URL;
+  let expected: string;
+  try {
+    incoming = new URL(request.url);
+    expected = ownedCmsPublicOrigin(publicOrigin);
+  } catch {
+    return null;
+  }
+  if (incoming.origin === expected) return incoming;
+
+  const host = request.headers.get('x-forwarded-host');
+  const protocol = request.headers.get('x-forwarded-proto');
+  if (!host || !protocol || host !== host.trim() || protocol !== protocol.trim() || host.includes(',') || protocol.includes(',')) return null;
+  try {
+    const forwarded = new URL(`${protocol.toLowerCase()}://${host}`);
+    if (forwarded.origin !== expected || forwarded.username || forwarded.password || forwarded.pathname !== '/') return null;
+    return new URL(`${incoming.pathname}${incoming.search}${incoming.hash}`, expected);
+  } catch {
+    return null;
+  }
+}

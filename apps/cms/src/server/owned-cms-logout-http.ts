@@ -1,5 +1,5 @@
 import {CmsSessionError} from '../application/cms-session-resolver';
-import {ownedCmsPublicOrigin} from './owned-cms-origin';
+import {ownedCmsPublicOrigin,ownedCmsRequestUrl} from './owned-cms-origin';
 
 export const OWNED_CMS_LOGOUT_COOKIE='__Host-weact-cms';
 const HEADERS={'Cache-Control':'no-store','Pragma':'no-cache','Vary':'Cookie','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff'};
@@ -11,7 +11,7 @@ export function createOwnedCmsLogoutHandler(options:{publicOrigin:string;revoke:
  const origin=ownedCmsPublicOrigin(options.publicOrigin);
  return async function handle(request:Request):Promise<Response>{
   if(request.method!=='POST')return done(405,'METHOD_NOT_ALLOWED',false);
-  const url=new URL(request.url);if(url.origin!==origin||url.pathname!=='/api/cms/logout'||url.search||url.hash)return done(400,'INVALID_REQUEST',false);
+  const url=ownedCmsRequestUrl(request,origin);if(!url||url.pathname!=='/api/cms/logout'||url.search||url.hash)return done(400,'INVALID_REQUEST',false);
   if(request.headers.get('origin')!==origin||request.headers.get('sec-fetch-site')==='cross-site')return done(403,'ORIGIN_FORBIDDEN',false);
   const token=cookie(request);if(!token)return done();
   try{await options.revoke(token);return done();}

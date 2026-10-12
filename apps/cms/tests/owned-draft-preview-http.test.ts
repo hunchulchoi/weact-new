@@ -15,6 +15,12 @@ describe('WP-independent owned draft preview HTTP route',()=>{
   expect(response.headers.get('cache-control')).toBe('private, no-store');expect(response.headers.get('vary')).toBe('Cookie');expect(response.headers.get('x-robots-tag')).toBe('noindex, nofollow, noarchive');
  });
 
+ it('accepts a container request URL when the proxy identifies the configured public origin',async()=>{
+  const {handle,preview}=setup(),headers=new Headers({Origin:origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json',Cookie:`${OWNED_CMS_SESSION_COOKIE}=${token}`,'X-Forwarded-Host':'weact-new.devfor.link','X-Forwarded-Proto':'https'});
+  const response=await handle(new Request(`http://weact-cms:3000/api/cms/owned-drafts/${id}/preview`,{method:'POST',headers,body}),id);
+  expect(response.status).toBe(200);expect(preview).toHaveBeenCalledExactlyOnceWith({id,resource:'stories.rescue',version:2},token);
+ });
+
  it('does not call private preview for missing, duplicated, or malformed cookies',async()=>{
   for(const cookie of [null,`${OWNED_CMS_SESSION_COOKIE}=${token}; ${OWNED_CMS_SESSION_COOKIE}=${token}`,`${OWNED_CMS_SESSION_COOKIE}=wp%3A1`]){
    const {handle,preview}=setup(),headers=new Headers({Origin:origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/json'});if(cookie!==null)headers.set('Cookie',cookie);

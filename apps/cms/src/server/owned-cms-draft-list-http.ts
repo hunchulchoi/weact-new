@@ -2,6 +2,7 @@ import {CmsDraftServiceError} from '../application/cms-draft-service';
 import {CmsSessionError} from '../application/cms-session-resolver';
 import {OWNED_DRAFT_RESOURCES,type OwnedCmsDraftList,type OwnedDraftResource} from '../contracts/owned-cms-draft';
 import {OWNED_CMS_DRAFT_COOKIE} from './owned-cms-draft-mutation-http';
+import {ownedCmsRequestUrl} from './owned-cms-origin';
 
 const HEADERS={'Cache-Control':'private, no-store','Vary':'Cookie','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff'};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -32,8 +33,8 @@ export function createOwnedCmsDraftListHandler(options:{publicOrigin:string;list
  const origin=new URL(options.publicOrigin);if(origin.protocol!=='https:'||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)throw new Error('Invalid CMS public origin');
  return async function handle(request:Request):Promise<Response>{
   if(request.method!=='GET')return response(405,'METHOD_NOT_ALLOWED',{Allow:'GET'});
-  const url=new URL(request.url);
-  if(url.origin!==origin.origin||url.pathname!=='/api/cms/owned-drafts'||url.hash||url.searchParams.size>1||
+  const url=ownedCmsRequestUrl(request,origin.origin);
+  if(!url||url.pathname!=='/api/cms/owned-drafts'||url.hash||url.searchParams.size>1||
    url.searchParams.has('limit')&&url.searchParams.getAll('limit').length!==1||[...url.searchParams.keys()].some(key=>key!=='limit'))return response(400,'INVALID_REQUEST');
   let limit=50;
   if(url.searchParams.has('limit')){const raw=url.searchParams.get('limit')!;if(!/^[1-9][0-9]*$/.test(raw)||Number(raw)>50)return response(400,'INVALID_REQUEST');limit=Number(raw);}

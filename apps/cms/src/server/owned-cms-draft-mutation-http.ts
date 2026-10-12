@@ -2,6 +2,7 @@ import {CmsDraftServiceError} from '../application/cms-draft-service';
 import {CmsSessionError} from '../application/cms-session-resolver';
 import {OWNED_DRAFT_RESOURCES,type OwnedDraftResource} from '../contracts/owned-cms-draft';
 import {cmsSourceJson} from './cms-source-json';
+import {ownedCmsRequestUrl} from './owned-cms-origin';
 
 export const OWNED_CMS_DRAFT_COOKIE='__Host-weact-cms';
 const BODY_MAX_BYTES=5*1024*1024,BODY_TIMEOUT_MS=5000;
@@ -36,8 +37,8 @@ export function createOwnedCmsDraftMutationHandler(options:{publicOrigin:string;
  const origin=new URL(options.publicOrigin);if(origin.protocol!=='https:'||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)throw new Error('Invalid CMS public origin');
  return async function handle(request:Request,operation:'create'|'update',id:string|null=null):Promise<Response>{
   const method=operation==='create'?'POST':'PUT',path=operation==='create'?'/api/cms/owned-drafts':`/api/cms/owned-drafts/${id}`;
-  if(request.method!==method)return fail(405,'METHOD_NOT_ALLOWED',{Allow:method});const url=new URL(request.url);
-  if(url.origin!==origin.origin||url.pathname!==path||url.search||url.hash||operation==='update'&&!uuid(id))return fail(400,'INVALID_REQUEST');
+  if(request.method!==method)return fail(405,'METHOD_NOT_ALLOWED',{Allow:method});const url=ownedCmsRequestUrl(request,origin.origin);
+  if(!url||url.pathname!==path||url.search||url.hash||operation==='update'&&!uuid(id))return fail(400,'INVALID_REQUEST');
   if(request.headers.get('origin')!==origin.origin||request.headers.get('sec-fetch-site')==='cross-site')return fail(403,'ORIGIN_FORBIDDEN');
   const token=session(request);if(!token)return fail(401,'AUTH_REQUIRED');if(request.headers.get('content-type')?.split(';',1)[0]?.trim().toLowerCase()!=='application/json')return fail(400,'INVALID_REQUEST');
   const length=request.headers.get('content-length');if(length!==null&&(!/^(?:0|[1-9][0-9]*)$/.test(length)||Number(length)>BODY_MAX_BYTES))return fail(400,'INVALID_REQUEST');

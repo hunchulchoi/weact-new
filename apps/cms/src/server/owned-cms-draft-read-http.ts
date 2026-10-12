@@ -2,6 +2,7 @@ import {CmsDraftServiceError} from '../application/cms-draft-service';
 import {CmsSessionError} from '../application/cms-session-resolver';
 import {OWNED_DRAFT_RESOURCES,type OwnedDraftResource,type OwnedCmsDraft} from '../contracts/owned-cms-draft';
 import {OWNED_CMS_DRAFT_COOKIE} from './owned-cms-draft-mutation-http';
+import {ownedCmsRequestUrl} from './owned-cms-origin';
 
 const HEADERS={'Cache-Control':'private, no-store','Vary':'Cookie','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff'};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
@@ -23,8 +24,8 @@ export function createOwnedCmsDraftReadHandler(options:{publicOrigin:string;read
  const origin=new URL(options.publicOrigin);if(origin.protocol!=='https:'||origin.username||origin.password||origin.pathname!=='/'||origin.search||origin.hash)throw new Error('Invalid CMS public origin');
  return async function handle(request:Request,id:string):Promise<Response>{
   if(request.method!=='GET')return failure(405,'METHOD_NOT_ALLOWED',{Allow:'GET'});
-  const url=new URL(request.url),resources=url.searchParams.getAll('resource');
-  if(url.origin!==origin.origin||url.pathname!==`/api/cms/owned-drafts/${id}`||url.hash||[...url.searchParams.keys()].length!==1||resources.length!==1||!UUID.test(id)||!OWNED_DRAFT_RESOURCES.includes(resources[0] as OwnedDraftResource))return failure(400,'INVALID_REQUEST');
+  const url=ownedCmsRequestUrl(request,origin.origin);if(!url)return failure(400,'INVALID_REQUEST');const resources=url.searchParams.getAll('resource');
+  if(url.pathname!==`/api/cms/owned-drafts/${id}`||url.hash||[...url.searchParams.keys()].length!==1||resources.length!==1||!UUID.test(id)||!OWNED_DRAFT_RESOURCES.includes(resources[0] as OwnedDraftResource))return failure(400,'INVALID_REQUEST');
   const requestOrigin=request.headers.get('origin');
   if((requestOrigin!==null&&requestOrigin!==origin.origin)||request.headers.get('sec-fetch-site')==='cross-site')return failure(403,'ORIGIN_FORBIDDEN');
   const token=cookie(request);if(!token)return failure(401,'AUTH_REQUIRED');

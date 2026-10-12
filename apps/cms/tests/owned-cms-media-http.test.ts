@@ -53,6 +53,20 @@ describe('owned CMS media HTTP boundary', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
   });
+  it('accepts the configured public origin behind the Stage HTTPS proxy', async () => {
+    const upload = vi.fn(async () => ({ assetId: id, rightsStatus: 'pending' }));
+    const handle = createOwnedCmsMediaUploadHandler({ publicOrigin: 'https://cms.test', upload });
+    const proxyRequest = new Request(`http://weact-cms:3000/api/cms/owned-drafts/${id}/media`, {
+      method: 'POST', body: Buffer.from(body), headers: {
+        origin: 'https://cms.test', 'sec-fetch-site': 'same-origin',
+        'x-forwarded-host': 'cms.test', 'x-forwarded-proto': 'https',
+        cookie: `__Host-weact-cms=${token}`, 'content-type': 'image/webp',
+        'x-cms-mutation-id': mutation,
+      },
+    });
+    expect((await handle(proxyRequest, id)).status).toBe(201);
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
   it('rejects cross-site, duplicate-session, missing mutation and unsupported MIME before upload', async () => {
     const upload = vi.fn(async () => ({}));
     const handle = createOwnedCmsMediaUploadHandler({ publicOrigin: 'https://cms.test', upload });

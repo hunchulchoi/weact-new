@@ -4,6 +4,7 @@ import type { OwnedCmsMediaLibrary } from '../contracts/owned-cms-media';
 import type { OwnedCmsMediaMime } from '../contracts/owned-cms-media';
 import type { OwnedCmsMediaVariant } from '../contracts/owned-cms-media';
 import { OWNED_CMS_SESSION_COOKIE } from './owned-draft-preview-http';
+import { ownedCmsPublicOrigin, ownedCmsRequestUrl } from './owned-cms-origin';
 
 const MAX_BODY_BYTES = 20 * 1024 * 1024;
 const BODY_TIMEOUT_MS = 30_000;
@@ -74,11 +75,11 @@ function matches(bytes: Uint8Array, type: OwnedCmsMediaMime): boolean {
 }
 
 export function createOwnedCmsMediaUploadHandler(options: { publicOrigin: string; upload: Upload }) {
-  const expectedOrigin = new URL(options.publicOrigin).origin;
+  const expectedOrigin = ownedCmsPublicOrigin(options.publicOrigin);
   return async function handle(request: Request, id: string): Promise<Response> {
     if (request.method !== 'POST') return response(405, 'METHOD_NOT_ALLOWED', { Allow: 'POST' });
-    const url = new URL(request.url);
-    if (url.origin !== expectedOrigin || url.pathname !== `/api/cms/owned-drafts/${id}/media` || url.search || url.hash || !uuid(id)) return response(400, 'INVALID_REQUEST');
+    const url = ownedCmsRequestUrl(request, expectedOrigin);
+    if (!url || url.pathname !== `/api/cms/owned-drafts/${id}/media` || url.search || url.hash || !uuid(id)) return response(400, 'INVALID_REQUEST');
     const origin = request.headers.get('origin');
     if (origin !== expectedOrigin || request.headers.get('sec-fetch-site') === 'cross-site') return response(403, 'ORIGIN_FORBIDDEN');
     const token = cookie(request);
@@ -104,11 +105,11 @@ export function createOwnedCmsMediaUploadHandler(options: { publicOrigin: string
 
 type List=(input:{token:string;draftId:string})=>Promise<OwnedCmsMediaLibrary>;
 export function createOwnedCmsMediaLibraryHandler(options:{publicOrigin:string;list:List}){
- const expectedOrigin=new URL(options.publicOrigin).origin;
+ const expectedOrigin=ownedCmsPublicOrigin(options.publicOrigin);
  return async function handle(request:Request,id:string):Promise<Response>{
   if(request.method!=='GET')return response(405,'METHOD_NOT_ALLOWED',{Allow:'GET'});
-  const url=new URL(request.url),origin=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
-  if(url.origin!==expectedOrigin||url.pathname!==`/api/cms/owned-drafts/${id}/media`||url.search||url.hash||!uuid(id))return response(400,'INVALID_REQUEST');
+  const url=ownedCmsRequestUrl(request,expectedOrigin),origin=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
+  if(!url||url.pathname!==`/api/cms/owned-drafts/${id}/media`||url.search||url.hash||!uuid(id))return response(400,'INVALID_REQUEST');
   if(origin!==null&&origin!==expectedOrigin||site!==null&&site!=='same-origin')return response(403,'ORIGIN_FORBIDDEN');
   const token=cookie(request);if(!token)return response(401,'AUTH_REQUIRED');
   try{const result=await options.list({token,draftId:id});if(!result||result.draftId!==id||!Array.isArray(result.items)||typeof result.hasMore!=='boolean')return response(503,'SOURCE_UNAVAILABLE');return Response.json(result,{status:200,headers:HEADERS});}
@@ -120,11 +121,13 @@ type Read=(input:{token:string;assetId:string;variant:OwnedCmsMediaVariant;sha25
 const READ_HEAD={...HEADERS,'Cross-Origin-Resource-Policy':'same-origin'};
 function readResponse(status:number,code:string){return Response.json({error:{code}},{status,headers:READ_HEAD});}
 export function createOwnedCmsMediaReadHandler(options:{publicOrigin:string;read:Read}){
-  const expectedOrigin=new URL(options.publicOrigin).origin;
+  const expectedOrigin=ownedCmsPublicOrigin(options.publicOrigin);
   return async function handle(request:Request,id:string):Promise<Response>{
     if(request.method!=='GET')return readResponse(405,'METHOD_NOT_ALLOWED');
-    const url=new URL(request.url),keys=[...url.searchParams.keys()],variant=url.searchParams.getAll('variant'),sha256=url.searchParams.getAll('sha');
-    if(url.origin!==expectedOrigin||url.pathname!==`/api/cms/owned-media/${id}`||url.hash||!uuid(id)||keys.length!==2||variant.length!==1||sha256.length!==1||keys.some(key=>key!=='variant'&&key!=='sha')||!['card_320','card_640','detail_960','detail_1600'].includes(variant[0]!)||!/^[a-f0-9]{64}$/.test(sha256[0]!))return readResponse(400,'INVALID_REQUEST');
+    const url=ownedCmsRequestUrl(request,expectedOrigin);
+    if(!url||url.pathname!==`/api/cms/owned-media/${id}`||url.hash||!uuid(id))return readResponse(400,'INVALID_REQUEST');
+    const keys=[...url.searchParams.keys()],variant=url.searchParams.getAll('variant'),sha256=url.searchParams.getAll('sha');
+    if(keys.length!==2||variant.length!==1||sha256.length!==1||keys.some(key=>key!=='variant'&&key!=='sha')||!['card_320','card_640','detail_960','detail_1600'].includes(variant[0]!)||!/^[a-f0-9]{64}$/.test(sha256[0]!))return readResponse(400,'INVALID_REQUEST');
     const origin=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');
     if(origin!==null&&origin!==expectedOrigin||site!==null&&site!=='same-origin')return readResponse(403,'ORIGIN_FORBIDDEN');
     const token=cookie(request);if(!token)return readResponse(401,'AUTH_REQUIRED');
