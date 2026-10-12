@@ -15,6 +15,7 @@ import {PostgresLegacyCmsWriteRepository} from './postgres-legacy-cms-write-repo
 import {PostgresLegacyCmsPublicationRepository} from './postgres-legacy-cms-publication-repository';
 import {PostgresOwnedPopupRepository,type OwnedPopupSqlClient,type OwnedPopupSqlPool} from './postgres-owned-popup-repository';
 import {PostgresOwnedScheduleRepository,type OwnedScheduleSqlClient,type OwnedScheduleSqlPool} from './postgres-owned-schedule-repository';
+import {PostgresPublicScheduleReader} from './postgres-public-schedule-reader';
 import {PostgresOwnedAnimalRepository,type OwnedAnimalSqlClient,type OwnedAnimalSqlPool} from './postgres-owned-animal-repository';
 import {PostgresBoardLayoutRepository,type BoardLayoutSqlClient,type BoardLayoutSqlPool} from './postgres-board-layout-repository';
 import {PostgresClientManagementRepository} from './postgres-client-management-repository';
@@ -91,6 +92,7 @@ export type CmsPostgresRuntime={
  legacyCmsPublications:PostgresLegacyCmsPublicationRepository;
  popups:PostgresOwnedPopupRepository;
  schedules:PostgresOwnedScheduleRepository;
+ publicSchedules:PostgresPublicScheduleReader;
  animals:PostgresOwnedAnimalRepository;
  boardLayouts:PostgresBoardLayoutRepository;
  clientManagement:PostgresClientManagementRepository;
@@ -123,6 +125,7 @@ export function createCmsPostgresRuntime(options:{env?:NodeJS.ProcessEnv|Record<
   legacyCmsPublications:new PostgresLegacyCmsPublicationRepository(pool),
   popups:new PostgresOwnedPopupRepository(popupPool(pool)),
   schedules:new PostgresOwnedScheduleRepository(schedulePool(pool)),
+  publicSchedules:new PostgresPublicScheduleReader(schedulePool(pool)),
   animals:new PostgresOwnedAnimalRepository(animalPool(pool)),
   boardLayouts:new PostgresBoardLayoutRepository(boardLayoutPool(pool)),
   clientManagement:new PostgresClientManagementRepository(pool as unknown as import('./postgres-client-management-repository').ClientManagementSqlClient),
