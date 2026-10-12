@@ -1,3 +1,4 @@
+import {cmsNativeGridQuery,type CmsNativeGridQuery} from '@/lib/cms-native-grid-query';
 import 'server-only';
 import {OWNED_DRAFT_RESOURCES,type OwnedCmsDraftList,type OwnedCmsDraftListItem,type OwnedDraftResource} from '../contracts/owned-cms-draft';
 import type {SessionSqlClient} from './postgres-session-repository';
@@ -23,9 +24,16 @@ function actor(value:unknown):string{
 /** Lists only bounded draft metadata for one exact Next-session actor; body/revision columns are never selected. */
 export class PostgresOwnedDraftListReader{
  constructor(private readonly client:SessionSqlClient){}
- async listOwned(actorId:string,limit:number):Promise<OwnedCmsDraftList>{
+ async listOwned(actorId:string,limit:number,query?:CmsNativeGridQuery):Promise<OwnedCmsDraftList>{
   try{
    const owner=actor(actorId);if(!Number.isSafeInteger(limit)||limit<1||limit>50)return unavailable();
+   const parsed=query?cmsNativeGridQuery(new URLSearchParams(query)):null;
+   if(parsed&&parsed.resource!=='story_drafts')return unavailable();
+   const statusSql="CASE WHEN p.content_id IS NULL THEN 'draft' WHEN p.status = 'revoked' THEN 'revoked' WHEN p.published_at > statement_timestamp() THEN 'scheduled' ELSE 'published' END";
+   const order=parsed?({title_asc:'d.title ASC,d.id DESC',title_desc:'d.title DESC,d.id DESC',updated_asc:'d.updated_at ASC,d.id DESC',updated_desc:'d.updated_at DESC,d.id DESC'} as Record<string,string>)[parsed.sort]:'d.updated_at DESC, d.id DESC';
+   if(!order)return unavailable();
+   const extra=parsed?` AND ($3 = '' OR d.title ILIKE $4 ESCAPE E'\\\\') AND ($5 = 'all' OR (${statusSql}) = $5)`:'';
+   const values:unknown[]=[owner,limit+1];if(parsed)values.push(parsed.q,'%'+parsed.q.replace(/[\\%_]/g,'\\$&')+'%',parsed.status);
    const result=await this.client.query(`SELECT d.id,d.resource,d.version,d.title,
     to_char(d.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS updated_at,
     CASE WHEN p.content_id IS NULL THEN 'draft'
@@ -36,7 +44,7 @@ export class PostgresOwnedDraftListReader{
     LEFT JOIN weact_cms.cms_owned_publications p ON p.content_id = d.id AND p.status = 'published'
       AND (p.published_at IS NULL OR p.published_at <= statement_timestamp())
     WHERE d.author_id = $1 COLLATE "C" AND d.source = 'next' AND d.status = 'draft'
-    ORDER BY d.updated_at DESC, d.id DESC LIMIT $2`,[owner,limit+1]);
+    ${extra} ORDER BY ${order} LIMIT $2`,values);
    if(!Array.isArray(result.rows)||result.rows.length>limit+1||(result.rowCount!==null&&result.rowCount!==result.rows.length))return unavailable();
    const rows=result.rows.map(item),hasMore=rows.length>limit;
    return {items:rows.slice(0,limit),hasMore};

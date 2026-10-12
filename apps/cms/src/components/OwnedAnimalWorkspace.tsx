@@ -1,12 +1,12 @@
 'use client';
 import {EntryLogout} from './EntryLogout';
-import {CmsDataGrid} from './CmsDataGrid';
+import {CmsRemoteDataGrid} from './CmsRemoteDataGrid';
 import {useState} from 'react';
 import type {OwnedAnimalPage,OwnedAnimalRecord,OwnedAnimalSaveInput,OwnedAnimalSpecies} from '@/contracts/owned-animals';
 import './owned-animal-workspace.css';
 const speciesName:Record<OwnedAnimalSpecies,string>={dog:'강아지',cat:'고양이',other:'기타'};
 function uuid(){return crypto.randomUUID();}
-export function OwnedAnimalList({page}:{page:OwnedAnimalPage}){return <main id="main" className="owned-animals"><header><a href="/admin">위액트 CMS</a><EntryLogout/></header><section><p><a href="/admin">관리 메뉴</a></p><h1>개체관리</h1><p>작성자가 소유한 비공개 구조 동물 초안입니다. 공개 입양 프로필과 분리되어 있습니다.</p>{page.operations.create&&<p><a className="button button-primary" href="/admin/animals/new">새 구조 동물 기록</a></p>}<CmsDataGrid data={page.items} getRowId={animal=>animal.id} label="개체 초안 목록" emptyMessage="저장된 구조 동물 초안이 없습니다." columns={[
+export function OwnedAnimalList({page}:{page:OwnedAnimalPage}){return <main id="main" className="owned-animals"><header><a href="/admin">위액트 CMS</a><EntryLogout/></header><section><p><a href="/admin">관리 메뉴</a></p><h1>개체관리</h1><p>작성자가 소유한 비공개 구조 동물 초안입니다. 공개 입양 프로필과 분리되어 있습니다.</p>{page.operations.create&&<p><a className="button button-primary" href="/admin/animals/new">새 구조 동물 기록</a></p>}<CmsRemoteDataGrid resource="animal_drafts" parseRow={raw=>{if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new Error('개체 결과 오류');const item=raw as OwnedAnimalRecord;if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(item.id)||typeof item.name!=='string'||!Object.hasOwn(speciesName,item.species)||item.publication!=='draft'||!Number.isSafeInteger(item.version)||typeof item.updatedAt!=='string'||!Number.isFinite(Date.parse(item.updatedAt)))throw new Error('개체 결과 오류');return item;}} statusOptions={[{value:'draft',label:'초안'}]} data={page.items} getRowId={animal=>animal.id} label="개체 초안 목록" emptyMessage="저장된 구조 동물 초안이 없습니다." columns={[
  {accessorKey:'name',header:'이름',cell:({row:{original:animal}})=><a href={'/admin/animals/'+animal.id}>{animal.name}</a>},
  {accessorKey:'species',header:'종',cell:({row})=>speciesName[row.original.species]},
  {id:'status',header:'상태',cell:()=> '초안'},

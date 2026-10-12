@@ -1,0 +1,3 @@
+export const CMS_ANIMAL_SORTS={name_asc:'name,source_animal_id',name_desc:'name DESC,source_animal_id ASC',age_asc:'age_months ASC NULLS LAST,name ASC,source_animal_id ASC',age_desc:'age_months DESC NULLS LAST,name ASC,source_animal_id ASC',weight_asc:'weight_kg ASC NULLS LAST,name ASC,source_animal_id ASC',weight_desc:'weight_kg DESC NULLS LAST,name ASC,source_animal_id ASC'} as const;
+export type CmsAnimalSort=keyof typeof CMS_ANIMAL_SORTS;
+export function cmsAnimalSort(value:unknown):CmsAnimalSort{if(value===undefined)return 'name_asc';if(typeof value!=='string'||!Object.hasOwn(CMS_ANIMAL_SORTS,value))throw new Error('Invalid animal sort');return value as CmsAnimalSort;}

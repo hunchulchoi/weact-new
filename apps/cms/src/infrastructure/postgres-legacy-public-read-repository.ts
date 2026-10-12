@@ -1,3 +1,4 @@
+import {CMS_ANIMAL_SORTS,cmsAnimalSort,type CmsAnimalSort} from '@/lib/cms-animal-sort';
 import 'server-only';
 import {createHash} from 'node:crypto';
 import type {PublicRichPageReceipt} from '../contracts/public-rich-page';
@@ -85,7 +86,8 @@ export class PostgresLegacyPublicReadRepository {
   * rows participate; a missing identity/publication import therefore returns
   * an empty result instead of falling back to the retired WordPress endpoint.
   */
- async animals(query:PublicAnimalsQuery):Promise<PublicAnimalsPage>{
+ async animals(query:PublicAnimalsQuery,sort:CmsAnimalSort='name_asc'):Promise<PublicAnimalsPage>{
+  const order=CMS_ANIMAL_SORTS[cmsAnimalSort(sort)];
   const offset=(query.page-1)*24,conditions=["publication_status = 'published'"];
   const values:unknown[]=[];
   const add=(sql:string,value:unknown)=>{values.push(value);conditions.push(sql.replace('?',`$${values.length}`));};
@@ -110,7 +112,7 @@ export class PostgresLegacyPublicReadRepository {
         adoption_changed_at,videos
       FROM weact_cms.cms_legacy_public_animals WHERE ${where}
     ), page AS (
-      SELECT * FROM filtered ORDER BY name,source_animal_id LIMIT $${limitParam} OFFSET $${offsetParam}
+      SELECT * FROM filtered ORDER BY ${order} LIMIT $${limitParam} OFFSET $${offsetParam}
     )
     SELECT (SELECT count(*)::int FROM filtered) AS total,
       COALESCE((SELECT jsonb_agg(jsonb_build_object(
@@ -125,7 +127,7 @@ export class PostgresLegacyPublicReadRepository {
         'rescue_location',rescue_location,'rescue_project',rescue_project,
         'adoption_changed_at',to_char(adoption_changed_at AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),
         'can_apply',false,'can_foster',false,'videos',videos,'gallery','[]'::jsonb
-      ) ORDER BY name,source_animal_id) FROM page),'[]'::jsonb) AS items`,[...filterValues,offset,24]);
+      ) ORDER BY ${order}) FROM page),'[]'::jsonb) AS items`,[...filterValues,offset,24]);
    row=result.rows[0];
   }catch{throw unavailable();}
   if(!row)throw unavailable();

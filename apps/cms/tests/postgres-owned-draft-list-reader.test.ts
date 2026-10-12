@@ -43,3 +43,5 @@ describe('PostgresOwnedDraftListReader',()=>{
   expect(query.mock.calls[0]![0]).toMatch(/p\.published_at > statement_timestamp\(\)/);
  });
 });
+
+it('filters all owned draft metadata in SQL before the limit with bound search and whitelisted sort',async()=>{const query=vi.fn(async(_sql:string,_values:readonly unknown[]=[])=>({rows:[],rowCount:0}));const reader=new PostgresOwnedDraftListReader({query});await reader.listOwned('actor-17',50,{resource:'story_drafts',q:'100%',status:'draft',sort:'title_desc'});const [sql,values]=query.mock.calls[0]!;expect(sql).toContain('d.author_id = $1');expect(sql).toContain('d.title ILIKE $4');expect(sql).toContain('ORDER BY d.title DESC,d.id DESC LIMIT $2');expect(values).toEqual(['actor-17',51,'100%','%100\\%%','draft']);await expect(reader.listOwned('actor-17',50,{resource:'story_drafts',q:'',status:'all',sort:'title;DROP'})).rejects.toThrow();expect(query).toHaveBeenCalledOnce();});

@@ -13,3 +13,4 @@
 .cms-data-grid__table .cms-data-grid__empty>td{padding:40px 20px;text-align:center;font-weight:400;color:#7c897d;background:#fff}
 @media(max-width:720px){.cms-data-grid__table th,.cms-data-grid__table td{padding:12px 14px}}
 @media(prefers-reduced-motion:reduce){.cms-data-grid__table td{transition:none}}
+.cms-data-grid__sort{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;padding:0;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer}.cms-data-grid__sort:hover{color:#17594f}.cms-data-grid__sort:focus-visible{outline:2px solid #17594f;outline-offset:4px}.cms-live-filters>[role=status]{font-size:12px;color:#728171;min-width:65px}

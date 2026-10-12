@@ -68,3 +68,5 @@ describe('PostgresLegacyPublicReadRepository',()=>{
   expect(JSON.stringify(result)).not.toContain('object_key');
  });
 });
+
+it('orders the complete filtered animal set in SQL before paging and rejects arbitrary sort SQL',async()=>{const db=pool([{total:0,items:[]}]),reader=new PostgresLegacyPublicReadRepository(db),query={tab:'available' as const,page:2,q:'',species:'dog',sex:'female' as const,minAge:null,maxAge:null,minWeight:null,maxWeight:null};await reader.animals(query,'weight_desc');const sql=db.query.mock.calls[0]?.[0];expect(sql).toContain('weight_kg DESC NULLS LAST,name ASC,source_animal_id ASC LIMIT');expect(sql).toContain('ORDER BY weight_kg DESC NULLS LAST,name ASC,source_animal_id ASC) FROM page');expect(db.query.mock.calls[0]?.[1]).toEqual(['dog','female',24,24]);await expect(reader.animals(query,'name;DROP' as never)).rejects.toThrow();expect(db.query).toHaveBeenCalledOnce();});
