@@ -124,8 +124,8 @@ export function parseLegacyContentMediaBatch(value: unknown): LegacyContentMedia
     const pubStatus = (item.publicationStatus ?? item.publication_status ?? 'hidden') as LegacyContentMediaMapping['publicationStatus'];
     if (!['published', 'hidden', 'archived'].includes(pubStatus)) invalid('Invalid publicationStatus');
 
-    if (pubStatus === 'published' && !['authorized', 'self_created'].includes(rightsStatus)) {
-      invalid('Published status requires authorized or self_created rightsStatus');
+    if (pubStatus === 'published' && rightsStatus === 'rejected') {
+      invalid('Rejected media cannot be published');
     }
 
     const rightsEvidence = (item.rightsEvidence ?? item.rights_evidence ?? null) as string | null;
@@ -136,7 +136,7 @@ export function parseLegacyContentMediaBatch(value: unknown): LegacyContentMedia
     } else if (rightsEvidence !== null && typeof rightsEvidence !== 'string') {
       invalid('Invalid rightsEvidence');
     }
-    if (['pending', 'rejected'].includes(rightsStatus) && pubStatus !== 'hidden') invalid('Uncleared source media must stay pending and hidden');
+    if (rightsStatus === 'rejected' && pubStatus !== 'hidden') invalid('Rejected source media must stay hidden');
 
     const altTextValue = item.altText ?? item.alt_text ?? item.alt ?? '';
     if (typeof altTextValue !== 'string' || Buffer.byteLength(altTextValue) > 2000) invalid('Invalid altText');
@@ -187,11 +187,12 @@ export function parseLegacyContentMediaBatch(value: unknown): LegacyContentMedia
 export class PostgresLegacyContentMediaImporter {
   constructor(private readonly pool: MediaSqlPool) {}
 
-  async import(input: unknown): Promise<{ inserted: number; replayed: number; total: number }> {
+  async import(input: unknown): Promise<{ inserted: number; replayed: number; published: number; total: number }> {
     const batch = parseLegacyContentMediaBatch(input);
     const client = await this.pool.connect();
     let inserted = 0;
     let replayed = 0;
+    let published = 0;
 
     try {
       await client.query('BEGIN');
@@ -279,7 +280,7 @@ export class PostgresLegacyContentMediaImporter {
                     object_key_1600, sha256_1600, byte_size_1600, width_1600, height_1600,
                     alt_text, rights_status, rights_evidence, publication_status
              FROM weact_cms.cms_legacy_public_content_media
-             WHERE content_id = $1::uuid AND reference_ordinal = $2`,
+             WHERE content_id = $1::uuid AND reference_ordinal = $2 FOR UPDATE`,
             [m.contentId, m.referenceOrdinal]
           );
 
@@ -293,6 +294,7 @@ export class PostgresLegacyContentMediaImporter {
             try { exRef = JSON.parse(exRef); } catch { invalid('Malformed existing source_reference'); }
           }
 
+          const publishPending = ex.publication_status === 'hidden' && m.publicationStatus === 'published' && m.rightsStatus === 'pending';
           if (
             ex.content_id !== m.contentId ||
             Number(ex.reference_ordinal) !== m.referenceOrdinal ||
@@ -313,9 +315,22 @@ export class PostgresLegacyContentMediaImporter {
             ex.alt_text !== m.altText ||
             ex.rights_status !== m.rightsStatus ||
             ex.rights_evidence !== m.rightsEvidence ||
-            ex.publication_status !== m.publicationStatus
+            (!publishPending && ex.publication_status !== m.publicationStatus)
           ) {
             invalid(`Conflicting replay on existing media mapping at ${m.contentId}:${m.referenceOrdinal}`);
+          }
+
+          if (publishPending) {
+            const updateRes = await client.query(
+              `UPDATE weact_cms.cms_legacy_public_content_media
+               SET publication_status = 'published'
+               WHERE content_id = $1::uuid AND reference_ordinal = $2
+                 AND publication_status = 'hidden' AND rights_status = 'pending'
+               RETURNING content_id`,
+              [m.contentId, m.referenceOrdinal]
+            );
+            if (updateRes.rows.length !== 1) invalid(`Could not publish pending media mapping at ${m.contentId}:${m.referenceOrdinal}`);
+            published++;
           }
 
           replayed++;
@@ -323,7 +338,7 @@ export class PostgresLegacyContentMediaImporter {
       }
 
       await client.query('COMMIT');
-      return { inserted, replayed, total: batch.mappings.length };
+      return { inserted, replayed, published, total: batch.mappings.length };
     } catch (err) {
       try { await client.query('ROLLBACK'); } catch {}
       throw err;

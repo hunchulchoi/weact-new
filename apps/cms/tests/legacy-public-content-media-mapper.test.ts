@@ -17,6 +17,7 @@ function fixture(existing:Record<string,unknown>[]=[]){
   calls.push({sql,values});
   if(sql.includes('FROM weact_cms.cms_legacy_content_catalog'))return {rows:[catalogRow],rowCount:1};
   if(sql.includes('INSERT INTO weact_cms.cms_legacy_public_content_media'))return existing.length?{rows:[],rowCount:0}:{rows:[{content_id:id}],rowCount:1};
+  if(sql.includes('UPDATE weact_cms.cms_legacy_public_content_media'))return {rows:[{content_id:id}],rowCount:1};
   if(sql.includes('FROM weact_cms.cms_legacy_public_content_media'))return {rows:existing,rowCount:existing.length};
   return {rows:[],rowCount:0};
  });
@@ -31,7 +32,7 @@ function manifest(reference=mediaReference,documentVersion=projection,publicatio
 describe('PostgresLegacyContentMediaImporter',()=>{
  it('maps the exact catalog media reference as hidden pending media without changing the catalog',async()=>{
   const f=fixture();
-  await expect(f.mapper.import(manifest())).resolves.toEqual({inserted:1,replayed:0,total:1});
+  await expect(f.mapper.import(manifest())).resolves.toEqual({inserted:1,replayed:0,published:0,total:1});
   expect(f.calls.map(({sql})=>sql.trim().split(/\s+/)[0])).toEqual(['BEGIN','SELECT','INSERT','COMMIT']);
   expect(f.calls[1]!.sql).toContain('FOR SHARE');
   expect(f.calls[2]!.sql).toContain('cms_legacy_public_content_media');
@@ -53,15 +54,23 @@ describe('PostgresLegacyContentMediaImporter',()=>{
   expect(f.calls.map(({sql})=>sql.trim().split(/\s+/)[0])).toEqual(['BEGIN','SELECT','ROLLBACK']);
  });
 
- it('does not publish a source attachment without affirmative rights evidence',async()=>{
+ it('publishes a source attachment at the owner\'s direction while keeping rights pending and evidence empty',async()=>{
   const f=fixture();
-  await expect(f.mapper.import(manifest(mediaReference,projection,'published'))).rejects.toThrow();
+  await expect(f.mapper.import(manifest(mediaReference,projection,'published'))).resolves.toEqual({inserted:1,replayed:0,published:0,total:1});
+  expect(f.calls[2]!.values?.[29]).toBe('pending');
+  expect(f.calls[2]!.values?.[30]).toBeNull();
+  expect(f.calls[2]!.values?.[31]).toBe('published');
+ });
+
+ it('never publishes a rejected source attachment',async()=>{
+  const f=fixture();
+  await expect(f.mapper.import(manifest(mediaReference,projection,'published','rejected'))).rejects.toThrow();
   expect(f.calls).toHaveLength(0);
  });
 
  it('allows a separately reviewed rights grant while preserving the original pending source reference',async()=>{
   const f=fixture();
-  await expect(f.mapper.import(manifest(mediaReference,projection,'published','authorized','Reviewed in signed photo release 2026-10-01'))).resolves.toEqual({inserted:1,replayed:0,total:1});
+  await expect(f.mapper.import(manifest(mediaReference,projection,'published','authorized','Reviewed in signed photo release 2026-10-01'))).resolves.toEqual({inserted:1,replayed:0,published:0,total:1});
   expect(f.calls[2]!.values?.[2]).toBe(JSON.stringify(mediaReference));
   expect(f.calls[2]!.values?.[29]).toBe('authorized');
   expect(f.calls[2]!.values?.[30]).toBe('Reviewed in signed photo release 2026-10-01');
@@ -72,6 +81,14 @@ describe('PostgresLegacyContentMediaImporter',()=>{
   const media=mediaReference as Record<string,unknown>;
   const existingRow={content_id:id,reference_ordinal:0,source_reference:media,document_version:projection,source_owner_id:7,source_attachment_id:19,source_asset_uuid:uuid,asset_version:2,object_key_320:'weact-new/v/320.jpg',sha256_320:'320'.padStart(64,'0'),byte_size_320:1024,width_320:320,height_320:600,object_key_640:'weact-new/v/640.jpg',sha256_640:'640'.padStart(64,'0'),byte_size_640:1024,width_640:640,height_640:600,object_key_960:'weact-new/v/960.jpg',sha256_960:'9'.repeat(64),byte_size_960:1024,width_960:960,height_960:600,object_key_1600:'weact-new/v/1600.jpg',sha256_1600:'a'.repeat(64),byte_size_1600:1024,width_1600:1600,height_1600:600,alt_text:'구조 현장',rights_status:'pending',rights_evidence:null,publication_status:'hidden'};
   const f=fixture([existingRow]);
-  await expect(f.mapper.import(manifest())).resolves.toEqual({inserted:0,replayed:1,total:1});
+  await expect(f.mapper.import(manifest())).resolves.toEqual({inserted:0,replayed:1,published:0,total:1});
+ });
+
+ it('publishes an existing exact pending mapping without changing its source rights record',async()=>{
+  const existingRow={content_id:id,reference_ordinal:0,source_reference:mediaReference,document_version:projection,source_owner_id:7,source_attachment_id:19,source_asset_uuid:uuid,asset_version:2,object_key_320:'weact-new/v/320.jpg',sha256_320:'320'.padStart(64,'0'),byte_size_320:1024,width_320:320,height_320:600,object_key_640:'weact-new/v/640.jpg',sha256_640:'640'.padStart(64,'0'),byte_size_640:1024,width_640:640,height_640:600,object_key_960:'weact-new/v/960.jpg',sha256_960:'9'.repeat(64),byte_size_960:1024,width_960:960,height_960:600,object_key_1600:'weact-new/v/1600.jpg',sha256_1600:'a'.repeat(64),byte_size_1600:1024,width_1600:1600,height_1600:600,alt_text:'구조 현장',rights_status:'pending',rights_evidence:null,publication_status:'hidden'};
+  const f=fixture([existingRow]);
+  await expect(f.mapper.import(manifest(mediaReference,projection,'published'))).resolves.toEqual({inserted:0,replayed:1,published:1,total:1});
+  expect(f.calls.at(-2)?.sql).toContain("SET publication_status = 'published'");
+  expect(f.calls.at(-2)?.values).toEqual([id,0]);
  });
 });
