@@ -11,6 +11,12 @@ it('loads the native public origin without requiring a legacy WordPress API URL'
   expect(loadNativeCmsConfig()).toEqual({publicOrigin:'https://weact-new.devfor.link'});
 });
 
+it('allows the isolated Stage public origin',()=>{
+  vi.stubEnv('NODE_ENV','production');
+  vi.stubEnv('WEACT_CMS_PUBLIC_ORIGIN','https://weact-next.devfor.link');
+  expect(loadNativeCmsConfig()).toEqual({publicOrigin:'https://weact-next.devfor.link'});
+});
+
 it('allows only the configured local origin in development and test',()=>{
   vi.stubEnv('NODE_ENV','test');
   vi.stubEnv('WEACT_CMS_PUBLIC_ORIGIN','http://127.0.0.1:18082');
