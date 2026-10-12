@@ -67,9 +67,12 @@ async function legacyCatalogRead(request: Request, url: URL): Promise<Response> 
       default:
         return error(404, 'NOT_FOUND');
     }
+    const fresh = await ownedCmsSessionRuntime.resolve(token);
+    if (fresh.actorId !== proof.actorId || fresh.sessionId !== proof.sessionId || fresh.identityVersion !== proof.identityVersion || fresh.expiresAt !== proof.expiresAt) return error(403, 'FORBIDDEN');
     return Response.json(data, { headers: HEADERS });
   } catch (cause) {
     if (cause instanceof CmsSessionError) return error(cause.status, cause.code === 'AUTH_REQUIRED' ? 'AUTH_REQUIRED' : 'SOURCE_UNAVAILABLE');
+    if (cause instanceof CmsSourceError && ['INVALID_REQUEST','FORBIDDEN','NOT_FOUND','CONFLICT','UNSUPPORTED_CONTENT','SOURCE_UNAVAILABLE'].includes(cause.code)) return error(cause.status, cause.code as ErrorCode);
     if (cause instanceof Error && 'status' in cause && cause.status === 400) return error(400, 'INVALID_REQUEST');
     return error(503, 'SOURCE_UNAVAILABLE');
   }

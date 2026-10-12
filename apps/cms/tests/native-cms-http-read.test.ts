@@ -19,7 +19,7 @@ describe('Next session legacy CMS reads',()=>{
  it('authenticates workspace with only the PostgreSQL session and resource grants',async()=>{
   mock.resolve.mockResolvedValue({actorId,sessionId:'eeaef62a-3931-43c0-ae41-7c7caa6a2db3',expiresAt:Date.now()+60_000,identityVersion:'sha256:'+'a'.repeat(64)});
   mock.reader.workspace.mockResolvedValue({actor:{id:actorId,label:actorId},resources:[],writesEnabled:false});
-  const response=await cmsRequest(request('/api/cms/workspace'));expect(response.status).toBe(200);expect(mock.resolve).toHaveBeenCalledExactlyOnceWith(token);expect(mock.reader.workspace).toHaveBeenCalledExactlyOnceWith(actorId);
+  const response=await cmsRequest(request('/api/cms/workspace'));expect(response.status).toBe(200);expect(mock.resolve).toHaveBeenCalledTimes(2);expect(mock.resolve).toHaveBeenNthCalledWith(1,token);expect(mock.resolve).toHaveBeenNthCalledWith(2,token);expect(mock.reader.workspace).toHaveBeenCalledExactlyOnceWith(actorId);
   expect(await response.json()).toMatchObject({writesEnabled:false});expect(response.headers.get('cache-control')).toBe('private, no-store');
  });
  it('routes list and detail IDs through the imported catalog without invoking WordPress transport',async()=>{

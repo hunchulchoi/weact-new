@@ -40,8 +40,12 @@ function grantResource(value:string):LegacyResource{
  if(!RESOURCE_MAP.some(row=>row.id===value))fail('FORBIDDEN',403);return value as LegacyResource;
 }
 function safeGrant(value:OwnedCmsAccessGrant|null,actorId:string,resourceId:LegacyResource):OwnedCmsAccessGrant{
- if(!value||value.actorId!==actorId||value.resource!==resourceId||typeof value.view!=='boolean'||typeof value.fullRead!=='boolean'||typeof value.edit!=='boolean'||typeof value.publish!=='boolean')fail('FORBIDDEN',403);
- return value;
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype)fail('FORBIDDEN',403);
+ const keys=['actorId','resource','view','fullRead','create','edit','delete','publish'],descriptors=Object.getOwnPropertyDescriptors(value);
+ if(Reflect.ownKeys(value).length!==keys.length||keys.some(key=>!descriptors[key]||!descriptors[key]!.enumerable||!Object.hasOwn(descriptors[key]!,'value'))||
+  value.actorId!==actorId||value.resource!==resourceId||!keys.slice(2).every(key=>typeof descriptors[key]!.value==='boolean'))fail('FORBIDDEN',403);
+ // Capture by value: a mutable port receipt must not rewrite the initial witness.
+ return {actorId,resource:resourceId,view:value.view,fullRead:value.fullRead,create:value.create,edit:value.edit,delete:value.delete,publish:value.publish};
 }
 function timestamp(value:string|null):string|null{
  if(value===null)return null;const ms=Date.parse(value);if(!Number.isFinite(ms))fail('SOURCE_UNAVAILABLE',503);return new Date(ms).toISOString().replace(/\.000Z$/,'Z');
@@ -92,13 +96,20 @@ export class PostgresLegacyCmsReadRepository {
   let value:OwnedCmsAccessGrant|null;try{value=await this.access.resolve(actorId,resourceId);}catch{fail('SOURCE_UNAVAILABLE',503);}
   const grant=safeGrant(value,actorId,resourceId);if(!grant.view)fail('FORBIDDEN',403);return grant;
  }
+ private async current(actorId:string,resourceId:LegacyResource,initial:OwnedCmsAccessGrant):Promise<void>{
+  const fresh=await this.allowed(actorId,resourceId);
+  if(stableJson(fresh)!==stableJson(initial))fail('FORBIDDEN',403);
+ }
  async workspace(actorId:string){
   if(typeof actorId!=='string'||!actorId)fail('FORBIDDEN',403);
-  const grants=await Promise.all(RESOURCE_MAP.map(async item=>{
-   try{const grant=await this.access.resolve(actorId,item.id);return grant&&grant.actorId===actorId&&grant.resource===item.id&&grant.view?resource(item.id,grant):null;}
-   catch{fail('SOURCE_UNAVAILABLE',503);}
+  const read=async()=>Promise.all(RESOURCE_MAP.map(async item=>{
+   let value:OwnedCmsAccessGrant|null;try{value=await this.access.resolve(actorId,item.id);}catch{fail('SOURCE_UNAVAILABLE',503);}
+   if(!value||value.actorId!==actorId||value.resource!==item.id)return null;
+   const grant=safeGrant(value,actorId,item.id);return grant.view?grant:null;
   }));
-  const resources=grants.filter((item):item is CmsResource=>item!==null);if(resources.length===0)fail('FORBIDDEN',403);
+  const grants=await read(),resources=grants.flatMap((grant,index)=>grant?[resource(RESOURCE_MAP[index]!.id,grant)]:[]);
+  if(resources.length===0)fail('FORBIDDEN',403);
+  if(stableJson(await read())!==stableJson(grants))fail('FORBIDDEN',403);
   return {actor:{id:actorId,label:actorId},resources,writesEnabled:false};
  }
  async items(actorId:string,input:CmsFilters&{resource:string;page:number;perPage:number}):Promise<ContentPage>{
@@ -122,6 +133,7 @@ export class PostgresLegacyCmsReadRepository {
    const generation=count(row.edit_version),title=String(row.edit_title),body=String(row.edit_body),result=summary(value,legacyCmsEditVersion(value,generation,title,body),query.resource,grant.edit===true);
    return {...result,title,modifiedAt:timestamp(typeof row.edit_updated_at==='string'?row.edit_updated_at:value.modifiedAt)};
   });
+  await this.current(actorId,query.resource,grant);
   return {items,total,page:query.page,perPage:query.perPage,hasMore:offset+items.length<total};
  }
  async detail(actorId:string,resourceValue:string,id:string):Promise<EditorDocument>{
@@ -150,6 +162,7 @@ export class PostgresLegacyCmsReadRepository {
   try{prepared=prepareForEditor(html,{resource:resourceId,id});}catch{fail('SOURCE_UNAVAILABLE',503);}
   const summaryValue=summary(value,version,resourceId,grant.edit===true&&prepared.compatibility.editable);
   const hasPublicationOverride=row.publication_override_status!==null&&row.publication_override_status!==undefined;
+  await this.current(actorId,resourceId,grant);
   return {...summaryValue,title:hasDraft?title:summaryValue.title,modifiedAt:hasDraft&&typeof row.edit_updated_at==='string'?row.edit_updated_at:summaryValue.modifiedAt,
     html:prepared.html,compatibility:prepared.compatibility,editingScope:'save-only',legacyDraftSaved:hasDraft,legacySourceUrl:value.sourceUrl,legacyMediaReferences:value.mediaReferences,
     lifecycle:{publish:grant.edit===true&&grant.publish===true&&!hasPublicationOverride,unpublish:false}};
