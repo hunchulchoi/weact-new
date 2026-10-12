@@ -9,7 +9,7 @@ import {CmsSourceError} from './cms-source-error';
 const HEADERS={'Cache-Control':'private, no-store','Vary':'Cookie','X-Content-Type-Options':'nosniff'};
 const error=(status:number,code:string)=>Response.json({error:{code}},{status,headers:HEADERS});
 async function input(request:Request){
- const length=request.headers.get('content-length'),limit=2*1024*1024+8192;
+ const length=request.headers.get('content-length'),limit=2*1024*1024+65536+8192;
  if(request.headers.get('content-type')?.split(';')[0]?.trim()!=='application/json'||length!==null&&(!/^\d+$/.test(length)||Number(length)>limit))throw new CmsSourceError('INVALID_REQUEST',400);
  const reader=request.body?.getReader();if(!reader)throw new CmsSourceError('INVALID_REQUEST',400);
  const chunks:Uint8Array[]=[];let size=0,timer:ReturnType<typeof setTimeout>|undefined;

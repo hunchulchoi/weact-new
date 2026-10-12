@@ -1,5 +1,7 @@
 'use client';
 import {EditorToolbarIcon} from './EditorToolbarIcon';
+import {isLegacyEditorImageUrl} from '@/lib/legacy-editor-image';
+import {EditorMetadataFields} from './EditorMetadataFields';
 import {LegacyFeaturedPhoto} from './LegacyFeaturedPhoto';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -64,7 +66,7 @@ const LEGACY_ATTRS = {
 };
 
 /** Read-only bodies are only ever rendered after sanitize-html cleanup. */
-export function sanitizeLegacy(html: string): string {
+export function sanitizeLegacy(html: string,context?:{resource:string;id:string}): string {
   return sanitizeHtml(html, {
     allowedTags: LEGACY_TAGS,
     allowedAttributes: LEGACY_ATTRS,
@@ -72,7 +74,7 @@ export function sanitizeLegacy(html: string): string {
     disallowedTagsMode: 'discard',
     transformTags: {
       img: (tagName, attrs) => {
-        const src = attrs.src ? (normalizeEditorMediaUrl(attrs.src) ?? normalizeCmsMediaUrl(attrs.src)) : null;
+        const src = attrs.src&&isLegacyEditorImageUrl(attrs.src,context)?attrs.src:attrs.src ? (normalizeEditorMediaUrl(attrs.src) ?? normalizeCmsMediaUrl(attrs.src)) : null;
         const { src: _source, ...identity } = attrs;
         return { tagName, attribs: src ? { ...identity, src } : identity };
       },
@@ -99,6 +101,7 @@ export function BlogEditor(props: BlogEditorProps) {
   const saveOnly=initialDocument.editingScope==='save-only' || document.editingScope==='save-only';
   const lastSource=useRef(initialDocument),lastHistoryScope=useRef(props.previewScopeToken);
   const [title, setTitle] = useState(initialDocument.title);
+  const [summary,setSummary]=useState(initialDocument.summary??'');
   const [category,setCategory] = useState<StoryCategory | null>(initialDocument.category);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<BusyKind>(null);
@@ -232,7 +235,7 @@ export function BlogEditor(props: BlogEditorProps) {
       setSelectedPhoto(null);setSelectedLinkCard(null);setTableContext(null);
       editor.commands.setContent(nowEditable?initialDocument.html:'',{emitUpdate:false});
       resetEditorHistory(editor);
-      setTitle(initialDocument.title);setCategory(initialDocument.category);setFeatured(initialDocument.featuredPhoto??null);featuredChanged.current=false;
+      setTitle(initialDocument.title);setSummary(initialDocument.summary??'');setCategory(initialDocument.category);setFeatured(initialDocument.featuredPhoto??null);featuredChanged.current=false;
       inserted.current.clear();featuredTokens.current.clear();galleryTokens.current.clear();
       setDirty(false);setError('');setNotice('');setConflict(false);setConflictBaseline(null);changeRef.current++;
     }
@@ -665,11 +668,12 @@ export function BlogEditor(props: BlogEditorProps) {
       title: title.trim(),
       html: editor ? editor.getHTML() : initialDocument.html,
       category,
+      ...(saveOnly&&document.id.startsWith('legacy:')?{summary}:{}),
       intent,
       ...(!saveOnly&&featuredChanged.current?{featuredMedia:featured?.image??null}:{}),
       changeCount: changeRef.current,
     }),
-    [document, title, category, editor, initialDocument.html,featured,saveOnly],
+    [document, title, summary,category, editor, initialDocument.html,featured,saveOnly],
   );
 
   const guard = useCallback(
@@ -751,7 +755,7 @@ export function BlogEditor(props: BlogEditorProps) {
     setLinkCardForm(false);setLinkCardUrl('');setLinkCardTitle('');setLinkCardError('');setLinkCardMetadata(null);setLinkCardThumbnail(null);
     formCurrent.current={open:false,url:'',title:'',titleSerial:0};linkCardSubmitted.current=false;
     setSelectedPhoto(null);setSelectedLinkCard(null);setTableContext(null);
-    setTitle(document.title);setCategory(document.category);setFeatured(document.featuredPhoto??null);featuredChanged.current=false;
+    setTitle(document.title);setSummary(document.summary??'');setCategory(document.category);setFeatured(document.featuredPhoto??null);featuredChanged.current=false;
     inserted.current.clear();featuredTokens.current.clear();galleryTokens.current.clear();changeRef.current++;
     setDirty(false);setError('');setNotice('저장하지 않은 변경을 취소했습니다. 현재 저장본으로 돌아왔습니다.');
     queueMicrotask(()=>{if(discardAllowed()&&saveAuthority.current.document===owner)editor.view.focus();});
@@ -806,7 +810,7 @@ export function BlogEditor(props: BlogEditorProps) {
           </ul>
         </div>
       )}
-      <article className="be-legacy" dangerouslySetInnerHTML={{ __html: sanitizeLegacy(document.html) }} />
+      <article className="be-legacy" dangerouslySetInnerHTML={{ __html: sanitizeLegacy(document.html,{resource:document.resource,id:document.id}) }} />
     </>
   );
 
@@ -819,6 +823,7 @@ export function BlogEditor(props: BlogEditorProps) {
           <h2>{document.title}</h2>
           <span className="be-status">{statusLabel(document)}</span>
         </div>
+        <EditorMetadataFields document={document} title={document.title} summary={document.summary??''} category={document.category}/>
         {readOnlyBody}
         {contentPreview && <div className="be-footer">{contentPreview}</div>}
       </section>
@@ -841,21 +846,8 @@ export function BlogEditor(props: BlogEditorProps) {
 
   return (
     <section className="blog-editor" aria-label="블로그 편집기">
-      <div className="be-toolbar" role="toolbar" aria-label="문서 정보">
-        <label className="be-field be-title">
-          제목
-          <input value={title} maxLength={600} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)} onChange={(e) => { setTitle(e.target.value); bump(); }} />
-        </label>
-        {isStoryResource(document) && (
-          <label className="be-field be-category">
-            분류
-            <select value={category ?? ''} disabled title="분류 이동은 권한 목록이 확정된 뒤 열립니다">
-              <option value={category ?? ''}>{category ? CATEGORIES[category] : '분류 없음'}</option>
-            </select>
-          </label>
-        )}
-        <span className="be-status">{statusLabel(document)}{dirty ? ' · 저장하지 않은 변경' : ''}</span>
-      </div>
+      <EditorMetadataFields document={document} title={title} summary={summary} category={category} dirty={dirty} disabled={busy!==null} onTitleChange={value=>{setTitle(value);bump();}} onSummaryChange={saveOnly&&document.id.startsWith('legacy:')?value=>{setSummary(value);bump();}:undefined} onCompositionStart={()=>setComposing(true)} onCompositionEnd={()=>setComposing(false)}/>
+
 
       <div className="be-sticky">
       <div className="be-toolbar be-toolbar--actions" role="toolbar" aria-label="서식 도구">

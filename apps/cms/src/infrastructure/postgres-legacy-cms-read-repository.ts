@@ -111,7 +111,7 @@ export class PostgresLegacyCmsReadRepository {
   try{totalRows=(await this.pool.query(`SELECT count(*)::text AS total ${joins} WHERE ${where}`,countValues)).rows;}catch{fail('SOURCE_UNAVAILABLE',503);}
   if(totalRows.length!==1)fail('SOURCE_UNAVAILABLE',503);const total=count(totalRows[0]!.total);
   let rows:Record<string,unknown>[];const values=[...countValues,query.perPage,offset],sizeParam=values.length-1,offsetParam=values.length;
-  try{rows=(await this.pool.query(`SELECT ${selection('c')},d.source AS edit_source,d.version AS edit_version,d.title AS edit_title,d.body AS edit_body,d.author_id AS edit_author_id,
+  try{rows=(await this.pool.query(`SELECT ${selection('c')},d.source AS edit_source,d.version AS edit_version,d.title AS edit_title,d.body AS edit_body,d.legacy_summary AS edit_summary,d.author_id AS edit_author_id,
       d.legacy_source_id::text AS edit_source_id,d.legacy_source_post_id,d.legacy_source_url,d.legacy_media_references,d.legacy_projection_sha256,
       to_char(d.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS edit_updated_at ${joins} WHERE ${where} ORDER BY ${sortSql(query.sort)} LIMIT $${sizeParam} OFFSET $${offsetParam}`,values)).rows;}catch{fail('SOURCE_UNAVAILABLE',503);}
   if(rows.length>query.perPage||rows.length!==Math.min(query.perPage,Math.max(0,total-offset)))fail('SOURCE_UNAVAILABLE',503);
@@ -121,7 +121,7 @@ export class PostgresLegacyCmsReadRepository {
     ||(row.legacy_source_post_id===null?null:Number(row.legacy_source_post_id))!==value.sourcePostId
     ||stableJson(row.legacy_media_references)!==stableJson(value.mediaReferences)||row.legacy_projection_sha256!==legacyContentProjectionDigest(value)))fail('SOURCE_UNAVAILABLE',503);
    if(!hasDraft)return summary(value,String(row.projection_sha256),query.resource,grant.edit===true);
-   const generation=count(row.edit_version),title=String(row.edit_title),body=String(row.edit_body),result=summary(value,legacyCmsEditVersion(value,generation,title,body),query.resource,grant.edit===true);
+   const generation=count(row.edit_version),title=String(row.edit_title),body=String(row.edit_body),result=summary(value,legacyCmsEditVersion(value,generation,title,body,typeof row.edit_summary==='string'?row.edit_summary:null),query.resource,grant.edit===true);
    return {...result,title,modifiedAt:timestamp(typeof row.edit_updated_at==='string'?row.edit_updated_at:value.modifiedAt)};
   });
   return {items,total,page:query.page,perPage:query.perPage,hasMore:offset+items.length<total};
@@ -131,7 +131,7 @@ export class PostgresLegacyCmsReadRepository {
   if(typeof id!=='string'||!id.startsWith('legacy:')||!UUID.test(id.slice(7)))fail('INVALID_REQUEST',400);
   const publicId=id.slice(7),restricted=`publication_status='published' AND (published_at IS NULL OR published_at<=statement_timestamp())`;
   let rows:Record<string,unknown>[];
-  try{rows=(await this.pool.query(`SELECT ${selection('c')},d.source AS edit_source,d.version AS edit_version,d.title AS edit_title,d.body AS edit_body,
+  try{rows=(await this.pool.query(`SELECT ${selection('c')},d.source AS edit_source,d.version AS edit_version,d.title AS edit_title,d.body AS edit_body,d.legacy_summary AS edit_summary,
       d.author_id AS edit_author_id,d.legacy_source_id::text AS edit_source_id,d.legacy_source_post_id,d.legacy_source_url,
       d.legacy_media_references,d.legacy_projection_sha256,
       to_char(d.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS edit_updated_at
@@ -145,11 +145,11 @@ export class PostgresLegacyCmsReadRepository {
     ||(row.legacy_source_post_id===null?null:Number(row.legacy_source_post_id))!==value.sourcePostId
     ||stableJson(row.legacy_media_references)!==stableJson(value.mediaReferences)||row.legacy_projection_sha256!==legacyContentProjectionDigest(value)))fail('SOURCE_UNAVAILABLE',503);
   const title=hasDraft?row.edit_title as string:value.title,html=hasDraft?row.edit_body as string:value.bodyHtml;
-  const generation=hasDraft?count(row.edit_version):0,version=legacyCmsEditVersion(value,generation,title,html);
+  const generation=hasDraft?count(row.edit_version):0,version=legacyCmsEditVersion(value,generation,title,html,hasDraft&&typeof row.edit_summary==='string'?row.edit_summary:null);
   let prepared:{html:string;compatibility:{editable:boolean;warnings:string[]}};
   try{prepared=prepareForEditor(hasDraft?html:restoreLegacyStoryEditorBody(html,value.sourceUrl,{resource:resourceId,id},value.mediaReferences),{resource:resourceId,id});}catch{fail('SOURCE_UNAVAILABLE',503);}
   const summaryValue=summary(value,version,resourceId,grant.edit===true&&prepared.compatibility.editable);
   return {...summaryValue,title:hasDraft?title:summaryValue.title,modifiedAt:hasDraft&&typeof row.edit_updated_at==='string'?row.edit_updated_at:summaryValue.modifiedAt,
-    html:prepared.html,compatibility:prepared.compatibility,editingScope:'save-only',legacySourceUrl:value.sourceUrl,legacyMediaReferences:value.mediaReferences};
+    summary:hasDraft&&typeof row.edit_summary==='string'?row.edit_summary:value.summary,html:prepared.html,compatibility:prepared.compatibility,editingScope:'save-only',legacySourceUrl:value.sourceUrl,legacyMediaReferences:value.mediaReferences};
  }
 }

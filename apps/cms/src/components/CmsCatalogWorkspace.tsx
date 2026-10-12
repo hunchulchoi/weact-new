@@ -25,7 +25,7 @@ export function CmsCatalogWorkspace({resources,selection,page,initialDocument}:{
  ],[selection]);
  const mutation=useRef<{key:string;id:string}|null>(null);
  async function save(input:EditorSaveInput){setSaving(true);try{
-  const command={id:input.id,resource:input.resource,version:input.version,title:input.title,html:input.html,category:input.category,intent:'save'},key=JSON.stringify(command);
+  const command={id:input.id,resource:input.resource,version:input.version,title:input.title,html:input.html,category:input.category,intent:'save',...(input.summary!==undefined?{summary:input.summary}:{})},key=JSON.stringify(command);
   if(mutation.current?.key!==key)mutation.current={key,id:crypto.randomUUID()};
   const r=await fetch('/api/cms/catalog/save',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({...command,mutationId:mutation.current.id})});
   if(!r.ok)throw new Error(r.status===409?'다른 수정 사항이 있습니다. 목록을 새로고침해 최신 내용을 확인해 주세요.':r.status===403?'수정 권한이 없습니다.':'저장하지 못했습니다. 입력을 유지했습니다.');

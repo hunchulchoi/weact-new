@@ -239,7 +239,7 @@ describe('BlogEditor', () => {
     expect(sticky).toBeTruthy();
     expect(sticky!.querySelectorAll('[role=toolbar]').length).toBe(1);
     expect(screen.getByRole('toolbar',{name:'서식 도구'}).closest('.be-sticky')).toBe(sticky);
-    expect(screen.getByRole('toolbar',{name:'문서 정보'}).closest('.be-sticky')).toBeNull();
+    expect(screen.getByRole('region',{name:'기본 정보'}).closest('.be-sticky')).toBeNull();
   });
 
   it('offers a media shelf when media are provided', async () => {
