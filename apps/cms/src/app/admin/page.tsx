@@ -21,7 +21,7 @@ export default async function AdminPage() {
     ];
     for (const [resource, href, label] of [
       ['popups', '/admin/popups', '팝업 관리'],
-      ['animals', '/admin/animals', '개체관리'],
+      ['animals', '/admin/animals', '입양 관리'],
       ['schedules', '/admin/schedules', '일정 관리'],
     ] as const) {
       try {
