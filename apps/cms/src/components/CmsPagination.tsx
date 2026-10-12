@@ -1,7 +1,7 @@
 import Link from 'next/link';
 export function CmsPagination({page,total,perPage,label='목록 페이지',href,onPageChange,disabled=false}:{page:number;total:number;perPage:number;label?:string;href?:(page:number)=>string;onPageChange?:(page:number)=>void;disabled?:boolean}){
  const last=Math.max(1,Math.ceil(total/perPage)),current=Math.min(last,Math.max(1,page)),start=Math.max(1,Math.min(current-2,last-4)),end=Math.min(last,start+4),pages=Array.from({length:end-start+1},(_,i)=>start+i);
- const item=(target:number,text:string,blocked=false)=>href&&!blocked&&!disabled?<Link className="cms-pagination__item" href={href(target)} prefetch={false} scroll={false} aria-label={text+' 페이지'}>{text}</Link>:<button type="button" className="cms-pagination__item" disabled={blocked||disabled} aria-label={text+' 페이지'} onClick={()=>onPageChange?.(target)}>{text}</button>;
+ const item=(target:number,text:string,blocked=false)=>href&&!blocked&&!disabled?<Link className="cms-pagination__item" href={href(target)} prefetch={false} scroll={false} aria-label={text+' 페이지'}>{text}</Link>:<button type="button" className="cms-pagination__item" disabled={blocked||disabled} aria-label={text+' 페이지'} onClick={onPageChange?()=>onPageChange(target):undefined}>{text}</button>;
  return <nav className="cms-pagination" aria-label={label}>
   <p className="cms-pagination__summary">총 {total.toLocaleString('ko-KR')}건 · {current} / {last}페이지</p>
   <div className="cms-pagination__links">
