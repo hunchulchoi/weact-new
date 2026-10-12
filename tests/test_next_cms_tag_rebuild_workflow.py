@@ -13,6 +13,8 @@ class NextCmsGitDeploymentTests(unittest.TestCase):
         self.assertIn('next-cms-candidate:', source)
         self.assertIn('weact-next.devfor.link', source)
         self.assertNotIn('sablier.', source)
+        self.assertIn('WEACT_S3_KEY_PREFIX: weact-new/', source)
+        self.assertIn('WEACT_DATA_SCOPE: weact-new', source)
 
 if __name__ == '__main__':
     unittest.main()

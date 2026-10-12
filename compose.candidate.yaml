@@ -32,8 +32,8 @@ services:
       WEACT_S3_BUCKET_STAGING: "${WEACT_S3_BUCKET_STAGING:?set Stage staging bucket in stack env}"
       WEACT_S3_BUCKET_ORIGINALS: "${WEACT_S3_BUCKET_ORIGINALS:?set Stage originals bucket in stack env}"
       WEACT_S3_BUCKET_DERIVATIVES: "${WEACT_S3_BUCKET_DERIVATIVES:?set Stage derivatives bucket in stack env}"
-      WEACT_S3_KEY_PREFIX: weact-next/
-      WEACT_DATA_SCOPE: weact-next
+      WEACT_S3_KEY_PREFIX: weact-new/
+      WEACT_DATA_SCOPE: weact-new
       WEACT_ALLOW_STAGE_HTTP: "1"
       WEACT_ALLOW_STAGE_INTERNAL_S3: "1"
     labels:
