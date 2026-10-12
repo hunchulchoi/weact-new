@@ -17,7 +17,7 @@ export default async function AdminPage() {
     const db = cmsPostgresRuntime();
     const links: Array<{ href: string; label: string }> = [
       { href: '/admin/dashboard', label: '관리자 대시보드' },
-      { href: '/admin/owned-drafts', label: '활동 소식 관리' },
+      { href: '/admin/content', label: '활동 소식 관리' },
     ];
     for (const [resource, href, label] of [
       ['popups', '/admin/popups', '팝업 관리'],
@@ -41,7 +41,7 @@ export default async function AdminPage() {
       <p>새로운 소식을 기록하고 운영 현황을 관리하세요.</p>
       <EntryLogout />
       <nav aria-label="관리 메뉴" className="admin-tools">
-        {links.map((link,index) => <a className="cms-menu-card" href={link.href} key={link.href}><span className="cms-card-index">0{index+1}</span><h2>{link.label}</h2><p>{({'/admin/dashboard':'콘텐츠와 운영 현황을 한눈에 확인하세요.','/admin/owned-drafts':'활동의 순간을 기록하고 소식을 관리하세요.','/admin/popups':'방문자에게 전할 안내 문구를 관리하세요.','/admin/animals':'보호 중인 동물의 기록을 살펴보세요.','/admin/schedules':'위액트의 활동 일정을 확인하고 관리하세요.'} as Record<string,string>)[link.href]}</p><span className="cms-card-link">관리 화면 열기 <span aria-hidden="true">↗</span></span></a>)}
+        {links.map((link,index) => <a className="cms-menu-card" href={link.href} key={link.href}><span className="cms-card-index">0{index+1}</span><h2>{link.label}</h2><p>{({'/admin/dashboard':'콘텐츠와 운영 현황을 한눈에 확인하세요.','/admin/content':'활동의 순간을 기록하고 소식을 관리하세요.','/admin/popups':'방문자에게 전할 안내 문구를 관리하세요.','/admin/animals':'보호 중인 동물의 기록을 살펴보세요.','/admin/schedules':'위액트의 활동 일정을 확인하고 관리하세요.'} as Record<string,string>)[link.href]}</p><span className="cms-card-link">관리 화면 열기 <span aria-hidden="true">↗</span></span></a>)}
       </nav>
     </main>;
   } catch {

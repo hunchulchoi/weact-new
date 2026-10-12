@@ -1,0 +1,29 @@
+'use client';
+import {useRef,useState} from 'react';
+import type {CmsResource,ContentPage,EditorDocument,EditorSaveInput} from '@/contracts/cms';
+import type {CmsGridNavigation} from '@/contracts/cms-grid-navigation';
+import {catalogUrl} from '@/lib/catalog-selection';
+import {BlogEditor} from './blog-editor';
+import {EntryLogout} from './EntryLogout';
+const status:Record<string,string>={publish:'공개',draft:'초안',private:'비공개',pending:'검토 대기',future:'예약',trash:'휴지통',archived:'보관',hidden:'숨김'};
+export function CmsCatalogWorkspace({resources,selection,page,initialDocument}:{resources:CmsResource[];selection:CmsGridNavigation;page:ContentPage;initialDocument:EditorDocument|null}){
+ const [document,setDocument]=useState(initialDocument),[dirty,setDirty]=useState(false),[saving,setSaving]=useState(false);
+ const mutation=useRef<{key:string;id:string}|null>(null);
+ async function save(input:EditorSaveInput){setSaving(true);try{
+  const command={id:input.id,resource:input.resource,version:input.version,title:input.title,html:input.html,category:input.category,intent:'save'},key=JSON.stringify(command);
+  if(mutation.current?.key!==key)mutation.current={key,id:crypto.randomUUID()};
+  const r=await fetch('/api/cms/catalog/save',{method:'POST',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({...command,mutationId:mutation.current.id})});
+  if(!r.ok)throw new Error(r.status===409?'다른 수정 사항이 있습니다. 목록을 새로고침해 최신 내용을 확인해 주세요.':r.status===403?'수정 권한이 없습니다.':'저장하지 못했습니다. 입력을 유지했습니다.');
+  const value=await r.json() as EditorDocument;if(value.id!==input.id||value.resource!==input.resource||value.source!=='domain'||typeof value.html!=='string'||!/^sha256:[a-f0-9]{64}$/.test(value.version))throw new Error('저장 결과를 확인하지 못했습니다.');
+  setDocument(value);setDirty(false);return value;
+ }finally{setSaving(false);}}
+ return <main id="main" className="cms-catalog"><EntryLogout blocked={saving} onBeforeLogout={()=>!dirty||window.confirm('저장하지 않은 입력이 있습니다. 로그아웃할까요?')}/>
+  <div className="cms-catalog-heading"><div><p className="cms-eyebrow">ACTIVITY STORIES</p><h1>{document?'활동 소식 상세·수정':'활동 소식'}</h1><p>기존 활동 소식을 게시판별로 조회하고 관리합니다.</p></div><div className="cms-catalog-actions"><a className="button" href="/admin/owned-drafts">작성한 초안</a><a className="button button-primary" href="/admin/owned-drafts/new">새 소식 작성</a></div></div>
+  {document?<><p><a className="button" href={catalogUrl(selection,{id:null})}>← 목록으로</a></p><p className="cms-catalog-note">수정 내용은 CMS 초안으로 저장됩니다. 공개 원문은 게시 전까지 유지됩니다.</p><BlogEditor initialDocument={document} allowPublish={false} onDirtyChange={setDirty} onSave={document.operations.edit?save:undefined}/></>:<>
+   <nav className="cms-catalog-tabs" aria-label="활동 소식 게시판">{resources.map(r=><a key={r.id} href={catalogUrl(selection,{resource:r.id,id:null,page:1})} aria-current={selection.resource===r.id?'page':undefined}>{r.label}</a>)}</nav>
+   <form className="cms-catalog-filters" action="/admin/content"><input type="hidden" name="resource" value={selection.resource??''}/><label><span className="sr-only">소식 검색</span><input name="q" defaultValue={selection.filters.q} placeholder="제목 또는 내용 검색" maxLength={100}/></label><label><span className="sr-only">공개 상태</span><select name="status" defaultValue={selection.filters.status}><option value="all">전체 상태</option><option value="publish">공개</option></select></label><label><span className="sr-only">정렬</span><select name="sort" defaultValue={selection.filters.sort}><option value="modified_desc">최근 수정순</option><option value="published_desc">최근 공개순</option><option value="title_asc">제목순</option></select></label><button className="button" type="submit">검색</button></form>
+   <p className="cms-catalog-count">총 {page.total.toLocaleString('ko-KR')}건 · {page.page}페이지</p><div className="cms-catalog-table"><table aria-label="활동 소식 목록"><thead><tr><th>제목</th><th>상태</th><th>수정일</th><th>상세</th></tr></thead><tbody>{page.items.map(item=><tr key={item.id}><td><a href={catalogUrl(selection,{id:item.id})}>{item.title||'제목 없음'}</a></td><td><span className="cms-catalog-badge">{status[item.status]}</span></td><td>{item.modifiedAt?new Date(item.modifiedAt).toLocaleDateString('ko-KR',{timeZone:'Asia/Seoul'}):'미상'}</td><td><a href={catalogUrl(selection,{id:item.id})}>{item.operations.edit?'보기·수정':'보기'} ↗</a></td></tr>)}</tbody></table>{page.items.length===0&&<p className="cms-catalog-empty">검색 조건에 맞는 소식이 없습니다.</p>}</div>
+   <nav className="cms-catalog-pagination" aria-label="소식 페이지">{page.page>1&&<a className="button" href={catalogUrl(selection,{page:page.page-1})}>이전</a>}<span>{page.page}페이지</span>{page.hasMore&&<a className="button" href={catalogUrl(selection,{page:page.page+1})}>다음</a>}</nav>
+  </>}
+ </main>;
+}

@@ -16,12 +16,14 @@ export function ownedCmsPublicOrigin(value: string): string {
  * configured public origin; route handlers still enforce their Origin and
  * Fetch-Metadata policy before reading or changing private data.
  */
-export function ownedCmsRequestUrl(request: Request, publicOrigin: string): URL | null {
+export function ownedCmsRequestUrl(request: Request, publicOrigin: string, options:{allowLoopbackHttp?:boolean}={}): URL | null {
   let incoming: URL;
   let expected: string;
   try {
     incoming = new URL(request.url);
-    expected = ownedCmsPublicOrigin(publicOrigin);
+    const configured=new URL(publicOrigin);
+    if(options.allowLoopbackHttp&&configured.protocol==='http:'&&['localhost','127.0.0.1'].includes(configured.hostname)&&!configured.username&&!configured.password&&configured.pathname==='/'&&!configured.search&&!configured.hash)expected=configured.origin;
+    else expected = ownedCmsPublicOrigin(publicOrigin);
   } catch {
     return null;
   }

@@ -9,7 +9,7 @@ export default async function AdminLayout({children}:{children:React.ReactNode})
  const cookie=(await headers()).get('cookie')??'';
  const token=readOwnedCmsSessionToken(new Request('https://weact.invalid/admin',{headers:{cookie}}));
  let actor:string|null=null;
- const links:AdminNavItem[]=[{href:'/admin',label:'관리 홈'},{href:'/admin/dashboard',label:'대시보드'},{href:'/admin/owned-drafts',label:'활동 소식'}];
+ const links:AdminNavItem[]=[{href:'/admin',label:'관리 홈'},{href:'/admin/dashboard',label:'대시보드'},{href:'/admin/content',label:'활동 소식'}];
  if(token){try{
   const session=await ownedCmsSessionRuntime.resolve(token);actor=session.actorId;
   const access=cmsPostgresRuntime().access;

@@ -1,4 +1,5 @@
 import 'server-only';
+import {ownedCmsRequestUrl} from './owned-cms-origin';
 import {CmsSessionError} from '../application/cms-session-resolver';
 import {CmsPopupServiceError} from '../application/owned-cms-popup-service';
 import {ownedCmsPopupRuntime} from './owned-cms-popup-runtime';
@@ -29,13 +30,13 @@ export function createPopupHandlers(options:{publicOrigin:string;list:List;save:
  const origin=originValue(options.publicOrigin);
  async function list(request:Request):Promise<Response>{
   if(request.method!=='GET')return response(405,'METHOD_NOT_ALLOWED',{Allow:'GET'});
-  const url=new URL(request.url);if(url.origin!==origin||url.pathname!=='/api/cms/popups'||url.search||url.hash)return response(400,'INVALID_REQUEST');if(!checkOrigin(request,origin,false))return response(403,'ORIGIN_FORBIDDEN');
+  const url=ownedCmsRequestUrl(request,origin,{allowLoopbackHttp:true});if(!url||url.pathname!=='/api/cms/popups'||url.search||url.hash)return response(400,'INVALID_REQUEST');if(!checkOrigin(request,origin,false))return response(403,'ORIGIN_FORBIDDEN');
   const token=readOwnedCmsSessionToken(request);if(!token)return response(401,'AUTH_REQUIRED');
   try{const value=await options.list(token);if(!bodyObject(value))return response(503,'SOURCE_UNAVAILABLE');return Response.json(value,{status:200,headers:HEADERS});}catch(error){const result=code(error);return response(result.status,result.code);}
  }
  async function save(request:Request):Promise<Response>{
   if(request.method!=='POST')return response(405,'METHOD_NOT_ALLOWED',{Allow:'POST'});
-  const url=new URL(request.url);if(url.origin!==origin||url.pathname!=='/api/cms/popups/save'||url.search||url.hash)return response(400,'INVALID_REQUEST');if(!checkOrigin(request,origin,true))return response(403,'ORIGIN_FORBIDDEN');
+  const url=ownedCmsRequestUrl(request,origin,{allowLoopbackHttp:true});if(!url||url.pathname!=='/api/cms/popups/save'||url.search||url.hash)return response(400,'INVALID_REQUEST');if(!checkOrigin(request,origin,true))return response(403,'ORIGIN_FORBIDDEN');
   const token=readOwnedCmsSessionToken(request);if(!token)return response(401,'AUTH_REQUIRED');let input:unknown;try{input=popupInputValue(await boundedJson(request));}catch{return response(400,'INVALID_REQUEST');}
   try{const value=await options.save(token,input);if(!bodyObject(value))return response(503,'SOURCE_UNAVAILABLE');return Response.json(value,{status:200,headers:HEADERS});}catch(error){const result=code(error);return response(result.status,result.code);}
  }
