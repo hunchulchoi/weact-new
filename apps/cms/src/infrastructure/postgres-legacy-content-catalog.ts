@@ -95,9 +95,9 @@ function digest(value:unknown):string{return 'sha256:'+createHash('sha256').upda
 export function legacyContentProjectionDigest(value:LegacyContentRecord):string{return digest(value);}
 const PUBLIC_MEDIA_VARIANTS=['card_320','card_640','detail_960','detail_1600'] as const;
 const PUBLIC_MEDIA_SUFFIX:Record<PublicMediaVariant,'320'|'640'|'960'|'1600'>={card_320:'320',card_640:'640',detail_960:'960',detail_1600:'1600'};
-type PublicMediaVariant=typeof PUBLIC_MEDIA_VARIANTS[number];
-type PublicMediaGrant={reference:Record<string,unknown>;sourceReference:string;documentVersion:string;owner:number;attachment:number;uuid:string;version:number;rightsStatus:'pending'|'authorized'|'self_created'|'rejected';rightsEvidence:string|null;publicationStatus:'published'|'hidden'|'archived';alt:string;variants:Record<PublicMediaVariant,{key:string;sha256:string;bytes:number;width:number;height:number}>};
-function publicMediaGrant(value:unknown,documentVersion:string):PublicMediaGrant|null{
+export type PublicMediaVariant=typeof PUBLIC_MEDIA_VARIANTS[number];
+export type PublicMediaGrant={reference:Record<string,unknown>;sourceReference:string;documentVersion:string;owner:number;attachment:number;uuid:string;version:number;rightsStatus:'pending'|'authorized'|'self_created'|'rejected';rightsEvidence:string|null;publicationStatus:'published'|'hidden'|'archived';alt:string;variants:Record<PublicMediaVariant,{key:string;sha256:string;bytes:number;width:number;height:number}>};
+export function parseLegacyPublicMediaGrant(value:unknown,documentVersion:string):PublicMediaGrant|null{
  if(!object(value))return null;
  const identityFields=['source_owner_id','source_attachment_id','source_asset_uuid','asset_version'];
  if(!identityFields.some(key=>Object.hasOwn(value,key)))return null;
@@ -123,7 +123,7 @@ function publicMediaGrant(value:unknown,documentVersion:string):PublicMediaGrant
  const sourceReference=JSON.stringify(value);if(Buffer.byteLength(sourceReference)>16384)return invalid();
  return {reference:value,sourceReference,documentVersion,owner,attachment,uuid:assetUuid,version,rightsStatus:rightsStatus as PublicMediaGrant['rightsStatus'],rightsEvidence:typeof rightsEvidence==='string'?rightsEvidence:null,publicationStatus:publicationStatus as PublicMediaGrant['publicationStatus'],alt,variants};
 }
-function publicMediaRowMatches(row:Record<string,unknown>,grant:PublicMediaGrant):boolean{
+export function legacyPublicMediaRowMatches(row:Record<string,unknown>,grant:PublicMediaGrant):boolean{
  let sourceReference=row.source_reference;
  if(typeof sourceReference==='string'){try{sourceReference=JSON.parse(sourceReference) as unknown;}catch{return false;}}
  if(canonical(sourceReference)!==canonical(grant.reference)||row.document_version!==grant.documentVersion||Number(row.source_owner_id)!==grant.owner||Number(row.source_attachment_id)!==grant.attachment||row.source_asset_uuid!==grant.uuid||Number(row.asset_version)!==grant.version||row.rights_status!==grant.rightsStatus||row.rights_evidence!==grant.rightsEvidence||row.publication_status!==grant.publicationStatus||row.alt_text!==grant.alt)return false;
@@ -171,7 +171,7 @@ export class PostgresLegacyContentCatalog{
  }
  private async importPublicMedia(client:LegacySqlClient,item:LegacyContentRecord,documentVersion:string):Promise<void>{
   for(let ordinal=0;ordinal<item.mediaReferences.length;ordinal++){
-   const grant=publicMediaGrant(item.mediaReferences[ordinal],documentVersion);if(!grant)continue;
+   const grant=parseLegacyPublicMediaGrant(item.mediaReferences[ordinal],documentVersion);if(!grant)continue;
    const values:unknown[]=[item.publicId,ordinal,grant.sourceReference,grant.documentVersion,grant.owner,grant.attachment,grant.uuid,grant.version];
    for(const name of PUBLIC_MEDIA_VARIANTS){const variant=grant.variants[name];values.push(variant.key,variant.sha256,variant.bytes,variant.width,variant.height);}
    values.push(grant.alt,grant.rightsStatus,grant.rightsEvidence,grant.publicationStatus);
@@ -186,7 +186,7 @@ export class PostgresLegacyContentCatalog{
       object_key_960,sha256_960,byte_size_960,width_960,height_960,object_key_1600,sha256_1600,byte_size_1600,width_1600,height_1600,
       alt_text,rights_status,rights_evidence,publication_status
      FROM weact_cms.cms_legacy_public_content_media WHERE content_id=$1::uuid AND reference_ordinal=$2`,[item.publicId,ordinal]);
-   if(selected.rows.length!==1||!publicMediaRowMatches(selected.rows[0]!,grant))return invalid();
+   if(selected.rows.length!==1||!legacyPublicMediaRowMatches(selected.rows[0]!,grant))return invalid();
   }
  }
  private async readDetail(id:string):Promise<{record:LegacyContentRecord;version:string}|null>{
