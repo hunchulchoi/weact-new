@@ -43,6 +43,11 @@ IDENTITY_FIELDS = {
     'public_id', 'post_id', 'source_url', 'source_title', 'slug', 'source_status',
     'rights_status', 'modified_at', 'media_references',
 }
+AGY_IDENTITY_FIELDS = {
+    'post_id', 'post_type', 'post_status', 'slug', 'source_title', 'modified_at',
+    'public_id', 'source_url', 'source_published_at', 'category', 'kind',
+    'rights_status', 'media_references',
+}
 MINIMAL_IDENTITY_FIELDS = {'source_url', 'source_title'}
 
 
@@ -88,6 +93,19 @@ def _date(value, *, nullable=False):
         datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
     except ValueError as error:
         raise ValueError('Invalid source date') from error
+
+
+def _agy_date(value, *, nullable=False):
+    if isinstance(value, list):
+        if len(value) > 1:
+            raise ValueError('Agy date fields must contain at most one value')
+        value = value[0] if value else None
+    if nullable and value in (None, ''):
+        return None
+    if isinstance(value, str) and re.fullmatch(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d', value):
+        value = value.replace(' ', 'T') + 'Z'
+    _date(value, nullable=nullable)
+    return value
 
 
 def source_identity(value):
@@ -156,15 +174,49 @@ def _index(records, name):
     return indexed
 
 
+def _normalized_identities(payload):
+    if not isinstance(payload, dict) or set(payload) != {'version', 'records'} or payload['version'] != 1:
+        raise ValueError('Unsupported identity export version')
+    records = payload['records']
+    if not isinstance(records, list) or not records or len(records) > MAX_RECORDS:
+        raise ValueError('Identity record count is out of bounds')
+    normalized, ignored_non_content = [], 0
+    for item in records:
+        if not isinstance(item, dict):
+            raise ValueError('Identity records must be objects')
+        fields = set(item)
+        if fields == AGY_IDENTITY_FIELDS:
+            if item['post_type'] == 'weact_page':
+                ignored_non_content += 1
+                continue
+            if item['post_type'] != 'weact_story':
+                raise ValueError('Unsupported Agy identity post type')
+            post_id = item['post_id']
+            if isinstance(post_id, str) and re.fullmatch(r'[1-9][0-9]*', post_id):
+                post_id = int(post_id)
+            if type(post_id) is not int or post_id < 1 or post_id > 9223372036854775807:
+                raise ValueError('Invalid Agy WordPress post ID')
+            _safe_text(item['source_title'], 'source title', 1200, empty=True)
+            # Agy rights_status describes media review, not article publication.
+            # Keep collected article media pending until an exact manifest exists.
+            row = {
+                'public_id': item['public_id'], 'post_id': post_id,
+                'source_url': item['source_url'], 'source_title': item['source_title'],
+                'slug': item['slug'], 'source_status': item['post_status'],
+                'rights_status': 'unverified', 'modified_at': _agy_date(item['modified_at']),
+                'media_references': [], 'source_published_at': _agy_date(item['source_published_at'], nullable=True),
+            }
+            normalized.append(row)
+        elif fields in (IDENTITY_FIELDS, MINIMAL_IDENTITY_FIELDS):
+            normalized.append(item)
+        else:
+            raise ValueError('Identity record fields do not match the supported export contract')
+    return normalized, ignored_non_content
+
+
 def audit(identity_payload, collection_payload):
     """Report UUID/source coverage without producing an importable batch."""
-    if not isinstance(identity_payload, dict) or set(identity_payload) != {'version', 'records'} or identity_payload['version'] != 1:
-        raise ValueError('Unsupported identity export version')
-    identity_records = identity_payload['records']
-    if not isinstance(identity_records, list) or not identity_records or len(identity_records) > MAX_RECORDS:
-        raise ValueError('Identity record count is out of bounds')
-    if any(not isinstance(item, dict) or set(item) not in (IDENTITY_FIELDS, {'source_url', 'source_title'}) for item in identity_records):
-        raise ValueError('Identity record fields do not match the v1 export contract')
+    identity_records, ignored_non_content = _normalized_identities(identity_payload)
     collection_records = _records(collection_payload, 'Prepared collection')
     identities = _index(identity_records, 'identity export')
     collection = _index(collection_records, 'prepared collection')
@@ -182,6 +234,7 @@ def audit(identity_payload, collection_payload):
     return {
         'type': 'mapping_audit',
         'identity_records': len(identity_records),
+        'ignored_non_content_identity_records': ignored_non_content,
         'collection_records': len(collection_records),
         'matched_records': len(identities.keys() & collection.keys()),
         'exact_title_matches': exact_titles,
@@ -290,13 +343,7 @@ def _validate_media(media):
 
 
 def prepare(identity_payload, collection_payload):
-    if not isinstance(identity_payload, dict) or set(identity_payload) != {'version', 'records'} or identity_payload['version'] != 1:
-        raise ValueError('Unsupported identity export version')
-    identity_records = identity_payload['records']
-    if not isinstance(identity_records, list) or not identity_records or len(identity_records) > MAX_RECORDS:
-        raise ValueError('Identity record count is out of bounds')
-    if any(not isinstance(item, dict) or set(item) not in (IDENTITY_FIELDS, MINIMAL_IDENTITY_FIELDS) for item in identity_records):
-        raise ValueError('Identity record fields do not match the v1 export contract')
+    identity_records, ignored_non_content = _normalized_identities(identity_payload)
     collection_records = _records(collection_payload, 'Prepared collection')
     identities = _index(identity_records, 'identity export')
     collection = _index(collection_records, 'prepared collection')
@@ -309,12 +356,25 @@ def prepare(identity_payload, collection_payload):
     output = []
     category_counts = {}
     native_draft_records = 0
+    exact_title_matches = 0
+    title_conflicts = []
     for key, source in collection.items():
         identity = identities.get(key)
         board, _idx = key
-        if identity and (source.get('source_url') != identity['source_url'] or source.get('title') != identity['source_title']):
-            raise ValueError('Source title or URL changed between export and collection')
-        mapped_legacy = identity is not None and set(identity) == IDENTITY_FIELDS
+        if identity and source.get('source_url') != identity['source_url']:
+            raise ValueError('Source URL changed between export and collection')
+        title_matches = identity is not None and source.get('title') == identity['source_title']
+        if title_matches:
+            exact_title_matches += 1
+        elif identity is not None:
+            parsed_board, parsed_idx = key
+            title_conflicts.append({
+                'board': parsed_board, 'idx': parsed_idx, 'source_url': source['source_url'],
+                'source_title': identity['source_title'], 'collection_title': source.get('title'),
+                'public_id': identity.get('public_id'), 'source_post_id': identity.get('post_id'),
+                'source_status': identity.get('source_status'),
+            })
+        mapped_legacy = identity is not None and IDENTITY_FIELDS <= set(identity)
         if mapped_legacy:
             public_id = identity['public_id']
             post_id = identity['post_id']
@@ -334,11 +394,15 @@ def prepare(identity_payload, collection_payload):
         if mapped_legacy:
             if identity['source_status'] not in STATUS:
                 raise ValueError('Unsupported source publication status')
-            if identity['rights_status'] not in RIGHTS:
-                raise ValueError('Source rights are not approved')
-            source_status = identity['source_status']
-            media = identity['media_references']
-            _validate_media(media)
+            if identity['rights_status'] == 'unverified':
+                source_status = identity['source_status'] if title_matches else 'draft'
+                media = _pending_media_references(source.get('media_urls', []))
+            else:
+                if identity['rights_status'] not in RIGHTS:
+                    raise ValueError('Source rights are not approved')
+                source_status = identity['source_status'] if title_matches else 'draft'
+                media = identity['media_references']
+                _validate_media(media)
             slug = _safe_text(identity['slug'], 'slug', 200)
             modified_at = identity['modified_at']
         else:
@@ -353,7 +417,8 @@ def prepare(identity_payload, collection_payload):
         expected_kind, category = BOARDS[board][1:]
         if source.get('kind') != expected_kind:
             raise ValueError('Collection kind does not match source board')
-        published_at = source.get('published_at')
+        identity_published_at = identity.get('source_published_at') if mapped_legacy else None
+        published_at = identity_published_at if identity_published_at is not None else source.get('published_at')
         _date(published_at, nullable=True)
         title = _safe_text(source.get('title'), 'title', 1200, empty=True)
         summary = _safe_text(source.get('summary'), 'summary', 65536, empty=True)
@@ -381,7 +446,15 @@ def prepare(identity_payload, collection_payload):
     report = {
         'type': 'validation_report',
         'collection_records': len(collection_records),
-        'identity_records': len(identity_records),
+        # The importer validates identity_records against the merged batch size.
+        'identity_records': len(output),
+        'legacy_identity_records': len(identity_records),
+        'matched_records': len(identities.keys() & collection.keys()),
+        'exact_title_matches': exact_title_matches,
+        'title_conflict_records': len(title_conflicts),
+        'title_conflicts': title_conflicts,
+        'unmatched_collection_records': native_draft_records,
+        'ignored_non_content_identity_records': ignored_non_content,
         'mapped_records': len(output),
         'native_draft_records': native_draft_records,
         'categories': category_counts,
