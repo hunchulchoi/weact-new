@@ -5,7 +5,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 const mocks=vi.hoisted(()=>({resolve4:vi.fn(),request:vi.fn(),resolve6:vi.fn(),lookup:vi.fn()}));
 vi.mock('node:dns/promises',()=>({...mocks,default:mocks}));
 vi.mock('node:https',()=>({request:mocks.request,default:{request:mocks.request}}));
-import {fetchPublicHtml,isPublicMetadataAddress} from '../src/server/link-metadata-fetch';
+import {fetchPublicHtml,fetchYoutubeOembed,isPublicMetadataAddress} from '../src/server/link-metadata-fetch';
 
 const ADDRESS='93.184.216.34';
 const URL='https://weactkorea.org/news?q=1';
@@ -67,6 +67,24 @@ describe('metadata IPv4-only public unicast boundary',()=>{
 });
 
 describe('pinned credential-free HTTPS metadata transport',()=>{
+  it('requests YouTube oEmbed only through its fixed JSON endpoint and validates the thumbnail host',async()=>{
+    const payload={title:'위액트 구조 소식',thumbnail_url:'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg',html:'<iframe src="https://evil.example/"></iframe>'};
+    hops.push({headers:{'content-type':'application/json; charset=utf-8'},body:[Buffer.from(JSON.stringify(payload))]});
+    expect(await fetchYoutubeOembed('abcdefghijk')).toEqual({title:'위액트 구조 소식',thumbnailUrl:'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg'});
+    expect(requests).toHaveLength(1);expect(requests[0]!.options.servername).toBe('www.youtube.com');
+    expect(requests[0]!.options.path).toBe('/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabcdefghijk&format=json');
+    expect((requests[0]!.options.headers as Record<string,string>).Accept).toBe('application/json');
+  });
+  it('rejects unsafe video ids and never resolves their network destination',async()=>{
+    await expect(fetchYoutubeOembed('../abcdefgh')).rejects.toMatchObject({name:'LinkMetadataFetchError'});
+    expect(mocks.resolve4).not.toHaveBeenCalled();expect(mocks.request).not.toHaveBeenCalled();
+  });
+  it('rejects oEmbed redirects and non-JSON responses',async()=>{
+    hops.push({status:302,headers:{location:'https://attacker.example/oembed'}});
+    await expect(fetchYoutubeOembed('abcdefghijk')).rejects.toMatchObject({name:'LinkMetadataFetchError'});
+    hops.push({headers:{'content-type':'text/html'}});
+    await expect(fetchYoutubeOembed('lmnopqrstuv')).rejects.toMatchObject({name:'LinkMetadataFetchError'});
+  });
   it('resolves A records, pins lookup, verifies TLS hostname, and sends only an anonymous GET',async()=>{
     mocks.resolve4.mockResolvedValue([ADDRESS,'8.8.8.8']);
     expect(await fetchPublicHtml(URL)).toEqual({url:URL,html:'<html><title>공식 소식</title></html>'});

@@ -39,10 +39,10 @@ function peer(socket:TLSSocket,address:string,tls=true):boolean {
   return socket.remoteAddress===address && isPublicMetadataAddress(socket.remoteAddress)
     && socket.remotePort===443 && (!tls || (socket.encrypted===true && socket.authorized===true));
 }
-type Profile='html'|'thumbnail';
+type Profile='html'|'thumbnail'|'youtube-oembed';
 type Reply={status:number;location?:string;bytes?:Uint8Array;mime?:string};
 function byteRequest(url:URL,address:string,signal:AbortSignal,profile:Profile):Promise<Reply> {
-  const maxBytes=profile==='html'?512*1024:2*1024*1024;
+  const maxBytes=profile==='html'?512*1024:profile==='youtube-oembed'?64*1024:2*1024*1024;
   return new Promise((resolve,reject)=>{
     let req:ClientRequest|undefined,res:IncomingMessage|undefined,settled=false;
     const cleanup=()=>signal.removeEventListener('abort',fail);
@@ -54,7 +54,7 @@ function byteRequest(url:URL,address:string,signal:AbortSignal,profile:Profile):
       protocol:'https:',hostname:url.hostname,port:443,path:url.pathname+url.search,method:'GET',
       agent:false,family:4,autoSelectFamily:false,servername:url.hostname,rejectUnauthorized:true,
       checkServerIdentity,maxHeaderSize:16*1024,
-      headers:{Accept:profile==='html'?'text/html,application/xhtml+xml':'image/jpeg,image/png,image/webp','Accept-Encoding':'identity','User-Agent':profile==='html'?'WeactLinkMetadata/1.0':'WeactLinkThumbnail/1.0',Connection:'close'},
+      headers:{Accept:profile==='html'?'text/html,application/xhtml+xml':profile==='youtube-oembed'?'application/json':'image/jpeg,image/png,image/webp','Accept-Encoding':'identity','User-Agent':profile==='thumbnail'?'WeactLinkThumbnail/1.0':'WeactLinkMetadata/1.0',Connection:'close'},
       lookup:(hostname,lookupOptions,callback)=>{
         if(hostname!==url.hostname || signal.aborted){callback(new LinkMetadataFetchError(),'',4);return;}
         if(typeof lookupOptions==='object' && lookupOptions.all)callback(null,[{address,family:4}]);
@@ -73,7 +73,7 @@ function byteRequest(url:URL,address:string,signal:AbortSignal,profile:Profile):
           done({status,location});res.destroy();return;
         }
         const type=res.headers['content-type'],encoding=res.headers['content-encoding'],length=res.headers['content-length'];
-        const supportedType=typeof type==='string' && (profile==='html'?/^(?:text\/html|application\/xhtml\+xml)(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?\s*$/i.test(type):/^image\/(?:jpeg|png|webp)$/i.test(type));
+        const supportedType=typeof type==='string' && (profile==='html'?/^(?:text\/html|application\/xhtml\+xml)(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?\s*$/i.test(type):profile==='youtube-oembed'?/^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?\s*$/i.test(type):/^image\/(?:jpeg|png|webp)$/i.test(type));
         if(status!==200 || !supportedType
           || (encoding!==undefined && encoding!=='identity')
           || (length!==undefined && (typeof length!=='string' || !/^(?:0|[1-9][0-9]*)$/.test(length) || Number(length)>maxBytes))){fail();return;}
@@ -108,8 +108,15 @@ export async function fetchPublicBytes(raw:string,profile:Profile,signal?:AbortS
   signal?.addEventListener('abort',stop,{once:true});if(signal?.aborted)stop();
   let hookError:unknown,hookFailed=false;
   try {
-    if(profile!=='html' && profile!=='thumbnail')throw new LinkMetadataFetchError();
-    let url=canonical(raw);const seen=new Set<string>();
+    if(profile!=='html' && profile!=='thumbnail' && profile!=='youtube-oembed')throw new LinkMetadataFetchError();
+    let url:URL;
+    if(profile==='youtube-oembed'){
+      const parsed=new URL(raw),id=parsed.searchParams.get('url')?.match(/^https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})$/)?.[1];
+      if(parsed.protocol!=='https:' || parsed.hostname!=='www.youtube.com' || parsed.port || parsed.username || parsed.password || parsed.hash || parsed.pathname!=='/oembed'
+        || parsed.searchParams.get('format')!=='json' || parsed.searchParams.size!==2 || !id || parsed.href!==raw)throw new LinkMetadataFetchError();
+      url=parsed;
+    }else url=canonical(raw);
+    const seen=new Set<string>();
     for(let hop=0;hop<=2;hop++){
       if(controller.signal.aborted || seen.has(url.href))throw new LinkMetadataFetchError();seen.add(url.href);
       try{options.beforeRequest?.(url.hostname,hop);}catch(error){hookFailed=true;hookError=error;throw error;}
@@ -117,6 +124,7 @@ export async function fetchPublicBytes(raw:string,profile:Profile,signal?:AbortS
       if(controller.signal.aborted || !Array.isArray(answers) || !answers.length || answers.length>32 || answers.some(address=>!isPublicMetadataAddress(address)))throw new LinkMetadataFetchError();
       const response=await byteRequest(url,answers[0]!,controller.signal,profile);
       if(response.bytes!==undefined)return {url:url.href,bytes:response.bytes,mime:response.mime!};
+      if(profile==='youtube-oembed')throw new LinkMetadataFetchError();
       const location=response.location!;
       // Validate original authority before WHATWG URL can hide explicit default ports.
       if(!location || /[\s\\#\u0000-\u001f\u007f-\u009f]/.test(location))throw new LinkMetadataFetchError();
@@ -130,6 +138,28 @@ export async function fetchPublicBytes(raw:string,profile:Profile,signal?:AbortS
     if(hookFailed && error===hookError)throw error;
     throw new LinkMetadataFetchError();
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',stop);}
+}
+export type YoutubeOembedResult={title:string;thumbnailUrl:string|null};
+/** Uses only YouTube's fixed oEmbed endpoint for an already validated video id. */
+export async function fetchYoutubeOembed(videoId:string,signal?:AbortSignal,options:LinkMetadataFetchOptions={}):Promise<YoutubeOembedResult>{
+  if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))throw new LinkMetadataFetchError();
+  const watch=`https://www.youtube.com/watch?v=${videoId}`;
+  const endpoint=`https://www.youtube.com/oembed?url=${encodeURIComponent(watch)}&format=json`;
+  const response=await fetchPublicBytes(endpoint,'youtube-oembed',signal,options);
+  let data:unknown;
+  try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(response.bytes));}catch{throw new LinkMetadataFetchError();}
+  if(!data || typeof data!=='object' || Array.isArray(data) || Object.getPrototypeOf(data)!==Object.prototype)throw new LinkMetadataFetchError();
+  const value=data as Record<string,unknown>,rawThumbnail=value.thumbnail_url;
+  let thumbnailUrl:string|null=null;
+  if(typeof rawThumbnail==='string' && rawThumbnail.length<=2048){
+    try{
+      const candidate=new URL(rawThumbnail);
+      if(candidate.protocol==='https:' && candidate.hostname==='i.ytimg.com' && !candidate.port && !candidate.username && !candidate.password && !candidate.hash
+        && candidate.pathname.startsWith(`/vi/${videoId}/`) && /\.(?:jpe?g|png|webp)$/i.test(candidate.pathname) && candidate.href===rawThumbnail)thumbnailUrl=candidate.href;
+    }catch{/* Invalid thumbnails remain absent; they are never requested. */}
+  }
+  if(typeof value.title!=='string')throw new LinkMetadataFetchError();
+  return {title:value.title,thumbnailUrl};
 }
 /** Existing HTML API retains fatal UTF8 decoding and its original response shape. */
 export async function fetchPublicHtml(raw:string,signal?:AbortSignal,options:LinkMetadataFetchOptions={}):Promise<{url:string;html:string}> {
