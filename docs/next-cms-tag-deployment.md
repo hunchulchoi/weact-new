@@ -11,9 +11,10 @@ The demo identity can create and edit its own drafts for rescue stories, animal
 updates, press, notices, and reports. It cannot publish or delete content, and
 its password stays in Portainer and is never sent to the browser. The shared
 Stage database remains globally read-only to CMS writes; no database reset is
-provided.
-Git polling checks `refs/heads/agent/native-client-management-writes` every five minutes. Push changes to that
-branch to deploy; verify `/api/health/ready` and container health after deployment.
+provided. The demo identity can also edit existing popup, schedule, and owned
+animal records; creating new records in those three sections is disabled.
+Git polling checks `refs/heads/main` every five minutes. Work on and push changes
+to `main` to deploy; verify `/api/health/ready` and container health after deployment.
 
 For a pinned release or rollback, set the Portainer repository reference to a full
 `refs/tags/weact-next-*` ref, then use Pull and redeploy. Tags must contain
