@@ -1,4 +1,5 @@
 'use client';
+import {EntryLogout} from './EntryLogout';
 import {useCallback,useEffect,useState} from 'react';
 import type {OwnedCmsDraftListItem} from '@/contracts/owned-cms-draft';
 import './owned-cms-draft-list.css';
@@ -31,7 +32,7 @@ export function OwnedCmsDraftList(){
   catch{setError(`${action}하지 못했습니다. 최신 상태를 다시 불러와 주세요.`);}finally{setBusy(null);}
  }
  return <main id="main" className="owned-draft-list">
-  <header className="owned-draft-list__header"><a href="/admin/owned-drafts">위액트 CMS</a><a href="/api/cms/logout" onClick={async event=>{event.preventDefault();try{await fetch('/api/cms/logout',{method:'POST',credentials:'same-origin'});}finally{location.assign('/admin/login');}}}>로그아웃</a></header>
+  <header className="owned-draft-list__header"><a href="/admin/owned-drafts">위액트 CMS</a><EntryLogout blocked={busy!==null}/></header>
   <div className="owned-draft-list__intro"><p>Next CMS</p><h1>활동 소식</h1><p>직접 작성한 소식과 공개 상태를 관리합니다.</p></div>
   <div className="owned-draft-list__actions"><a className="button button-primary" href="/admin/owned-drafts/new">새 활동 소식 작성</a></div>
   <p className="owned-draft-list__policy">초안은 글쓴이 본인만 관리할 수 있습니다. 공개 글을 철회하면 다시 게시할 수 없습니다.</p>

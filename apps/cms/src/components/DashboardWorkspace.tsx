@@ -18,9 +18,12 @@ function nullableTime(value:unknown):string|null{return value===null?null:time(v
 function count(value:unknown):number{if(!Number.isSafeInteger(value)||(value as number)<0)throw new Error();return value as number;}
 function summary(value:unknown,resource:string):ContentSummary{
  const v=record(value),op=record(v.operations);
- if(v.source!=='wordpress'||!Number.isSafeInteger(v.sourceId)||(v.sourceId as number)<1||v.id!==`wp:${v.sourceId}`||v.resource!==resource||v.category!==resource.slice(8)||typeof v.status!=='string'||!Object.hasOwn(STATUS_LABELS,v.status)||typeof v.version!=='string'||!/^sha256:[a-f0-9]{64}$/.test(v.version)||v.publicId!==null&&(typeof v.publicId!=='string'||!UUID.test(v.publicId))||op.view!==true||['create','edit','delete'].some(k=>typeof op[k]!=='boolean'))throw new Error();
+ const sourceId=v.sourceId===null?null:Number.isSafeInteger(v.sourceId)&&(v.sourceId as number)>0?v.sourceId as number:undefined;
+ const validIdentity=v.source==='wordpress'?sourceId!==null&&sourceId!==undefined&&v.id===`wp:${sourceId}`:
+  v.source==='domain'&&sourceId!==undefined&&typeof v.publicId==='string'&&UUID.test(v.publicId)&&v.id===`legacy:${v.publicId}`;
+ if(!validIdentity||v.resource!==resource||v.category!==resource.slice(8)||typeof v.status!=='string'||!Object.hasOwn(STATUS_LABELS,v.status)||typeof v.version!=='string'||!/^sha256:[a-f0-9]{64}$/.test(v.version)||v.publicId!==null&&(typeof v.publicId!=='string'||!UUID.test(v.publicId))||op.view!==true||['create','edit','delete'].some(k=>typeof op[k]!=='boolean'))throw new Error();
  if(v.publicUrl!==null)plain(v.publicUrl,2000);
- return {id:v.id as string,source:'wordpress',sourceId:v.sourceId as number,publicId:v.publicId as string|null,resource,title:plain(v.title,10000),status:v.status as CmsStatus,category:v.category as StoryCategory,author:v.author===null?null:plain(v.author,200),createdAt:nullableTime(v.createdAt),modifiedAt:nullableTime(v.modifiedAt),publishedAt:nullableTime(v.publishedAt),publicUrl:null,version:v.version,operations:{view:true,create:false,edit:false,delete:false}};
+ return {id:v.id as string,source:v.source as ContentSummary['source'],sourceId:sourceId!,publicId:v.publicId as string|null,resource,title:plain(v.title,10000),status:v.status as CmsStatus,category:v.category as StoryCategory,author:v.author===null?null:plain(v.author,200),createdAt:nullableTime(v.createdAt),modifiedAt:nullableTime(v.modifiedAt),publishedAt:nullableTime(v.publishedAt),publicUrl:null,version:v.version,operations:{view:true,create:false,edit:false,delete:false}};
 }
 function dashboardValue(value:unknown):CmsDashboard{
  const v=record(value),donations=record(v.donations),contentMode=v.contentMode===undefined?'modified':v.contentMode;

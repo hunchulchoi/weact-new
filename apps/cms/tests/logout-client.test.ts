@@ -2,6 +2,7 @@ import {afterEach,describe,it,expect,vi} from 'vitest';
 import {LOGOUT_ERROR,navigateAfterLogout,requestLogout} from '../src/lib/logout-client';
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 describe('same-origin logout transport',()=>{
+ it('accepts the native endpoint empty 204 revocation receipt',async()=>{expect(await requestLogout(undefined,vi.fn(async()=>new Response(null,{status:204})))).toEqual({loggedOut:true});});
  it('sends exactly empty JSON with cookie credentials and no redirect following',async()=>{
   const fetcher=vi.fn(async()=>Response.json({loggedOut:true}));expect(await requestLogout(undefined,fetcher)).toEqual({loggedOut:true});
   expect(fetcher).toHaveBeenCalledOnce();expect(fetcher.mock.calls[0]).toEqual(['/api/cms/logout',expect.objectContaining({method:'POST',body:'{}',cache:'no-store',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json'},signal:expect.any(AbortSignal)})]);

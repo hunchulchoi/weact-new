@@ -1,4 +1,5 @@
 'use client';
+import {EntryLogout} from './EntryLogout';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {useEditor,EditorContent} from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -61,7 +62,7 @@ export function OwnedDraftEditor({draftId=null,initialResource='stories.rescue'}
  function insertSavedPhoto(item:OwnedCmsMediaUploadResult){const attrs=ownedCmsPhotoAttrs(item);if(!attrs||!editor?.chain().focus().insertContent({type:'ownedCmsPhoto',attrs}).run())return;setMessage('저장된 사진을 본문에 넣었습니다. 초안을 저장해 주세요.');}
  const command=(run:()=>void)=>()=>run();
  return <main id="main" className="owned-editor">
-  <header className="owned-editor__header"><a href="/admin/owned-drafts">위액트 CMS</a><a href="/api/cms/logout" onClick={async event=>{event.preventDefault();try{await fetch('/api/cms/logout',{method:'POST',credentials:'same-origin'});}finally{location.assign('/admin/login');}}}>로그아웃</a></header>
+  <header className="owned-editor__header"><a href="/admin/owned-drafts">위액트 CMS</a><EntryLogout blocked={busy||loading||uploading} onBeforeLogout={()=>!dirty||window.confirm('저장하지 않은 입력이 있습니다. 로그아웃할까요?')}/></header>
   <div className="owned-editor__intro"><p>Next CMS · 저장된 초안</p><h1>{draftId?'활동 소식 수정':'활동 소식 작성'}</h1><p>이 문서는 새 Next CMS의 독립 초안으로 저장됩니다.</p></div>
   <label className="owned-editor__field">게시판 분류<select value={resource} disabled={!!current} onChange={event=>setResource(event.target.value as Resource)}>{RESOURCES.map(([value,label])=><option value={value} key={value}>{label}</option>)}</select></label>
   <label className="owned-editor__field">제목<input value={title} maxLength={300} onChange={event=>{setTitle(event.target.value);setDirty(true);}} placeholder="제목을 입력하세요"/></label>
