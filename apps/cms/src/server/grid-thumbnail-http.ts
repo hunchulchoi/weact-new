@@ -18,10 +18,13 @@ export async function gridThumbnailRequest(request:Request){
  const controller=new AbortController(),signal=AbortSignal.any([request.signal,controller.signal]);let timer:ReturnType<typeof setTimeout>|undefined;
  try{
   const origin=process.env.WEACT_CMS_PUBLIC_ORIGIN;if(!origin)return error(503,'SOURCE_UNAVAILABLE');const url=ownedCmsRequestUrl(request,origin);
-  if(!url||url.pathname!=='/api/cms/grid-thumbnail'||url.hash||url.searchParams.size!==2||['resource','id'].some(key=>url.searchParams.getAll(key).length!==1))return error(400,'INVALID_REQUEST');
+  if(!url||url.pathname!=='/api/cms/grid-thumbnail'||url.hash||![2,3].includes(url.searchParams.size)||[...url.searchParams.keys()].some(k=>!['resource','id','ordinal'].includes(k))||['resource','id'].some(key=>url.searchParams.getAll(key).length!==1))return error(400,'INVALID_REQUEST');
   if(request.headers.get('sec-fetch-site')==='cross-site'||request.headers.get('origin')!==null&&request.headers.get('origin')!==origin)return error(403,'ORIGIN_FORBIDDEN');
   const resource=url.searchParams.get('resource')!,id=url.searchParams.get('id')!,publicId=resource==='animals'?id:id.slice(7);
   if(!RESOURCES.includes(resource)||!UUID.test(publicId)||resource!=='animals'&&!id.startsWith('legacy:'))return error(400,'INVALID_REQUEST');
+  const rawOrdinal=url.searchParams.get('ordinal');
+  if(rawOrdinal!==null&&(resource==='animals'||url.searchParams.getAll('ordinal').length!==1||!/^(0|[1-9][0-9]{0,3})$/.test(rawOrdinal)))return error(400,'INVALID_REQUEST');
+  const ordinal=rawOrdinal===null?undefined:Number(rawOrdinal),variant=ordinal===undefined?'card_320':'card_640';
   const token=readOwnedCmsSessionToken(request);if(!token)return error(401,'AUTH_REQUIRED');
   const work=(async()=>{
    const proof=await ownedCmsSessionRuntime.resolve(token),db=cmsPostgresRuntime();
@@ -32,8 +35,9 @@ export async function gridThumbnailRequest(request:Request){
    else {
     // Bind the requested identifier to its actual board and current CMS read grant.
     await db.legacyCmsReads.detail(proof.actorId,resource,id);
-    const photo=await new PostgresLegacyPublicReadRepository(db.pool).contentPhoto(publicId,'card_320');if(!photo)throw new PublicContentSourceError('NOT_FOUND',404);
-    image=await new PublicContentPhotoSource(origin).read({publicId,documentVersion:photo.documentVersion,variant:'card_320'},signal);
+    const repository=new PostgresLegacyPublicReadRepository(db.pool);
+    const photo=await repository.contentPhoto(publicId,variant,ordinal);if(!photo)throw new PublicContentSourceError('NOT_FOUND',404);
+    image=await new PublicContentPhotoSource(origin,ordinal===undefined?{}:{repository:{contentPhoto:(owner,size)=>repository.contentPhoto(owner,size,ordinal)}}).read({publicId,documentVersion:photo.documentVersion,variant},signal);
    }
    const current=await ownedCmsSessionRuntime.resolve(token);if(current.identityVersion!==proof.identityVersion)throw new CmsSessionError('AUTH_REQUIRED');await authorized();
    if(signal.aborted)throw new PublicContentSourceError('SOURCE_UNAVAILABLE',503);

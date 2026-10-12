@@ -182,7 +182,8 @@ export class PostgresLegacyPublicReadRepository {
    ?{objectKey:row.object_key_320,sha256:row.sha256_320,width:Number(row.width_320),height:Number(row.height_320),alt:row.alt_text}
    :{objectKey:row.object_key_640,sha256:row.sha256_640,width:Number(row.width_640),height:Number(row.height_640),alt:row.alt_text};
  }
- async contentPhoto(id:string,variant:PublicContentPhotoVariant):Promise<LegacyPublicContentPhotoManifest|null>{
+ async contentPhoto(id:string,variant:PublicContentPhotoVariant,ordinal?:number):Promise<LegacyPublicContentPhotoManifest|null>{
+  if(ordinal!==undefined&&(!Number.isSafeInteger(ordinal)||ordinal<0||ordinal>9999))throw new PublicContentSourceError('INVALID_REQUEST',400);
   if(!publicContentId(id)||!['card_320','card_640'].includes(variant))throw new PublicContentSourceError('INVALID_REQUEST',400);
   const fields=variant==='card_320'?['object_key_320','sha256_320','width_320','height_320','byte_size_320']:['object_key_640','sha256_640','width_640','height_640','byte_size_640'];
   let rows:Record<string,unknown>[];
@@ -199,7 +200,8 @@ export class PostgresLegacyPublicReadRepository {
       AND m.reference_ordinal < jsonb_array_length(c.media_references)
       AND m.source_reference=(c.media_references -> m.reference_ordinal)
       AND m.publication_status='published' AND m.rights_status <> 'rejected'
-    ORDER BY m.reference_ordinal LIMIT 1`,[id])).rows;}
+    AND ($2::integer IS NULL OR m.reference_ordinal=$2)
+    ORDER BY m.reference_ordinal LIMIT 1`,[id,ordinal??null])).rows;}
   catch{throw unavailable();}
   const [row]=exactRows(rows);if(!row)return null;
   const result:LegacyPublicContentPhotoManifest={publicId:row.public_id as string,documentVersion:row.document_version as string,sourceOwner:Number(row.source_owner_id),sourceAttachment:Number(row.source_attachment_id),sourceUuid:row.source_uuid as string,assetVersion:Number(row.asset_version),objectKey:row.object_key as string,sha256:row.sha256 as string,width:Number(row.width),height:Number(row.height),byteSize:Number(row.byte_size),alt:row.alt as string};

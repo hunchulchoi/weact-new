@@ -1,4 +1,4 @@
-import {restoreLegacyStoryParagraphs} from '../server/legacy-story-paragraphs';
+import {restoreLegacyStoryEditorBody} from '../server/legacy-story-paragraphs';
 import 'server-only';
 import type {CmsFilters,CmsResource,ContentPage,ContentSummary,CmsStatus,StoryCategory,EditorDocument} from '../contracts/cms';
 import type {OwnedCmsAccessReader,OwnedCmsAccessResource,OwnedCmsAccessGrant} from './postgres-owned-cms-access-repository';
@@ -146,7 +146,7 @@ export class PostgresLegacyCmsReadRepository {
   const title=hasDraft?row.edit_title as string:value.title,html=hasDraft?row.edit_body as string:value.bodyHtml;
   const generation=hasDraft?count(row.edit_version):0,version=legacyCmsEditVersion(value,generation,title,html);
   let prepared:{html:string;compatibility:{editable:boolean;warnings:string[]}};
-  try{prepared=prepareForEditor(hasDraft?html:restoreLegacyStoryParagraphs(html,value.sourceUrl),{resource:resourceId,id});}catch{fail('SOURCE_UNAVAILABLE',503);}
+  try{prepared=prepareForEditor(hasDraft?html:restoreLegacyStoryEditorBody(html,value.sourceUrl,{resource:resourceId,id},value.mediaReferences),{resource:resourceId,id});}catch{fail('SOURCE_UNAVAILABLE',503);}
   const summaryValue=summary(value,version,resourceId,grant.edit===true&&prepared.compatibility.editable);
   return {...summaryValue,title:hasDraft?title:summaryValue.title,modifiedAt:hasDraft&&typeof row.edit_updated_at==='string'?row.edit_updated_at:summaryValue.modifiedAt,
     html:prepared.html,compatibility:prepared.compatibility,editingScope:'save-only',legacySourceUrl:value.sourceUrl,legacyMediaReferences:value.mediaReferences};

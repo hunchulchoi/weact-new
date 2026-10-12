@@ -17,3 +17,12 @@ it('rejects unauthenticated, foreign-origin and invalid owner identifiers before
 it('does not bypass board membership or read permission',async()=>{h.detail.mockRejectedValueOnce(new CmsSourceError('NOT_FOUND',404));expect((await gridThumbnailRequest(request())).status).toBe(404);expect(h.contentRead).not.toHaveBeenCalled();h.access.mockResolvedValueOnce({actorId:'demo',resource:'animals',view:false});expect((await gridThumbnailRequest(request('animals',id))).status).toBe(403);expect(h.animalRead).not.toHaveBeenCalled();});
 it('does not emit image bytes after session or grant revocation during reading',async()=>{h.resolve.mockResolvedValueOnce(proof).mockResolvedValueOnce({...proof,identityVersion:'changed'});expect((await gridThumbnailRequest(request())).status).toBe(401);h.access.mockResolvedValueOnce({actorId:'demo',resource:'animals',view:true}).mockResolvedValueOnce({actorId:'demo',resource:'animals',view:false});expect((await gridThumbnailRequest(request('animals',id))).status).toBe(403);});
 it('returns a safe missing-photo response instead of leaking source or storage errors',async()=>{h.manifest.mockResolvedValueOnce(null);expect((await gridThumbnailRequest(request())).status).toBe(404);h.animalRead.mockRejectedValueOnce(new Error('private storage address'));const r=await gridThumbnailRequest(request('animals',id));expect(r.status).toBe(503);expect(await r.text()).not.toContain('private storage');});
+it('binds inline photo ordinals to the same board and requests a larger image',async()=>{
+ const original=request(),r=await gridThumbnailRequest(new Request(original.url+'&ordinal=5',{headers:original.headers}));expect(r.status).toBe(200);
+ expect(h.manifest).toHaveBeenCalledWith(id,'card_640',5);expect(h.contentRead).toHaveBeenCalledWith({publicId:id,documentVersion:version,variant:'card_640'},expect.any(AbortSignal));
+});
+it('rejects ambiguous and malformed inline photo positions',async()=>{
+ for(const suffix of ['&ordinal=-1','&ordinal=01','&ordinal=10000','&ordinal=0&ordinal=1','&unexpected=0']){const original=request();expect((await gridThumbnailRequest(new Request(original.url+suffix,{headers:original.headers}))).status).toBe(400);}
+ const animal=request('animals',id);expect((await gridThumbnailRequest(new Request(animal.url+'&ordinal=0',{headers:animal.headers}))).status).toBe(400);
+ expect(h.contentRead).not.toHaveBeenCalled();
+});

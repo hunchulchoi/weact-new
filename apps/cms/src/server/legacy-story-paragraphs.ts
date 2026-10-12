@@ -1,6 +1,7 @@
 import 'server-only';
 import {createHash} from 'node:crypto';
 import {parseFragment} from 'parse5';
+import {legacyEditorImageUrl} from '../lib/legacy-editor-image';
 import layouts from './data/legacy-story-paragraphs.json';
 /** Recover only verified text-only imports. Edited or already rich HTML is untouched. */
 export function restoreLegacyStoryParagraphs(html:string,sourceUrl:string):string{
@@ -12,4 +13,28 @@ export function restoreLegacyStoryParagraphs(html:string,sourceUrl:string):strin
  const chars=Array.from(text),escape=(s:string)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');let start=0;const paragraphs:string[]=[];
  for(const end of layout.breaks){if(!Number.isSafeInteger(end)||end<=start||end>=chars.length||chars[end]!==' ')return html;paragraphs.push(chars.slice(start,end).join(''));start=end+1;}
  paragraphs.push(chars.slice(start).join(''));return paragraphs.map(p=>'<p>'+escape(p)+'</p>').join('');
+}
+
+/** Reinsert only source images whose position and owner reference were collected together. */
+export function restoreLegacyStoryEditorBody(html:string,sourceUrl:string,context:{resource:string;id:string},references:unknown[]):string{
+ const restored=restoreLegacyStoryParagraphs(html,sourceUrl);
+ const layout=(layouts as Record<string,{textSha256:string;images?:{before:number;sourceUrl:string}[]}>)[sourceUrl];
+ if(!layout?.images?.length)return restored;
+ const root=parseFragment(restored);
+ if(root.childNodes.some(n=>!('tagName' in n)||n.tagName!=='p'||n.attrs.length||n.childNodes.some(c=>c.nodeName!=='#text')))return restored;
+ const text=root.childNodes.map(n=>'childNodes' in n?n.childNodes.map(c=>'value' in c?c.value:'').join(''):'').join(' ').replace(/\s+/gu,' ').trim();
+ if(createHash('sha256').update(text).digest('hex')!==layout.textSha256)return restored;
+ const paragraphs=restored.match(/<p>[\s\S]*?<\/p>/g)??[];
+ const escape=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+ const output:string[]=[];
+ for(let index=0;index<=paragraphs.length;index++){
+  for(const image of layout.images.filter(i=>i.before===index)){
+   const ordinal=references.findIndex(r=>r&&typeof r==='object'&&'source_url' in r&&r.source_url===image.sourceUrl);
+   if(ordinal<0)continue;
+   const reference=references[ordinal] as {alt_text?:unknown;rights_status?:unknown};if(reference.rights_status==='rejected')continue;
+   output.push('<img src="'+escape(legacyEditorImageUrl(context,ordinal))+'" alt="'+escape(typeof reference.alt_text==='string'?reference.alt_text:'기존 본문 사진')+'">');
+  }
+  if(paragraphs[index])output.push(paragraphs[index]!);
+ }
+ return output.join('');
 }

@@ -1,4 +1,5 @@
 import 'server-only';
+import {isLegacyEditorImageUrl} from '../lib/legacy-editor-image';
 import { createHash } from 'node:crypto';
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
 import sanitizeHtml from 'sanitize-html';
@@ -41,6 +42,7 @@ export function prepareForEditor(raw: string, context?: { resource: string; id: 
   let linkCards=0;
   let repairedElement=false;
   const walk = (node: Node): void => {
+    if('tagName' in node&&node.tagName==='img'&&node.attrs.length===2&&node.attrs.every(a=>['src','alt'].includes(a.name))&&isLegacyEditorImageUrl(node.attrs.find(a=>a.name==='src')?.value??'',context))return;
     if(isEditorLinkCard(node,candidate,context)) { if(++linkCards>100)protectedSource=true; return; }
     if (isEditorPhoto(node, context) || isEditorGallery(node, context) || isEditorTable(node,candidate)) return;
     if (node.nodeName === '#comment' && 'data' in node && !supportedComment(node.data)) protectedSource = true;
@@ -75,7 +77,7 @@ export function prepareForEditor(raw: string, context?: { resource: string; id: 
         const prepared = attrs.src ? normalizeEditorMediaUrl(attrs.src) : null;
         const preparedParams = prepared ? new URLSearchParams(prepared.slice('/api/cms/media?'.length)) : null;
         const boundPrepared = context && preparedParams?.get('resource') === context.resource && preparedParams.get('id') === context.id ? prepared : null;
-        const src = attrs.src ? (context ? (boundPrepared ?? editorMediaUrl(attrs.src, context)) : normalizeCmsMediaUrl(attrs.src)) : null;
+        const src = attrs.src && isLegacyEditorImageUrl(attrs.src,context) ? attrs.src : attrs.src ? (context ? (boundPrepared ?? editorMediaUrl(attrs.src, context)) : normalizeCmsMediaUrl(attrs.src)) : null;
         const { src: _source, ...identity } = attrs;
         return { tagName, attribs: src ? { ...identity, src } : identity };
       },

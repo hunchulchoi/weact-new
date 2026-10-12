@@ -6,6 +6,7 @@ import json
 import re
 from html.parser import HTMLParser
 from pathlib import Path
+from urllib.parse import urljoin
 
 class Paragraphs(HTMLParser):
     def __init__(self):
@@ -13,6 +14,7 @@ class Paragraphs(HTMLParser):
         self.lines = []
         self.current = []
         self.hidden = 0
+        self.images = []
     def flush(self):
         value = re.sub(r'\s+', ' ', ''.join(self.current)).strip()
         if value:
@@ -21,6 +23,11 @@ class Paragraphs(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag in ('script', 'style'):
             self.hidden += 1
+        elif not self.hidden and tag == 'img':
+            self.flush()
+            src = dict(attrs).get('src')
+            if src:
+                self.images.append({'before': len(self.lines), 'sourceUrl': urljoin('https://weactkorea.org', src)})
         elif not self.hidden and tag in ('br', 'p', 'div', 'li', 'h1', 'h2', 'h3', 'blockquote'):
             self.flush()
     def handle_endtag(self, tag):
@@ -46,7 +53,7 @@ def main():
         document = Paragraphs()
         document.feed(raw)
         document.flush()
-        if len(document.lines) < 2:
+        if not document.lines:
             continue
         text = ' '.join(document.lines)
         ends, offset = [], 0
@@ -54,7 +61,7 @@ def main():
             offset += len(paragraph)
             ends.append(offset)
             offset += 1
-        records[url] = {'textSha256': hashlib.sha256(text.encode()).hexdigest(), 'breaks': ends}
+        records[url] = {'textSha256': hashlib.sha256(text.encode()).hexdigest(), 'breaks': ends, 'images': document.images}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(records, ensure_ascii=False, sort_keys=True, indent=2)+'\n')
     print(f'{len(records)} source paragraph layouts prepared')
