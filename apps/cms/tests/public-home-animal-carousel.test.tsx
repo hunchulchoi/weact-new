@@ -54,8 +54,12 @@ describe('PublicHomeAnimalCarousel', () => {
     expect(screen.getByRole('link', {name: '알 자세히 보기'})).toBeTruthy();
     expect(screen.getByRole('link', {name: '가영 자세히 보기'})).toBeTruthy();
     expect(screen.getAllByText('가족을 기다려요').length).toBe(2);
-    expect(screen.getByText('개 · 남아')).toBeTruthy();
-    expect(screen.getByText('개 · 여아')).toBeTruthy();
+    expect(screen.getAllByLabelText('동물 기본 정보').length).toBe(2);
+    expect(screen.getAllByText('개').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('남아')).toBeTruthy();
+    expect(screen.getByText('여아')).toBeTruthy();
+    expect(screen.getByText('8 kg')).toBeTruthy();
+    expect(screen.getByText('12 kg')).toBeTruthy();
   });
 
   it('handles pause and resume on hover and focus', () => {

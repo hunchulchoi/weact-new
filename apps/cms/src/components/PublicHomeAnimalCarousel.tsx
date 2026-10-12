@@ -1,5 +1,6 @@
 'use client';
 import {useCallback, useEffect, useRef, useState} from 'react';
+import {PublicAnimalMetaBadges} from './PublicAnimalMetaBadges';
 import {PublicAnimalPhoto} from './PublicAnimalPhoto';
 import type {PublicAnimalsPage} from '@/contracts/public-animals';
 
@@ -9,19 +10,6 @@ export type PublicHomeAnimalCarouselProps = {
 };
 
 const AUTO_MS = 5200;
-
-function speciesLabel(species: string): string {
-  if (species === 'dog') return '개';
-  if (species === 'cat') return '고양이';
-  if (species === 'rabbit') return '토끼';
-  return '동물';
-}
-
-function sexLabel(sex: string): string {
-  if (sex === 'female') return '여아';
-  if (sex === 'male') return '남아';
-  return '성별 확인 중';
-}
 
 export function PublicHomeAnimalCarousel({items}: PublicHomeAnimalCarouselProps) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -204,9 +192,12 @@ export function PublicHomeAnimalCarousel({items}: PublicHomeAnimalCarouselProps)
             <h3>
               <a href={'/public/animals/' + animal.publicId}>{animal.name}</a>
             </h3>
-            <p>
-              {speciesLabel(animal.species)} · {sexLabel(animal.sex)}
-            </p>
+            <PublicAnimalMetaBadges
+              className="weact-home__animal-badges"
+              species={animal.species}
+              sex={animal.sex}
+              weightKg={animal.weightKg}
+            />
           </article>
         ))}
       </div>

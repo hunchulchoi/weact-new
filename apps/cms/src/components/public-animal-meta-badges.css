@@ -1,0 +1,12 @@
+.weact-animal-badges{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.weact-animal-badges__item{display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:3px 9px 3px 7px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.2;letter-spacing:-.01em;white-space:nowrap}
+.weact-animal-badges__icon{display:inline-grid;place-items:center;width:16px;height:16px;flex:0 0 auto}
+.weact-animal-badges__icon svg{display:block;width:14px;height:14px}
+.weact-animal-badges__item--dog{background:#d7efe8;color:#0b5c52}
+.weact-animal-badges__item--cat{background:#ffe6d4;color:#9a3f12}
+.weact-animal-badges__item--rabbit{background:#dceff7;color:#1d5f78}
+.weact-animal-badges__item--other{background:#e7ebe8;color:#3d514b}
+.weact-animal-badges__item--female{background:#fde2ea;color:#9a2f55}
+.weact-animal-badges__item--male{background:#dce8f8;color:#1f4f8a}
+.weact-animal-badges__item--unknown{background:#ece8df;color:#5d5546}
+.weact-animal-badges__item--weight{background:#efe8d8;color:#6a5428}

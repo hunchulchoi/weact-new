@@ -1,9 +1,9 @@
 import {useId} from 'react';
+import {PublicAnimalMetaBadges} from './PublicAnimalMetaBadges';
 import {PublicAnimalPhoto} from './PublicAnimalPhoto';
 import type {PublicAnimal,PublicAnimalTab,PublicAnimalsPage,PublicAnimalsQuery} from '@/contracts/public-animals';
 import './public-animals-list.css';
 const LABELS={available:'가족을 기다려요',preparing:'만남을 준비해요',adopted:'가족을 만났어요',honorary:'명예의 전당'} as const;
-const SPECIES={dog:'개',cat:'고양이',rabbit:'토끼',goat:'염소',unknown:'종류 확인 중'} as const;
 const SEX={male:'남아',female:'여아',unknown:'성별 확인 중'} as const;
 const UUID=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const speciesPattern=/^[a-z][a-z0-9_-]{0,31}$/;
@@ -39,13 +39,14 @@ function pilotUrl(query:PublicAnimalsQuery,tab:PublicAnimalTab,page:number):stri
  for(const[native,key]of[['min_age','minAge'],['max_age','maxAge'],['min_weight','minWeight'],['max_weight','maxWeight']] as const)if(query[key]!==null)params.set(native,String(query[key]));return '/public/animals?'+params;
 }
 function AnimalCard({item,tab,showPhotos}:{item:PublicAnimal;tab:PublicAnimalTab;showPhotos:boolean}){
- const heading=useId(),species=Object.hasOwn(SPECIES,item.species)?SPECIES[item.species as keyof typeof SPECIES]:item.species;
+ const heading=useId();
  const age=item.ageMonths===null?'나이 확인 중':Math.floor(item.ageMonths/12)+'살 '+item.ageMonths%12+'개월'+(item.birthPrecision==='exact'?'':' (추정)');
  return <article className="weact-public-animals__card" aria-labelledby={heading}>
   <p className="weact-public-animals__placement"><span>공개 분류</span> <strong>{LABELS[tab]}</strong></p>
   <h2 id={heading}><a href={(showPhotos?'/public/animals/':'/?animal=')+item.publicId}>{item.name}</a></h2>
   {showPhotos&&<PublicAnimalPhoto publicId={item.publicId} variant="card_320"/>}
-  <dl className="weact-public-animals__facts"><div><dt>동물 종류</dt><dd>{species}</dd></div><div><dt>성별</dt><dd>{SEX[item.sex]}</dd></div><div><dt>나이</dt><dd>{age}</dd></div><div><dt>체중</dt><dd>{item.weightKg===null?'체중 미정':item.weightKg+' kg'}</dd></div></dl>
+  <PublicAnimalMetaBadges className="weact-public-animals__badges" species={item.species} sex={item.sex} weightKg={item.weightKg}/>
+  <dl className="weact-public-animals__facts"><div><dt>나이</dt><dd>{age}</dd></div></dl>
  </article>;
 }
 export type PublicAnimalsListProps={page:PublicAnimalsPage;query?:PublicAnimalsQuery;showPhotos?:boolean};
