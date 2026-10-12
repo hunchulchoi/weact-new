@@ -9,5 +9,6 @@ export default async function LoginPage(){
  const cookie=(await headers()).get('cookie');
  const token=readOwnedCmsSessionToken(new Request('https://weact.invalid/admin/login',{headers:{cookie:cookie??''}}));
  if(token){let authenticated=false;try{await ownedCmsSessionRuntime.resolve(token);authenticated=true;}catch{}if(authenticated)redirect('/admin');}
- return <main id="main"><OwnedCmsLoginForm/></main>;
+ const demoLogin=process.env.WEACT_CMS_DEMO_LOGIN_ID,demoPassword=process.env.WEACT_CMS_DEMO_LOGIN_PASSWORD;
+ return <main id="main"><OwnedCmsLoginForm demo={demoLogin&&demoPassword?{login:demoLogin,password:demoPassword}:undefined}/></main>;
 }

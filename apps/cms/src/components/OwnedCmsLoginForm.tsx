@@ -19,7 +19,7 @@ function success(value:unknown):boolean{
  const timestamp=Date.parse(row.expiresAt);
  return Number.isFinite(timestamp)&&timestamp>Date.now()&&new Date(timestamp).toISOString()===row.expiresAt;
 }
-export function OwnedCmsLoginForm(){
+export function OwnedCmsLoginForm({demo}:{demo?:{login:string,password:string}}){
  const router=useRouter(),[login,setLogin]=useState(''),[pending,setPending]=useState(false),[message,setMessage]=useState('');
  const password=useRef<HTMLInputElement>(null),active=useRef<AbortController|null>(null),composition=useRef(false),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;active.current?.abort();if(password.current)password.current.value='';};},[]);
@@ -28,7 +28,12 @@ export function OwnedCmsLoginForm(){
   if(active.current||composition.current||!mounted.current)return;
   const raw=password.current?.value??'';
   if(!raw||!raw.isWellFormed()||raw.length>4096||new TextEncoder().encode(raw).byteLength>4096){setMessage('비밀번호를 확인해 주세요.');return;}
-  const body=JSON.stringify({login,password:raw});if(password.current)password.current.value='';
+  if(password.current)password.current.value='';
+  await authenticate({login,password:raw});
+ }
+ async function authenticate(credential:{login:string,password:string}){
+  if(active.current||!mounted.current)return;
+  const body=JSON.stringify(credential);
   const controller=new AbortController(),signal=AbortSignal.any([controller.signal,AbortSignal.timeout(5000)]);
   active.current=controller;setPending(true);setMessage('');
   const current=()=>mounted.current&&active.current===controller&&!signal.aborted;
@@ -49,6 +54,7 @@ export function OwnedCmsLoginForm(){
   <label>아이디<input name="username" value={login} onChange={event=>setLogin(event.target.value)} autoComplete="username" autoCapitalize="none" required maxLength={60} disabled={pending}/></label>
   <label>비밀번호<input ref={password} name="password" type="password" autoComplete="current-password" required maxLength={4096} disabled={pending}/></label>
   <p role={message?'alert':'status'} aria-live="polite">{message}</p><button className="button button-primary" type="submit" disabled={pending}>{pending?'로그인 중…':'로그인'}</button>
+  {demo&&<button className="button" type="button" disabled={pending} onClick={()=>authenticate(demo)}>{pending?'로그인 중…':'데모 계정으로 로그인'}</button>}
   <p><a href="/">CMS 첫 화면</a></p>
  </form>;
 }

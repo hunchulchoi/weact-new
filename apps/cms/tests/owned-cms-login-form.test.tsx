@@ -13,3 +13,14 @@ describe('native Next login user flow',()=>{
  it('whole deadline settles even when fetch ignores abort, with no automatic retry',async()=>{const deadline=new AbortController();vi.spyOn(AbortSignal,'timeout').mockReturnValue(deadline.signal);const fetcher=vi.fn(()=>new Promise<Response>(()=>{}));vi.stubGlobal('fetch',fetcher);render(<OwnedCmsLoginForm/>);fill();fireEvent.click(screen.getByRole('button',{name:'로그인'}));deadline.abort();await screen.findByRole('alert');expect(fetcher).toHaveBeenCalledOnce();expect(screen.getByRole('button',{name:'로그인'})).not.toHaveProperty('disabled',true);expect(router.replace).not.toHaveBeenCalled();});
 
 });
+
+describe('demo account button',()=>{
+ it('is hidden without a configured demo account',()=>{render(<OwnedCmsLoginForm/>);expect(screen.queryByRole('button',{name:'데모 계정으로 로그인'})).toBeNull();});
+ it('posts the configured demo credential through the same login endpoint',async()=>{
+  const demo={login:'demo-account',password:'demo-secret'},fetcher=vi.fn(async()=>new Response(JSON.stringify({authenticated:true,expiresAt:new Date(Date.now()+60000).toISOString()}),{status:200,headers:{'Content-Type':'application/json'}}));vi.stubGlobal('fetch',fetcher);
+  render(<OwnedCmsLoginForm demo={demo}/>);fireEvent.click(screen.getByRole('button',{name:'데모 계정으로 로그인'}));
+  await waitFor(()=>expect(fetcher).toHaveBeenCalledOnce());const [url,init]=fetcher.mock.calls[0] as unknown as [string,RequestInit];
+  expect(url).toBe('/api/cms/login');expect(init.method).toBe('POST');expect(JSON.parse(init.body as string)).toEqual(demo);
+ });
+});
+
