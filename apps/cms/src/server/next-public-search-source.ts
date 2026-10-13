@@ -44,6 +44,13 @@ function excerpt(text:string,terms:string[]):string{
  for(const term of terms){const found=compact.toLocaleLowerCase('ko').indexOf(term.toLocaleLowerCase('ko'));if(found>=0&&(position<0||found<position))position=found;}
  const start=Math.max(0,(position<0?0:position)-45);return(start>0?'…':'')+[...compact].slice(start,start+180).join('')+([...compact].length>start+180?'…':'');
 }
+/** Escape every segment before adding the fixed highlight wrapper. */
+function highlightMarkup(value:PublicSearchSegment[]):string{
+ return value.map(segment=>{
+  const text=segment.text.replace(/[&<>"']/g,char=>char==='&'?'&amp;':char==='<'?'&lt;':char==='>'?'&gt;':char==='"'?'&quot;':'&#039;');
+  return segment.highlight?`<mark>${text}</mark>`:text;
+ }).join('');
+}
 function tokens(value:unknown):string[]{
  if(!value||typeof value!=='object'||Array.isArray(value))return fail();const row=value as Record<string,unknown>;
  if(Object.keys(row).length!==1||!Array.isArray(row.tokens)||row.tokens.length>12000)return fail();const result:string[]=[];
@@ -132,8 +139,7 @@ export class NextPublicSearchSource{
     return{title,excerpt:excerptText,label:LABEL[String(row.resource)]!,url,titleSegments:segments(title,terms),excerptSegments:segments(excerptText,terms)};
    });
    const raw={query:query.q,page:query.page,has_more:hasMore,terms,items:items.map(item=>({title:item.title,excerpt:item.excerpt,label:item.label,url:'https://weact-new.devfor.link'+item.url,
-    title_html:item.titleSegments.map(segment=>segment.highlight?`<mark>${segment.text.replace(/[&<>"']/g,char=>char==='&'?'&amp;':char==='<'?'&lt;':char==='>'?'&gt;':char==='"'?'&quot;':'&#039;')}</mark>`:segment.text).join(''),
-    excerpt_html:item.excerptSegments.map(segment=>segment.highlight?`<mark>${segment.text.replace(/[&<>"']/g,char=>char==='&'?'&amp;':char==='<'?'&lt;':char==='>'?'&gt;':char==='"'?'&quot;':'&#039;')}</mark>`:segment.text).join('')}))};
+    title_html:highlightMarkup(item.titleSegments),excerpt_html:highlightMarkup(item.excerptSegments)}))};
    return publicSearchValue(raw,query);
   }catch(error){if(error instanceof PublicContentSourceError)throw error;return fail();}
  }

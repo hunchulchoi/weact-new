@@ -28,6 +28,15 @@ describe('Next-owned public search source',()=>{
   expect(result.items[0]!.titleSegments).toEqual([{text:'구조',highlight:true},{text:'된 강아지',highlight:false}]);
  });
  it('returns the real empty result when no current publication matches and retains the canonical contract',async()=>{query.mockResolvedValueOnce({rows:[],rowCount:0});const result=await new NextPublicSearchSource(pool,analyzer).search({q:'구조',page:1,mode:'suggest'});expect(result).toEqual({query:'구조',mode:'suggest',page:1,hasMore:false,terms:['구조'],items:[]});});
+ it.each(['suggest','results'] as const)('preserves punctuation and literal markup outside highlights in %s results',async mode=>{
+  const title='구조 소식: "강아지" & 가족 <mark>소개</mark>',summary="구조 현장의 '이야기' & 소식";
+  query.mockResolvedValueOnce({rows:[row({title,summary})],rowCount:1});
+  const result=await new NextPublicSearchSource(pool,analyzer).search({q:'구조',page:1,mode});
+  expect(result.items[0]).toMatchObject({title});
+  expect(result.items[0]!.titleSegments).toEqual([{text:'구조',highlight:true},{text:title.slice(2),highlight:false}]);
+  expect(result.items[0]!.excerptSegments.map(segment=>segment.text).join('')).toBe(result.items[0]!.excerpt);
+  expect(result.items[0]!.excerpt).toContain(summary);
+ });
  it('preserves legacy UUID URLs and searches only text extracted from the imported body',async()=>{query.mockResolvedValueOnce({rows:[row({source_type:'legacy',resource:'stories.press',title:'언론 보도',summary:'',document:null,body_html:'<p>구조 <strong>강아지</strong></p><script>비공개 토큰</script>'})],rowCount:1});const result=await new NextPublicSearchSource(pool,analyzer).search({q:'구조',page:1,mode:'results'});expect(result.items[0]).toMatchObject({url:'/?content=abcdef12-1234-4234-8234-123456789012',label:'언론 보도',excerpt:'구조 강아지'});expect(JSON.stringify(result)).not.toContain('비공개 토큰');});
  it.each(['revoked','future','unpublished'])('never returns %s records',async kind=>{query.mockResolvedValueOnce({rows:[],rowCount:0});await new NextPublicSearchSource(pool,analyzer).search({q:'구조',page:1,mode:'results'});expect(query.mock.calls.at(-1)![0]).toContain("status = 'published'");});
  it('fails closed for malformed Nori responses and never fabricates empty hits',async()=>{const bad=vi.fn(async()=>Response.json({tokens:[{token:'bad term'}]}));await expect(new NextPublicSearchSource(pool,bad).search({q:'구조',page:1,mode:'results'})).rejects.toMatchObject({status:503});});
