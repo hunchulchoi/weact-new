@@ -1,0 +1,45 @@
+{
+  "security": {
+    "publicCache": "public, max-age=0, must-revalidate",
+    "csp": true,
+    "hsts": true
+  },
+  "sitemap": {
+    "status": 200,
+    "urls": 790
+  },
+  "animalDetail": {
+    "apply": true,
+    "og": 200,
+    "entitiesDecoded": true,
+    "unknownFactsHidden": true
+  },
+  "filters": {
+    "inclusiveBoundary": true,
+    "combinedCount": 1
+  },
+  "crawlerSummaryHidden": true,
+  "search": {
+    "results": 24,
+    "duplicateRows": 0
+  },
+  "dashboard": {
+    "total": 149,
+    "inCare": 72,
+    "recruiting": 43,
+    "adopted": 77,
+    "underReview": 0
+  },
+  "dashboardKnownDates": true,
+  "cmsSpecies": true,
+  "storedHtmlSanitized": true,
+  "unconfirmedPublicationBlocked": 409,
+  "ownedPublication": {
+    "publicPhotos": 2,
+    "bodyOccurrences": 1,
+    "confirmedRights": 2,
+    "metadataRestored": true
+  },
+  "withdrawnPhoto": 404,
+  "autoSummaryOccursOnce": true
+}

@@ -4,6 +4,7 @@ import {publicDisplayText,publicDisplaySummary,redundantSummary} from '@/lib/pub
 import {sanitizeOwnedDraftHtml} from '@/lib/owned-draft-sanitize';
 import {ownedPublicationPhotos} from '@/server/owned-publication-photos';
 import {OwnedDraftHtmlPreviewRenderer} from '@/infrastructure/owned-draft-html-preview-renderer';
+import {PublicRichBody} from '@/components/PublicRichBody';
 import {PublicRichContentArticle} from '@/components/PublicRichContentArticle';
 const id='abcdef12-1234-4234-8234-123456789012';
 describe('QA public display regressions',()=>{
@@ -36,3 +37,5 @@ describe('QA public display regressions',()=>{
   expect(html.split(body)).toHaveLength(2);expect(html).toContain('/public/owned-photos/'+id);expect(html).toContain('version=sha256%3A');expect(html).toContain('alt="확인한 사진"');
  });
 });
+
+it('omits internal collection fallback text in the public body',()=>{const html=renderToStaticMarkup(<PublicRichBody document={{type:'doc',content:[{type:'paragraph',attrs:{textAlign:null},content:[{type:'text',text:'[목록 수집 요약] 내부 대체 문구'}]}]}}/>);expect(html).not.toContain('목록 수집 요약');});

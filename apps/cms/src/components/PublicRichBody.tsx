@@ -1,4 +1,4 @@
-import {publicDisplayText} from '@/lib/public-display-text';
+import {publicDisplayText,richDocumentText} from '@/lib/public-display-text';
 import {Fragment,type ReactNode} from 'react';
 import type {PublicRichBlock, PublicRichInline} from '@/contracts/public-rich-body';
 import {publicRichBodyValue} from '@/lib/public-rich-body';
@@ -24,6 +24,7 @@ export function PublicRichBody({document,beforeBlock}: {document: unknown;before
   const body = publicRichBodyValue(document);
   let tables = 0;
   const block = (node: PublicRichBlock, key: number): ReactNode => {
+    if(node.type==='paragraph'&&/^\[목록 수집 요약\]/.test(publicDisplayText(richDocumentText(node)).trim()))return null;
     if (node.type === 'paragraph') return <p key={key} className={node.attrs.textAlign ? 'weact-rich-align-' + node.attrs.textAlign : undefined}>{inline(node.content)}</p>;
     if (node.type === 'heading') {
       const Tag = node.attrs.level === 2 ? 'h2' : 'h3';

@@ -1,3 +1,4 @@
+import {publicDisplaySummary} from '@/lib/public-display-text';
 import {navigationQuery} from '@/lib/navigation-query';
 import type {Metadata} from 'next';
 import {notFound} from 'next/navigation';
@@ -20,7 +21,7 @@ export async function generateMetadata(props:Props):Promise<Metadata>{
  const {result}=await receipt(props);
  if(result.kind!=='ready')return {title:{absolute:'활동 소식을 불러오는 중 · 위액트'},description:'공개된 글을 다시 불러와 주세요.',robots,alternates:{canonical:null},openGraph:null};
  const content=result.content,canonical=publicSiteOrigin()+'/?content='+content.publicId;
- const description=Array.from(content.summary).slice(0,200).join('');
+ const description=Array.from(publicDisplaySummary(content.summary)).slice(0,200).join('');
  return {title:{absolute:content.title+' · 위액트'},description,robots,alternates:{canonical},openGraph:{type:'article',title:content.title,description,url:canonical,...(content.publishedAt===null?{}:{publishedTime:content.publishedAt}),modifiedTime:content.modifiedAt}};
 }
 /** The pilot keeps existing public root URLs and routing untouched.

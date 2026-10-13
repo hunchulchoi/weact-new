@@ -24,3 +24,5 @@ describe('owned draft metadata and explicit photo rights boundary',()=>{
 });
 
 it('reconstructs the verified forwarded origin behind the Stage proxy',async()=>{const r=request();const internal=new Request('http://next-cms-candidate:3000'+new URL(r.url).pathname,{method:r.method,headers:{...Object.fromEntries(r.headers),'x-forwarded-host':'weact-next.devfor.link','x-forwarded-proto':'https'},body:await r.text()});expect((await ownedDraftManagementRequest(internal,id,'rights')).status).toBe(200);});
+
+it('normalizes textarea line breaks in a summary before storing searchable metadata',async()=>{expect((await ownedDraftManagementRequest(request('metadata',{version:1,summary:'첫 줄\n다음 줄',publishAt:null}),id,'metadata')).status).toBe(200);const write=h.query.mock.calls.find(([sql])=>sql.includes('INSERT INTO weact_cms.cms_owned_draft_metadata'));expect(write?.[1]).toEqual([id,'첫 줄 다음 줄',null]);});
