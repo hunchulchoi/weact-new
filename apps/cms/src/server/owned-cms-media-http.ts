@@ -74,12 +74,12 @@ function matches(bytes: Uint8Array, type: OwnedCmsMediaMime): boolean {
   return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
 }
 
-export function createOwnedCmsMediaUploadHandler(options: { publicOrigin: string; upload: Upload;path?:(id:string)=>string }) {
+export function createOwnedCmsMediaUploadHandler(options: { publicOrigin: string; upload: Upload;validId?:(id:string)=>boolean;path?:(id:string)=>string }) {
   const expectedOrigin = ownedCmsPublicOrigin(options.publicOrigin);
   return async function handle(request: Request, id: string): Promise<Response> {
     if (request.method !== 'POST') return response(405, 'METHOD_NOT_ALLOWED', { Allow: 'POST' });
     const url = ownedCmsRequestUrl(request, expectedOrigin);
-    if (!url || url.pathname !== (options.path?.(id)??`/api/cms/owned-drafts/${id}/media`) || url.search || url.hash || !uuid(id)) return response(400, 'INVALID_REQUEST');
+    if (!url || url.pathname !== (options.path?.(id)??`/api/cms/owned-drafts/${id}/media`) || url.search || url.hash || !(options.validId??uuid)(id)) return response(400, 'INVALID_REQUEST');
     const origin = request.headers.get('origin');
     if (origin !== expectedOrigin || request.headers.get('sec-fetch-site') === 'cross-site') return response(403, 'ORIGIN_FORBIDDEN');
     const token = cookie(request);
