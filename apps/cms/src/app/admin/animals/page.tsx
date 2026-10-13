@@ -22,7 +22,7 @@ export default async function AnimalPage({searchParams}:{searchParams:Promise<Re
   const {sort:rawSort,...filters}=await searchParams,sort=cmsAnimalSort(rawSort),query=parsePublicAnimalsPageQuery(filters),page=await new PostgresLegacyPublicReadRepository(db.pool).animals(query,sort);
   const current=await ownedCmsSessionRuntime.resolve(token);if(current.identityVersion!==proof.identityVersion)throw new CmsSessionError('AUTH_REQUIRED');
   const href=(tab:PublicAnimalTab,p=1)=>'/admin/animals?'+new URLSearchParams({tab,page:String(p),sort,...(query.q?{q:query.q}:{}),...(query.species?{species:query.species}:{}),...(query.sex?{sex:query.sex}:{})});
-  return <main id="main" className="cms-catalog"><div className="cms-catalog-heading"><div><p className="cms-eyebrow">ANIMAL RECORDS</p><h1>개체관리</h1><p>기존 공개 개체의 보호·입양 정보를 확인합니다.</p></div><a className="button" href="/admin/animals/drafts">비공개 개체 초안</a></div>
+  return <main id="main" className="cms-catalog"><div className="cms-catalog-heading"><div><p className="cms-eyebrow">ANIMAL RECORDS</p><h1>개체관리</h1><p>기존 공개 개체의 보호·입양 정보를 확인합니다.</p></div><div className="cms-catalog-actions">{grant.create&&<a className="button button-primary" href="/admin/animals/new">새 구조 동물 기록</a>}<a className="button" href="/admin/animals/drafts">비공개 개체 초안</a></div></div>
    <nav className="cms-catalog-tabs" aria-label="개체 분류">{(Object.keys(tabs) as PublicAnimalTab[]).map(tab=><a key={tab} href={href(tab)} aria-current={query.tab===tab?'page':undefined}>{tabs[tab]}</a>)}</nav>
    <CmsLiveFilters action="/admin/animals" hidden={{tab:query.tab}} fields={[
     {name:'q',label:'이름으로 검색',value:query.q},
