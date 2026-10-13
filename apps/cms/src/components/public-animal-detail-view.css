@@ -19,6 +19,19 @@
 .weact-public-animal a { color: var(--animal-green); text-decoration: none; }
 .weact-public-animal a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .weact-public-animal a:focus-visible { outline: 3px solid var(--animal-green); outline-offset: 4px; border-radius: 3px; }
+/* Primary CTA is an <a.button>; keep white label over green fill (link color otherwise wins). */
+.weact-public-animal a.button-primary,
+.weact-public-animal a.button-primary:hover,
+.weact-public-animal a.button-primary:visited {
+  color: #fff;
+  background: var(--animal-green);
+  border-color: var(--animal-green);
+  text-decoration: none;
+}
+.weact-public-animal a.button-primary:hover { background: #0f584f; border-color: #0f584f; }
+.weact-public-animal__application { margin: 8px 0 36px; padding: 28px 24px; border: 1px solid var(--animal-line); border-radius: 16px; background: #fff; }
+.weact-public-animal__application p { margin: 0 0 20px; color: var(--animal-muted); }
+.weact-public-animal__application .button-primary { min-height: 48px; padding-inline: 22px; font-weight: 700; }
 .weact-public-animal__navigation { margin-bottom: 32px; }
 .weact-public-animal__navigation a { display: inline-flex; gap: 10px; align-items: center; min-height: 44px; font-weight: 600; font-size: 14px; }
 .weact-public-animal__header { border-bottom: 2px solid var(--animal-green); padding-bottom: 28px; }
