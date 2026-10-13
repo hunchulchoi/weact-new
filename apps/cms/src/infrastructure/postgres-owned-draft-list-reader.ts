@@ -45,9 +45,8 @@ export class PostgresOwnedDraftListReader{
       WHEN p.published_at > statement_timestamp() THEN 'scheduled'
       ELSE 'published' END AS status
     FROM weact_cms.cms_owned_drafts d
-    LEFT JOIN weact_cms.cms_owned_publications p ON p.content_id = d.id AND p.status = 'published'
-      AND (p.published_at IS NULL OR p.published_at <= statement_timestamp())
-    WHERE d.author_id = $1 COLLATE "C" AND d.source = 'next' AND d.status = 'draft'
+    LEFT JOIN weact_cms.cms_owned_publications p ON p.content_id = d.id
+    WHERE d.author_id = $1 COLLATE "C" AND d.source = 'next' AND d.status = 'draft' AND d.deleted_at IS NULL
     ${extra} ORDER BY ${order} LIMIT $2`,values);
    if(!Array.isArray(result.rows)||result.rows.length>limit+1||(result.rowCount!==null&&result.rowCount!==result.rows.length))return unavailable();
    const rows=result.rows.map(item),hasMore=rows.length>limit;
@@ -66,7 +65,7 @@ export class PostgresOwnedDraftListReader{
          WHEN p.published_at>statement_timestamp() THEN 'scheduled' ELSE 'published' END AS status
      FROM weact_cms.cms_owned_drafts d
      LEFT JOIN weact_cms.cms_owned_publications p ON p.content_id=d.id
-     WHERE d.author_id=$1 COLLATE "C" AND d.source='next' AND d.status='draft'
+     WHERE d.author_id=$1 COLLATE "C" AND d.source='next' AND d.status='draft' AND d.deleted_at IS NULL
    ), filtered AS MATERIALIZED (
      SELECT * FROM owned WHERE ($3='' OR title ILIKE $4 ESCAPE E'\\\\') AND ($5='all' OR status=$5)
    ), page_rows AS (

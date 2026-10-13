@@ -34,7 +34,7 @@ describe('PostgresOwnedDraftListReader',()=>{
   const query=vi.fn(async(_sql:string,_values:readonly unknown[]=[])=>({rows:[row(recent,'revoked')],rowCount:1}));
   const reader=new PostgresOwnedDraftListReader({query});
   await expect(reader.listOwned('actor-17',10)).resolves.toEqual({items:[item(recent,'revoked')],hasMore:false});
-  expect(query.mock.calls[0]![0]).toMatch(/p\.status = 'revoked'/);
+  expect(query.mock.calls[0]![0]).toMatch(/p\.status = 'revoked'/);expect(query.mock.calls[0]![0]).not.toContain("ON p.content_id = d.id AND p.status = 'published'");expect(query.mock.calls[0]![0]).toContain('d.deleted_at IS NULL');
  });
  it('preserves future publication status without exposing it as public',async()=>{
   const query=vi.fn(async(_sql:string,_values:readonly unknown[]=[])=>({rows:[row(recent,'scheduled')],rowCount:1}));

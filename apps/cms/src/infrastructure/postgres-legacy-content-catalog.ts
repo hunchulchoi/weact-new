@@ -250,15 +250,26 @@ export class PostgresLegacyContentCatalog{
    const setting=await this.pool.query(`SELECT layout FROM weact_cms.cms_owned_board_layouts WHERE resource=$1`,['stories.'+query.category]);
    if(setting.rowCount!==1||setting.rows.length!==1||!['gallery','board','feed'].includes(setting.rows[0]!.layout as string))throw unavailable();
    configuredLayout=setting.rows[0]!.layout;
-   const result=await this.pool.query(`SELECT content_id::text AS content_id,source_post_id,source_url,slug,kind,category,source_status,publication_status,published_at_source,modified_at_source,projection_sha256,
-    (published_at IS NOT DISTINCT FROM published_at_source::timestamptz AND modified_at IS NOT DISTINCT FROM modified_at_source::timestamptz) AS source_dates_consistent,
-    title,summary,body_html,media_references FROM weact_cms.cms_legacy_content_catalog
+   const result=await this.pool.query(`WITH stories AS (
+    SELECT content_id::text AS content_id,source_post_id,source_url,slug,kind,category,source_status,publication_status,published_at_source,modified_at_source,projection_sha256,
+     (published_at IS NOT DISTINCT FROM published_at_source::timestamptz AND modified_at IS NOT DISTINCT FROM modified_at_source::timestamptz) AS source_dates_consistent,
+     title,summary,body_html,media_references,published_at,modified_at,'legacy' AS source_type,1 AS source_rank
+    FROM weact_cms.cms_legacy_content_catalog c
     WHERE category=$1 AND publication_status='published' AND (published_at IS NULL OR published_at<=statement_timestamp())
-    ORDER BY ${legacyStoryPublicationOrder()} LIMIT 25 OFFSET $2`,[query.category,offset]);
+     AND NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_publications p WHERE p.content_id=c.content_id)
+    UNION ALL
+    SELECT content_id::text,NULL,NULL,NULL,CASE WHEN $1 IN ('notice','report') THEN $1 ELSE 'story' END,$1,NULL,'published',
+     to_char(published_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),to_char(modified_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),version,true,
+     title,summary,NULL,NULL,published_at,modified_at,'next',0
+    FROM weact_cms.cms_owned_publications WHERE resource='stories.'||$1 AND status='published'
+     AND (published_at IS NULL OR published_at<=statement_timestamp())
+   ) SELECT * FROM stories ORDER BY source_rank ASC,
+    CASE WHEN source_type='next' THEN published_at END DESC NULLS LAST, ${legacyStoryPublicationOrder()} LIMIT 25 OFFSET $2`,[query.category,offset]);
    rows=result.rows;
   }catch(error){if(error instanceof PublicContentSourceError)throw error;throw unavailable();}
   if(rows.length>25)return invalid();
   const selected=rows.slice(0,24).map(row=>{
+   if(row.source_type==='next')return {publicId:row.content_id,version:row.projection_sha256,kind:row.kind,category:query.category,title:row.title,summary:teaser(String(row.summary)),publishedAt:publicDate(row.published_at_source as string|null),modifiedAt:publicDate(row.modified_at_source as string),publication:'published'};
    const value=dbRecord(row);
    if(value.category!==query.category||value.publicationStatus!=='published'||row.source_dates_consistent!==true||row.projection_sha256!==this.projectionDigest(value))return invalid();
    const item={publicId:value.publicId,version:row.projection_sha256,kind:value.kind,category:value.category,title:value.title,summary:teaser(value.summary),publishedAt:publicDate(value.publishedAt),modifiedAt:publicDate(value.modifiedAt),publication:'published'};

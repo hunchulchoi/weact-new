@@ -83,7 +83,7 @@ export class PostgresDraftRepository implements DraftRepositoryPort{
     await query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))',[namespace,key]);
    };
    const tx:DraftTransaction={
-    async read(id){await advisory('weact.cms.draft',id);const result=await query(`SELECT ${DRAFT_COLUMNS} FROM ${DRAFT_TABLE} WHERE id = $1 FOR UPDATE`,[id]);
+    async read(id){await advisory('weact.cms.draft',id);const result=await query(`SELECT ${DRAFT_COLUMNS} FROM ${DRAFT_TABLE} WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,[id]);
      if(result.rows.length===0)return null;if(result.rows.length!==1)return failStorage();return mapDraft(result.rows[0]);},
     async readRevision(actorId,mutationId){await advisory('weact.cms.mutation',JSON.stringify([actorId,mutationId]));
      const result=await query(`SELECT ${REVISION_COLUMNS} FROM ${REVISION_TABLE} WHERE actor_id = $1 AND mutation_id = $2 FOR UPDATE`,[actorId,mutationId]);
@@ -99,7 +99,7 @@ export class PostgresDraftRepository implements DraftRepositoryPort{
     async compareAndSet(expectedVersion,draft){
      const values=[...sqlDraftValues(draft),expectedVersion];
      const result=await query(`UPDATE ${DRAFT_TABLE} SET source=$2,status=$3,resource=$4,version=$5,author_id=$6,title=$7,body=$8,created_at=$9::timestamptz,updated_at=$10::timestamptz
-      WHERE id=$1 AND version=$11 AND source='next' AND status='draft' RETURNING id`,values);
+      WHERE id=$1 AND version=$11 AND source='next' AND status='draft' AND deleted_at IS NULL RETURNING id`,values);
      return result.rowCount===1&&result.rows.length===1;
     },
     async appendRevision(revision){

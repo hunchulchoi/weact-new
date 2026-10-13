@@ -83,7 +83,7 @@ describe('PostgresDraftRepository offline adapter',()=>{
   await expect(service.read({resource:'stories.rescue',id})).resolves.toEqual(draft);
   expect(authorize.mock.calls).toEqual(Array.from({length:4},()=>['read','stories.rescue',id]));
   expect(client.calls.map(call=>call.sql.trim().split(/\s+/)[0].toUpperCase())).toEqual(['BEGIN','SELECT','SELECT','COMMIT']);
-  expect(client.calls[2]?.sql).toMatch(/FROM\s+weact_cms\.cms_owned_drafts\s+WHERE\s+id\s*=\s*\$1\s+FOR UPDATE/i);
+  expect(client.calls[2]?.sql).toMatch(/FROM\s+weact_cms\.cms_owned_drafts\s+WHERE\s+id\s*=\s*\$1\s+AND deleted_at IS NULL\s+FOR UPDATE/i);
   expect(client.calls[2]?.values).toEqual([id]);
   expect(client.calls.every(call=>!/(?:INSERT|UPDATE|DELETE)\s+(?:INTO\s+)?weact_cms/i.test(call.sql))).toBe(true);
  });

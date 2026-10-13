@@ -105,7 +105,7 @@ describe('legacy PostgreSQL content catalog import and read seam',()=>{
   expect(pool.query.mock.calls[0]?.[1]).toEqual(['stories.press']);
   expect(pool.query.mock.calls[0]?.[0]).toContain('cms_owned_board_layouts');
   expect(pool.query.mock.calls[1]?.[1]).toEqual(['press',24]);
-  expect(pool.query.mock.calls[1]?.[0]).toContain("ORDER BY substring(source_url FROM '[?&]com_board_idx=([0-9]{1,9})(?:&|$)')::integer DESC NULLS LAST, published_at DESC NULLS LAST, modified_at DESC, content_id ASC LIMIT 25 OFFSET $2");
+  expect(pool.query.mock.calls[1]?.[0]).toContain("substring(source_url FROM '[?&]com_board_idx=([0-9]{1,9})(?:&|$)')::integer DESC NULLS LAST, published_at DESC NULLS LAST, modified_at DESC, content_id ASC LIMIT 25 OFFSET $2");
   expect(pool.query.mock.calls[1]?.[0]).toMatch(/category=\$1[\s\S]*publication_status='published'[\s\S]*published_at<=statement_timestamp\(\)/);
  });
  it('fails closed on a malformed row returned by the public story reader',async()=>{
@@ -132,4 +132,12 @@ it('keeps media moderation and immutable source-reference checks on public origi
  for(const patch of [{rights_status:'rejected'},{publication_status:'hidden'},{publication_status:'archived'}]){mappings=[{...mapping,...patch}];await expect(catalog.publicPhotoReference(id,version,0)).resolves.toBeNull();}
  for(const patch of [{document_version:'sha256:'+'b'.repeat(64)},{source_reference:{...reference,source_url:'https://evil.test/photo.jpg'}}]){mappings=[{...mapping,...patch}];await expect(catalog.publicPhotoReference(id,version,0)).rejects.toMatchObject({status:409});}
  published=false;await expect(catalog.publicPhotoReference(id,version,0)).resolves.toBeNull();
+});
+
+it('includes new Next publications in the same paged public list without importing them into the legacy catalog',async()=>{
+ const native={source_type:'next',content_id:'11111111-1111-4111-8111-111111111111',projection_sha256:'sha256:'+'b'.repeat(64),kind:'story',title:'새 CMS 소식',summary:'새 소식 요약',published_at_source:'2026-10-13T00:00:00Z',modified_at_source:'2026-10-13T00:00:00Z'};
+ const query=vi.fn(async(sql:string)=>({rows:sql.includes('SELECT layout')?[{layout:'board'}]:[native],rowCount:1}));
+ const result=await new PostgresLegacyContentCatalog({query,connect:vi.fn()} as never).list({category:'rescue',page:1});
+ expect(result.items[0]).toMatchObject({publicId:native.content_id,title:native.title,category:'rescue',url:'/?content='+native.content_id});
+ expect(query.mock.calls[1]![0]).toContain("status='published'");expect(query.mock.calls[1]![0]).toContain('published_at<=statement_timestamp()');expect(query.mock.calls[1]![0]).toContain('UNION ALL');expect(query.mock.calls[1]![0]).toContain('source_rank ASC');
 });

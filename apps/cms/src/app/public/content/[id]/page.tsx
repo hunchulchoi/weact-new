@@ -1,3 +1,4 @@
+import {navigationQuery} from '@/lib/navigation-query';
 import type {Metadata} from 'next';
 import {notFound} from 'next/navigation';
 import {PublicRichContentArticle} from '@/components/PublicRichContentArticle';
@@ -8,7 +9,7 @@ export const dynamic='force-dynamic';
 type Props={params:Promise<{id:string}>;searchParams?:Promise<Record<string,string|string[]|undefined>>};
 const robots={index:false,follow:false,googleBot:{index:false,follow:false}};
 async function receipt(props:Props){
- const params=await props.params,query=props.searchParams?await props.searchParams:{};
+ const params=await props.params,query=navigationQuery(props.searchParams?await props.searchParams:{},[]);
  if(!params||typeof params!=='object'||Array.isArray(params)||Object.getPrototypeOf(params)!==Object.prototype||Reflect.ownKeys(params).length!==1||!Object.hasOwn(params,'id')||!publicRichContentId(params.id)||!query||typeof query!=='object'||Array.isArray(query)||Object.getPrototypeOf(query)!==Object.prototype||Reflect.ownKeys(query).length!==0)notFound();
  const id=params.id;
  const result=await loadPublicRichContentPage(id);

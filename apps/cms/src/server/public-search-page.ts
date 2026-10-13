@@ -1,3 +1,4 @@
+import {navigationQuery} from '@/lib/navigation-query';
 import 'server-only';
 import {cache} from 'react';
 import type {PublicSearchPage,PublicSearchQuery} from '@/contracts/public-search';
@@ -10,6 +11,7 @@ export type PublicSearchPageResult={kind:'ready';page:PublicSearchPage}|{kind:'n
  * keys and duplicate arrays still fail before server configuration is read.
  */
 export function parsePublicSearchPageQuery(value:Record<string,string|string[]|undefined>):PublicSearchQuery{
+ value=navigationQuery(value,["q", "page"]);
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype||Reflect.ownKeys(value).some(key=>typeof key!=='string'||!['q','page'].includes(key)))throw new Error('Invalid public search query');
  const page=Object.hasOwn(value,'page')?value.page:'1';
  if(!Object.hasOwn(value,'q')||typeof value.q!=='string'||typeof page!=='string'||!/^[1-9][0-9]{0,3}$/.test(page))throw new Error('Invalid public search query');

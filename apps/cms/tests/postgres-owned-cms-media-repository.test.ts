@@ -49,10 +49,10 @@ describe('Postgres owned media manifest repository', () => {
     });
     expect(result).toEqual(manifest);
     expect(f.calls[0]?.sql).toBe('BEGIN ISOLATION LEVEL READ COMMITTED');
-    expect(f.calls[1]?.sql).toContain('pg_advisory_xact_lock');
+    expect(f.calls[1]?.sql).toContain('pg_advisory_xact_lock');expect(f.calls[1]?.values).toEqual([JSON.stringify([actor,mutation])]);expect(String(f.calls[1]?.values[0])).not.toContain('\0');
     const draftCall = f.calls.find((call) => call.sql.startsWith('SELECT id::text,resource'))!;
     expect(draftCall.values).toEqual([draft]);
-    expect(draftCall.sql).toContain("source='next' AND status='draft' FOR UPDATE");
+    expect(draftCall.sql).toContain("source='next' AND status='draft' AND deleted_at IS NULL FOR UPDATE");
     expect(f.calls.filter((call) => call.sql.startsWith('INSERT INTO weact_cms.cms_owned_media_variants'))).toHaveLength(4);
     expect(f.calls.at(-1)?.sql).toBe('COMMIT');
     expect(f.client.release).toHaveBeenCalledOnce();

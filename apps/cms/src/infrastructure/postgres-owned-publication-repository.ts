@@ -66,7 +66,7 @@ export class PostgresOwnedPublicationRepository implements OwnedPublicationRepos
    };
    const tx:OwnedPublicationTransaction={
     async lockDraft(id){
-     const result=await query(`SELECT ${DRAFT_COLUMNS} FROM ${DRAFT} WHERE id = $1::uuid AND source = 'next' AND status = 'draft' FOR UPDATE`,[id]);
+     const result=await query(`SELECT ${DRAFT_COLUMNS} FROM ${DRAFT} WHERE id = $1::uuid AND source = 'next' AND status = 'draft' AND deleted_at IS NULL FOR UPDATE`,[id]);
      const row=oneOrZero(result.rows);return row===null?null:draft(row);
     },
     async readPublication(id){

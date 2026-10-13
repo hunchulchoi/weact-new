@@ -5,7 +5,7 @@ export type OwnedDraftResourceAccessPort={resolve(actorId:string,resource:string
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const VERSION=/^sha256:[a-f0-9]{64}$/;
 const ACTOR=/^[^\u0000-\u001f\u007f]{1,128}$/u;
-const operations:Record<OwnedDraftOperation,'fullRead'|'create'|'edit'>={read:'fullRead',create:'create',update:'edit'};
+const operations:Record<OwnedDraftOperation,'fullRead'|'create'|'edit'|'delete'>={read:'fullRead',delete:'delete',create:'create',update:'edit'};
 
 /** Re-resolves the current session and exact resource grant for each draft operation. */
 export class OwnedCmsDraftAuthority implements DraftAuthorityPort{

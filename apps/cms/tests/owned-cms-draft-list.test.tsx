@@ -11,7 +11,7 @@ describe('Next-owned CMS draft list',()=>{
  it('loads private metadata and gives each supported item an exact edit link',async()=>{
   vi.stubGlobal('fetch',vi.fn(async()=>response({items:[draft(),draft(other,'published'),draft('22222222-2222-4222-8222-222222222222','revoked'),draft('33333333-3333-4333-8333-333333333333','scheduled')],hasMore:false})));
   render(<OwnedCmsDraftList/>);expect(await screen.findByRole('link',{name:'새 활동 소식 작성'})).toBeTruthy();
-  expect((await screen.findByRole('link',{name:'소식 초안'})).getAttribute('href')).toBe(`/admin/owned-drafts/new?id=${id}&resource=stories.rescue`);
+  expect((await screen.findByRole('link',{name:'소식 초안'})).getAttribute('href')).toBe(`/admin/owned-drafts/${id}?resource=stories.rescue`);
   expect(screen.getByText('공개 중')).toBeTruthy();expect(screen.getByText('철회됨')).toBeTruthy();expect(screen.getByText('예약')).toBeTruthy();
   expect(screen.getByText(/초안은 글쓴이 본인만 관리할 수 있습니다/)).toBeTruthy();expect(document.body.textContent).not.toContain('<p>');
  });
@@ -23,4 +23,11 @@ describe('Next-owned CMS draft list',()=>{
  it('sends unauthenticated users to Next login and keeps unavailable states retryable',async()=>{
   vi.stubGlobal('fetch',vi.fn(async()=>response({error:{code:'AUTH_REQUIRED'}},401)));render(<OwnedCmsDraftList/>);expect((await screen.findByRole('link',{name:'Next CMS 로그인'})).getAttribute('href')).toBe('/admin/login');
  });
+});
+
+it('deletes only after confirmation and keeps revoked posts without a publish button',async()=>{
+ const fetcher=vi.fn().mockResolvedValueOnce(response({items:[draft(id,'revoked')],hasMore:false})).mockResolvedValueOnce(response({id,deleted:true})).mockResolvedValueOnce(response({items:[],hasMore:false}));
+ vi.stubGlobal('fetch',fetcher);vi.spyOn(window,'confirm').mockReturnValue(true);render(<OwnedCmsDraftList/>);
+ const remove=await screen.findByRole('button',{name:'삭제'});expect(screen.queryByRole('button',{name:'게시'})).toBeNull();fireEvent.click(remove);
+ await waitFor(()=>expect(fetcher).toHaveBeenCalledTimes(3));expect(fetcher.mock.calls[1]).toEqual([`/api/cms/owned-drafts/${id}`,expect.objectContaining({method:'DELETE',body:JSON.stringify({resource:'stories.rescue',version:3})})]);
 });

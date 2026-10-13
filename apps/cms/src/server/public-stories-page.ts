@@ -1,3 +1,4 @@
+import {navigationQuery} from '@/lib/navigation-query';
 import 'server-only';
 import {cache} from 'react';
 import type {PublicStoriesCategory,PublicStoriesPage,PublicStoriesQuery} from '@/contracts/public-stories';
@@ -11,6 +12,7 @@ export type PublicStoriesPageResult={kind:'ready';page:PublicStoriesPage}|{kind:
  * Defaults belong to this pilot, not to the native list/source contract.
  */
 export function parsePublicStoriesPageQuery(value:Record<string,string|string[]|undefined>):PublicStoriesQuery{
+ value=navigationQuery(value,["category", "page"]);
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).some(key=>!['category','page'].includes(key)))throw new Error('Invalid public list query');
  const category=Object.hasOwn(value,'category')?value.category:'rescue',page=Object.hasOwn(value,'page')?value.page:'1';
  if(typeof category!=='string'||typeof page!=='string')throw new Error('Invalid public list query');

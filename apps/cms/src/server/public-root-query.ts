@@ -1,3 +1,4 @@
+import {navigationQuery} from '@/lib/navigation-query';
 import 'server-only';
 import type {PublicStoriesCategory} from '@/contracts/public-stories';
 import type {PublicAnimalsQuery} from '@/contracts/public-animals';
@@ -10,6 +11,7 @@ export type PublicRootQuery={kind:'home'}|{kind:'article';id:string}|{kind:'stor
 
 /** Parse the legacy root query form without changing its public URL. */
 export function publicRootQuery(value:unknown):PublicRootQuery{
+ value=navigationQuery(value,["content", "view", "tab", "page", "q", "species", "sex", "min_age", "max_age", "min_weight", "max_weight"]);
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype)throw new Error('Invalid public root query');
  const keys=Reflect.ownKeys(value);
  if(keys.length===0)return {kind:'home'};

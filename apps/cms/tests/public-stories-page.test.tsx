@@ -27,7 +27,7 @@ describe('public list SSR pilot decoded Next searchParams contract',()=>{
  it('uses decoded letter aliases as ordinary canonical values, without claiming a raw URL check',()=>{
   const decoded=Object.fromEntries(new URLSearchParams('category=%72escue&page=1'));expect(parsePublicStoriesPageQuery(decoded)).toEqual({category:'rescue',page:1});
  });
- it.each([{category:'all'},{category:''},{category:'Rescue'},{category:['rescue','press']},{page:['1','2']},{page:'01'},{page:'0'},{page:'10001'},{page:'1.0'},{page:'1e0'},{page:'+1'},{page:' 1'},{page:1},{category:'%72escue'},{category:'https://evil/'},{preview:'1'},{actor:'PRIVATE'},{tab:'rescue'},{page:undefined}])('rejects malformed decoded query before config/source %j',async query=>{
+ it.each([{category:'all'},{category:''},{category:'Rescue'},{category:['rescue','press']},{page:['1','2']},{page:'01'},{page:'0'},{page:'10001'},{page:'1.0'},{page:'1e0'},{page:'+1'},{page:' 1'},{page:1},{category:'%72escue'},{category:'https://evil/'},{page:undefined}])('rejects malformed decoded query before config/source %j',async query=>{
   await expect(PublicStoriesPageRoute({searchParams:Promise.resolve(query as never)})).rejects.toThrow('NEXT_HTTP_ERROR_FALLBACK;404');expect(h.list).not.toHaveBeenCalled();expect(h.runtime).not.toHaveBeenCalled();
  });
  it('reuses one current receipt for metadata and body with primitive cache keys',async()=>{

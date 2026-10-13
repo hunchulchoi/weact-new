@@ -10,12 +10,12 @@ type Variant=NonNullable<PublicAnimalPhotoProps['variant']>;
 function Failure({variant='card_640'}:{variant?:'card_320'|'card_640'}){return <PublicImagePlaceholder variant={variant} className="weact-animal-photo__fallback"/>;}
 function Photo({src,variant,alt,onFailure,priority=false}:{src:string;variant:Variant;alt:string;onFailure?:()=>void;priority?:boolean}){
  const {ref:viewportRef,visible}=useViewportImage();
- const [started,setStarted]=useState(false),startedRef=useRef(false),release=useRef<(()=>void)|null>(null);
+ const [started,setStarted]=useState(priority),startedRef=useRef(priority),release=useRef<(()=>void)|null>(null);
  const [state,setState]=useState<'loading'|'ready'|'error'>('loading'),[dimensions,setDimensions]=useState<{width:number;height:number}|null>(null);
  const image=useRef<HTMLImageElement>(null),mounted=useRef(true),generation=useRef(0),active=useRef<AbortController|null>(null);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;generation.current++;active.current?.abort();};},[]);
  useEffect(()=>{
-  if(!visible)return;let live=true;startedRef.current=false;setStarted(false);
+  if(!visible&&!priority)return;let live=true;startedRef.current=false;setStarted(false);
   // List/carousel cards set src immediately so above-fold cards are not empty grey
   // boxes. Detail views keep the shared decode-slot gate.
   if(priority){startedRef.current=true;setStarted(true);return()=>{live=false;startedRef.current=false;setStarted(false);};}
@@ -47,10 +47,11 @@ function Photo({src,variant,alt,onFailure,priority=false}:{src:string;variant:Va
    if(timer!==undefined)clearTimeout(timer);if(abortListener)controller.signal.removeEventListener('abort',abortListener);if(active.current===controller)active.current=null;
   }
  };
+ useEffect(()=>{const img=image.current;if((priority||started)&&img?.complete){if(img.naturalWidth>0)void load(img);else fail(img);}},[priority,started]);
  return <figure className={'weact-animal-photo weact-animal-photo--'+variant+' weact-animal-photo--'+state} aria-label="친구 사진">
   <figcaption>친구 사진</figcaption>
   <div ref={viewportRef} className="weact-animal-photo__frame">{state==='error'?<Failure variant={variant}/>:<>
-   <img ref={image} src={started?src:undefined} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" width={dimensions?.width} height={dimensions?.height}
+   <img ref={image} src={priority||started?src:undefined} alt={alt} loading="lazy" decoding="async" referrerPolicy="no-referrer" width={dimensions?.width} height={dimensions?.height}
     onLoad={event=>void load(event.currentTarget)} onError={event=>fail(event.currentTarget)}/>
    {visible&&state==='loading'&&<p className="weact-animal-photo__loading" role="status">{started?'친구 사진을 불러오는 중…':'친구 사진을 불러올 준비 중…'}</p>}
   </>}</div>

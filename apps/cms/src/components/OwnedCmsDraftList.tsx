@@ -32,6 +32,11 @@ export function OwnedCmsDraftList(){
   try{const response=await fetch(`/api/cms/owned-drafts/${item.id}/publish`,{method:operation==='publish'?'POST':'DELETE',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({resource:item.resource,version:item.version})});if(!response.ok)throw new Error(String(response.status));setNotice(operation==='publish'?'글을 공개했습니다.':'공개를 철회했습니다.');await load();}
   catch{setError(`${action}하지 못했습니다. 최신 상태를 다시 불러와 주세요.`);}finally{setBusy(null);}
  }
+ async function remove(item:OwnedCmsDraftListItem){
+  if(busy||!window.confirm('이 글을 삭제하시겠어요? 삭제한 글은 목록에서 사라집니다.'))return;
+  setBusy(item.id);setError('');setNotice('');
+  try{const response=await fetch(`/api/cms/owned-drafts/${item.id}`,{method:'DELETE',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({resource:item.resource,version:item.version})});if(!response.ok)throw new Error();setNotice('글을 삭제했습니다.');await load();}catch{setError('삭제하지 못했습니다. 공개 중인 글은 먼저 공개를 철회해 주세요.');}finally{setBusy(null);}
+ }
  return <main id="main" className="owned-draft-list">
   <header className="owned-draft-list__header"><a href="/admin/owned-drafts">위액트 CMS</a><EntryLogout blocked={busy!==null}/></header>
   <div className="owned-draft-list__intro"><p>Next CMS</p><h1>활동 소식</h1><p>직접 작성한 소식과 공개 상태를 관리합니다.</p></div>
@@ -40,11 +45,11 @@ export function OwnedCmsDraftList(){
   {error==='AUTH_REQUIRED'?<section role="status" className="owned-draft-list__state"><p>로그인이 필요합니다.</p><a className="button" href="/admin/login">Next CMS 로그인</a></section>:error?<section role="alert" className="owned-draft-list__state"><p>소식 목록을 불러오지 못했습니다.</p><button type="button" className="button" onClick={()=>void load()}>다시 시도</button></section>:list===null?<p role="status" className="owned-draft-list__state">불러오는 중…</p>:<>
    {notice&&<p role="status" aria-live="polite">{notice}</p>}
    <CmsRemoteDataGrid initialHasMore={list.hasMore} resource="story_drafts" parseRow={raw=>{const parsed=value({items:[raw],hasMore:false});if(!parsed)throw new Error('초안 결과를 확인하지 못했습니다.');return parsed.items[0]!;}} statusOptions={[{value:'draft',label:'초안'},{value:'published',label:'공개 중'},{value:'revoked',label:'철회됨'},{value:'scheduled',label:'예약'}]} data={list.items} getRowId={item=>item.id} label="활동 소식 초안 목록" emptyMessage="아직 작성한 소식이 없습니다." columns={[
- {accessorKey:'title',header:'제목',cell:({row:{original:item}})=>item.status==='draft'?<a href={`/admin/owned-drafts/new?id=${item.id}&resource=${item.resource}`}>{item.title}</a>:item.title},
+ {accessorKey:'title',header:'제목',cell:({row:{original:item}})=>item.status==='draft'?<a href={`/admin/owned-drafts/${item.id}?resource=${item.resource}`}>{item.title}</a>:item.title},
  {accessorKey:'resource',header:'게시판',cell:({row})=>RESOURCES[row.original.resource]},
  {accessorKey:'status',header:'상태',cell:({row:{original:item}})=><span className={'owned-draft-list__status owned-draft-list__status--'+item.status}>{labels[item.status]}</span>},
  {accessorKey:'updatedAt',header:'수정일',cell:({row:{original:item}})=><time dateTime={item.updatedAt}>{new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',dateStyle:'medium'}).format(new Date(item.updatedAt))}</time>},
- {id:'actions',header:'관리',cell:({row:{original:item}})=><div className="cms-data-grid__actions">{item.status==='draft'&&<button type="button" className="button button-primary" disabled={busy!==null} onClick={()=>void publication(item,'publish')}>{busy===item.id?'처리 중…':'게시'}</button>}{item.status==='published'&&<button type="button" className="button" disabled={busy!==null} onClick={()=>void publication(item,'revoke')}>{busy===item.id?'처리 중…':'공개 철회'}</button>}</div>},
+ {id:'actions',header:'관리',cell:({row:{original:item}})=><div className="cms-data-grid__actions">{item.status==='draft'&&<button type="button" className="button button-primary" disabled={busy!==null} onClick={()=>void publication(item,'publish')}>{busy===item.id?'처리 중…':'게시'}</button>}{(item.status==='published'||item.status==='scheduled')&&<button type="button" className="button" disabled={busy!==null} onClick={()=>void publication(item,'revoke')}>{busy===item.id?'처리 중…':'공개 철회'}</button>}{(item.status==='draft'||item.status==='revoked')&&<button type="button" className="button" disabled={busy!==null} onClick={()=>void remove(item)}>삭제</button>}{item.status==='published'&&<a className="button" href={`/public/content/${item.id}`} target="_blank" rel="noreferrer">공개 글 보기</a>}</div>},
  ]}/>
   </>}
  </main>;

@@ -1,3 +1,4 @@
+import {navigationQuery} from '@/lib/navigation-query';
 import type {Metadata} from 'next';
 import {notFound} from 'next/navigation';
 import {PublicAnimalDetailView} from '@/components/PublicAnimalDetailView';
@@ -11,7 +12,7 @@ type Props={params:Promise<{id:string}>;searchParams?:Promise<Record<string,stri
 const robots={index:false,follow:false,googleBot:{index:false,follow:false}};
 function plain(value:unknown):value is Record<string,unknown>{return !!value&&typeof value==='object'&&!Array.isArray(value)&&Object.getPrototypeOf(value)===Object.prototype;}
 async function receipt(props:Props){
- const params=await props.params,query=props.searchParams===undefined?{}:await props.searchParams;
+ const params=await props.params,query=navigationQuery(props.searchParams===undefined?{}:await props.searchParams,[]);
  if(!plain(params)||Reflect.ownKeys(params).length!==1||!Object.hasOwn(params,'id')||!publicContentId(params.id)||!plain(query)||Reflect.ownKeys(query).length!==0)notFound();
  const id=params.id,detail=await loadPublicAnimalDetailPage(id);
  if(detail.kind==='not-found')notFound();

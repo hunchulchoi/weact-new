@@ -47,7 +47,7 @@ export function OwnedDraftEditor({draftId=null,initialResource='stories.rescue'}
    const mutationId=crypto.randomUUID(),command={mutationId,resource,title,body:editor.getHTML()},creating=current===null;
    const response=await fetch(creating?'/api/cms/owned-drafts':`/api/cms/owned-drafts/${current.id}`,{method:creating?'POST':'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(creating?command:{...command,version:current.version})});
    if(!response.ok)throw Object.assign(new Error(),{status:response.status});const next=saved(await response.json());if(!next)throw new Error();setCurrent(next);setDirty(false);setMessage('초안을 저장했습니다.');
-   if(creating&&typeof window!=='undefined'){const url='/admin/owned-drafts/new?'+new URLSearchParams({id:next.id,resource});window.history.replaceState(window.history.state,'',url);}
+   if(creating&&typeof window!=='undefined'){const url='/admin/owned-drafts/'+next.id+'?'+new URLSearchParams({resource});window.history.replaceState(window.history.state,'',url);}
   }catch(error){setMessage(error&&typeof error==='object'&&'status'in error?errorMessage(Number((error as {status:unknown}).status),'save'):'저장하지 못했습니다. 입력 내용을 확인하고 다시 시도해 주세요.');}finally{setBusy(false);}}
  async function showPreview(){if(!current||dirty||busy)return;setBusy(true);setMessage('');try{
    const response=await fetch(`/api/cms/owned-drafts/${current.id}/preview`,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({resource,version:current.version})});if(!response.ok)throw Object.assign(new Error(),{status:response.status});const data=await response.json() as Record<string,unknown>,body=data.body as Record<string,unknown>;

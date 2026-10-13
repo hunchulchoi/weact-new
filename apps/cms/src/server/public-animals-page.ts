@@ -1,3 +1,4 @@
+import {navigationQuery} from '@/lib/navigation-query';
 import 'server-only';
 import {cache} from 'react';
 import type {PublicAnimalsPage,PublicAnimalsQuery} from '@/contracts/public-animals';
@@ -7,6 +8,7 @@ import {PublicContentSourceError} from './public-content-error';
 import {parsePublicAnimalsQuery,publicAnimalsQuery} from './public-animals-value';
 export type PublicAnimalsPageResult={kind:'ready';page:PublicAnimalsPage}|{kind:'not-found'}|{kind:'changed'}|{kind:'unavailable'};
 export function parsePublicAnimalsPageQuery(value:Record<string,string|string[]|undefined>):PublicAnimalsQuery{
+ value=navigationQuery(value,["tab", "page", "q", "species", "sex", "min_age", "max_age", "min_weight", "max_weight"]);
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype)throw new Error('Invalid animal query');
  const params=new URLSearchParams({tab:'available',page:'1'});
  for(const [key,item] of Object.entries(value)){if(typeof item!=='string')throw new Error('Invalid animal query');params.set(key,item);}
