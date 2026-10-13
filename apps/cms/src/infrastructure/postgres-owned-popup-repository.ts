@@ -32,7 +32,7 @@ export class PostgresOwnedPopupRepository implements OwnedPopupRepository{
    await client.query('BEGIN');active=true;await client.query("SET LOCAL statement_timeout = '2000ms'");
    const [id,title,message,startsAt,endsAt,buttonLabel,buttonUrl,publication]=values(input);
    if(input.id===null){
-    const inserted=validRows(await client.query(`INSERT INTO weact_cms.cms_owned_popups(id,version,title,message,starts_at,ends_at,button_label,button_url,publication,author_id,created_at,updated_at) VALUES($1,1,$2,$3,$4::timestamptz,$5::timestamptz,$6,$7,$8,$9,$10::timestamptz,$10::timestamptz) ON CONFLICT(id) DO NOTHING RETURNING ${SELECT}`,[id,title,message,startsAt,endsAt,buttonLabel,buttonUrl,publication,actorId,updatedAt]),1);
+    const inserted=validRows(await client.query(`INSERT INTO weact_cms.cms_owned_popups(id,version,title,message,starts_at,ends_at,button_label,button_url,publication,author_id,updated_by,created_at,updated_at) VALUES($1,1,$2,$3,$4::timestamptz,$5::timestamptz,$6,$7,$8,$9,$9,$10::timestamptz,$10::timestamptz) ON CONFLICT(id) DO NOTHING RETURNING ${SELECT}`,[id,title,message,startsAt,endsAt,buttonLabel,buttonUrl,publication,actorId,updatedAt]),1);
     if(inserted.length===1){await client.query('COMMIT');active=false;return shape(inserted[0]!);}
     const existing=validRows(await client.query(`SELECT ${SELECT} FROM weact_cms.cms_owned_popups WHERE id=$1 FOR UPDATE`,[id]),1);
     if(existing.length!==1||!same(existing[0]!,input)||Number(existing[0]!.version)!==1)fail('CONFLICT');

@@ -2,7 +2,7 @@ import 'server-only';
 import {popupFields,popupId} from '../server/popup-input';
 import type {PopupFields} from '../contracts/popups';
 
-export type PublicPopup=Pick<PopupFields,'title'|'message'|'startsAt'|'endsAt'|'buttonLabel'|'buttonUrl'>&{id:string};
+export type PublicPopup=Pick<PopupFields,'title'|'message'|'startsAt'|'endsAt'|'buttonLabel'|'buttonUrl'>&{id:string;imageUrl?:string|null};
 type QueryResult={rows:Record<string,unknown>[];rowCount:number|null};
 export interface PublicPopupSqlPool{query(sql:string,values?:readonly unknown[]):Promise<QueryResult>}
 const unavailable=()=>new Error('Public popup source unavailable');

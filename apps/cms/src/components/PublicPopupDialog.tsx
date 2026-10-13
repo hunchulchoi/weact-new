@@ -26,10 +26,11 @@ export function PublicPopupDialog({popups}:{popups:PublicPopup[]}){
  return <div className="public-popup-backdrop" onMouseDown={event=>{if(event.target===event.currentTarget)hideForSession();}}>
   <section className="public-popup" role="dialog" aria-modal="true" aria-labelledby="public-popup-title" aria-describedby="public-popup-message">
    <button className="public-popup__close" ref={closeRef} type="button" onClick={hideForSession} aria-label="팝업 닫기">×</button>
+   {visible.imageUrl!==null&&<div className="public-popup__media"><img src={visible.imageUrl||'/brand/weact-share.png'} alt="" className="public-popup__image"/></div>}
    <p className="public-popup__eyebrow">WEACT NOTICE</p>
    <h2 id="public-popup-title">{visible.title}</h2>
    <p className="public-popup__message" id="public-popup-message">{visible.message}</p>
-   {visible.buttonLabel&&visible.buttonUrl&&<a className="public-popup__link" href={visible.buttonUrl}>{visible.buttonLabel}<span aria-hidden="true">↗</span></a>}
+   {visible.buttonLabel&&visible.buttonUrl&&<a className="public-popup__link" href={visible.buttonUrl} target={visible.buttonUrl.startsWith('http')?'_blank':undefined} rel={visible.buttonUrl.startsWith('http')?'noopener noreferrer':undefined}>{visible.buttonLabel}<span aria-hidden="true">↗</span></a>}
    <div className="public-popup__actions"><button type="button" onClick={hideForToday}>오늘 하루 보지 않기</button><button type="button" onClick={hideForSession}>닫기</button></div>
   </section>
  </div>;
