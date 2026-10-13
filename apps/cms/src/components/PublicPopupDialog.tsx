@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import type {PublicPopup} from '@/infrastructure/postgres-public-popup-reader';
+import {PopupRichBody} from './PopupRichBody';
 
 const STORAGE_KEY='weact:public-popup-dismissed';
 function seoulDate(now=new Date()){
@@ -29,7 +30,7 @@ export function PublicPopupDialog({popups}:{popups:PublicPopup[]}){
    {visible.imageUrl!==null&&<div className="public-popup__media"><img src={visible.imageUrl||'/brand/weact-share.png'} alt="" className="public-popup__image"/></div>}
    <p className="public-popup__eyebrow">WEACT NOTICE</p>
    <h2 id="public-popup-title">{visible.title}</h2>
-   <p className="public-popup__message" id="public-popup-message">{visible.message}</p>
+   {visible.bodyHtml?<div id="public-popup-message"><PopupRichBody html={visible.bodyHtml}/></div>:<p className="public-popup__message" id="public-popup-message">{visible.message}</p>}
    {visible.buttonLabel&&visible.buttonUrl&&<a className="public-popup__link" href={visible.buttonUrl} target={visible.buttonUrl.startsWith('http')?'_blank':undefined} rel={visible.buttonUrl.startsWith('http')?'noopener noreferrer':undefined}>{visible.buttonLabel}<span aria-hidden="true">↗</span></a>}
    <div className="public-popup__actions"><button type="button" onClick={hideForToday}>오늘 하루 보지 않기</button><button type="button" onClick={hideForSession}>닫기</button></div>
   </section>

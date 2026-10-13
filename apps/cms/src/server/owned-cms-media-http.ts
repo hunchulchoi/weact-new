@@ -74,12 +74,12 @@ function matches(bytes: Uint8Array, type: OwnedCmsMediaMime): boolean {
   return bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
 }
 
-export function createOwnedCmsMediaUploadHandler(options: { publicOrigin: string; upload: Upload }) {
+export function createOwnedCmsMediaUploadHandler(options: { publicOrigin: string; upload: Upload;path?:(id:string)=>string }) {
   const expectedOrigin = ownedCmsPublicOrigin(options.publicOrigin);
   return async function handle(request: Request, id: string): Promise<Response> {
     if (request.method !== 'POST') return response(405, 'METHOD_NOT_ALLOWED', { Allow: 'POST' });
     const url = ownedCmsRequestUrl(request, expectedOrigin);
-    if (!url || url.pathname !== `/api/cms/owned-drafts/${id}/media` || url.search || url.hash || !uuid(id)) return response(400, 'INVALID_REQUEST');
+    if (!url || url.pathname !== (options.path?.(id)??`/api/cms/owned-drafts/${id}/media`) || url.search || url.hash || !uuid(id)) return response(400, 'INVALID_REQUEST');
     const origin = request.headers.get('origin');
     if (origin !== expectedOrigin || request.headers.get('sec-fetch-site') === 'cross-site') return response(403, 'ORIGIN_FORBIDDEN');
     const token = cookie(request);
@@ -120,12 +120,12 @@ export function createOwnedCmsMediaLibraryHandler(options:{publicOrigin:string;l
 type Read=(input:{token:string;assetId:string;variant:OwnedCmsMediaVariant;sha256:string})=>Promise<OwnedCmsMediaReadResult>;
 const READ_HEAD={...HEADERS,'Cross-Origin-Resource-Policy':'same-origin'};
 function readResponse(status:number,code:string){return Response.json({error:{code}},{status,headers:READ_HEAD});}
-export function createOwnedCmsMediaReadHandler(options:{publicOrigin:string;read:Read}){
+export function createOwnedCmsMediaReadHandler(options:{publicOrigin:string;read:Read;path?:(id:string)=>string}){
   const expectedOrigin=ownedCmsPublicOrigin(options.publicOrigin);
   return async function handle(request:Request,id:string):Promise<Response>{
     if(request.method!=='GET')return readResponse(405,'METHOD_NOT_ALLOWED');
     const url=ownedCmsRequestUrl(request,expectedOrigin);
-    if(!url||url.pathname!==`/api/cms/owned-media/${id}`||url.hash||!uuid(id))return readResponse(400,'INVALID_REQUEST');
+    if(!url||url.pathname!==(options.path?.(id)??`/api/cms/owned-media/${id}`)||url.hash||!uuid(id))return readResponse(400,'INVALID_REQUEST');
     const keys=[...url.searchParams.keys()],variant=url.searchParams.getAll('variant'),sha256=url.searchParams.getAll('sha');
     if(keys.length!==2||variant.length!==1||sha256.length!==1||keys.some(key=>key!=='variant'&&key!=='sha')||!['card_320','card_640','detail_960','detail_1600'].includes(variant[0]!)||!/^[a-f0-9]{64}$/.test(sha256[0]!))return readResponse(400,'INVALID_REQUEST');
     const origin=request.headers.get('origin'),site=request.headers.get('sec-fetch-site');

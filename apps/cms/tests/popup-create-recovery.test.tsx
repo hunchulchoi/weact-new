@@ -72,12 +72,12 @@ describe('recovering a popup creation whose response was lost',()=>{
  it.each(['actor','source','permission'] as const)('wipes unresolved private input on %s replacement',async(change)=>{
   const {fetcher}=nativeLedger();const view=setup();fireEvent.click(screen.getByRole('button',{name:'초안 저장'}));await screen.findByRole('alert');fill('안내 문구','이전 담당자 입력');
   view.rerender(<PopupWorkspace actorLabel={change==='actor'?'다른 담당자':'합성 팝업 담당자'} initialPage={change==='actor'?page:{...page,operations:{view:true,create:change!=='permission',edit:change!=='permission',stop:change!=='permission'}}}/>);
-  expect(screen.queryByRole('textbox')).toBeNull();expect(screen.queryByRole('button',{name:'같은 요청 다시 시도'})).toBeNull();expect(document.body.textContent).not.toContain('이전 담당자 입력');expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('textbox',{name:'안내 문구'})).toBeNull();expect(screen.queryByRole('textbox',{name:'팝업 제목'})).toBeNull();expect(document.querySelector('.popup-rich-editor')).toBeNull();expect(screen.queryByRole('button',{name:'같은 요청 다시 시도'})).toBeNull();expect(document.body.textContent).not.toContain('이전 담당자 입력');expect(fetcher).toHaveBeenCalledTimes(1);
  });
  it.each([401,403])('removes local input if recovery loses authority with %s',async(status)=>{
   const {fetcher}=nativeLedger();setup();fireEvent.click(screen.getByRole('button',{name:'초안 저장'}));await screen.findByRole('alert');fill('안내 문구','보존 중인 비공개 문구');
   fetcher.mockImplementationOnce(async()=>Response.json({secret:'PRIVATE_TOKEN'},{status}));fireEvent.click(screen.getByRole('button',{name:'같은 요청 다시 시도'}));
-  await screen.findByText(status===401?'로그인이 필요합니다.':'팝업을 열람하거나 관리할 권한이 없습니다.');expect(screen.queryByRole('textbox')).toBeNull();expect(document.body.textContent).not.toContain('보존 중인 비공개 문구');expect(document.body.textContent).not.toContain('PRIVATE_TOKEN');
+  await screen.findByText(status===401?'로그인이 필요합니다.':'팝업을 열람하거나 관리할 권한이 없습니다.');expect(screen.queryByRole('textbox',{name:'안내 문구'})).toBeNull();expect(screen.queryByRole('textbox',{name:'팝업 제목'})).toBeNull();expect(document.querySelector('.popup-rich-editor')).toBeNull();expect(document.body.textContent).not.toContain('보존 중인 비공개 문구');expect(document.body.textContent).not.toContain('PRIVATE_TOKEN');
  });
  it('keeps explicit conflict handling when the original creation cannot be replayed',async()=>{
   const {fetcher}=nativeLedger();setup();fireEvent.click(screen.getByRole('button',{name:'초안 저장'}));await screen.findByRole('alert');fill('안내 문구','충돌 때 유지할 문구');
@@ -109,7 +109,7 @@ describe('recovering a popup creation whose response was lost',()=>{
   const signal=fetcher.mock.calls[1]![1]!.signal!;const original=JSON.parse(fetcher.mock.calls[0]![1]!.body as string) as PopupSaveInput;
   if(replacement==='unmount')view.unmount();else view.rerender(<PopupWorkspace actorLabel="다른 담당자" initialPage={page}/>);
   expect(signal.aborted).toBe(true);await act(async()=>resolve(Response.json({...original,id:original.mutationId,version:1,updatedAt:page.asOf})));
-  expect(screen.queryByRole('textbox')).toBeNull();expect(screen.queryByText('기록 버전 1')).toBeNull();expect(document.body.textContent).not.toContain('지워야 하는 비공개 문구');expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('textbox',{name:'안내 문구'})).toBeNull();expect(screen.queryByRole('textbox',{name:'팝업 제목'})).toBeNull();expect(document.querySelector('.popup-rich-editor')).toBeNull();expect(screen.queryByText('기록 버전 1')).toBeNull();expect(document.body.textContent).not.toContain('지워야 하는 비공개 문구');expect(fetcher).toHaveBeenCalledTimes(2);
  });
 
 });

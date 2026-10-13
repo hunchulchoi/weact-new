@@ -2,6 +2,7 @@ import 'server-only';
 import type {PopupFields,PopupSaveInput} from '@/contracts/popups';
 import {isIP} from 'node:net';
 import {utcSeconds} from './visibility-input';
+import {sanitizePopupHtml,popupHtmlImages} from '../lib/popup-rich-html';
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 export function popupId(value:unknown):value is string{return typeof value==='string'&&UUID.test(value);}
 export function popupObject(value:unknown,keys:string[]):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value)||Object.getPrototypeOf(value)!==Object.prototype||Object.keys(value).length!==keys.length||Object.keys(value).some(key=>!keys.includes(key)))throw new Error('Invalid popup');return value as Record<string,unknown>;}
@@ -28,10 +29,12 @@ export function popupFields(value:Record<string,unknown>):PopupFields{
  if(value.startsAt!==null||value.endsAt!==null){startsAt=popupUtc(value.startsAt);endsAt=popupUtc(value.endsAt);const duration=Date.parse(endsAt)-Date.parse(startsAt);if(duration<=0||duration>366*86400000)throw new Error('Invalid popup');}
  if(value.publication==='enabled'&&startsAt===null)throw new Error('Invalid popup');
  let buttonLabel:string|null=null,buttonUrl:string|null=null;if(value.buttonLabel!==null||value.buttonUrl!==null){buttonLabel=text(value.buttonLabel,40,160);buttonUrl=popupUrl(value.buttonUrl);}
- return {title,message,startsAt,endsAt,buttonLabel,buttonUrl,publication:value.publication as PopupFields['publication']};
+ const bodyHtml=value.bodyHtml===undefined?undefined:typeof value.bodyHtml==='string'?sanitizePopupHtml(value.bodyHtml):(()=>{throw new Error('Invalid popup body');})();
+ if(bodyHtml)popupHtmlImages(bodyHtml);
+ return {title,message,startsAt,endsAt,buttonLabel,buttonUrl,publication:value.publication as PopupFields['publication'],...(bodyHtml?{bodyHtml}:{})};
 }
 export function popupInputValue(value:unknown):PopupSaveInput{
- const row=popupObject(value,[...POPUP_FIELD_KEYS,'id','version','mutationId']);
+ const row=popupObject(value,[...POPUP_FIELD_KEYS,'id','version','mutationId',...(value&&typeof value==='object'&&Object.hasOwn(value,'bodyHtml')?['bodyHtml']:[])]);
  if(!popupId(row.mutationId)||(row.id===null?row.version!==null:!popupId(row.id)||!Number.isSafeInteger(row.version)||(row.version as number)<1||(row.version as number)>9007199254740990))throw new Error('Invalid popup');
  return {...popupFields(row),id:row.id as string|null,version:row.version as number|null,mutationId:row.mutationId};
 }

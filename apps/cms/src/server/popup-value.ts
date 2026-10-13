@@ -2,7 +2,7 @@ import 'server-only';
 import type {PopupPage,PopupRecord} from '@/contracts/popups';
 import {popupObject,popupFields,popupId,popupUtc,POPUP_FIELD_KEYS} from './popup-input';
 export function popupRecordValue(value:unknown):PopupRecord{
- const row=popupObject(value,[...POPUP_FIELD_KEYS,'id','version','updatedAt']);
+ const row=popupObject(value,[...POPUP_FIELD_KEYS,'id','version','updatedAt',...(value&&typeof value==='object'&&Object.hasOwn(value,'bodyHtml')?['bodyHtml']:[])]);
  if(!popupId(row.id)||!Number.isSafeInteger(row.version)||(row.version as number)<1)throw new Error('Invalid popup');
  const fields=popupFields(row);if(POPUP_FIELD_KEYS.some(key=>row[key]!==fields[key as keyof typeof fields]))throw new Error('Invalid popup');
  return {...fields,id:row.id,version:row.version as number,updatedAt:popupUtc(row.updatedAt)};

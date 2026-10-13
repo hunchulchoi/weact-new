@@ -8,7 +8,7 @@ import {popupJson} from './popup-input';
 import {popupInputValue} from './popup-input';
 
 const HEADERS={'Cache-Control':'private, no-store','Pragma':'no-cache','Vary':'Cookie','X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff'};
-const MAX_BODY=32768;
+const MAX_BODY=98304;
 type List=(token:string)=>Promise<unknown>;type Save=(token:string,input:unknown)=>Promise<unknown>;
 function response(status:number,code:string,extra:HeadersInit={}):Response{return Response.json({error:{code}},{status,headers:{...HEADERS,...extra}});}
 function originValue(value:string){const url=new URL(value);if(url.username||url.password||url.pathname!=='/'||url.search||url.hash||!(url.protocol==='https:'||url.protocol==='http:'&&['localhost','127.0.0.1'].includes(url.hostname)))throw new Error('Invalid public origin');return url.origin;}

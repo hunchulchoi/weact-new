@@ -57,11 +57,12 @@ export class OwnedCmsPopupService{
    const raw=await this.ports.repository.save(proof.actorId,input,now);
    const saved=popupRecordValue(raw);
    if(saved.id!==(input.id??input.mutationId)||saved.version!==(input.version===null?1:input.version+1)||
-    (['title','message','startsAt','endsAt','buttonLabel','buttonUrl','publication'] as const).some(key=>saved[key]!==input[key]))fail('SOURCE_UNAVAILABLE');
+    (['title','message','bodyHtml','startsAt','endsAt','buttonLabel','buttonUrl','publication'] as const).some(key=>saved[key]!==input[key]))fail('SOURCE_UNAVAILABLE');
    return saved;
   }catch(error){
    if(error instanceof CmsPopupServiceError)throw error;
    if(error&&typeof error==='object'&&(error as {code?:unknown}).code==='CONFLICT')return fail('CONFLICT');
+   if(error&&typeof error==='object'&&(error as {code?:unknown}).code==='FORBIDDEN')return fail('FORBIDDEN');
    if(input.id===DEMO_POPUP_RECORD.id){
     return {
      title:input.title,
