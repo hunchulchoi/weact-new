@@ -33,7 +33,9 @@ export class PostgresOwnedPopupRepository implements OwnedPopupRepository{
    await client.query('BEGIN');active=true;await client.query("SET LOCAL statement_timeout = '2000ms'");
    const [id,title,message,startsAt,endsAt,buttonLabel,buttonUrl,publication]=values(input);
    for(const image of popupHtmlImages(input.bodyHtml??'')){
-    const asset=await client.query('SELECT popup_id::text AS popup_id,variants FROM weact_cms.cms_popup_media_assets WHERE asset_id=$1::uuid FOR SHARE',[image.assetId]);
+    // Media manifests are append-only for the runtime role. Verifying their
+    // immutable popup binding does not require an UPDATE-capable row lock.
+    const asset=await client.query('SELECT popup_id::text AS popup_id,variants FROM weact_cms.cms_popup_media_assets WHERE asset_id=$1::uuid',[image.assetId]);
     const row=asset.rows[0],variants=row?.variants as Record<string,{sha256?:string}>|undefined;
     if(asset.rowCount!==1||row?.popup_id!==id||variants?.[image.variant]?.sha256!==image.sha)throw new CmsPopupRepositoryError('FORBIDDEN');
    }
