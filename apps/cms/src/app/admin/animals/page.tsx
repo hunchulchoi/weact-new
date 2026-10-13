@@ -26,7 +26,7 @@ export default async function AnimalPage({searchParams}:{searchParams:Promise<Re
    <nav className="cms-catalog-tabs" aria-label="개체 분류">{(Object.keys(tabs) as PublicAnimalTab[]).map(tab=><a key={tab} href={href(tab)} aria-current={query.tab===tab?'page':undefined}>{tabs[tab]}</a>)}</nav>
    <CmsLiveFilters action="/admin/animals" hidden={{tab:query.tab}} fields={[
     {name:'q',label:'이름으로 검색',value:query.q},
-    {name:'species',label:'동물 종류',value:query.species??'',options:[{value:'',label:'전체 종류'},{value:'dog',label:'강아지'},{value:'cat',label:'고양이'},{value:'rabbit',label:'토끼'},{value:'goat',label:'염소'}]},
+    {name:'species',label:'동물 종류',value:query.species??'',options:[{value:'',label:'전체 종류'},{value:'dog',label:'개'},{value:'cat',label:'고양이'},{value:'rabbit',label:'토끼'},{value:'goat',label:'염소'},{value:'unknown',label:'기타'}]},
     {name:'sex',label:'성별',value:query.sex??'',options:[{value:'',label:'전체 성별'},{value:'female',label:'암컷'},{value:'male',label:'수컷'},{value:'unknown',label:'미상'}]},
     {name:'sort',label:'정렬',value:sort,options:[{value:'name_asc',label:'이름 오름차순'},{value:'name_desc',label:'이름 내림차순'},{value:'age_asc',label:'나이 오름차순'},{value:'age_desc',label:'나이 내림차순'},{value:'weight_asc',label:'체중 오름차순'},{value:'weight_desc',label:'체중 내림차순'}]},
    ]}/>
