@@ -1,4 +1,5 @@
 import 'server-only';
+import {ownedCmsRequestUrl} from './owned-cms-origin';
 import {cmsSourceJson} from './cms-source-json';
 import type {PoolClient} from 'pg';
 import {readOwnedCmsSessionToken} from './owned-cms-session-http';
@@ -12,10 +13,11 @@ class Failure extends Error{constructor(readonly status:number,readonly code:str
 export async function ownedDraftManagementRequest(request:Request,id:string,kind:'rights'|'metadata'):Promise<Response>{
  let client:PoolClient|undefined;
  try{
-  const url=new URL(request.url);if(url.origin!==publicSiteOrigin()||url.pathname!==`/api/cms/owned-drafts/${id}/${kind}`||url.search)throw new Failure(400,'INVALID_REQUEST');
+  const url=ownedCmsRequestUrl(request,publicSiteOrigin());if(!url||url.pathname!==`/api/cms/owned-drafts/${id}/${kind}`||url.search)throw new Failure(400,'INVALID_REQUEST');
   if(!UUID.test(id))throw new Failure(400,'INVALID_REQUEST');
   if(!['GET','POST'].includes(request.method))throw new Failure(405,'METHOD_NOT_ALLOWED');
-  if(request.method==='POST'&&request.headers.get('origin')!==publicSiteOrigin())throw new Failure(403,'ORIGIN_FORBIDDEN');
+  if(request.method==='POST'&&(request.headers.get('origin')!==publicSiteOrigin()||request.headers.get('sec-fetch-site')==='cross-site'))throw new Failure(403,'ORIGIN_FORBIDDEN');
+  if(request.method==='POST'&&request.headers.get('content-type')?.split(';')[0]?.trim()!=='application/json')throw new Failure(400,'INVALID_REQUEST');
   const token=readOwnedCmsSessionToken(request);if(!token)throw new Failure(401,'AUTH_REQUIRED');
   const proof=await ownedCmsSessionRuntime.resolve(token),db=cmsPostgresRuntime();
   client=await db.pool.connect();await client.query('BEGIN');
@@ -39,7 +41,7 @@ export async function ownedDraftManagementRequest(request:Request,id:string,kind
     const asset=(await client.query('SELECT asset_id FROM weact_cms.cms_owned_media_assets WHERE asset_id=$1 AND draft_id=$2 AND owner_actor_id=$3 AND processing_status=$4',[body.assetId,id,proof.actorId,'ready'])).rows[0];if(!asset)throw new Failure(403,'FORBIDDEN');
     await client.query(`INSERT INTO weact_cms.cms_owned_media_rights(asset_id,actor_id,evidence) VALUES($1,$2,$3) ON CONFLICT(asset_id) DO UPDATE SET actor_id=EXCLUDED.actor_id,evidence=EXCLUDED.evidence,confirmed_at=statement_timestamp()`,[body.assetId,proof.actorId,body.evidence.trim()]);output={assetId:body.assetId,confirmed:true};
    }else{
-    if(Object.keys(body).sort().join(',')!=='publishAt,summary,version'||typeof body.summary!=='string'||[...body.summary].length>300||!body.summary.isWellFormed()||/[\x00-\x1f\x7f]/.test(body.summary)||body.publishAt!==null&&(typeof body.publishAt!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(body.publishAt)||!Number.isFinite(Date.parse(body.publishAt))))throw new Failure(400,'INVALID_REQUEST');
+    if(Object.keys(body).sort().join(',')!=='publishAt,summary,version'||typeof body.summary!=='string'||[...body.summary].length>300||!body.summary.isWellFormed()||/[\x00-\x1f\x7f]/.test(body.summary)||body.publishAt!==null&&(typeof body.publishAt!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(body.publishAt)||!Number.isFinite(Date.parse(body.publishAt))||new Date(body.publishAt).toISOString().replace('.000Z','Z')!==body.publishAt))throw new Failure(400,'INVALID_REQUEST');
     await client.query('INSERT INTO weact_cms.cms_owned_draft_metadata(draft_id,summary,publish_at) VALUES($1,$2,$3) ON CONFLICT(draft_id) DO UPDATE SET summary=EXCLUDED.summary,publish_at=EXCLUDED.publish_at',[id,body.summary,body.publishAt]);output={saved:true};
    }
   }
