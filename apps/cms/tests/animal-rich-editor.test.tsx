@@ -11,7 +11,7 @@ describe('animal formatted records',()=>{
   render(<OwnedAnimalEditor record={row} canEdit/>);
   await waitFor(()=>expect(document.querySelector('.ProseMirror strong')?.textContent).toBe('구조 기록'));
   expect(document.querySelectorAll('.ProseMirror p')).toHaveLength(2);
-  expect(screen.queryByRole('button',{name:'사진'})).toBeNull();expect(document.querySelector('input[type=file]')).toBeNull();
+  expect(screen.queryByRole('button',{name:'사진'})).toBeNull();expect(document.querySelector('.popup-rich-editor input[type=file]')).toBeNull();expect(screen.getByLabelText('개체 사진 추가')).toBeTruthy();expect(screen.queryByText('텍스트 직접 입력')).toBeNull();
   const editor=(document.querySelector('.ProseMirror') as HTMLElement&{editor:Editor}).editor;
   await act(async()=>{editor.commands.setContent('<p><em>수정한 기록</em></p><p>둘째 줄</p>');});
   fireEvent.click(screen.getByRole('button',{name:'초안 저장'}));

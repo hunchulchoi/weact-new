@@ -1,5 +1,5 @@
 import {beforeEach,describe,it,expect,vi} from 'vitest';
-import {render,screen} from '@testing-library/react';
+import {render,screen,waitFor} from '@testing-library/react';
 import AnimalDetailPage from '../src/app/admin/animals/[id]/page';
 import {OwnedAnimalServiceError} from '../src/application/owned-animal-service';
 
@@ -23,7 +23,7 @@ vi.mock('@/server/cms-postgres-runtime',()=>({
 }));
 vi.mock('@/infrastructure/postgres-legacy-public-read-repository',()=>({
  PostgresLegacyPublicReadRepository:class{
-  animalDetail=h.publicAnimalDetail;
+  animalDetail=h.publicAnimalDetail;animalGallery=async()=>null;
  }
 }));
 
@@ -88,9 +88,9 @@ describe('admin animal detail page',()=>{
   expect(screen.getByRole('heading',{name:'나무'})).toBeTruthy();
   expect(screen.getByText(/공개 개체 프로필에서 정보를 가져왔습니다/)).toBeTruthy();
   expect((screen.getByLabelText('이름') as HTMLInputElement).value).toBe('나무');
-  expect((screen.getByLabelText('구조·보호 기록') as HTMLTextAreaElement).value).toContain('[구조 배경]\n시골 마당에서 구조됨');
-  expect((screen.getByLabelText('구조·보호 기록') as HTMLTextAreaElement).value).toContain('[성격]\n온순하고 사람을 좋아함');
-  expect((screen.getByLabelText('구조·보호 기록') as HTMLTextAreaElement).value).toContain('[건강 상태]\n건강 양호');
+  await waitFor(()=>expect((document.querySelector('.ProseMirror') as HTMLElement&{editor:any})?.editor.getText()).toContain('[구조 배경]\n시골 마당에서 구조됨'));
+  await waitFor(()=>expect((document.querySelector('.ProseMirror') as HTMLElement&{editor:any})?.editor.getText()).toContain('[성격]\n온순하고 사람을 좋아함'));
+  await waitFor(()=>expect((document.querySelector('.ProseMirror') as HTMLElement&{editor:any})?.editor.getText()).toContain('[건강 상태]\n건강 양호'));
  });
 
  it('renders not found message when neither draft nor public animal exists',async()=>{
