@@ -26,7 +26,7 @@ const columns: ColumnDef<PublicAnimal>[] = [
  {accessorKey:'applicationStatus',header:'신청 상태',cell:({row:{original:a}})=>APPLICATION[a.applicationStatus]},
  {accessorKey:'ageMonths',header:'나이',cell:({row})=>row.original.ageMonths===null?'미상':row.original.ageMonths+'개월'},
  {accessorKey:'weightKg',header:'체중',cell:({row})=>row.original.weightKg===null?'미상':row.original.weightKg+'kg'},
- {id:'detail',header:'상세',cell:({row})=><a href={'/public/animals/'+row.original.publicId}>프로필 보기 ↗</a>},
+ {id:'detail',header:'관리',cell:({row})=><div className="cms-data-grid__actions"><a href={'/admin/animals/'+row.original.publicId} className="cms-action-edit">기록·수정</a><a href={'/public/animals/'+row.original.publicId} target="_blank" rel="noreferrer" title="공개 프로필 새 창 열기">공개 보기 ↗</a></div>},
 ];
 
 export function CmsAnimalGrid({items,sort,query}:{items:PublicAnimal[];sort:CmsAnimalSort;query:PublicAnimalsQuery}){
