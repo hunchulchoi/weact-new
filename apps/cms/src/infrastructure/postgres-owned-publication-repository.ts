@@ -1,3 +1,5 @@
+import {CmsPublicationServiceError} from '@/application/owned-cms-publication-service';
+import {CmsSessionError} from '@/application/cms-session-resolver';
 import 'server-only';
 import type {OwnedCmsDraft,OwnedDraftResource} from '../contracts/owned-cms-draft';
 import type {OwnedPublicationRepository,OwnedPublicationTransaction,OwnedPublicSnapshot} from '../contracts/owned-cms-publication';
@@ -93,7 +95,7 @@ export class PostgresOwnedPublicationRepository implements OwnedPublicationRepos
    };
    try{const result=await callback(tx);active=false;commitAttempted=true;await client.query('COMMIT');return result;}
    catch(error){active=false;if(began&&!commitAttempted){try{await client.query('ROLLBACK');}catch{/* Keep the original failure. */}}throw error;}
-  }catch{return fail();}
+  }catch(error){if(error instanceof CmsPublicationServiceError||error instanceof CmsSessionError)throw error;return fail();}
   finally{try{client.release();}catch{/* Release cannot replace transaction outcome. */}}
  }
 }

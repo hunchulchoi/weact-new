@@ -1,3 +1,4 @@
+import {CmsPublicationServiceError} from '@/application/owned-cms-publication-service';
 import {describe,expect,it,vi} from 'vitest';
 import {PostgresOwnedPublicationRepository} from '@/infrastructure/postgres-owned-publication-repository';
 
@@ -57,4 +58,10 @@ describe('PostgresOwnedPublicationRepository',()=>{
   expect(query.mock.calls[2]?.[0]).toBe('ROLLBACK');
   expect(client.release).toHaveBeenCalledOnce();
  });
+});
+
+it('preserves an expected publication conflict after rolling back instead of reporting a storage outage',async()=>{
+ const query=vi.fn(async()=>({rows:[],rowCount:0})),{connect,client}=pool(query),repo=new PostgresOwnedPublicationRepository({connect} as never),conflict=new CmsPublicationServiceError('CONFLICT');
+ await expect(repo.transaction(async()=>{throw conflict;})).rejects.toBe(conflict);
+ expect(query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK');expect(client.release).toHaveBeenCalledOnce();
 });
