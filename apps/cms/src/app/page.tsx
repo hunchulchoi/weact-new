@@ -29,9 +29,10 @@ export async function generateMetadata({searchParams=Promise.resolve({})}:Props)
 
 export default async function HomePage({searchParams=Promise.resolve({})}:Props) {
  let route:ReturnType<typeof publicRootQuery>;try{route=publicRootQuery(await searchParams);}catch{notFound();}
- if(route.kind==='article')return <><PublicContentPage params={Promise.resolve({id:route.id})} searchParams={Promise.resolve({})}/><PublicPopupLayer/></>;
- if(route.kind==='stories')return <><PublicStoriesPage searchParams={storiesParams(route.category,route.page)}/><PublicPopupLayer/></>;
- if(route.kind==='page')return <><PublicPagePage params={Promise.resolve({page:route.page})} searchParams={Promise.resolve({})}/><PublicPopupLayer/></>;
- if(route.kind==='adopt')return <><PublicAnimalsPage searchParams={adoptParams(route)}/><PublicPopupLayer/></>;
-  return <><PublicHomePage/><PublicPopupLayer/></>;
+ if(route.kind==='article')return <><PublicContentPage params={Promise.resolve({id:route.id})} searchParams={Promise.resolve({})}/></>;
+ if(route.kind==='stories')return <><PublicStoriesPage searchParams={storiesParams(route.category,route.page)}/></>;
+ if(route.kind==='page')return <><PublicPagePage params={Promise.resolve({page:route.page})} searchParams={Promise.resolve({})}/></>;
+ if(route.kind==='adopt')return <><PublicAnimalsPage searchParams={adoptParams(route)}/></>;
+ return <><PublicHomePage/><PublicPopupLayer/></>;
 }
+

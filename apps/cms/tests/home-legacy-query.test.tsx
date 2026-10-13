@@ -2,13 +2,15 @@ import {describe,expect,it,vi} from 'vitest';
 import type {ReactElement,ReactNode} from 'react';
 import HomePage,{generateMetadata} from '@/app/page';
 import {PublicHomePage} from '@/components/PublicHomePage';
+import {PublicPopupLayer} from '@/components/PublicPopupLayer';
 
 const h=vi.hoisted(()=>({page:vi.fn(),metadata:vi.fn(),article:vi.fn(),articleMetadata:vi.fn(),fixed:vi.fn(),fixedMetadata:vi.fn(),animals:vi.fn(),animalsMetadata:vi.fn()}));
 vi.mock('@/app/public/stories/page',()=>({default:h.page,generateMetadata:h.metadata}));
 vi.mock('@/app/public/content/[id]/page',()=>({default:h.article,generateMetadata:h.articleMetadata}));
 vi.mock('@/app/public/pages/[page]/page',()=>({default:h.fixed,generateMetadata:h.fixedMetadata}));
 vi.mock('@/app/public/animals/page',()=>({default:h.animals,generateMetadata:h.animalsMetadata}));
-vi.mock('@/components/PublicPopupLayer',()=>({PublicPopupLayer:()=>null}));
+vi.mock('@/components/PublicPopupLayer',()=>({PublicPopupLayer:function MockPopupLayer(){return null;}}));
+
 
 function primary(node:ReactElement){
  const props=node.props as {children?:ReactNode};
@@ -64,5 +66,18 @@ describe('home route preserves the canonical root stories query',()=>{
   const result=primary(await HomePage({searchParams:Promise.resolve({view:'adopt'})}) as ReactElement);
   expect(result.type).toBe(h.animals);
   await expect(result.props.searchParams as Promise<unknown>).resolves.toEqual({tab:'available',page:'1'});
+ });
+ it('renders PublicPopupLayer only on the bare root home page',async()=>{
+  const homeResult=await HomePage({searchParams:Promise.resolve({})}) as ReactElement;
+  const homeChildren=Array.isArray(homeResult.props.children)?homeResult.props.children:[homeResult.props.children];
+  expect(homeChildren.some((child: unknown)=>Boolean(child&&typeof child==='object'&&'type'in child&&(child as {type:unknown}).type===PublicPopupLayer))).toBe(true);
+
+  const storiesResult=await HomePage({searchParams:Promise.resolve({view:'stories'})}) as ReactElement;
+  const storiesChildren=Array.isArray(storiesResult.props.children)?storiesResult.props.children:[storiesResult.props.children];
+  expect(storiesChildren.some((child: unknown)=>Boolean(child&&typeof child==='object'&&'type'in child&&(child as {type:unknown}).type===PublicPopupLayer))).toBe(false);
+
+  const articleResult=await HomePage({searchParams:Promise.resolve({content:'c1f25310-f478-4e61-9bc7-e3b120f153fd'})}) as ReactElement;
+  const articleChildren=Array.isArray(articleResult.props.children)?articleResult.props.children:[articleResult.props.children];
+  expect(articleChildren.some((child: unknown)=>Boolean(child&&typeof child==='object'&&'type'in child&&(child as {type:unknown}).type===PublicPopupLayer))).toBe(false);
  });
 });
