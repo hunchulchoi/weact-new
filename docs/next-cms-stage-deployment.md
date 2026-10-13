@@ -41,4 +41,4 @@ Do not publish the expanded `config` output: it includes injected secrets.
 
 ## Migration artifacts / archives
 
-`compose.deploy.yaml` is the only supported WEACT application stack file. Retired WordPress image inputs and `wp-content` live under `tools/legacy-wp-runtime/` (read-only archive). One-shot WP PHP exporters live under `tools/legacy-wp-export/`. Do not re-attach those paths to Compose.
+`compose.deploy.yaml` is the canonical application stack file; the current Git deployment uses `compose.candidate.yaml`. The application image contains only the standalone Next runtime. Retired PHP runtime, exporters and harnesses have been removed from main; historical versions remain in Git.

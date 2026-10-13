@@ -1,5 +1,5 @@
 import {describe,expect,it,vi} from 'vitest';
-import vectors from './fixtures/wordpress-password-vectors.json';
+import vectors from './fixtures/imported-password-vectors.json';
 import {OwnedCmsPasswordCredentialVerifier} from '../src/application/cms-password-credential-verifier';
 import type {OwnedCredentialAccount} from '../src/contracts/owned-cms-credentials';
 const actorId='actor:opaque',version='sha256:'+'a'.repeat(64),vector=vectors.vectors[4]!;

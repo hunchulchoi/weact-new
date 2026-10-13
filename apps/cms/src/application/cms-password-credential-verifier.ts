@@ -4,7 +4,7 @@ import type { OwnedCredentialVerifier } from '../contracts/owned-cms-session-lif
 import type { OwnedIdentityRepository } from '../contracts/owned-cms-session';
 import { CmsSessionError } from './cms-session-resolver';
 import { accountUnavailable, credentialText, ownedCredentialAccountValue } from '../infrastructure/owned-cms-account-value';
-import { verifyWordPressPassword } from '../infrastructure/wordpress-password-hash';
+import { verifyImportedPassword } from '../infrastructure/imported-password-hash';
 /** Actual hash verification for explicitly migrated core-hash accounts. No
  * passwords/hashes/role grants are returned, and no migration occurs at login. */
 export class OwnedCmsPasswordCredentialVerifier implements OwnedCredentialVerifier {
@@ -53,7 +53,7 @@ export class OwnedCmsPasswordCredentialVerifier implements OwnedCredentialVerifi
                     accountUnavailable();
                 return !identity.disabled && identity.identityVersion === before.identityVersion;
             };
-            if (!await current() || !await verifyWordPressPassword(password, before.passwordHash))
+            if (!await current() || !await verifyImportedPassword(password, before.passwordHash))
                 return null;
             const after = await read();
             if (!after || JSON.stringify(before) !== JSON.stringify(after) || !await current())

@@ -10,7 +10,7 @@
 
 ## 현재 상태
 
-2026-10-12 Stage canonical cutover 완료: `weact-new.devfor.link`는 Portainer stack `#48`의 Next-only `compose.deploy.yaml`만 실행한다 (`next-cms` 단독, healthy). 구 Stack `#38` WP/nginx/wpcli는 제거됐고 `weact-new_wp_data` 볼륨만 롤백용으로 보존한다. 저장소 WP 런타임 입력은 `tools/legacy-wp-runtime/`, WP PHP export는 `tools/legacy-wp-export/`로 격리했다. Next 죽은 `/wp-json` adapter는 라우트에 묶이지 않은 것부터 삭제했다. `wordpress-password-hash`와 catalog provenance `source:'wordpress'` 라벨은 유지한다.
+2026-10-12 Stage canonical cutover 완료: `weact-new.devfor.link`는 Portainer stack `#48`의 Next-only `compose.deploy.yaml`만 실행한다 (`next-cms` 단독, healthy). 구 Stack `#38` WP/nginx/wpcli는 제거됐고 `weact-new_wp_data` 볼륨만 롤백용으로 보존한다. 2026-10-13에 이전 PHP 런타임·export·테스트 작업물을 main에서 삭제했다. 과거 버전은 Git 이력에 남긴다. Next 죽은 `/wp-json` adapter는 라우트에 묶이지 않은 것부터 삭제했다. `imported-password-hash`와 catalog provenance `source:'wordpress'` 라벨은 유지한다.
 
 공개 루트·`/?view=*`, 소식/개체/고정 페이지는 PostgreSQL public read model로 서빙한다. cutover 시점 행수: catalog 855(published 629), animals 155 published, pages 4 published, content_media 1194(전부 rights pending → 텍스트만 공개), animal_media 0. 본문/개체 사진 권리 게이트와 후보 호스트 `weact-next` 정리는 후속 이슈다.
 

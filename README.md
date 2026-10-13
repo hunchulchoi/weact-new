@@ -1,64 +1,42 @@
-# WEACT 신규 사이트
+# WEACT 사이트와 CMS
 
-Next.js로 CMS를 이전하고 있다. 최종 구조에서는 Next.js가 관리자와 공개 콘텐츠를 제공하고,
-승인된 Stage PostgreSQL과 MinIO를 사용한다. WordPress 전체 기능을 복제하지 않고 필요한 CMS 기능만 구현한다.
+Next.js가 공개 사이트와 관리자 화면을 제공합니다. 콘텐츠·계정·권한·초안은 PostgreSQL, 사진은 MinIO, 한국어 검색 분석은 OpenSearch/Nori를 사용합니다.
 
-## 전환 상태
+운영 주소는 `https://weact-next.devfor.link`이며 Portainer의 `weact-next-git` 스택이 이 저장소의 `main`을 빌드합니다. 이후 개발도 main에서 진행합니다.
 
-전환 결정과 작업 순서는 [Next.js 단독 CMS ADR](docs/adr/002-next-only-cms.md)에 기록했다.
-[CMS 실행·검증 방법](apps/cms/README.md), [전환 설계](docs/next-cms/architecture.md),
-[Stage 원천 조사](docs/next-cms/inventory.md)도 참고한다.
+## 개발과 검증
 
-현재 Next 앱은 아직 독립 운영 상태가 아니다. Stage Next overlay는 일부 경로만 Next로 라우팅하며,
-나머지 페이지와 Next의 로그인·콘텐츠·미디어 경로는 WordPress/PHP에 의존한다.
-Stage PostgreSQL에는 CMS 전용 DB가 확인되지 않아 Next 저장소 연결과 데이터 이관은 완료되지 않았다.
-로컬 compose 역시 기존 PHP/WordPress 개발 스택이다.
+Node 24를 사용합니다. 연결 정보는 Infisical에서 받고 저장소에 자격 증명을 넣지 않습니다.
 
-## 실행 환경
+```sh
+cd apps/cms
+npm ci
+npm run dev
+```
 
-기존 사이트는 **stage.devfor.link**의 MariaDB 11.4와 MinIO를 사용한다. 이 자원은 현재 Next 전용 저장소가 아니다.
-PostgreSQL CMS 데이터베이스는 아직 확인되지 않았으며 Stage에 생성하거나 변경하지 않았다.
-로컬 compose에는 기존 WordPress/nginx/WP-CLI만 있다. DB prefix는 `weactnew_`, S3 객체 경로는 `weact-new/`이다.
+```sh
+cd apps/cms
+npm test
+npm run build
+```
+
+외부 서비스 네트워크를 사용할 수 있는 Docker 환경에서는 `.env.next.example`을 참고해 `.env.next`를 설정한 뒤 실행합니다.
 
 ```sh
 bash scripts/dev/up.sh
-# http://localhost:18080
 ```
 
-기존 `.env`가 stage 접속 정보를 제공한다. 설치용 관리자 자격증명과 포트는
-Git에서 제외된 `.env.runtime`에 생성된다. [환경 문서](docs/development-environment.md).
+- [CMS 구현·실행 안내](apps/cms/README.md)
+- [개발 환경](docs/development-environment.md)
+- [배포 안내](docs/next-cms-stage-deployment.md)
+- [수집 데이터 계약](contracts/collection.schema.json)
 
-## TDD 검증
+## 데이터와 호환성
 
-```sh
-python3 -m venv .venv
-.venv/bin/pip install -r requirements-test.txt
-.venv/bin/python -m unittest discover -s tests -p test_domain.py -v
-.venv/bin/python -m unittest discover -s tests -p test_collection.py -v
-.venv/bin/python -m unittest discover -s tests -p test_environment.py -v
-WEACT_STAGE_TEST_ALLOW=1 .venv/bin/python -m unittest discover -s tests -p test_schema.py -v
-WEACT_STAGE_TEST_ALLOW=1 .venv/bin/python -m unittest discover -s tests -p test_integration.py -v
-```
+기존 콘텐츠 UUID·원문 주소·사진 참조와 이관된 계정은 유지합니다. 기존 계정의 해시는 Next 서버의 로컬 검증기로 확인합니다. 콘텐츠 원문 주소와 이관 데이터의 식별자에는 이전 시스템의 형식이 남아 있을 수 있습니다.
 
-스키마 테스트는 stage의 무작위 `weactnew_test_*` 테이블만 생성·검증·정리한다.
-통합 테스트는 전용 namespace에서 합성 행·객체를 만들고 자신이 만든 자료만 정리한다.
-기존 자료 삭제, DB/MinIO 재시작, 버킷 정책 변경은 수행하지 않는다.
+`db/migrations`의 적용 이력과 체크섬을 유지하며 데이터베이스 초기화는 하지 않습니다. `collection`의 수집 원본은 앱 코드와 구분해서 관리합니다.
 
-## 설계와 자료
+## 이전 작업 보존
 
-- [DB 설계·상태 정책](docs/database-design.md), [DDL](db/schema.sql)
-- [업로드 설계](docs/upload-design.md), [사진 구현](docs/media-implementation.md)
-- [도메인 구현](docs/domain-implementation.md), [체크포인트](docs/checkpoints.md)
-- [agy 수집 지침](docs/agy-collection-task.md), [수집 계약](contracts/collection.schema.json)
-- [합성 시험 이관 dry-run](docs/migration-dry-run.md), [이관 실행·복구 설계](docs/migration-trial-design.md)
-
-이관 dry-run은 관리자 CLI 전용이며 현재 DB 충돌을 읽기만 한다.
-합성25행 입력을 검사하고 기존 개체는 덮어쓰지 않는다. apply/retry/rollback은 후속 작업이다.
-
-```sh
-.venv/bin/python scripts/validate_collection.py collection/records.jsonl
-```
-
-실제 사이트 조사 자료는 합성 fixture와 구분한다. 수집 사진은 권리 확인 전 서비스에
-반영하지 않는다. 테마의 대표 사진은 생성한 합성 이미지다. 실제 고객 납품·운영 이전
-완료를 의미하지 않는다.
+완료된 worktree 폴더는 제거했습니다. 미반영 작업은 기존 브랜치 및 `archive/worktree-*-20261013` 브랜치에 보존되어 있습니다. 옛 PHP 실행 코드·배포 보조 도구·테스트는 main에서 제거했으며 과거 Git 이력에서 확인할 수 있습니다.

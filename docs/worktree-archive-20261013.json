@@ -1,0 +1,111 @@
+{
+  "date": "2026-10-13",
+  "currentBranch": "main",
+  "preservedWorktrees": [
+    {
+      "worktree": "weact-cms-dashboard-history-68539",
+      "branch": "archive/worktree-weact-cms-dashboard-history-68539-20261013",
+      "commit": "d81c927eb1e446326f0d35cc7dc8734966e033d4"
+    },
+    {
+      "worktree": "weact-cms-html-boundary-audit",
+      "branch": "archive/worktree-weact-cms-html-boundary-audit-20261013",
+      "commit": "a4375ccaf479c0187b43bb31cfd3fbb24d0c4a56"
+    },
+    {
+      "worktree": "weact-dashboard-animal-gap",
+      "branch": "archive/worktree-weact-dashboard-animal-gap-20261013",
+      "commit": "ec1f35c582ceea1cb314008e9883fa4d08ecdff7"
+    },
+    {
+      "worktree": "weact-editor-media-native",
+      "branch": "archive/worktree-weact-editor-media-native-20261013",
+      "commit": "20ff23d78036bed129ee1cbe993801a714928eea"
+    },
+    {
+      "worktree": "weact-next-animal-management",
+      "branch": "archive/worktree-weact-next-animal-management-20261013",
+      "commit": "b20eb83ccfdf39755b33f04a9b3b94e5e22132c5"
+    },
+    {
+      "worktree": "weact-next-animal-photos",
+      "branch": "archive/worktree-weact-next-animal-photos-20261013",
+      "commit": "309704b5a2979d9ff8a863680318fb02061cb216"
+    },
+    {
+      "worktree": "weact-next-cms-integrate",
+      "branch": "archive/worktree-weact-next-cms-integrate-20261013",
+      "commit": "ff7b9b7c51073ba4d66a3f8b12413f60f8497420"
+    },
+    {
+      "worktree": "weact-next-native-runtime-config",
+      "branch": "archive/worktree-weact-next-native-runtime-config-20261013",
+      "commit": "0dc06966cc697ac50ac21d655a3ccb0e5c0f45da"
+    },
+    {
+      "worktree": "weact-next-search-cutover",
+      "branch": "archive/worktree-weact-next-search-cutover-20261013",
+      "commit": "170479bac87687e4adb1006450dc9d938821b2e9"
+    },
+    {
+      "worktree": "weact-next-search-index-writes",
+      "branch": "archive/worktree-weact-next-search-index-writes-20261013",
+      "commit": "e8f750e643ced83660f8a8e89f8b1580cc403113"
+    },
+    {
+      "worktree": "weact-plane14-s3-security",
+      "branch": "archive/worktree-weact-plane14-s3-security-20261013",
+      "commit": "d9611e16396895908b405bfecfc0a8fb653ce855"
+    },
+    {
+      "worktree": "weact-plane59-next-media",
+      "branch": "archive/worktree-weact-plane59-next-media-20261013",
+      "commit": "c1e6d67b6033ddac918e534e11ad8c7182c65384"
+    },
+    {
+      "worktree": "weact-public-pending-story-images",
+      "branch": "archive/worktree-weact-public-pending-story-images-20261013",
+      "commit": "f6c46c6c03f3ebf6b4cf53d9eb4c16cbe2585486"
+    },
+    {
+      "worktree": "weact-shared-content-contract-audit",
+      "branch": "archive/worktree-weact-shared-content-contract-audit-20261013",
+      "commit": "de1b5a78c18c390342ba2f5236dea667f4092997"
+    },
+    {
+      "worktree": "weact-admin-permission-gap",
+      "branch": "archive/worktree-weact-admin-permission-gap-20261013",
+      "commit": "7065b0a9a0155dcc6571eb2f76f843153d739169"
+    },
+    {
+      "worktree": "weact-formatting-selection-state",
+      "branch": "archive/worktree-weact-formatting-selection-state-20261013",
+      "commit": "82c2e65d3f8d4cae97706f1c54676541d400bdbe"
+    },
+    {
+      "worktree": "weact-grid-page-jump",
+      "branch": "archive/worktree-weact-grid-page-jump-20261013",
+      "commit": "ce00b341a876c4b820c2b277ee4e0cf663e87798"
+    },
+    {
+      "worktree": "weact-inline-basic-marks",
+      "branch": "archive/worktree-weact-inline-basic-marks-20261013",
+      "commit": "1ff43f7fb99544c4fbf644f38b13bc5874e630d2"
+    },
+    {
+      "worktree": "weact-new-minio-adapter",
+      "branch": "archive/worktree-weact-new-minio-adapter-20261013",
+      "commit": "4e90dee5c43ab56f9365ce4e895a0ca8fb00d81f"
+    },
+    {
+      "worktree": "weact-next-auth-cutover",
+      "branch": "archive/worktree-weact-next-auth-cutover-20261013",
+      "commit": "33eac668dd3ea46c7315ce90c76d2acc0dd589d8"
+    },
+    {
+      "worktree": "weact-owned-password-verifier",
+      "branch": "archive/worktree-weact-owned-password-verifier-20261013",
+      "commit": "4dac377ff8498de0e61304ca7cb240a0f4eb4ee6"
+    }
+  ]
+}

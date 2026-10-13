@@ -6,7 +6,7 @@ import type {ClientPermissionChangeInput} from '../src/contracts/client-permissi
 import {CLIENT_PERMISSION_RESOURCES,clientPermissionIsPage,type ClientPermissionResourceId} from '../src/contracts/client-permissions';
 import {clientAccountsValue} from '../src/contracts/client-account-values';
 import {clientPermissionsValue} from '../src/contracts/client-permission-values';
-import {verifyWordPressPassword} from '../src/infrastructure/wordpress-password-hash';
+import {verifyImportedPassword} from '../src/infrastructure/imported-password-hash';
 
 const hash='$wp$2y$05$Snn4FB.iUFaOD8aKfG7M3uIyXoqYrqA73YOzGiryVPPvEBX1HJvSa',password='합성 암호 🐾';
 const now=new Date('2026-10-12T00:00:00Z');
@@ -44,7 +44,7 @@ describe('native PostgreSQL client-management mutations',()=>{
   const after=clientAccountsValue(await repository.read('accounts','10'),10);expect(after.version).toBe(result.version);expect(after.clients.find(row=>row.id===21)).toMatchObject({label:'새 담당자',disabled:false,delegation:{create:false,delete:false}});
   expect(db.rows.find(row=>row.actor_id==='21')).toMatchObject({roles:['weact_client'],capabilities:{read:true},hash_profile:'wordpress-core'});
   expect(String(db.rows.find(row=>row.actor_id==='21')?.password_hash)).toMatch(/^\$wp\$2[aby]\$/);
-  await expect(verifyWordPressPassword(input.password,String(db.rows.find(row=>row.actor_id==='21')?.password_hash))).resolves.toBe(true);
+  await expect(verifyImportedPassword(input.password,String(db.rows.find(row=>row.actor_id==='21')?.password_hash))).resolves.toBe(true);
   expect(JSON.stringify(db.revisions)).not.toContain(password);expect(JSON.stringify(db.receipts)).not.toContain('New secret 123!');
   await expect(repository.changeAccount(actorProof,input)).resolves.toMatchObject({...result,replayed:true});
   await expect(repository.changeAccount(actorProof,{...input,password:'a different secret'})).rejects.toMatchObject({code:'FORBIDDEN'});

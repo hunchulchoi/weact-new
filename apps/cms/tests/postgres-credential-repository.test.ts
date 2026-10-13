@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {describe,expect,it} from 'vitest';
-import vectors from './fixtures/wordpress-password-vectors.json';
+import vectors from './fixtures/imported-password-vectors.json';
 import {PostgresOwnedCredentialAccountRepository} from '../src/infrastructure/postgres-credential-repository';
 import {OwnedCmsPasswordCredentialVerifier} from '../src/application/cms-password-credential-verifier';
 import type {SessionSqlClient} from '../src/infrastructure/postgres-session-repository';

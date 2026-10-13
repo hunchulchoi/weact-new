@@ -8,7 +8,7 @@ Next.js 애플리케이션만으로 공개 사이트와 필요한 CMS 기능을 
 - 로그인 세션, 초안, 게시·철회, 일정, 게시판 레이아웃, 팝업은 Next 서버와 PostgreSQL을 사용합니다.
 - 새 초안 미디어는 owner-scoped MinIO 저장 경로를 사용합니다. 공개 동물·콘텐츠 사진은 PostgreSQL 권리 manifest와 MinIO 파생 파일을 확인합니다.
 - 기존 첨부 media key의 전수 매핑, 권리 증거와 원문 UUID/URL 대사는 진행 중입니다. 확인되지 않은 레거시 이미지 경로는 공개하지 않습니다.
-- Stage 라우팅은 아직 Next-only compose로 전환되지 않았습니다. PostgreSQL TLS 및 기존 원본 자료 인증 경로가 확인된 뒤 운영 인수 절차를 진행합니다.
+- 현재 `weact-next.devfor.link`는 Portainer의 Git 스택에서 Next 앱을 빌드·배포합니다. 관리자와 공개 사이트는 PostgreSQL·MinIO·OpenSearch를 직접 사용합니다.
 
 ## 개발
 
@@ -43,7 +43,7 @@ npm run db:migrate
 npm run import:legacy-content -- /secure/path/cms-preflight.jsonl
 ```
 
-실행 환경은 `WEACT_CMS_DATABASE_URL`을 secret manager에서 받아야 하며 전용 `weact` DB를 가리키고 `sslmode=verify-full`로 서버 인증서를 확인해야 합니다. `npm run db:migrate`는 `db/migrations/*.sql`을 파일명 순서로 적용하고 전용 DB guard, 트랜잭션, advisory lock, SHA-256 이력을 사용합니다. 같은 내용의 재실행은 건너뛰며 이미 적용된 파일이 바뀌었으면 중단합니다. 검토된 백업·복구 조건과 TLS가 준비된 뒤 실행하고, 그 다음 importer는 오프라인 배치만 읽어 동일한 UUID/source identity의 정확한 재실행만 허용합니다. WordPress API에 접속하지 않습니다. Stage PostgreSQL의 TLS와 DB/schema가 준비되지 않은 현재는 운영 migration/import를 실행하지 않습니다.
+실행 환경은 `WEACT_CMS_DATABASE_URL`을 secret manager에서 받아야 하며 전용 `weact` DB를 가리키고 `sslmode=verify-full`로 서버 인증서를 확인해야 합니다. `npm run db:migrate`는 `db/migrations/*.sql`을 파일명 순서로 적용하고 전용 DB guard, 트랜잭션, advisory lock, SHA-256 이력을 사용합니다. 같은 내용의 재실행은 건너뛰며 이미 적용된 파일이 바뀌었으면 중단합니다. 검토된 백업·복구 조건과 TLS가 준비된 뒤 실행하고, 그 다음 importer는 오프라인 배치만 읽어 동일한 UUID/source identity의 정확한 재실행만 허용합니다. WordPress API에 접속하지 않습니다. 운영 migration/import는 전용 DB와 승인된 연결 설정을 확인한 뒤 적용합니다.
 
 ### 관리자 계정과 권한 가져오기
 
@@ -53,7 +53,7 @@ npm run import:legacy-content -- /secure/path/cms-preflight.jsonl
 npm run import:accounts -- /secure/path/cms-accounts.json
 ```
 
-계정 importer는 identity version을 hash/역할/권한 내용에서 계산하고, 계정과 identity를 한 트랜잭션으로 insert-only 적재합니다. 원래 `wordpress-core` password hash는 Next의 로컬 verifier가 확인하므로 로그인할 때 WordPress 서버를 호출하지 않습니다. 지원하지 않는 hash 형식은 import 후 로그인할 수 없습니다. 기존 계정/권한의 검토된 오프라인 export가 없으면 계정이나 권한을 만들어 내지 않습니다.
+계정 importer는 identity version을 hash/역할/권한 내용에서 계산하고, 계정과 identity를 한 트랜잭션으로 insert-only 적재합니다. 이관 manifest의 `wordpress-core` hash profile은 저장된 자격 증명의 형식 식별자입니다. Next의 `imported-password-hash` 검증기가 로컬에서 확인하며 외부 인증 서버를 호출하지 않습니다. 지원하지 않는 hash 형식은 import 후 로그인할 수 없습니다. 기존 계정/권한의 검토된 오프라인 export가 없으면 계정이나 권한을 만들어 내지 않습니다.
 
 ## 배포 구성
 

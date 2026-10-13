@@ -1,7 +1,7 @@
 import 'server-only';
 import {createHash,createHmac} from 'node:crypto';
 import {hash as bcryptHash} from 'bcryptjs';
-import {verifyWordPressPassword} from './wordpress-password-hash';
+import {verifyImportedPassword} from './imported-password-hash';
 import type {ClientAccountChangeInput} from '@/contracts/client-account-change';
 import type {ClientAccountMutationResult} from '@/contracts/client-account-mutation';
 import type {ClientPermissionChangeInput} from '@/contracts/client-permission-change';
@@ -133,7 +133,7 @@ export class PostgresClientManagementRepository{
   if(!actor||actor.disabled||actor.identityVersion!==proof.identityVersion)return forbidden();
   const authorized=mode==='permissions'?actor.isDeveloper:(actor.isDeveloper||actor.isClient&&(operation==='create'?actor.delegation.create:actor.delegation.delete));
   if(!authorized||!actor.passwordHash||actor.hashProfile!=='wordpress-core'||actor.capabilities.read!==true)return forbidden();
-  return verifyWordPressPassword(password,actor.passwordHash).then(ok=>ok?actor:forbidden());
+  return verifyImportedPassword(password,actor.passwordHash).then(ok=>ok?actor:forbidden());
  }
  private async receipt(tx:ClientManagementSqlClient,actorId:string,mutationId:string,hash:string,mode:'accounts'|'permissions'):Promise<Record<string,unknown>|null>{
   const result=await tx.query('SELECT request_hash,result FROM weact_cms.cms_owned_client_management_revisions WHERE actor_id=$1 COLLATE "C" AND mutation_id=$2::uuid LIMIT 2',[actorId,mutationId]);
@@ -160,7 +160,7 @@ export class PostgresClientManagementRepository{
    if(replayed){
     if(input.operation==='create'){
      const previous=rows.find(row=>row.id===replayed.targetId&&row.isClient);
-     if(!previous||previous.login!==input.login||previous.label!==input.displayName||!previous.passwordHash||!await verifyWordPressPassword(input.password,previous.passwordHash))forbidden();
+     if(!previous||previous.login!==input.login||previous.label!==input.displayName||!previous.passwordHash||!await verifyImportedPassword(input.password,previous.passwordHash))forbidden();
     }else if(replayed.operation!=='delete'||replayed.targetId!==input.targetId)forbidden();
     return {...replayed,replayed:true} as unknown as ClientAccountMutationResult;
    }

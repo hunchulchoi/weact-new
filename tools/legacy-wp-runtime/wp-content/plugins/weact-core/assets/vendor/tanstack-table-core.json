@@ -1,9 +1,0 @@
-{
-  "package": "@tanstack/table-core",
-  "version": "8.21.3",
-  "source": "https://registry.npmjs.org/@tanstack/table-core/-/table-core-8.21.3.tgz",
-  "integrity": "sha512-ldZXEhOBb8Is7xLs01fR3YEc3DERiz5silj8tnGkFZytt1abEvl/GhUmCE0PMLaMPTa3Jk4HbKmRlHmu+gCftg==",
-  "license": "MIT",
-  "file": "tanstack-table-core.js",
-  "sha256": "a0d1d4531c0c4ae7cdaec01f217c724aa969cacaff7f7d8971c334ac97500379"
-}
