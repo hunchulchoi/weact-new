@@ -84,7 +84,9 @@ export function OwnedDraftEditor({draftId=null,initialResource='stories.rescue'}
  function insertLink(card=false){if(!editor)return;const url=window.prompt('링크 주소 (https://)');if(!url)return;const href=publicRichLinkHref(url);if(!href){setMessage('올바른 공개 웹 주소를 입력해 주세요.');return;}if(card){const cardTitle=window.prompt('링크 카드 제목')??'';if(cardTitle.trim())editor.chain().focus().insertContent({type:'cmsLinkCard',attrs:{url:href,title:cardTitle}}).run();}else editor.chain().focus().extendMarkRange('link').setLink({href}).run();}
  function insertGallery(){const photos=mediaLibrary.slice(0,20).flatMap(item=>{const attrs=ownedCmsPhotoAttrs(item);return attrs?[attrs]:[];});if(photos.length<2){setMessage('사진을 두 장 이상 올린 뒤 갤러리를 넣어 주세요.');return;}editor?.chain().focus().insertContent({type:'ownedCmsGallery',content:photos.map(attrs=>({type:'ownedCmsPhoto',attrs}))}).run();}
  const readOnly=publishStatus!=='draft';
- useEffect(()=>{editor?.setEditable(!loading&&!readOnly);},[editor,loading,readOnly]);
+ // Restoring editor availability is not a content edit. Tiptap otherwise emits
+ // an update and marks the freshly loaded draft as needing another save.
+ useEffect(()=>{editor?.setEditable(!loading&&!readOnly,false);},[editor,loading,readOnly]);
  const command=(run:()=>void)=>()=>run();
  return <main id="main" className="owned-editor">
   <header className="owned-editor__header"><a href="/admin/owned-drafts">위액트 CMS</a><EntryLogout blocked={busy||loading||uploading} onBeforeLogout={()=>!dirty||window.confirm('저장하지 않은 입력이 있습니다. 로그아웃할까요?')}/></header>

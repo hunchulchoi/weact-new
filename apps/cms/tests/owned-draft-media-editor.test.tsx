@@ -2,6 +2,9 @@ import {beforeAll,beforeEach,describe,expect,it,vi} from 'vitest';
 import {fireEvent,render,screen,waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {OwnedDraftEditor} from '@/components/OwnedDraftEditor';
+import {generateHTML} from '@tiptap/core';
+import StarterKit from '@tiptap/starter-kit';
+import {OwnedCmsPhoto,ownedCmsPhotoAttrs} from '@/lib/owned-cms-photo';
 
 const draftId='f2b0c801-5708-4e0d-a242-5ac30103f760';
 const sha=(letter:string)=>letter.repeat(64);
@@ -13,6 +16,41 @@ beforeAll(()=>{const rect={x:0,y:0,top:0,left:0,right:0,bottom:0,width:0,height:
 beforeEach(()=>{vi.restoreAllMocks();});
 
 describe('Next owned draft image upload',()=>{
+  it.each([false,true])('restores saved photos without dirtying the draft; actual edits still require saving (edit=%s)',async(edit)=>{
+    const body=generateHTML({type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'저장된 본문'}]},{type:'ownedCmsPhoto',attrs:ownedCmsPhotoAttrs(upload)}]},[StarterKit,OwnedCmsPhoto]);
+    const requests:Array<{url:string;init?:RequestInit}>=[];
+    vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
+      const url=String(input);requests.push({url,init});
+      if(url.includes('?resource='))return Response.json({draft:{id:draftId,resource:'stories.rescue',version:2,title:'저장된 초안',body,createdAt:'2026-10-11T01:00:00Z',updatedAt:'2026-10-11T02:00:00Z'}});
+      if(url.endsWith('/metadata'))return Response.json({summary:'저장된 요약',publishAt:null,rights:[],status:'draft'});
+      if(url.endsWith('/media'))return Response.json({draftId,hasMore:false,items:[{...upload,createdAt:'2026-10-11T02:00:00Z'}]});
+      if(url.endsWith('/rights'))return Response.json({confirmed:true});
+      return Response.json({draft:{id:draftId,version:3}});
+    }));
+    render(<OwnedDraftEditor draftId={draftId}/>);
+    await screen.findByRole('button',{name:'공개 권리 확인'});
+    await waitFor(()=>expect(screen.getByRole('button',{name:'저장된 초안 미리보기'}).hasAttribute('disabled')).toBe(false));
+    await userEvent.type(screen.getByPlaceholderText('직접 촬영 또는 이용 허락 내용'),'직접 촬영');
+    await userEvent.click(screen.getByRole('checkbox',{name:'공개 사용 권리를 보유하고 있음을 확인합니다.'}));
+    const confirm=screen.getByRole('button',{name:'공개 권리 확인'});
+    expect(confirm.hasAttribute('disabled')).toBe(false);
+    expect(screen.queryByText('먼저 초안을 저장한 뒤 사진별 권리를 확인해 주세요.')).toBeNull();
+    expect(requests.some(r=>r.init?.method==='PUT')).toBe(false);
+    if(edit){
+      await userEvent.type(screen.getByPlaceholderText('제목을 입력하세요'),' 수정');
+      expect(confirm.hasAttribute('disabled')).toBe(true);
+      expect(screen.getByText('먼저 초안을 저장한 뒤 사진별 권리를 확인해 주세요.')).toBeTruthy();
+      await userEvent.click(confirm);
+      expect(requests.some(r=>r.url.endsWith('/rights'))).toBe(false);
+    }else{
+      await userEvent.click(confirm);
+      await screen.findByText('권리 확인 완료');
+      const request=requests.find(r=>r.url.endsWith('/rights'))!;
+      expect(JSON.parse(String(request.init?.body))).toEqual({version:2,assetId:upload.assetId,confirmed:true,evidence:'직접 촬영'});
+      expect(requests.some(r=>r.init?.method==='PUT')).toBe(false);
+    }
+  });
+
   it('uploads to the draft-owned route and inserts a responsive node using all four derivatives',async()=>{
     const requests:Array<{url:string;init?:RequestInit}> = [];let persistedBody='';
     vi.stubGlobal('fetch',vi.fn(async(input:RequestInfo|URL,init?:RequestInit)=>{
