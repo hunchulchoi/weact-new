@@ -44,7 +44,7 @@ describe('PostgresOwnedPublicationRepository',()=>{
    if(sql.includes('INSERT INTO weact_cms.cms_owned_publications'))return {rows:[],rowCount:0};
    return {rows:[draftRow],rowCount:1};
   });
-  const {connect}=pool(query),repo=new PostgresOwnedPublicationRepository({connect} as never),callback=vi.fn(async tx=>tx.insertPublication({contentId:id,resource:'stories.rescue',version:'sha256:'+'b'.repeat(64),title:'x',summary:'',document:{type:'doc',content:[]},omittedMedia:0,omittedLinks:0,publishedAt:'2026-10-11T03:00:00Z',modifiedAt:'2026-10-11T03:00:00Z',status:'published'}));
+  const {connect}=pool(query),repo=new PostgresOwnedPublicationRepository({connect} as never),callback=vi.fn(async tx=>{await tx.lockDraft(id);return tx.insertPublication({contentId:id,resource:'stories.rescue',version:'sha256:'+'b'.repeat(64),title:'x',summary:'',document:{type:'doc',content:[]},omittedMedia:0,omittedLinks:0,publishedAt:'2026-10-11T03:00:00Z',modifiedAt:'2026-10-11T03:00:00Z',status:'published'});});
   await expect(repo.transaction(callback)).resolves.toBe(false);
   expect(callback).toHaveBeenCalledOnce();
   expect(query.mock.calls.at(-1)?.[0]).toBe('COMMIT');

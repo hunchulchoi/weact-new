@@ -24,7 +24,7 @@ export async function generateMetadata({searchParams=Promise.resolve({})}:Props)
   if(route.kind==='page')return publicPageMetadata({params:Promise.resolve({page:route.page}),searchParams:Promise.resolve({})});
   if(route.kind==='adopt')return animalsMetadata({searchParams:adoptParams(route)});
  }catch{return {title:{absolute:'활동 소식 · 위액트'},robots:{index:false,follow:false},alternates:{canonical:null}};}
- return {title:{absolute:'함께, 생명을 지키는 일 · 위액트'},description:'구조의 순간부터 새로운 가족을 만나는 날까지, 위액트의 활동과 가족을 기다리는 동물들을 만나보세요.',robots:{index:false,follow:false},alternates:{canonical:publicSiteOrigin()+'/'}};
+ return {title:{absolute:'함께, 생명을 지키는 일 · 위액트'},description:'구조의 순간부터 새로운 가족을 만나는 날까지, 위액트의 활동과 가족을 기다리는 동물들을 만나보세요.',robots:{index:false,follow:false},alternates:{canonical:publicSiteOrigin()+'/'},openGraph:{type:'website',title:'함께, 생명을 지키는 일 · 위액트',description:'구조의 순간부터 새로운 가족을 만나는 날까지',url:publicSiteOrigin()+'/',images:[{url:publicSiteOrigin()+'/brand/weact-share.png',alt:'WEACT'}]}};
 }
 
 export default async function HomePage({searchParams=Promise.resolve({})}:Props) {

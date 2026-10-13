@@ -1,0 +1,24 @@
+// @vitest-environment node
+import {beforeEach,describe,it,expect,vi} from 'vitest';
+const h=vi.hoisted(()=>({resolve:vi.fn(),grant:vi.fn(),query:vi.fn(),release:vi.fn()}));
+vi.mock('@/server/owned-cms-session-runtime',()=>({ownedCmsSessionRuntime:{resolve:h.resolve}}));
+vi.mock('@/server/cms-postgres-runtime',()=>({cmsPostgresRuntime:()=>({pool:{connect:async()=>({query:h.query,release:h.release})},access:{resolve:h.grant}})}));
+import {ownedDraftManagementRequest} from '@/server/owned-draft-management-http';
+const id='abcdef12-1234-4234-8234-123456789012',assetId='abcdef12-1234-4234-8234-123456789013',origin='https://weact-next.devfor.link',resource='stories.rescue';
+function request(kind='rights',body:unknown={version:1,assetId,confirmed:true,evidence:'직접 촬영'},extra:Record<string,string>={}){return new Request(`${origin}/api/cms/owned-drafts/${id}/${kind}`,{method:'POST',headers:{Origin:origin,Cookie:'__Host-weact-cms='+'a'.repeat(64),'Content-Type':'application/json',...extra},body:typeof body==='string'?body:JSON.stringify(body)});}
+beforeEach(()=>{
+ vi.clearAllMocks();h.resolve.mockReset().mockResolvedValue({actorId:'owner',sessionId:id,identityVersion:'sha256:'+'a'.repeat(64)});h.grant.mockReset().mockResolvedValue({actorId:'owner',resource,view:true,edit:true});
+ h.query.mockReset().mockImplementation(async(sql:string)=>({rows:sql.includes('SELECT id,resource')?[{id,resource,author_id:'owner',version:1}]:sql.includes('SELECT asset_id FROM')?[{asset_id:assetId}]:[],rowCount:1}));
+});
+describe('owned draft metadata and explicit photo rights boundary',()=>{
+ it('records an explicit owner rights confirmation and commits after a fresh authority check',async()=>{const r=await ownedDraftManagementRequest(request(),id,'rights');expect(r.status).toBe(200);expect(await r.json()).toEqual({assetId,confirmed:true});expect(h.resolve).toHaveBeenCalledTimes(3);expect(h.query.mock.calls.some(([sql])=>sql.includes('INSERT INTO weact_cms.cms_owned_media_rights'))).toBe(true);expect(h.query.mock.calls.at(-1)?.[0]).toBe('COMMIT');});
+ it.each([{}, {assetId,version:1,confirmed:false,evidence:'촬영'}, {assetId,version:1,confirmed:true,evidence:''}, {assetId:'invalid',version:1,confirmed:true,evidence:'촬영'}, {assetId,version:1,confirmed:true,evidence:'촬영',extra:true}])('rejects malformed or implicit confirmation %j',async body=>{const r=await ownedDraftManagementRequest(request('rights',body),id,'rights');expect([400,409]).toContain(r.status);expect(h.query.mock.calls.some(([sql])=>sql.startsWith('INSERT'))).toBe(false);});
+ it('rejects missing/cross-site Origin before touching PostgreSQL',async()=>{const r=await ownedDraftManagementRequest(request('rights',undefined,{Origin:'https://evil.test'}),id,'rights');expect(r.status).toBe(403);expect(h.query).not.toHaveBeenCalled();});
+ it('rejects duplicate JSON keys',async()=>{const r=await ownedDraftManagementRequest(request('rights',`{"version":1,"assetId":"${assetId}","confirmed":false,"confirmed":true,"evidence":"촬영"}`),id,'rights');expect(r.status).toBe(400);});
+ it('rejects another draft owner',async()=>{h.query.mockImplementation(async(sql:string)=>({rows:sql.includes('SELECT id,resource')?[{id,resource,author_id:'other',version:1}]:[],rowCount:1}));expect((await ownedDraftManagementRequest(request(),id,'rights')).status).toBe(403);});
+ it('does not accept another draft asset even when the caller owns the draft',async()=>{h.query.mockImplementation(async(sql:string)=>({rows:sql.includes('SELECT id,resource')?[{id,resource,author_id:'owner',version:1}]:[],rowCount:1}));expect((await ownedDraftManagementRequest(request(),id,'rights')).status).toBe(403);});
+ it('rejects revoked edit authority without writing',async()=>{h.grant.mockResolvedValue({actorId:'owner',resource,view:true,edit:false});expect((await ownedDraftManagementRequest(request(),id,'rights')).status).toBe(403);});
+ it('rolls back confirmation if authority changes before commit',async()=>{h.grant.mockResolvedValueOnce({actorId:'owner',resource,view:true,edit:true}).mockResolvedValueOnce({actorId:'owner',resource,view:true,edit:false});expect((await ownedDraftManagementRequest(request(),id,'rights')).status).toBe(403);expect(h.query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK');});
+ it('saves a summary and canonical scheduled publication time',async()=>{expect((await ownedDraftManagementRequest(request('metadata',{version:1,summary:'별도 요약',publishAt:'2026-10-14T00:00:00Z'}),id,'metadata')).status).toBe(200);expect(h.query.mock.calls.some(([sql])=>sql.includes('cms_owned_draft_metadata'))).toBe(true);});
+ it('refuses mutation of already published or revoked snapshots',async()=>{h.query.mockImplementation(async(sql:string)=>({rows:sql.includes('SELECT id,resource')?[{id,resource,author_id:'owner',version:1}]:sql.includes('SELECT status FROM')?[{status:'revoked'}]:[],rowCount:1}));expect((await ownedDraftManagementRequest(request(),id,'rights')).status).toBe(409);});
+});

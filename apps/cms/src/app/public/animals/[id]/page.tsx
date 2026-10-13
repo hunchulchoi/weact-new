@@ -28,13 +28,13 @@ function description(animal:PublicAnimalDetail):string{
  const species={dog:'개',cat:'고양이',rabbit:'토끼',goat:'염소',unknown:'종류 확인 중'} as const,sex={male:'남아',female:'여아',unknown:'성별 확인 중'} as const;
  const facts=[Object.hasOwn(species,animal.species)?species[animal.species as keyof typeof species]:animal.species,sex[animal.sex]];
  if(animal.ageMonths!==null)facts.push(Math.floor(animal.ageMonths/12)+'살 '+animal.ageMonths%12+'개월'+(animal.birthPrecision==='exact'?'':' (추정)'));
- if(animal.weightKg!==null)facts.push(animal.weightKg+' kg');return facts.join(' · ');
+ if(animal.weightKg!==null)facts.push(animal.weightKg+' kg');facts.push(animal.adoptionStatus==='adopted'?'입양 완료':animal.applicationStatus==='open'?'입양 모집 중':'입양 준비 중');return facts.join(' · ');
 }
 export async function generateMetadata(props:Props):Promise<Metadata>{
  const {id,result}=await receipt(props);
  if(result.kind!=='ready')return {title:{absolute:'친구 정보를 불러오는 중 · 위액트'},description:'공개된 친구 정보를 다시 불러와 주세요.',robots,alternates:{canonical:null},openGraph:null};
- const animal=result.animal,canonical=publicSiteOrigin()+'/?animal='+id,summary=description(animal);
- return {title:{absolute:animal.name+' · 위액트'},description:summary,robots,alternates:{canonical},openGraph:{type:'website',title:animal.name,description:summary,url:canonical}};
+ const animal=result.animal,canonical=publicSiteOrigin()+'/public/animals/'+id,summary=description(animal);
+ return {title:{absolute:animal.name+' · 위액트'},description:summary,robots,alternates:{canonical},openGraph:{type:'website',title:animal.name,description:summary,url:canonical,images:result.gallery.photos.length?[{url:publicSiteOrigin()+'/public/animal-photos/'+id+'?variant=card_640&position=0&galleryVersion='+result.gallery.galleryVersion,width:result.gallery.photos[0]!.width,height:result.gallery.photos[0]!.height,alt:animal.name}]:[]}};
 }
 /** Source 409/503 retry branches render ordinary HTML200: this page cannot set
  * arbitrary HTTP status. Do not claim status parity/public root cutover.

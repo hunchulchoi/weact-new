@@ -1,4 +1,5 @@
 import 'server-only';
+import {PostgresLegacyPublicReadRepository} from '../infrastructure/postgres-legacy-public-read-repository';
 import type { CmsDashboard, DashboardContentCard, DashboardContentMode } from '@/contracts/dashboard';
 import { CmsSourceError } from './cms-source-error';
 import { CmsSessionError } from '../application/cms-session-resolver';
@@ -41,11 +42,19 @@ async function readDashboard(request: Request): Promise<CmsDashboard> {
       else content.push({ resource: batch[i]!.id, label: batch[i]!.label, status: 'unavailable' });
     }
   }
+  let animals:CmsDashboard['animals']=null;
+  const db=cmsPostgresRuntime(),grant=await db.access.resolve(session.actorId,'animals');
+  if(grant?.actorId===session.actorId&&grant.resource==='animals'&&grant.view){
+   try{const repo=new PostgresLegacyPublicReadRepository(db.pool),pages=await Promise.all((['available','preparing','adopted','honorary'] as const).map(tab=>repo.animals({tab,page:1,q:'',species:null,sex:null,minAge:null,maxAge:null,minWeight:null,maxWeight:null})));
+    animals={status:'ready',asOf:new Date().toISOString().replace(/\.\d{3}Z$/,'Z'),counts:{total:pages.slice(0,3).reduce((sum,p)=>sum+p.total,0),inCare:pages[0]!.total+pages[1]!.total,recruiting:pages[0]!.total,adopted:pages[2]!.total,underReview:Number((await db.pool.query("SELECT count(*) AS count FROM weact_cms.cms_legacy_public_animals WHERE publication_status='published' AND is_hall_of_fame=false AND application_status='under_review'")).rows[0]!.count)}};
+   }catch{animals={status:'unavailable'};}
+   const currentGrant=await db.access.resolve(session.actorId,'animals');if(!currentGrant?.view||currentGrant.actorId!==session.actorId)animals=null;
+  }
   // Check the PostgreSQL session again after buffered reads so revocation discards the response.
   const current = await ownedCmsSessionRuntime.resolve(token);
   if (current.actorId !== session.actorId || current.sessionId !== session.sessionId || current.identityVersion !== session.identityVersion) throw fail('AUTH_REQUIRED', 401);
   return { actorLabel: workspace.actor.label, asOf: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'), timeZone: 'Asia/Seoul',
-    animals: null, content, contentMode: mode, donations: { status: 'not_connected' } };
+    animals, content, contentMode: mode, donations: { status: 'not_connected' } };
 }
 
 export async function dashboardRequest(request: Request): Promise<Response> {

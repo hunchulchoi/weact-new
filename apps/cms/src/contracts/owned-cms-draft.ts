@@ -6,7 +6,7 @@ export type OwnedDraftUpdateInput=OwnedDraftInput&{id:string;version:number};
 export type OwnedDraftReadInput={resource:OwnedDraftResource;id:string};
 export type OwnedDraftCommand=({operation:'create'}&OwnedDraftInput)|({operation:'update'}&OwnedDraftUpdateInput);
 export type OwnedDraftOperation='create'|'update'|'read'|'delete';
-/** body is a PRIVATE original, never sanitized display HTML or a media grant. */
+/** body is private, allowlisted editor HTML. It never grants public media access. */
 export type OwnedCmsDraft={id:string;source:'next';status:'draft';resource:OwnedDraftResource;version:number;authorId:string;title:string;body:string;createdAt:string;updatedAt:string};
 /** Fresh authorization frame; version is not an object CAS or reusable grant. */
 export type DraftAuthority={actorId:string;version:string};

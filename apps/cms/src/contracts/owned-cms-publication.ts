@@ -17,6 +17,7 @@ export interface OwnedPublicationTransaction{
  readPublication(id:string):Promise<OwnedPublicSnapshot|null>;
  /** PostgreSQL transaction_timestamp; scheduling is deliberately unsupported. */
  transactionTime():Promise<string>;
+ readMetadata?(id:string):Promise<{summary:string;publishAt:string|null}|null>;
  /** Insert only. Existing/revoked snapshots are never overwritten. */
  insertPublication(snapshot:OwnedPublicSnapshot):Promise<boolean>;
  /** Change only status; public snapshot fields remain immutable. */

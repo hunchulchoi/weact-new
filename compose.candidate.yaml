@@ -47,6 +47,15 @@ services:
       traefik.http.routers.weact-next.tls.certresolver: "${TRAEFIK_CERTRESOLVER:-letsencrypt}"
       traefik.http.routers.weact-next.service: weact-next
       traefik.http.routers.weact-next.middlewares: crowdsec-bouncer@file,global-ratelimit@file
+      # Public responses are reusable only after origin revalidation. CMS/API responses retain private no-store.
+      traefik.http.routers.weact-next-public.rule: "Host(`${TRAEFIK_HOST:-weact-next.devfor.link}`) && (Path(`/`) || PathPrefix(`/public/`) || Path(`/sitemap.xml`))"
+      traefik.http.routers.weact-next-public.priority: "100"
+      traefik.http.routers.weact-next-public.entrypoints: "${TRAEFIK_ENTRYPOINTS:-web,websecure}"
+      traefik.http.routers.weact-next-public.tls: "true"
+      traefik.http.routers.weact-next-public.tls.certresolver: "${TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      traefik.http.routers.weact-next-public.service: weact-next
+      traefik.http.routers.weact-next-public.middlewares: crowdsec-bouncer@file,global-ratelimit@file,weact-next-public-cache
+      traefik.http.middlewares.weact-next-public-cache.headers.customresponseheaders.Cache-Control: "public, max-age=0, must-revalidate"
       traefik.http.services.weact-next.loadbalancer.server.port: "3000"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

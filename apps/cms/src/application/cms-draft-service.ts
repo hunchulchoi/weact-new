@@ -1,3 +1,4 @@
+import {sanitizeOwnedDraftHtml} from '../lib/owned-draft-sanitize';
 import {OWNED_DRAFT_RESOURCES,type DraftAuthority,type DraftAuthorityPort,type DraftRepositoryPort,type DraftRevision,type DraftMutationReceipt,type OwnedCmsDraft,type OwnedDraftCommand,type OwnedDraftOperation,type OwnedDraftReadInput,type OwnedDraftResource,type OwnedDraftResult} from '../contracts/owned-cms-draft';
 export class CmsDraftServiceError extends Error{
  constructor(public readonly code:'INVALID_REQUEST'|'AUTH_REQUIRED'|'FORBIDDEN'|'CONFLICT'|'SOURCE_UNAVAILABLE'){
@@ -25,7 +26,7 @@ function command(value:unknown,operation:'create'|'update'):OwnedDraftCommand{
   if(!uuid(row.mutationId)||(operation==='update'&&!uuid(row.id)))fail('INVALID_REQUEST');
   const title=text(row.title,300,1200);if(!title.replace(/^ +| +$/g,''))fail('INVALID_REQUEST');
   const body=text(row.body,2097152,2097152,true);
-  return {operation,mutationId:row.mutationId,resource:resource(row.resource),title,body,...(operation==='update'?{id:row.id,version:integer(row.version)}:{})} as OwnedDraftCommand;
+  return {operation,mutationId:row.mutationId,resource:resource(row.resource),title,body:sanitizeOwnedDraftHtml(body),...(operation==='update'?{id:row.id,version:integer(row.version)}:{})} as OwnedDraftCommand;
  }catch{fail('INVALID_REQUEST');}
 }
 function readInput(value:unknown):OwnedDraftReadInput{

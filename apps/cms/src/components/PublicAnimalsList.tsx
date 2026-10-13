@@ -1,3 +1,4 @@
+import {CmsLiveFilters} from './CmsLiveFilters';
 import {useId} from 'react';
 import {PublicAnimalMetaBadges} from './PublicAnimalMetaBadges';
 import {PublicAnimalPhoto} from './PublicAnimalPhoto';
@@ -55,6 +56,16 @@ export function PublicAnimalsList({page,query,showPhotos=false}:PublicAnimalsLis
  return <section className="weact-public-animals" aria-label="입양 친구 목록">
   <header className="weact-public-animals__header"><span className="weact-public-animals__eyebrow">입양하기</span><h1>새로운 가족을 만나는 일.</h1><p>입양은 서로의 삶을 알아가는 과정에서 시작됩니다.</p></header>
   <nav className="weact-public-animals__tabs" aria-label="친구 분류">{(Object.keys(LABELS) as PublicAnimalTab[]).map(tab=><a key={tab} href={pilotUrl(current,tab,1)} aria-current={tab===page.tab?'page':undefined}>{LABELS[tab]}</a>)}</nav>
+  <CmsLiveFilters action="/public/animals" showLabels fields={[
+   {name:'q',label:'이름으로 검색',value:current.q},
+   {name:'tab',label:'입양 상태',value:current.tab,options:Object.entries(LABELS).map(([value,label])=>({value,label}))},
+   {name:'species',label:'동물 종류',value:current.species??'',options:[{value:'',label:'전체 종류'},{value:'dog',label:'개'},{value:'cat',label:'고양이'},{value:'rabbit',label:'토끼'},{value:'goat',label:'염소'}]},
+   {name:'sex',label:'성별',value:current.sex??'',options:[{value:'',label:'전체 성별'},{value:'male',label:'남아'},{value:'female',label:'여아'}]},
+   {name:'min_age',label:'최소 나이 (개월)',type:'number',min:0,step:1,value:current.minAge===null?'':String(current.minAge)},
+   {name:'max_age',label:'최대 나이 (개월)',type:'number',min:0,step:1,value:current.maxAge===null?'':String(current.maxAge)},
+   {name:'min_weight',label:'최소 체중 (kg)',type:'number',min:0,step:0.001,value:current.minWeight===null?'':String(current.minWeight)},
+   {name:'max_weight',label:'최대 체중 (kg)',type:'number',min:0,step:0.001,value:current.maxWeight===null?'':String(current.maxWeight)},
+  ]}/><a className="button" href="/public/animals">필터 초기화</a>
   <div className="weact-public-animals__count"><p>총 {page.total}명</p><p>이름 가나다 순</p></div>
   {page.items.length===0?<p className="weact-public-animals__empty">조건에 맞는 친구가 아직 없어요. 다른 조건으로 찾아보세요.</p>:<div className="weact-public-animals__grid">{page.items.map(item=><AnimalCard key={item.publicId} item={item} tab={page.tab} showPhotos={showPhotos}/>)}</div>}
   <nav className="weact-public-animals__pagination" aria-label="친구 목록 페이지">

@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-const mock = vi.hoisted(() => ({ resolve: vi.fn(), reader: { workspace: vi.fn(), items: vi.fn() } }));
+const mock = vi.hoisted(() => ({ resolve: vi.fn(), access:{resolve:vi.fn()},reader: { workspace: vi.fn(), items: vi.fn() } }));
 vi.mock('../src/server/owned-cms-session-runtime', () => ({ ownedCmsSessionRuntime: { resolve: mock.resolve } }));
-vi.mock('../src/server/cms-postgres-runtime', () => ({ cmsPostgresRuntime: () => ({ legacyCmsReads: mock.reader }) }));
+vi.mock('../src/server/cms-postgres-runtime', () => ({ cmsPostgresRuntime: () => ({ legacyCmsReads: mock.reader,access:mock.access }) }));
 import * as route from '../src/app/api/cms/dashboard/route';
 import { dashboardRequest } from '../src/server/dashboard-http';
 import { CmsSessionError } from '../src/application/cms-session-resolver';
@@ -12,7 +12,7 @@ const session=()=>({actorId,sessionId:'eeaef62a-3931-43c0-ae41-7c7caa6a2db3',exp
 const resources=['stories.rescue','stories.animal_updates'].map(id=>({id,label:id,type:'stories',operations:{view:true}}));
 const page={items:[],total:0,page:1,perPage:5,hasMore:false};
 function request(path='/api/cms/dashboard',value=cookie,method='GET'){return new Request(origin+path,{method,headers:value?{Cookie:value}:{}});}
-function setup(){mock.resolve.mockResolvedValue(session());mock.reader.workspace.mockResolvedValue({actor:{id:actorId,label:'담당자'},resources,writesEnabled:false});mock.reader.items.mockResolvedValue(page);}
+function setup(){mock.resolve.mockReset();mock.access.resolve.mockResolvedValue(null);mock.resolve.mockResolvedValue(session());mock.reader.workspace.mockResolvedValue({actor:{id:actorId,label:'담당자'},resources,writesEnabled:false});mock.reader.items.mockResolvedValue(page);}
 beforeEach(setup);afterEach(()=>{vi.clearAllMocks();vi.unstubAllGlobals();});
 describe('Next-only private dashboard',()=>{
  it('loads visible board summaries from PostgreSQL and leaves unmigrated animal counts empty',async()=>{

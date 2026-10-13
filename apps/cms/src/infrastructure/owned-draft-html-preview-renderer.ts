@@ -56,7 +56,8 @@ export class OwnedDraftHtmlPreviewRenderer{
     const first=output[0],last=output.at(-1);if(first&&isText(first))first.text=first.text.replace(/^ +/,'');if(last&&isText(last))last.text=last.text.replace(/ +$/,'');
     return output.filter(part=>part.type!=='text'||part.text.length>0);
    };
-   const paragraph=(nodes:Node[]):PublicRichParagraph=>({type:'paragraph',attrs:{textAlign:null},content:inlines(nodes)});
+   const alignment=(node:DefaultTreeAdapterMap['element'])=>{const value=attr(node,'style')?.match(/(?:^|;)\s*text-align\s*:\s*(left|center|right|justify)\s*(?:;|$)/)?.[1];return (value??null) as 'left'|'center'|'right'|'justify'|null;};
+   const paragraph=(nodes:Node[],textAlign:PublicRichParagraph['attrs']['textAlign']=null):PublicRichParagraph=>({type:'paragraph',attrs:{textAlign},content:inlines(nodes)});
    const table=(node:DefaultTreeAdapterMap['element'],depth:number):PublicRichTable=>{
     const rows:DefaultTreeAdapterMap['element'][]=[];
     const collect=(part:Node[],level:number)=>{if(level>MAX_DEPTH)return unavailable();for(const child of part){visit(child,level);if('tagName'in child){if(child.tagName==='tr')rows.push(child);else if(['thead','tbody','tfoot'].includes(child.tagName))collect(children(child),level+1);}}};
@@ -85,12 +86,14 @@ export class OwnedDraftHtmlPreviewRenderer{
     for(const node of nodes){visit(node,depth);
      if(node.nodeName==='#text'&&'value'in node){if(node.value.trim())output.push(paragraph([node]));continue;}
      if(!('tagName'in node)||node.namespaceURI!=='http://www.w3.org/1999/xhtml')continue;const tag=node.tagName;
+     if(tag==='div'&&attr(node,'data-owned-cms-gallery')==='1'){output.push(...blocks(children(node),depth+1));continue;}
+     if(tag==='figure'&&attr(node,'data-owned-cms-photo')==='1'){omittedMedia++;continue;}
      if(DROP.has(tag))continue;if(MEDIA.has(tag)){omittedMedia++;continue;}if(tag==='hr'){output.push({type:'horizontalRule'});continue;}
      if(tag==='table'){output.push(table(node,depth));continue;}
      if(tag==='h2'||tag==='h3'){
-      output.push({type:'heading',attrs:{level:tag==='h2'?2:3,textAlign:null},content:inlines(children(node),[],depth+1)});continue;
+      output.push({type:'heading',attrs:{level:tag==='h2'?2:3,textAlign:alignment(node)},content:inlines(children(node),[],depth+1)});continue;
      }
-     if(tag==='p'){output.push(paragraph(children(node)));continue;}
+     if(tag==='p'){output.push(paragraph(children(node),alignment(node)));continue;}
      if(tag==='blockquote'){const content=blocks(children(node),depth+1);if(content.length)output.push({type:'blockquote',content});continue;}
      if(tag==='ul'||tag==='ol'){
       const lis=children(node).filter((part):part is DefaultTreeAdapterMap['element']=>'tagName'in part&&part.tagName==='li');if(!lis.length)continue;

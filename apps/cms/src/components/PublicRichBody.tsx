@@ -1,3 +1,4 @@
+import {publicDisplayText} from '@/lib/public-display-text';
 import {Fragment,type ReactNode} from 'react';
 import type {PublicRichBlock, PublicRichInline} from '@/contracts/public-rich-body';
 import {publicRichBodyValue} from '@/lib/public-rich-body';
@@ -6,7 +7,7 @@ import './public-rich-body.css';
 function inline(parts: PublicRichInline[]): ReactNode {
   return parts.map((part, index) => {
     if (part.type === 'hardBreak') return <br key={index}/>;
-    let node: ReactNode = part.text;
+    let node: ReactNode = publicDisplayText(part.text);
     for (const mark of part.marks ?? []) {
       if (mark.type === 'bold') node = <strong>{node}</strong>;
       else if (mark.type === 'italic') node = <em>{node}</em>;

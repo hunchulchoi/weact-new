@@ -82,7 +82,7 @@ function modeLocation(mode:DashboardContentMode,push:boolean){
  }
 }
 function contentLink(resource:string,mode:DashboardContentMode,id?:string,status?:CmsStatus){return '/admin/content?'+new URLSearchParams({...{resource},...(id?{id}:{}),...(status?{status}:mode==='published'?{status:'publish'}:{}),sort:mode==='published'?'published_desc':'modified_desc'});}
-function dateLabel(label:string,value:string|null){return value?<span>{label} <time dateTime={value}>{TIME.format(new Date(value))}</time></span>:<span>{label} 미상</span>;}
+function dateLabel(label:string,value:string|null){return value?<span>{label} <time dateTime={value}>{TIME.format(new Date(value))}</time></span>:null;}
 
 export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashboard}){
  const [dashboard,setDashboard]=useState<CmsDashboard|null>(()=>safe(initialDashboard)),[mode,setMode]=useState<DashboardContentMode>(()=>safe(initialDashboard)?.contentMode??'modified'),[loading,setLoading]=useState(false),[error,setError]=useState<string|null>(()=>safe(initialDashboard)?null:ERROR);
@@ -128,11 +128,10 @@ export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashb
  };
  const visibleContent=dashboard?.content.filter(card=>!board||card.resource===board)??[];
  const metrics=dashboard?.animals?.status==='ready'?[
-  {label:'전체 개체',value:dashboard.animals.counts.total,href:dashboardAnimalLink('total')},
-  {label:'보호 중',value:dashboard.animals.counts.inCare,href:dashboardAnimalLink('inCare')},
-  ...(dashboard.animals.counts.recruiting===undefined?[]:[{label:'입양 모집 중 (공개)',value:dashboard.animals.counts.recruiting,href:dashboardAnimalLink('recruiting')}]),
-  {label:'입양 완료',value:dashboard.animals.counts.adopted,href:dashboardAnimalLink('adopted')},
-  {label:'신청 심사 중',value:dashboard.animals.counts.underReview,href:dashboardAnimalLink('underReview')},
+
+  ...(dashboard.animals.counts.recruiting===undefined?[]:[{label:'입양 모집 중 (공개)',value:dashboard.animals.counts.recruiting,href:'/admin/animals?tab=available'}]),
+  {label:'입양 완료',value:dashboard.animals.counts.adopted,href:'/admin/animals?tab=adopted'},
+  {label:'입양 준비 중 (공개)',value:dashboard.animals.counts.inCare-(dashboard.animals.counts.recruiting??0),href:'/admin/animals?tab=preparing'},
  ]:[];
  return <div ref={frame} className="dashboard-workspace" onCompositionStart={()=>{composing.current=true;}} onCompositionEnd={()=>{composing.current=false;}}>
   <header className="dashboard-workspace__header"><a href="/" aria-label="위액트 홈페이지"><img src="/brand/weact-logo.svg" alt="WEACT" width={149} height={81}/></a>
@@ -146,7 +145,7 @@ export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashb
    {error&&<div className="dashboard-workspace__error"><p role="alert">{error}</p>{error==='로그인이 필요합니다.'&&<a href="/admin">로그인 안내 보기</a>}</div>}
    {dashboard&&<>
     <p className="dashboard-workspace__asof">기준 시각 <time dateTime={dashboard.asOf}>{TIME.format(new Date(dashboard.asOf))}</time> · Asia/Seoul · UTC+09:00</p>
-    {dashboard.animals&&<section aria-label="현시점 개체 집계" className="dashboard-workspace__animals"><h2>현시점 개체 집계</h2><p className="dashboard-workspace__help">열람 가능한 개체의 현재 상태입니다. 보호·입양·신청 상태는 중복 집계될 수 있습니다.</p>
+    {dashboard.animals&&<section aria-label="입양 현황" className="dashboard-workspace__animals"><h2>입양 현황</h2><p className="dashboard-workspace__help">현재 공개 개체의 상태입니다. 명예의 전당은 제외합니다. 보호 중은 입양 모집과 준비 중을 합친 수치입니다.</p>
      {dashboard.animals.status==='unavailable'?<p className="dashboard-workspace__unavailable">조회 불가</p>:<><div className="dashboard-workspace__metrics">{metrics.map(metric=><a key={metric.label} href={metric.href} aria-label={`${metric.label} ${metric.value} 마리`} className="dashboard-workspace__metric"><span>{metric.label}</span><strong>{metric.value}</strong><span className="dashboard-workspace__metric-unit">마리</span></a>)}</div><p className="dashboard-workspace__help">개체 집계 기준 <time dateTime={dashboard.animals.asOf}>{TIME.format(new Date(dashboard.animals.asOf))}</time> · Asia/Seoul</p></>}
     </section>}
     <section className="dashboard-workspace__content" aria-label="활동 소식"><h2>활동 소식</h2><p className="dashboard-workspace__help">열람할 수 있는 게시판별 {mode==='published'?'최근 공개 글':'최근 수정 글'}을 최대 5개씩 표시합니다.</p>
@@ -157,7 +156,7 @@ export function DashboardWorkspace({initialDashboard}:{initialDashboard:CmsDashb
      }}><option value="">모든 허용 게시판</option>{dashboard.content.map(card=><option key={card.resource} value={card.resource}>{card.label}</option>)}</select><span>현재 조회된 게시판의 최근 글을 분류별로 확인합니다.</span></label>}
      {dashboard.content.length===0?<p>현재 열람 가능한 활동 게시판이 없습니다.</p>:<div className="dashboard-workspace__boards">{visibleContent.map(card=><section className="dashboard-workspace__board" aria-label={card.label} key={card.resource}>
       <div className="dashboard-workspace__board-heading"><h3>{card.label}</h3><a href={contentLink(card.resource,mode)}>게시판 보기</a></div>
-      {card.status==='unavailable'?<p className="dashboard-workspace__unavailable">조회 불가</p>:<><p className="dashboard-workspace__total">{mode==='published'?'공개':'전체'} {card.total}개 · {mode==='published'?'최근 공개':'최근 수정'}</p>{card.items.length===0?<p>등록된 글이 없습니다.</p>:<ol className="dashboard-workspace__recent">{card.items.map(item=><li key={item.id}><a href={contentLink(card.resource,mode,item.id)}>{item.title||'제목 없음'}</a><div className="dashboard-workspace__row-meta"><a className={'dashboard-workspace__badge dashboard-workspace__status-link dashboard-workspace__badge--'+item.status} href={contentLink(card.resource,mode,undefined,item.status)} aria-label={card.label+' '+STATUS_LABELS[item.status]+' 글 보기'}>{STATUS_LABELS[item.status]}</a>{mode==='published'?dateLabel('공개일',item.publishedAt):dateLabel('수정일',item.modifiedAt)}</div><div className="dashboard-workspace__row-details"><span>작성자 {item.author||'미상'}</span>{dateLabel('등록일',item.createdAt)}{mode==='published'?dateLabel('수정일',item.modifiedAt):dateLabel('공개일',item.publishedAt)}</div></li>)}</ol>}</>}
+      {card.status==='unavailable'?<p className="dashboard-workspace__unavailable">조회 불가</p>:<><p className="dashboard-workspace__total">{mode==='published'?'공개':'전체'} {card.total}개 · {mode==='published'?'최근 공개':'최근 수정'}</p>{card.items.length===0?<p>등록된 글이 없습니다.</p>:<ol className="dashboard-workspace__recent">{card.items.map(item=><li key={item.id}><a href={contentLink(card.resource,mode,item.id)}>{item.title||'제목 없음'}</a><div className="dashboard-workspace__row-meta"><a className={'dashboard-workspace__badge dashboard-workspace__status-link dashboard-workspace__badge--'+item.status} href={contentLink(card.resource,mode,undefined,item.status)} aria-label={card.label+' '+STATUS_LABELS[item.status]+' 글 보기'}>{STATUS_LABELS[item.status]}</a>{mode==='published'?dateLabel('공개일',item.publishedAt):dateLabel('수정일',item.modifiedAt)}</div><div className="dashboard-workspace__row-details">{item.author&&<span>작성자 {item.author}</span>}{item.createdAt?dateLabel('등록일',item.createdAt):dateLabel('원본 게시일',item.publishedAt)}{mode==='published'?dateLabel('수정일',item.modifiedAt):dateLabel('공개일',item.publishedAt)}</div></li>)}</ol>}</>}
      </section>)}</div>}
     </section>
     <section aria-label="후원" className="dashboard-workspace__donations"><div><h2>후원</h2><p className="dashboard-workspace__help">후원 집계는 아직 연결되지 않았습니다.</p></div><span className="dashboard-workspace__disconnected">미연동</span></section>

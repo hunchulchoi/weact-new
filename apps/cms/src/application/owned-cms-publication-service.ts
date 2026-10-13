@@ -105,8 +105,9 @@ export class OwnedCmsPublicationService{
    if(await tx.readPublication(input.id)!==null)fail('CONFLICT');
    const body=rendered(await this.ports.renderer.render(current.body));
    const timestamp=date(await tx.transactionTime());
-   const base={contentId:current.id,resource:current.resource,title:current.title.trim(),summary:summary(body.document),document:body.document,
-    omittedMedia:body.omittedMedia,omittedLinks:body.omittedLinks,publishedAt:timestamp,modifiedAt:timestamp};
+   const metadata=await tx.readMetadata?.(current.id);
+   const base={contentId:current.id,resource:current.resource,title:current.title.trim(),summary:metadata?.summary||summary(body.document),document:body.document,
+    omittedMedia:body.omittedMedia,omittedLinks:body.omittedLinks,publishedAt:metadata?.publishAt??timestamp,modifiedAt:timestamp};
    const receipt:OwnedPublicSnapshot={...base,version:snapshotVersion(base),status:'published'};
    if(!await tx.insertPublication(receipt))fail('CONFLICT');
    await this.current(token,'publish',input,initial);

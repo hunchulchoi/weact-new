@@ -1,3 +1,4 @@
+import {publicDisplayText,publicDisplaySummary} from '@/lib/public-display-text';
 import {useId} from 'react';
 import {publicPilotLink} from '@/lib/public-pilot-link';
 import type {PublicStoriesPage,PublicStoriesItem,PublicStoriesCategory} from '@/contracts/public-stories';
@@ -26,8 +27,8 @@ function StoryCard({item,layout,pilotLinks}:{item:PublicStoriesItem;layout:'gall
  const heading=useId();return <article aria-labelledby={heading} className="weact-public-stories__card">
   <PublicStoryPhoto publicId={item.publicId} documentVersion={item.version} variant={layout==='gallery'?'card_640':'card_320'} alt=""/>
   <div className="weact-public-stories__text"><p className="weact-public-stories__meta"><span>{LABELS[item.category]}</span><PublishedDate value={item.publishedAt}/></p>
-  <h2 id={heading}><a href={pilotLinks===true?publicPilotLink('/?content='+item.publicId):'/?content='+item.publicId}>{item.title}</a></h2>
-  {item.summary!==''&&<p className="weact-public-stories__summary">{item.summary}</p>}
+  <h2 id={heading}><a href={pilotLinks===true?publicPilotLink('/?content='+item.publicId):'/?content='+item.publicId}>{publicDisplayText(item.title)}</a></h2>
+  {publicDisplaySummary(item.summary)!==''&&<p className="weact-public-stories__summary">{publicDisplaySummary(item.summary)}</p>}
   </div>
  </article>;
 }
@@ -42,7 +43,7 @@ export function PublicStoriesView({page,pilotLinks=false}:PublicStoriesViewProps
   {page.items.length===0?<p className="weact-public-stories__empty">새로운 활동 소식을 준비하고 있어요.</p>:page.layout==='board'?
    <table className="weact-public-stories__board"><caption>활동 소식 게시판</caption><colgroup><col className="weact-public-stories__number"/><col/><col className="weact-public-stories__category"/><col className="weact-public-stories__date"/></colgroup>
     <thead><tr><th scope="col">번호</th><th scope="col">제목</th><th scope="col">분류</th><th scope="col">게시일</th></tr></thead><tbody>{page.items.map((item,index)=><tr key={item.publicId}>
-     <td>{(page.page-1)*24+index+1}</td><td><a href={pilotLinks===true?publicPilotLink('/?content='+item.publicId):'/?content='+item.publicId}>{item.title}</a></td><td>{LABELS[item.category]}</td><td><PublishedDate value={item.publishedAt}/></td>
+     <td>{(page.page-1)*24+index+1}</td><td><a href={pilotLinks===true?publicPilotLink('/?content='+item.publicId):'/?content='+item.publicId}>{publicDisplayText(item.title)}</a></td><td>{LABELS[item.category]}</td><td><PublishedDate value={item.publishedAt}/></td>
     </tr>)}</tbody>
    </table>:<div className={'weact-public-stories__'+page.layout}>{page.items.map(item=><StoryCard item={item} pilotLinks={pilotLinks===true} layout={page.layout==='gallery'?'gallery':'feed'} key={item.publicId}/>)}</div>}
   <nav className="weact-public-stories__pagination" aria-label="소식 페이지">

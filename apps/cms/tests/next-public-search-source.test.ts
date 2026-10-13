@@ -46,3 +46,10 @@ describe('Next-owned public search source',()=>{
  it('does not expose source payload or database errors',async()=>{query.mockRejectedValueOnce(new Error('PRIVATE postgres password'));await expect(new NextPublicSearchSource(pool,analyzer).search({q:'구조',page:1,mode:'results'})).rejects.toMatchObject({status:503});});
  it('returns under the source deadline even if PostgreSQL never resolves',async()=>{vi.useFakeTimers();query.mockImplementationOnce(()=>new Promise(()=>{}));const pending=new NextPublicSearchSource(pool,analyzer).search({q:'구조',page:1,mode:'results'}),assertion=expect(pending).rejects.toMatchObject({status:503});await vi.advanceTimersByTimeAsync(5000);await assertion;expect(vi.getTimerCount()).toBe(0);});
 });
+
+it('deduplicates identical imported content before paging while retaining distinct bodies',async()=>{
+ const rows=[row({source_type:'legacy',body_html:'<p>구조 이야기 A</p>',document:null}),row({content_id:'abcdef12-1234-4234-8234-123456789013',source_type:'legacy',body_html:'<p>구조 이야기 A</p>',document:null}),row({content_id:'abcdef12-1234-4234-8234-123456789014',source_type:'legacy',body_html:'<p>구조 이야기 B</p>',document:null})];
+ query.mockResolvedValueOnce({rows,rowCount:3});
+ const result=await new NextPublicSearchSource(pool,analyzer).search({q:'구조',page:1,mode:'results'});
+ expect(result.items).toHaveLength(2);expect(result.hasMore).toBe(false);expect(new Set(result.items.map(i=>i.url)).size).toBe(2);
+});

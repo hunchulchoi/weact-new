@@ -1,3 +1,4 @@
+import {ownedPublicationPhotos} from '../server/owned-publication-photos';
 import {CmsPublicationServiceError} from '@/application/owned-cms-publication-service';
 import {CmsSessionError} from '@/application/cms-session-resolver';
 import 'server-only';
@@ -66,26 +67,33 @@ export class PostgresOwnedPublicationRepository implements OwnedPublicationRepos
    const query=async<Row extends Record<string,unknown>=Record<string,unknown>>(sql:string,values:readonly unknown[]=[]):Promise<OwnedPublicationSqlResult<Row>>=>{
     if(!active)return fail();return client.query<Row>(sql,values);
    };
+   let lockedDraft:OwnedCmsDraft|null=null;
    const tx:OwnedPublicationTransaction={
     async lockDraft(id){
      const result=await query(`SELECT ${DRAFT_COLUMNS} FROM ${DRAFT} WHERE id = $1::uuid AND source = 'next' AND status = 'draft' AND deleted_at IS NULL FOR UPDATE`,[id]);
-     const row=oneOrZero(result.rows);return row===null?null:draft(row);
+     const row=oneOrZero(result.rows);lockedDraft=row===null?null:draft(row);return lockedDraft;
     },
     async readPublication(id){
      const result=await query(`SELECT content_id,resource,version,title,summary,document,omitted_media,omitted_links,
       published_at,modified_at,status FROM ${PUBLICATIONS} WHERE content_id = $1::uuid FOR UPDATE`,[id]);
      const row=oneOrZero(result.rows);return row===null?null:publicSnapshot(row);
     },
+    async readMetadata(id){const result=await query(`SELECT summary,to_char(publish_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS publish_at FROM weact_cms.cms_owned_draft_metadata WHERE draft_id=$1`,[id]);const row=oneOrZero(result.rows);return row?{summary:text(row.summary),publishAt:row.publish_at===null?null:timestamp(row.publish_at)}:null;},
     async transactionTime(){
      const result=await query<{now:string}>(`SELECT to_char(transaction_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') AS now`);
      const row=oneOrZero(result.rows);if(!row)return fail();return timestamp(row.now);
     },
     async insertPublication(snapshot){
+     if(!lockedDraft||lockedDraft.id!==snapshot.contentId)return fail();
+     const photos=await ownedPublicationPhotos(lockedDraft.body);
+     for(const photo of photos){const grant=await query(`SELECT a.asset_id FROM weact_cms.cms_owned_media_assets a JOIN weact_cms.cms_owned_media_rights r USING(asset_id) WHERE a.asset_id=$1 AND a.draft_id=$2 AND a.owner_actor_id=$3 AND r.actor_id=$3 AND a.processing_status='ready'`,[photo.assetId,lockedDraft.id,lockedDraft.authorId]);if(grant.rows.length!==1)throw new CmsPublicationServiceError('CONFLICT');}
      const result=await query(`INSERT INTO ${PUBLICATIONS} (content_id,resource,version,title,summary,document,omitted_media,omitted_links,published_at,modified_at,status)
       VALUES ($1::uuid,$2,$3,$4,$5,$6::jsonb,$7,$8,$9::timestamptz,$10::timestamptz,'published')
       ON CONFLICT (content_id) DO NOTHING RETURNING content_id`,[snapshot.contentId,snapshot.resource,snapshot.version,snapshot.title,snapshot.summary,
        JSON.stringify(snapshot.document),snapshot.omittedMedia,snapshot.omittedLinks,snapshot.publishedAt,snapshot.modifiedAt]);
-     return result.rowCount===1&&result.rows.length===1;
+     if(result.rowCount!==1||result.rows.length!==1)return false;
+     for(const photo of photos)await query(`INSERT INTO weact_cms.cms_owned_publication_media(content_id,ordinal,asset_id,before_block,alt,caption) VALUES($1,$2,$3,$4,$5,$6)`,[snapshot.contentId,photo.ordinal,photo.assetId,photo.before,photo.alt,photo.caption]);
+     return true;
     },
     async revokePublication(id,expectedVersion){
      const result=await query(`UPDATE ${PUBLICATIONS} SET status = 'revoked'

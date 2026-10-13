@@ -1,3 +1,4 @@
+import {publicDisplayText,publicDisplaySummary,redundantSummary} from '@/lib/public-display-text';
 import {useId} from 'react';
 import type {PublicContent} from '@/contracts/public-content';
 import {PublicArticlePhoto} from './PublicArticlePhoto';
@@ -24,11 +25,11 @@ export function PublicContentArticle({content,showPhoto=false}:PublicContentArti
     <p className="weact-public-article__category">{label}</p>
     <h1 id={heading}>{content.title}</h1>
     <dl className="weact-public-article__date"><dt>공개일</dt><dd>{published===null?<span>날짜 미상</span>:<><time dateTime={content.publishedAt!}>{koreanDate.format(published)}</time><span className="weact-public-article__timezone">한국시간 (Asia/Seoul)</span></>}</dd></dl>
-    {content.summary!==''&&<p className="weact-public-article__summary">{content.summary}</p>}
+    {!redundantSummary(publicDisplaySummary(content.summary),content.bodyText)&&<p className="weact-public-article__summary">{publicDisplaySummary(content.summary)}</p>}
    </header>
    {showPhoto===true&&<PublicArticlePhoto publicId={content.publicId} documentVersion={content.version}/>}
    <p className="weact-public-article__note" role="note">{showPhoto===true?'글 사진은 공개 조건을 확인한 선택 사진 한 장만 표시합니다. 본문은 텍스트로 표시하며, 본문 전체 사진·갤러리·표·영상은 재현하지 않습니다.':'본문은 텍스트로 표시합니다. 사진과 영상은 이 화면에 표시하지 않습니다.'}</p>
-   <div className="weact-public-article__body">{content.bodyText===''?<p className="weact-public-article__empty">등록된 본문이 없습니다.</p>:paragraphs.map((paragraph,index)=><p key={index}>{paragraph}</p>)}</div>
+   <div className="weact-public-article__body">{content.bodyText===''?<p className="weact-public-article__empty">등록된 본문이 없습니다.</p>:paragraphs.map((paragraph,index)=><p key={index}>{publicDisplayText(paragraph)}</p>)}</div>
   </article>
  </section>;
 }

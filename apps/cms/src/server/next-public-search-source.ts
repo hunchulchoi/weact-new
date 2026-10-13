@@ -2,6 +2,7 @@ import 'server-only';
 import type {PublicSearchPage,PublicSearchQuery,PublicSearchSegment} from '@/contracts/public-search';
 import {publicSearchQuery,publicSearchValue} from './public-search-value';
 import {PublicContentSourceError} from './public-content-error';
+import {publicDisplayText,publicDisplaySummary,redundantSummary} from '../lib/public-display-text';
 import sanitizeHtml from 'sanitize-html';
 
 export type NextPublicSearchRow=Record<string,unknown>;
@@ -104,20 +105,22 @@ export class NextPublicSearchSource{
        UNION ALL
        SELECT content_id::text AS content_id, 'stories.' || category AS resource, title, summary, NULL::jsonb AS document, body_html, 'legacy'::text AS source_type,
         published_at, modified_at
-       FROM weact_cms.cms_legacy_content_catalog
-       WHERE publication_status = 'published' AND (published_at IS NULL OR published_at <= statement_timestamp())
+       FROM weact_cms.cms_legacy_content_catalog c
+       WHERE NOT EXISTS (SELECT 1 FROM weact_cms.cms_owned_publications p WHERE p.content_id=c.content_id) AND publication_status = 'published' AND (published_at IS NULL OR published_at <= statement_timestamp())
       ) AS searchable
       ORDER BY COALESCE(published_at, modified_at) DESC, content_id ASC
       LIMIT $1`,[MAX_ROWS+1]);rows=result.rows;
       if(signal.aborted)return fail();
    }catch{return fail();}
    if(!Array.isArray(rows)||rows.length>MAX_ROWS)return fail();
+   const seenDocuments=new Set<string>();
    const documents:{row:NextPublicSearchRow;body:string;title:string;summary:string;fields:string[][];frequencies:number[]}[]=[];
    for(const row of rows){
     if(signal.aborted)return fail();
     if(typeof row.content_id!=='string'||!/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(row.content_id)||typeof row.resource!=='string'||!Object.hasOwn(LABEL,row.resource)||!['legacy','next'].includes(String(row.source_type)))return fail();
-    const title=boundedText(row.title,1200),summary=boundedText(row.summary,65536),body=row.source_type==='legacy'?legacyHtmlText(row.body_html):documentText(row.document),plain=`${title} ${summary} ${body}`;
+    const title=publicDisplayText(boundedText(row.title,1200)),summary=publicDisplaySummary(boundedText(row.summary,65536)),body=publicDisplaySummary(row.source_type==='legacy'?legacyHtmlText(row.body_html):documentText(row.document)),plain=`${title} ${summary} ${body}`;
     if(encoder.encode(plain).byteLength>MAX_FIELD_BYTES)return fail();
+    const identity=JSON.stringify([row.resource,title,body||summary]);if(seenDocuments.has(identity))continue;seenDocuments.add(identity);
     const fields=[words(title),words(summary),words(body)],frequencies=terms.map(term=>fields.reduce((total,field,fieldIndex)=>total+field.filter(token=>token===term).length*[6,1,1][fieldIndex]!,0));
     documents.push({row,body,title,summary,fields,frequencies});
    }
@@ -135,7 +138,7 @@ export class NextPublicSearchSource{
    ranked.sort((a,b)=>b.score-a.score||String(a.row.content_id).localeCompare(String(b.row.content_id)));
    const limit=query.mode==='suggest'?6:24,offset=query.mode==='suggest'?0:(query.page-1)*24,hasMore=ranked.length>offset+limit;
    const items=ranked.slice(offset,offset+limit).map(({row,body,title,summary})=>{
-    const excerptText=excerpt(`${summary} ${body}`,terms),url='/?content='+String(row.content_id);
+    const excerptText=excerpt(redundantSummary(summary,body)?body:`${summary} ${body}`,terms),url='/?content='+String(row.content_id);
     return{title,excerpt:excerptText,label:LABEL[String(row.resource)]!,url,titleSegments:segments(title,terms),excerptSegments:segments(excerptText,terms)};
    });
    const raw={query:query.q,page:query.page,has_more:hasMore,terms,items:items.map(item=>({title:item.title,excerpt:item.excerpt,label:item.label,url:'https://weact-new.devfor.link'+item.url,

@@ -1,3 +1,4 @@
+import {publicDisplayText,publicDisplaySummary} from '@/lib/public-display-text';
 import {PublicSiteHeader} from './PublicSiteHeader';
 import {PublicSiteFooter} from './PublicSiteFooter';
 import {PublicHomeAnimalCarousel} from './PublicHomeAnimalCarousel';
@@ -48,7 +49,7 @@ export function PublicHomeView({stories,animals}:Props){
 
    <section className="weact-home__news" aria-labelledby="weact-home-news-title">
     <div className="weact-home__section-heading"><div><p className="weact-home__eyebrow">LIFE, AFTER RESCUE</p><h2 id="weact-home-news-title">구조 이후에도,<br/>이야기는 이어집니다.</h2></div><a className="weact-home__text-link" href="/?view=stories">활동 소식 더 보기 <span aria-hidden="true">↗</span></a></div>
-    {stories&&stories.items.length>0?<div className="weact-home__story-list">{stories.items.slice(0,3).map(story=><article key={story.publicId}><a href={'/?content='+story.publicId}><span className="weact-home__story-meta">구조 소식<br/>{storyDate(story.publishedAt)}</span><span className="weact-home__story-copy"><strong>{story.title}</strong>{story.summary&&<span>{story.summary}</span>}</span><span className="weact-home__story-arrow" aria-hidden="true">↗</span></a></article>)}</div>:<p className="weact-home__empty" role="status">{stories?'새로운 활동 소식을 준비하고 있어요.':'활동 소식을 불러올 수 없습니다.'}</p>}
+    {stories&&stories.items.length>0?<div className="weact-home__story-list">{stories.items.slice(0,3).map(story=><article key={story.publicId}><a href={'/?content='+story.publicId}><span className="weact-home__story-meta">구조 소식<br/>{storyDate(story.publishedAt)}</span><span className="weact-home__story-copy"><strong>{publicDisplayText(story.title)}</strong>{publicDisplaySummary(story.summary)&&<span>{publicDisplaySummary(story.summary)}</span>}</span><span className="weact-home__story-arrow" aria-hidden="true">↗</span></a></article>)}</div>:<p className="weact-home__empty" role="status">{stories?'새로운 활동 소식을 준비하고 있어요.':'활동 소식을 불러올 수 없습니다.'}</p>}
    </section>
 
    <section className="weact-home__closing"><div><h2>생명을 지키는 일,<br/>우리 함께 해요.</h2><a className="weact-home__button weact-home__button--light" href="/public/pages/donate">후원으로 함께하기 <span aria-hidden="true">↗</span></a></div></section>

@@ -1,3 +1,4 @@
+import {publicDisplayText,animalSpeciesLabel} from '@/lib/public-display-text';
 import {useId} from 'react';
 import {publicPilotLink} from '@/lib/public-pilot-link';
 import type {PublicAnimalGalleryMetadata} from '@/contracts/public-animal-gallery';
@@ -47,7 +48,7 @@ export function PublicAnimalDetailView({animal,showPhoto=false,gallery,pilotLink
  const heading=useId(),factsHeading=useId(),relatedHeading=useId();
  if(!valid(animal)||(gallery!==undefined&&(!gallery||gallery.publicId!==animal.publicId)))return <p role="alert">공개된 친구 정보를 확인할 수 없습니다.</p>;
  const classification=animal.isHallOfFame?'honorary':animal.adoptionStatus==='adopted'?'adopted':animal.applicationStatus==='open'?'available':'preparing';
- const species=Object.hasOwn(SPECIES,animal.species)?SPECIES[animal.species as keyof typeof SPECIES]:animal.species;
+ const species=Object.hasOwn(SPECIES,animal.species)?SPECIES[animal.species as keyof typeof SPECIES]:animalSpeciesLabel(animal.species);
  const age=animal.ageMonths===null?'정보 확인 중':Math.floor(animal.ageMonths/12)+'살 '+animal.ageMonths%12+'개월'+(animal.birthPrecision==='exact'?'':' (추정)');
  const facts=[['동물 종류',species],['성별',SEX[animal.sex]],['나이',age],['체중',animal.weightKg===null?'정보 확인 중':animal.weightKg+' kg'],['중성화',NEUTER[animal.neuterStatus]],['품종',animal.breedLabel??'정보 확인 중'],['체격',animal.sizeLabel??'정보 확인 중'],['구조일',animal.rescueDate??'정보 확인 중'],['구조 장소',animal.rescueLocation??'정보 확인 중'],['구조 프로젝트',animal.rescueProject??'정보 확인 중'],['입양 상태',ADOPTION[animal.adoptionStatus]],['신청 상태',APPLICATION[animal.applicationStatus]]];
  const stories=[['성격과 일상',animal.personalityText],['함께 지낼 때 알아주세요',animal.careNotes],['건강 이야기',animal.healthText],['구조 이야기',animal.rescueBackground]];
@@ -55,12 +56,13 @@ export function PublicAnimalDetailView({animal,showPhoto=false,gallery,pilotLink
   <nav aria-label="친구 목록 이동" className="weact-public-animal__navigation"><a href="/public/animals"><span aria-hidden="true">←</span> 친구 목록으로 돌아가기</a></nav>
   <header className="weact-public-animal__header"><p className="weact-public-animal__classification"><span>공개 분류</span><strong>{CLASSIFICATION[classification]}</strong></p><h1 id={heading}>{animal.name}</h1></header>
   {gallery!==undefined?<PublicAnimalGallery metadata={gallery}/>:showPhoto&&<PublicAnimalPhoto publicId={animal.publicId} variant="card_640"/>}
-  <section aria-labelledby={factsHeading} className="weact-public-animal__facts-section"><h2 id={factsHeading}>기본 정보</h2><dl className="weact-public-animal__facts">{facts.map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
-  <div className="weact-public-animal__stories">{stories.filter(([,value])=>value!==null&&value!=='').map(([label,value])=><section key={label} aria-label={label!}><h2>{label}</h2><p>{value}</p></section>)}</div>
+  <section aria-labelledby={factsHeading} className="weact-public-animal__facts-section"><h2 id={factsHeading}>기본 정보</h2><dl className="weact-public-animal__facts">{facts.filter(([,value])=>value!=='정보 확인 중'&&value!=='종류 확인 중').map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>
+  {animal.applicationStatus==='open'&&animal.adoptionStatus==='available'&&!animal.isHallOfFame&&animal.adoptionApplicationUrl&&/^https:\/\//.test(animal.adoptionApplicationUrl)&&<section className="weact-public-animal__application"><h2>{animal.name} 입양 신청</h2><p>입양 절차와 신청서를 확인하고 이 친구의 이름을 기재해 주세요.</p><a className="button button-primary" href={animal.adoptionApplicationUrl} target="_blank" rel="noopener noreferrer">{animal.name} 입양 신청하기 ↗</a></section>}
+  <div className="weact-public-animal__stories">{stories.filter(([,value])=>value!==null&&value!=='').map(([label,value])=><section key={label} aria-label={label!}><h2>{label}</h2><p>{publicDisplayText(value!)}</p></section>)}</div>
   {animal.relatedContents.length>0&&<section aria-labelledby={relatedHeading} className="weact-public-animal__related"><h2 id={relatedHeading}>이 친구의 새로운 소식</h2><ul>{animal.relatedContents.map(item=><li key={item.publicId}><a href={pilotLinks===true?publicPilotLink('/?content='+item.publicId):'/?content='+item.publicId}>
    <span className="weact-public-animal__relation">{RELATION[item.relation]}</span>
-   {item.title!==''&&<h3>{item.title}</h3>}
-   {item.summary!==''&&<p className="weact-public-animal__related-summary">{item.summary}</p>}
+   {item.title!==''&&<h3>{publicDisplayText(item.title)}</h3>}
+   {item.summary!==''&&<p className="weact-public-animal__related-summary">{publicDisplayText(item.summary)}</p>}
    {item.publishedAt!==null&&<span className="weact-public-animal__date"><time dateTime={item.publishedAt.replace(' ','T')+'Z'}>{koreanDate.format(new Date(item.publishedAt.slice(0,19).replace(' ','T')+'Z'))}</time><span>한국시간 (Asia/Seoul)</span></span>}
   </a></li>)}</ul></section>}
  </article>;

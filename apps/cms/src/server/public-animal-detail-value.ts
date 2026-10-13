@@ -38,7 +38,7 @@ export function publicAnimalDetailValue(value:unknown,expectedId:string):PublicA
  // A one-row validation wrapper, not a fabricated source/corpus. Frozen CP143
  // checks the exact original public fields and discarded media/application URLs.
  const animal=publicAnimalsValue({items:[base],total:1,offset:0,has_more:false},{tab,page:1,q:'',species:null,sex:null,minAge:null,maxAge:null,minWeight:null,maxWeight:null}).items[0];
- return {...animal,healthText:nullable(row.health_text,65535,true),personalityText:nullable(row.personality_text,65535,true),careNotes:nullable(row.care_notes,65535,true),rescueBackground:nullable(row.rescue_background,65535,true),rescueDate:row.rescue_date as string|null,rescueLocation:nullable(row.rescue_location,1020),rescueProject:nullable(row.rescue_project,764),relatedContents:related(related_contents)};
+ return {...animal,...(row.can_apply?{adoptionApplicationUrl:row.adoption_application_url as string}:{}),...(row.can_foster?{fosterApplicationUrl:row.foster_application_url as string}:{}),healthText:nullable(row.health_text,65535,true),personalityText:nullable(row.personality_text,65535,true),careNotes:nullable(row.care_notes,65535,true),rescueBackground:nullable(row.rescue_background,65535,true),rescueDate:row.rescue_date as string|null,rescueLocation:nullable(row.rescue_location,1020),rescueProject:nullable(row.rescue_project,764),relatedContents:related(related_contents)};
 }
 /** Same strict UTF8/decoded duplicate keys/canonical numeric fields as the original list. */
 export const publicAnimalDetailJson=publicAnimalsJson;
