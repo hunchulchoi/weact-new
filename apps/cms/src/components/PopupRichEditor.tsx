@@ -17,7 +17,8 @@ export function PopupRichEditor({html,plain,popupId,disabled,onChange,onEnsureSa
   const controller=new AbortController();uploadController.current=controller;
   try{const id=popupId??await callbacks.current.onEnsureSaved();if(!id){setNotice('팝업 제목과 내용을 확인한 뒤 다시 사진을 선택해 주세요.');return;}if(controller.signal.aborted)return;
    const response=await fetch(`/api/cms/popups/${id}/media`,{method:'POST',headers:{'Content-Type':image.type,'X-CMS-Mutation-Id':crypto.randomUUID()},body:image,credentials:'same-origin',signal:controller.signal});if(!response.ok)throw new Error();const media=await response.json(),variant=media.variants?.detail_960;if(controller.signal.aborted||editor.isDestroyed)return;if(typeof media.assetId!=='string'||!/^[a-f0-9-]{36}$/.test(media.assetId)||typeof variant?.sha256!=='string'||!/^[a-f0-9]{64}$/.test(variant.sha256))throw new Error();
-   editor.chain().focus().setImage({src:`/api/cms/popup-media/${media.assetId}?variant=detail_960&sha=${variant.sha256}`,alt:'팝업 이미지'}).run();setNotice('사진을 본문에 넣었습니다. 저장하면 팝업에 반영됩니다.');
+   // Add after the current selection; setImage would replace a selected photo.
+   editor.chain().focus().insertContentAt(editor.state.selection.to,{type:'image',attrs:{src:`/api/cms/popup-media/${media.assetId}?variant=detail_960&sha=${variant.sha256}`,alt:'팝업 이미지'}}).run();setNotice('사진을 본문에 넣었습니다. 저장하면 팝업에 반영됩니다.');
   }catch{setNotice('사진을 올리지 못했습니다. 로그인과 팝업 저장 상태를 확인해 주세요.');}finally{setUploading(false);callbacks.current.onBusyChange(false);}
  }
  const tools=[['bold','굵게'],['italic','기울임'],['underline','밑줄'],['strike','취소선']] as const;
