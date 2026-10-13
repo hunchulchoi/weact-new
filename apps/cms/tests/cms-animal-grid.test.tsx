@@ -43,4 +43,11 @@ describe('CmsAnimalGrid animal fact columns',()=>{
   expect(screen.getByText('고양이')).toBeTruthy();
   expect(screen.getAllByText('미상').length).toBeGreaterThanOrEqual(2);
  });
+  it('renders header filter controls for name search, species, and sex', () => {
+    render(<CmsAnimalGrid items={[animal()]} sort="name_asc" query={{tab:'available',page:1,q:'나비',species:'cat',sex:'female',minAge:null,maxAge:null,minWeight:null,maxWeight:null}}/>);
+    expect(screen.getByRole('searchbox',{name:'이름 필터'})).toBeTruthy();
+    expect(screen.getByRole('combobox',{name:'동물 종류 필터'})).toBeTruthy();
+    expect(screen.getByRole('combobox',{name:'성별 필터'})).toBeTruthy();
+    expect(screen.getByRole('button',{name:'초기화 ↺'})).toBeTruthy();
+  });
 });

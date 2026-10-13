@@ -1,4 +1,5 @@
 'use client';
+import {useEffect, useRef, useState, useTransition} from 'react';
 import {animalSpeciesLabel} from '@/lib/public-display-text';
 import type {ColumnDef} from '@tanstack/react-table';
 import {useRouter} from 'next/navigation';
@@ -29,6 +30,138 @@ const columns: ColumnDef<PublicAnimal>[] = [
 ];
 
 export function CmsAnimalGrid({items,sort,query}:{items:PublicAnimal[];sort:CmsAnimalSort;query:PublicAnimalsQuery}){
- const router=useRouter();function update(value:string){const params=new URLSearchParams(window.location.search);params.set('sort',value);params.set('tab',query.tab);params.delete('page');router.replace('/admin/animals?'+params,{scroll:false});}
- return <CmsDataGrid data={items} columns={columns} serverSort={{value:sort,keys:{name:{asc:'name_asc',desc:'name_desc'},ageMonths:{asc:'age_asc',desc:'age_desc'},weightKg:{asc:'weight_asc',desc:'weight_desc'}},onChange:update}} getRowId={a=>a.publicId} label="개체 목록" emptyMessage="검색 조건에 맞는 개체가 없습니다."/>;
+ const router=useRouter();
+ const [,startTransition]=useTransition();
+ const [nameInput,setNameInput]=useState(query.q||'');
+ const searchTimeout=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
+ const isComposing=useRef(false);
+
+ useEffect(()=>{setNameInput(query.q||'');},[query.q]);
+
+ function navigateWithParams(updater:(params:URLSearchParams)=>void){
+  const params=new URLSearchParams(window.location.search);
+  updater(params);
+  params.set('tab',query.tab);
+  params.delete('page');
+  startTransition(()=>{
+   router.replace('/admin/animals?'+params.toString(),{scroll:false});
+  });
+ }
+
+ function updateSort(value:string){
+  navigateWithParams(params=>params.set('sort',value));
+ }
+
+ function updateFilter(key:string,value:string){
+  navigateWithParams(params=>{
+   if(value)params.set(key,value);
+   else params.delete(key);
+  });
+ }
+
+ function handleNameChange(val:string){
+  setNameInput(val);
+  clearTimeout(searchTimeout.current);
+  if(isComposing.current)return;
+  searchTimeout.current=setTimeout(()=>{
+   updateFilter('q',val.trim());
+  },300);
+ }
+
+ function handleResetFilters(){
+  setNameInput('');
+  navigateWithParams(params=>{
+   params.delete('q');
+   params.delete('species');
+   params.delete('sex');
+  });
+ }
+
+ const hasActiveFilters=Boolean(query.q||query.species||query.sex);
+
+ function renderFilterCell({id}:{id:string}){
+  if(id==='name'){
+   return (
+    <div className="cms-grid-filter-wrap">
+     <input
+      type="search"
+      className="cms-data-grid__filter-input"
+      placeholder="이름 검색"
+      aria-label="이름 필터"
+      value={nameInput}
+      onChange={e=>handleNameChange(e.target.value)}
+      onCompositionStart={()=>{isComposing.current=true;}}
+      onCompositionEnd={e=>{isComposing.current=false;handleNameChange((e.target as HTMLInputElement).value);}}
+     />
+    </div>
+   );
+  }
+  if(id==='species'){
+   return (
+    <div className="cms-grid-filter-wrap">
+     <select
+      className="cms-data-grid__filter-select"
+      aria-label="동물 종류 필터"
+      value={query.species||''}
+      onChange={e=>updateFilter('species',e.target.value)}
+     >
+      <option value="">전체 종류</option>
+      <option value="dog">강아지/개</option>
+      <option value="cat">고양이과/고양이</option>
+      <option value="rabbit">토끼</option>
+      <option value="goat">염소</option>
+      <option value="unknown">기타 동물</option>
+     </select>
+    </div>
+   );
+  }
+  if(id==='sex'){
+   return (
+    <div className="cms-grid-filter-wrap">
+     <select
+      className="cms-data-grid__filter-select"
+      aria-label="성별 필터"
+      value={query.sex||''}
+      onChange={e=>updateFilter('sex',e.target.value)}
+     >
+      <option value="">전체 성별</option>
+      <option value="female">암컷</option>
+      <option value="male">수컷</option>
+      <option value="unknown">성별 미상</option>
+     </select>
+    </div>
+   );
+  }
+  if(id==='detail'&&hasActiveFilters){
+   return (
+    <div className="cms-grid-filter-wrap">
+     <button
+      type="button"
+      className="cms-data-grid__filter-reset"
+      onClick={handleResetFilters}
+      title="검색 필터 초기화"
+     >
+      초기화 ↺
+     </button>
+    </div>
+   );
+  }
+  return null;
+ }
+
+ return (
+  <CmsDataGrid
+   data={items}
+   columns={columns}
+   serverSort={{
+    value:sort,
+    keys:{name:{asc:'name_asc',desc:'name_desc'},ageMonths:{asc:'age_asc',desc:'age_desc'},weightKg:{asc:'weight_asc',desc:'weight_desc'}},
+    onChange:updateSort
+   }}
+   filterCell={renderFilterCell}
+   getRowId={a=>a.publicId}
+   label="개체 목록"
+   emptyMessage="검색 조건에 맞는 개체가 없습니다."
+  />
+ );
 }
