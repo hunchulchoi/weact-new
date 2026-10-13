@@ -61,10 +61,10 @@ export function PublicAnimalsList({page,query,showPhotos=false}:PublicAnimalsLis
    {name:'tab',label:'입양 상태',value:current.tab,options:Object.entries(LABELS).map(([value,label])=>({value,label}))},
    {name:'species',label:'동물 종류',value:current.species??'',options:[{value:'',label:'전체 종류'},{value:'dog',label:'개'},{value:'cat',label:'고양이'},{value:'rabbit',label:'토끼'},{value:'goat',label:'염소'}]},
    {name:'sex',label:'성별',value:current.sex??'',options:[{value:'',label:'전체 성별'},{value:'male',label:'남아'},{value:'female',label:'여아'}]},
-   {name:'min_age',label:'최소 나이 (개월)',type:'number',min:0,step:1,value:current.minAge===null?'':String(current.minAge)},
-   {name:'max_age',label:'최대 나이 (개월)',type:'number',min:0,step:1,value:current.maxAge===null?'':String(current.maxAge)},
-   {name:'min_weight',label:'최소 체중 (kg)',type:'number',min:0,step:0.001,value:current.minWeight===null?'':String(current.minWeight)},
-   {name:'max_weight',label:'최대 체중 (kg)',type:'number',min:0,step:0.001,value:current.maxWeight===null?'':String(current.maxWeight)},
+   {name:'min_age',label:'최소 나이 (개월)',type:'number',min:0,max:65535,step:1,value:current.minAge===null?'':String(current.minAge)},
+   {name:'max_age',label:'최대 나이 (개월)',type:'number',min:0,max:65535,step:1,value:current.maxAge===null?'':String(current.maxAge)},
+   {name:'min_weight',label:'최소 체중 (kg)',type:'number',min:0,max:999.999,step:0.001,value:current.minWeight===null?'':String(current.minWeight)},
+   {name:'max_weight',label:'최대 체중 (kg)',type:'number',min:0,max:999.999,step:0.001,value:current.maxWeight===null?'':String(current.maxWeight)},
   ]}/><a className="button" href="/public/animals">필터 초기화</a>
   <div className="weact-public-animals__count"><p>총 {page.total}명</p><p>이름 가나다 순</p></div>
   {page.items.length===0?<p className="weact-public-animals__empty">조건에 맞는 친구가 아직 없어요. 다른 조건으로 찾아보세요.</p>:<div className="weact-public-animals__grid">{page.items.map(item=><AnimalCard key={item.publicId} item={item} tab={page.tab} showPhotos={showPhotos}/>)}</div>}
