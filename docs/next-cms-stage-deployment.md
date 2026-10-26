@@ -47,3 +47,8 @@ Do not publish the expanded `config` output: it includes injected secrets.
 ## 2026-10-26 Node.js 보안 패치
 
 빌드와 실행 이미지를 `node:24.22.1-bookworm-slim` 및 공식 다이제스트 `sha256:55fb5f5a527ea2c5c4a95f963e48ef90aa38c7b346054fdc8ee9957a2b55d205`로 함께 갱신했다. 기존 `npm ci --ignore-scripts`, 실행 사용자, 헬스체크와 애플리케이션 코드는 유지한다. 운영 대상은 Portainer `weact-next-git`의 `compose.candidate.yaml`이다.
+
+
+### 2026-10-26 추가 의존성 보안 패치
+
+Next.js 16.4.3, sanitize-html 2.18.1 및 호환 범위의 undici 보안 패치를 잠금 파일에 반영했다. npm audit 전체(개발 의존성 포함) 0건을 확인했다. 실제 배포 빌드·기동 확인은 Portainer 재배포 후 기록한다.
